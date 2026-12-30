@@ -98,9 +98,12 @@ and anchor auras, surrounds and scaffolds turn the same way. Three differences:
 
 - The look may be held for 1-6 ticks (many modules keep it for 4 after their click), and four clicks confirm instead of
   three.
-- A 1.11+ client picks with the look of its own tick, so under 20 fps a whole flick can fall into one tick, and the
-  frame's other ticks hold its look exactly. When two ticks of the window came less than 25 ms apart with the same look, or
-  one may have been left out, the click is not judged by D. This also counts for 1.11+ clients on a 1.8.8 server.
+- The look changes once per frame, so under 20 fps a whole flick can fall into one tick, and the frame's other ticks hold
+  its look exactly. When two ticks of the window came less than 25 ms apart with the same look, or one may have been left
+  out, the click is not judged by D. This also counts on a 1.8.8 server, from 2026-12-30 for every client: 21 of 1,900
+  kit fights on slow computers (packet fuzzer, `kits`) had one such failure, none confirmed; 0 after. Every scaffold of the
+  tests, the simulator and the red team is still caught; the simulator's two snapping ones have 11-13 % fewer failures of D
+  (jitter also brings two ticks together).
 - D does not judge a click the client's idle ticks leave open.
 
 Measured with hands fitted to real players that flick from block to block up to three times a second at 8-144 fps, 2,058

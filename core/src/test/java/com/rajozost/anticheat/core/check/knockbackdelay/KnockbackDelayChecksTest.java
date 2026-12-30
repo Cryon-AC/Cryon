@@ -317,6 +317,34 @@ class KnockbackDelayChecksTest {
         }
     }
 
+    /**
+     * Packet fuzzer, kits: the frame rate drops to 10-14 fps for the ten seconds of a combo, while the references are from
+     * calmer seconds. The ticks before each knockback are as late as those after it.
+     */
+    @Test
+    void aLowFrameRateInACombo() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random rnd = new Random(seed);
+            Wire w = new Wire(30, 30);
+            w.sameFlush = true;
+            for (long t = 5_000; t < 40_000; t += 2_000 + rnd.nextInt(1_000)) {
+                w.knockbacks.add(t + 1 + rnd.nextInt(48));
+            }
+            for (long t = 41_000; t < 51_000; t += 600 + rnd.nextInt(100)) {
+                w.knockbacks.add(t + 1 + rnd.nextInt(48));
+            }
+            long frame = 72 + seed;
+            for (long t = 40_500; t < 51_500; t += frame) {
+                w.hitches.add(new long[]{t, t + frame});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(55_000, failures);
+            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog < -6.0D, "seed " + seed + ": 10^"
+                    + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+        }
+    }
+
     @Test
     void legitDuelsDoNotFailKnockbackDelayD() {
         for (long seed = 1; seed <= 20; seed++) {

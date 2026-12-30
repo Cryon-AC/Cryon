@@ -26,6 +26,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | Test | Seeds (base) | Asserts |
 |---|---|---|
 | `vanilla` | 1, 2, ... | No violation from any check the model covers (see "Not modelled"), except the capped known false positives; no exception; every requested packet type was sent. |
+| `kits` | 12000001, ... | As `vanilla`, with the 1.8.9 client playing kit PvP ("Kit PvP" below), every second seed on a slow PC and a bad line (`PacketFuzzer.rough`). Known, capped: `KNOWN_KITS`. |
 | `trackedViewHoldsWhatTheClientShows` | 1, 2, ... | At the end of every tick the position the client shows the other player at lies in one of the tracked view's branches (`TrackedPlayer`), within 1e-9: Reach, Hitbox, Misplace and Backtrack are exact only while it does. 1,300 seeds, 3.06 million ticks: 0 misses. |
 | `trackedViewHoldsWhatAModernClientShows` | 8500001, ... | The same for every client of a modern server that ends its ticks: 1,000 seeds of each viewer that walks a server's stated steps, 0 misses. |
 | `trackedViewHoldsWhatATeleportedClientShows` | 7600001, ... | The same for every version, teleported about 280 times in two minutes: 3,000 seeds, 0 misses. |
@@ -83,6 +84,14 @@ Everything follows `docs/reference/client-1.8.9.md`:
 - **Movement:** `PlayerPhysics` (the same 1.8.9 physics the checks use, checked against vanilla by the physics oracle)
   on a stone floor with the placed blocks; flying packets by M2 (position only when moved > 0.03 or every 20 ticks,
   look only when changed).
+
+**Kit PvP** (`KitPlay` the client, `KitHands` the player, `KitServer` the server): fights with a hotbar of sword, blocks,
+shovel, rod, bow, golden apples, splash potions or soup, pearls and snowballs. `KitHands` moves in real time: clicks as
+`HumanClicks` times them, a rod or a bow before the next hit, a throw at the feet, soup and the bowl dropped, block hits, the
+wheel and the number keys, the inventory, menus and the chat in the middle of a fight. `KitPlay` follows
+`Minecraft.runTick` (clicks counted between ticks, the use key held on, a stack in use that the server replaces) and
+`EntityPlayerSP` (the double tap, hunger, 600 ticks of sprint). `KitServer` hits back: combos, wear and new kits (S2F, S30, S09),
+arrows, explosions (S27), launch pads, fire, effects and attributes, food, pearls.
 
 **Not modelled** (`PacketFuzzTest.notModelled`): the Aim and CombatScore families, and KillAuraG judge how a
 hand moves a mouse; the fuzzer's mouse is a controller (vanilla-valid steps, no human), so their flags are not counted.
@@ -182,6 +191,14 @@ fail the test, so none can grow. A fix that removes one lowers its cap in the sa
 
 None (2026-12-26): BacktrackF and HitSelectB, the last two, failed on 0 of 4,000 vanilla seeds.
 
+Kit PvP (`KNOWN_KITS`), over 4,000 seeds (133 hours; half of them on slow computers and bad lines):
+
+| Check | Seeds | Why |
+|---|---|---|
+| AutoPotB | 13 (0 confirmed) | the fuzzer's mouse turns back within one tick at full speed; a hand slows down first |
+| BlinkF | 15 (2 confirmed) | only with eight times as many lost segments: several of 0.55-0.8 s within half a minute |
+| KnockbackDelayB, TickBaseB | 1 each (0 confirmed) | hitches at 20 fps; 6 fps on a jittery line |
+
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
 None (2026-12-22, CI's 300 version seeds).
@@ -190,6 +207,11 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| KnockbackDelayD on fights at a low frame rate (`kits`, 90 of 4,000 seeds, 64 confirmed): the references are from calmer seconds than the combo | `LateTicks`: the ticks right before the same knockbacks must be late less often | `KnockbackDelayChecksTest.aLowFrameRateInACombo` (fails before) |
+| CriticalsC at 5-9 fps (`kits`, 7 of 3,800 seeds, 5 confirmed): frames over 110 ms were taken for held packets | `FallFrames`: even frames up to 210 ms explain a fall too | `CriticalsChecksTest.slowestComputersPassC` (fails before) |
+| ScaffoldD under 12 fps (`kits`, 21 of 3,800 seeds, not confirmed): a flick to a block and back takes two frames, which are two steps | `LookBack`: clicks at such frame rates are not judged, as for 1.11+ clients | `ScaffoldChecksTest.aFlickAtTenFramesASecondIsNotJudgedByScaffoldD` (fails before) |
+| AutoBlockA and BadPacketsG on a player who switches to a slot while the server's S09 of the same slot is on its way (`kits`, 2 seeds, not confirmed): the switch passed for a repeat, so the sword stayed blocked | `HeldItem.clientSlot` | `HandOnItsWayTest.theClientsOwnSwitchBesideTheServersSameSlot` (fails before) |
+| PredictionA by 0.00009 blocks on a player who turned back what a teleport had turned (`kits`, 1 seed): a tick without a look has the one the last tick reported, not the teleport's | `SelfState.onFlying` | `TeleportHandlingTest.aTickWithoutALookAfterATeleportThatTurned` (fails before) |
 | TimerB at 5-20 fps on clients that skip idle ticks (`timerOnSlowPcs`, 5 of 300 seeds; `modernServer` and #469 at 13 fps): a frame's later ticks did not take their time, and jumps in step with the frames gained up to a frame each | `SlowTicks.stretchEnds`: they do, and a frame is taken off each stretch's gain | `TimerLagTest` (5 of its 6 tests fail before); 0 of 6,000 such seeds after |
 | TimerA behind a proxy that names the version after the join (`proxied`, seeds 7015073 and 7030351, confirmed): until then the translator's packets for skipped ticks counted as the client's, so a client that froze while it loaded the world stood far ahead | `TimerChecks.restart`, `SubCheck.forget`: the ticks start again and every rule forgets what it counted when the version is named | `TimerModernClientTest`, `SubCheckTest`; 0 of 5,100 seeds after |
 | TimerA on a player held by a teleport per tick (`teleports`, seed 7000681 on a slow PC): the ground found again between two answers passed for the translator's packet, sent too early | `ExtraTicks.ownGround` | `TimerModernClientTest`; 0 of 5,100 seeds after |

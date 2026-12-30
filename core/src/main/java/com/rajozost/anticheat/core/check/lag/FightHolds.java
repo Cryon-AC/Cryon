@@ -106,12 +106,12 @@ final class FightHolds {
     }
 
     /**
-     * Whether they do is known now: if not, they were {@code held} on their way in, and those of the last seconds count as
-     * well, each from when it ended.
+     * Whether they do is known now, at {@code nanos}: if not, they were {@code held} on their way in, and those of the last
+     * seconds count as well, each from when it ended.
      */
     void settle(long nanos, boolean held) {
         for (int k = held ? unsettled.within(nanos, WINDOW_SECONDS * SECOND) : 0; k > 0; k--) {
-            combatHolds++;
+            combatHolds += Math.exp((unsettled.get(k) - nanos) / 1e9 / BASELINE_TAU_SECONDS);
             settled.add(unsettled.get(k));
         }
         unsettled.clear();

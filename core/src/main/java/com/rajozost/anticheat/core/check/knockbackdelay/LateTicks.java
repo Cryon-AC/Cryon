@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.core.check.knockbackdelay;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.util.Chance;
+import com.rajozost.anticheat.core.util.RecentFlags;
 import com.rajozost.anticheat.core.version.TickGaps;
 
 /**
@@ -9,6 +11,10 @@ import com.rajozost.anticheat.core.version.TickGaps;
  * fall behind the last one before it, late beyond {@value #LATE_MS} ms. The reference is the same window after the
  * connection's other answers in the same fight, so frame drops in fights count on both sides. O(1) per packet, O(
  * {@value #TICKS}) per window, no allocation.
+ *
+ * <p>A frame rate that drops for ten seconds of a combo is in none of those references. It makes the ticks right before a
+ * knockback late as often as those right after it, a timer only the latter. So of the knockbacks with one of the two late
+ * clearly more must have the later one ({@link #MOSTLY_AFTER}).
  *
  * <p>A client that skips idle ticks ({@link PlayerContext#skipsTicks}): a late tick may have followed skipped ones, so a
  * window counts only when each tick after its first is proven by its own move to come one tick after the one before, and
@@ -24,6 +30,12 @@ final class LateTicks {
     static final int COMBAT_TICKS = 60;
     /** Reference windows needed before a knockback is judged. */
     static final double MIN_REFERENCES = 100.0D;
+    /** The ticks before a knockback: at least so many, from this many after the one before it (a timer is slow until then). */
+    static final int MIN_BEFORE = 5;
+    static final int SLOWED = 6;
+    /** log10 of how likely chance may be to put that many of the late ticks after the knockbacks and not before them. */
+    static final double MOSTLY_AFTER = -3.0D;
+    private static final long VOID = Long.MAX_VALUE;
     private static final long MS = 1_000_000L;
     private static final int RING = 32;
     private static final byte NONE = 0;
@@ -38,6 +50,14 @@ final class LateTicks {
     private final boolean[] proven = new boolean[RING];
     private final byte[] windows = new byte[RING];
     private final int[] respawns = new int[RING];
+    /** An answer came between the tick and the next one. */
+    private final boolean[] answered = new boolean[RING];
+    /** Of a knockback after the tick: how many ticks before it were measured (0: too few), and how late they were. */
+    private final int[] beforeTicks = new int[RING];
+    private final long[] beforeLate = new long[RING];
+    /** The last knockbacks with both: late only after it, and only before it. */
+    private final RecentFlags onlyAfter = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
+    private final RecentFlags onlyBefore = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
     private final TickGaps gaps = new TickGaps();
     private long gapAnswers = -1;
     private int gapRespawns;
@@ -57,6 +77,7 @@ final class LateTicks {
     void onTick(PlayerContext player, long nanos) {
         tick++;
         offsets[slot(tick)] = nanos - tick * KnockbackDelayChecks.TICK_NANOS;
+        answered[slot(tick)] = false;
         proven[slot(tick)] = !player.skipsTicks() || movedOneTick(player);
         if (player.possiblyDead(player.latency().ackedSequence())) {
             deadTick = tick;
@@ -85,6 +106,10 @@ final class LateTicks {
             return;
         }
         int slot = slot(tick);
+        answered[slot] = true;
+        if (knockback && windows[slot] != KNOCKBACK) {
+            measureBefore(player);
+        }
         if (knockback) {
             // References whose window would hold this knockback's ticks are void, and none start until it is over.
             for (long t = Math.max(0L, tick - TICKS); t <= tick; t++) {
@@ -99,38 +124,76 @@ final class LateTicks {
         respawns[slot] = player.respawns();
     }
 
-    private void finish(PlayerContext player, long base, boolean knockback, long nanos) {
-        long first = base;
-        if (player.skipsTicks()) {
-            first = base + 1;
-            for (long t = first + 1; t <= tick; t++) {
-                if (!proven[slot(t)]) {
-                    return;
-                }
-            }
+    /**
+     * The ticks up to the knockback that comes now, from the last one before an answer as every window. Skipped ticks can
+     * only make them look later, which speaks for the player.
+     */
+    private void measureBefore(PlayerContext player) {
+        long from = Math.max(tick - TICKS, lastKnockback + SLOWED);
+        while (tick - from >= MIN_BEFORE && !answered[slot(from)]) {
+            from++;
         }
+        boolean enough = lastKnockback >= 0L && tick - from >= MIN_BEFORE;
+        beforeTicks[slot(tick)] = enough ? (int) (tick - from) : 0;
+        beforeLate[slot(tick)] = enough ? lateness(player, from, tick, false) : VOID;
+    }
+
+    /**
+     * How far the ticks after {@code base} up to {@code end} fell behind it, or {@link #VOID}: a gap too long, or
+     * ({@code surely}) ticks that may have followed skipped ones.
+     */
+    private long lateness(PlayerContext player, long base, long end, boolean surely) {
+        long first = player.skipsTicks() ? base + 1 : base;
         long origin = offsets[slot(first)];
-        if (player.latency().serverPausedNanos(origin + base * KnockbackDelayChecks.TICK_NANOS, nanos) > 0L) {
-            // The server stood still (GC, a slow tick): it read the ticks late, not the client.
-            return;
-        }
         long last = origin;
         long late = Long.MIN_VALUE;
-        for (long t = first + 1; t <= tick; t++) {
+        for (long t = first + 1; t <= end; t++) {
             long offset = offsets[slot(t)];
-            if (offset - last + KnockbackDelayChecks.TICK_NANOS > GAP_MS * MS) {
-                return;
+            if (surely && !proven[slot(t)] || offset - last + KnockbackDelayChecks.TICK_NANOS > GAP_MS * MS) {
+                return VOID;
             }
             late = Math.max(late, offset - origin);
             last = offset;
+        }
+        return late;
+    }
+
+    private void finish(PlayerContext player, long base, boolean knockback, long nanos) {
+        long late = lateness(player, base, tick, true);
+        // The server stood still (GC, a slow tick): it read the ticks late, not the client.
+        if (late == VOID || player.latency().serverPausedNanos(arrival(base), nanos) > 0L) {
+            return;
         }
         boolean isLate = late > LATE_MS * MS;
         if (!knockback) {
             share.addReference(isLate);
         } else if (share.references() >= MIN_REFERENCES) {
             judged++;
-            share.judge(player, isLate, late, "ticks %.0fms behind their schedule after the knockback", "this late");
+            compare(player, base);
+            share.judge(player, isLate, mostlyAfter(), late, "ticks %.0fms behind their schedule after the knockback",
+                    "this late");
         }
+    }
+
+    private long arrival(long tick) {
+        return offsets[slot(tick)] + tick * KnockbackDelayChecks.TICK_NANOS;
+    }
+
+    /** As many ticks after the knockback as were measured before it. */
+    private void compare(PlayerContext player, long base) {
+        long before = beforeLate[slot(base)];
+        if (before == VOID) {
+            return;
+        }
+        boolean wasLate = before > LATE_MS * MS;
+        boolean isLate = lateness(player, base, base + beforeTicks[slot(base)], true) > LATE_MS * MS;
+        onlyAfter.add(isLate && !wasLate);
+        onlyBefore.add(wasLate && !isLate);
+    }
+
+    private boolean mostlyAfter() {
+        int after = onlyAfter.count();
+        return Chance.log10Binomial(after + onlyBefore.count(), after, 0.5D) <= MOSTLY_AFTER;
     }
 
     long judged() {

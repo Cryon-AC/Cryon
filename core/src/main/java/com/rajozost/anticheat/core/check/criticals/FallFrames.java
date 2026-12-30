@@ -16,6 +16,12 @@ final class FallFrames {
     static final double GRID_OFFSET = 0.2D;
     /** Longest frame (ms): the frame limit's lowest setting is 10 fps. Longer silences are held packets. */
     static final double MAX_FRAME_MS = 110.0D;
+    /**
+     * Longest frame (ms) of a computer too slow for that: 5 fps. Its ticks come together in every frame, and the frames
+     * are even: within {@link #SLOW_SPREAD} of one. Packets a lag cheat holds come at least twice as unevenly.
+     */
+    static final double SLOWEST_FRAME_MS = 210.0D;
+    static final double SLOW_SPREAD = 0.1D;
     /** How many deviations of the intervals a tick on time may come later than a frame. */
     static final double GRID_SIGMAS = 3.0D;
     /**
@@ -97,8 +103,8 @@ final class FallFrames {
         double frame = longSum / longs - low;
         double jitter = Math.sqrt(Math.max(0.0D, squares - shortSum * low - longSum * (low + frame)) / FRAME_TICKS);
         double multiple = low / frame;
-        if (frame <= MAX_FRAME_MS && jitter <= frame * GRID_SPREAD
-                && Math.abs(multiple - Math.rint(multiple)) <= GRID_OFFSET) {
+        double spreadLimit = frame <= MAX_FRAME_MS ? GRID_SPREAD : frame <= SLOWEST_FRAME_MS ? SLOW_SPREAD : 0.0D;
+        if (jitter <= frame * spreadLimit && Math.abs(multiple - Math.rint(multiple)) <= GRID_OFFSET) {
             return rise <= frame + GRID_SIGMAS * jitter;
         }
         double mean = (longSum + shortSum) / FRAME_TICKS;

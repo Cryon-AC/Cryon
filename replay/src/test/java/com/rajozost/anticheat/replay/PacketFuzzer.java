@@ -104,9 +104,9 @@ final class PacketFuzzer {
     private static final int FLYING = 2;
     private static final int ALLOW = 4;
     /** The recorded world: a stone floor (top at y 64) over x, z in [-R, R), air above up to y 70. */
-    private static final int R = 24;
+    static final int R = 24;
     /** The client turns back towards the spawn beyond this distance. */
-    private static final double ROAM = 14.0D;
+    static final double ROAM = 14.0D;
     private static final int MAX_PLACED = 48;
     private static final double BLOCK_REACH = 4.5D;
     private static final double ENTITY_REACH = 3.0D;
@@ -114,10 +114,10 @@ final class PacketFuzzer {
     /** 1.12 (protocol 335): no achievement packet when the inventory opens. */
     private static final int V1_12 = 335;
 
-    private static final int I_WALK = 0;
-    private static final int I_FIGHT = 1;
-    private static final int I_BUILD = 2;
-    private static final int I_DIG = 3;
+    static final int I_WALK = 0;
+    static final int I_FIGHT = 1;
+    static final int I_BUILD = 2;
+    static final int I_DIG = 3;
     private static final int I_BLOCK = 4;
     private static final int I_INVENTORY = 5;
     private static final int I_FLY = 6;
@@ -159,7 +159,7 @@ final class PacketFuzzer {
     final int[] counts = new int[KINDS.length];
 
     private final Random r;
-    private ConnectionEvents sink;
+    ConnectionEvents sink;
 
     // ---- the network: client packets on their way to the server (arrival order = send order, TCP) ----
     private static final int QUEUE = 1 << 12;
@@ -189,12 +189,12 @@ final class PacketFuzzer {
     private static final int D_SPAWN = 4;
     private static final int D_DESTROY = 5;
     private static final int D_POSLOOK = 6;
-    private static final int D_VELOCITY = 7;
+    static final int D_VELOCITY = 7;
     private static final int D_NEW_WORLD = 8;
     private static final int D_CHUNKS = 9;
     private static final int D_BLOCK = 10;
     private static final int D_DEATH = 11;
-    private static final int D_SLOT = 12;
+    static final int D_SLOT = 12;
     private static final int D_CONFIRM = 13;
     private static final int D_TURN = 14;
     private static final int D_FACE = 15;
@@ -257,10 +257,10 @@ final class PacketFuzzer {
     private short tx = -1;
     private int keepAliveId;
     /** The other player on the server, in 1/32 block; spawned or not. */
-    private int sx;
-    private int sy;
-    private int sz;
-    private boolean targetSpawned;
+    int sx;
+    int sy;
+    int sz;
+    boolean targetSpawned;
     /**
      * Deaths, respawns, world changes, chunks sent again and blocks another player changes, set before {@link #run}. Not
      * for 1.21.2-1.21.3, which tick (and sink) in a world without chunks.
@@ -292,16 +292,16 @@ final class PacketFuzzer {
     private long ny;
     private long nz;
     /** A packet of this server tick that the plugin closes with a transaction of its own. */
-    private boolean postTransaction;
+    boolean postTransaction;
     private int teleportId;
     private double wantAngle;
     private double wantDistance = 2.2D;
 
     // ---- the client ----
-    private final World world = new World();
-    private final PlayerPhysics p = new PlayerPhysics();
-    private float yaw;
-    private float pitch;
+    final World world = new World();
+    final PlayerPhysics p = new PlayerPhysics();
+    float yaw;
+    float pitch;
     /**
      * Where the client shows the other player at the end of each tick (x, y, z; null while it has none), if set before
      * {@link #run}.
@@ -310,7 +310,7 @@ final class PacketFuzzer {
     /** While the core reads a flying packet: which of {@link #shown} its tick ended with, -1 for one that ended none. */
     int shownAt = -1;
     /** {@code rotationYawHead} at tick start: the yaw sent at the end of the previous tick (T6). */
-    private float headYaw;
+    float headYaw;
     private float sentYaw;
     private float sentPitch;
     private double sentX = Double.NaN;
@@ -380,6 +380,14 @@ final class PacketFuzzer {
         BESIDE
     }
 
+    /** Kit PvP (1.8.9 only): what the hands hold and the server answers ({@link KitPlay}), or null. */
+    private KitPlay kit;
+
+    PacketFuzzer kit() {
+        kit = new KitPlay(this, seed);
+        return this;
+    }
+
     /** Turns on the many teleports; the client handles {@code answer} of them as that says (all unless it is VANILLA). */
     PacketFuzzer teleports(TeleportAnswer answer) {
         teleports = new Random(seed * 0x9E3779B97F4A7C15L + 77);
@@ -400,8 +408,8 @@ final class PacketFuzzer {
     private boolean keysUp;
     private float mouseStep;
     /** The other player as the client's release shows it. */
-    private boolean cTarget;
-    private final ClientEntityView target;
+    boolean cTarget;
+    final ClientEntityView target;
     /** What the server last said of its box, and the box it has: a scale is applied in the entity's own tick. */
     private double cTargetHeight = PlayerPhysics.HEIGHT;
     private float cTargetScale = 1.0F;
@@ -413,41 +421,41 @@ final class PacketFuzzer {
     private double blockReach = BLOCK_REACH;
     /** {@code BlockStatePredictionHandler.currentSequenceNr}. */
     private int predictions;
-    private int slot;
+    int slot;
     private int syncedSlot;
-    private int intent = I_WALK;
+    int intent = I_WALK;
     private int intentLeft = 40;
-    private int forward;
-    private int strafe;
-    private boolean jumpKey;
-    private boolean sneakKey;
-    private boolean sprintKey = true;
+    int forward;
+    int strafe;
+    boolean jumpKey;
+    boolean sneakKey;
+    boolean sprintKey = true;
     /** 1.21.2+ with {@link #keys}: the double tap of the forward key, whose presses the keys show. */
     private SprintTap tap;
     private boolean hitStopped;
     /** Ticks left of a W-tap (forward let go). */
     private int wTap;
-    private int leftLock;
-    private int rightDelay;
+    int leftLock;
+    int rightDelay;
     private int nextClick;
     private float clickMean;
     /**
      * The mouse is read once per frame (LWJGL fills its buffer in {@code Display.update}, GLFW in its poll), so a fresh
      * click is handled in the first tick of a frame, never in the ones that catch up behind it.
      */
-    private boolean firstOfFrame = true;
-    private boolean using;
+    boolean firstOfFrame = true;
+    boolean using;
     /** {@link #using} is the shield in the off hand. */
     private boolean shieldUp;
     private int useLeft;
-    private boolean digging;
+    boolean digging;
     private boolean digKey;
-    private int digX;
-    private int digY;
-    private int digZ;
-    private float digDamage;
+    int digX;
+    int digY;
+    int digZ;
+    float digDamage;
     /** The item {@code clickBlock} started with (currentItemHittingBlock): another one in hand is another target. */
-    private int digItem = Integer.MIN_VALUE;
+    int digItem = Integer.MIN_VALUE;
     /** Ticks the crosshair is held away from the dig target (key down), and by how much. */
     private int digAway;
     private float digAwayYaw;
@@ -479,23 +487,23 @@ final class PacketFuzzer {
     private boolean sprintsAtWalkSpeed;
     /** ViaVersion's SneakStorage. */
     private boolean viaSneaking;
-    private int blockHitDelay;
-    private boolean screen;
+    int blockHitDelay;
+    boolean screen;
     private int screenLeft;
     private int clickAction;
     private int nextWindowClick;
     private int windowStep;
-    private boolean allowFlying;
+    boolean allowFlying;
     private int flyLeft;
     private float aimNoiseYaw;
     private float aimNoisePitch;
-    private final int[] placedX = new int[MAX_PLACED];
-    private final int[] placedY = new int[MAX_PLACED];
-    private final int[] placedZ = new int[MAX_PLACED];
-    private int placed;
+    final int[] placedX = new int[MAX_PLACED];
+    final int[] placedY = new int[MAX_PLACED];
+    final int[] placedZ = new int[MAX_PLACED];
+    int placed;
     private final Vec3 look = new Vec3();
     private final Aabb box = new Aabb();
-    private final Hit hit = new Hit();
+    final Hit hit = new Hit();
 
     PacketFuzzer(long seed, Mode mode, int ticks, int protocol, boolean tickEnd, boolean fills, long namedAfter,
                  int server) {
@@ -659,8 +667,9 @@ final class PacketFuzzer {
         }
         // All of the chunks it loads (chunks), as a knockback carries the client past R now and then: a cell of them
         // left out reads as air, so past R + 2 only the blocks are named.
-        for (int x = -R - 2 >> 4 << 4; x < ((R + 1 >> 4) + 1) << 4 && !onModern; x++) {
-            for (int z = -R - 2 >> 4 << 4; z < ((R + 1 >> 4) + 1) << 4; z++) {
+        int size = kit == null ? R : 3 * R; // launched far
+        for (int x = -size - 2 >> 4 << 4; x < ((size + 1 >> 4) + 1) << 4 && !onModern; x++) {
+            for (int z = -size - 2 >> 4 << 4; z < ((size + 1 >> 4) + 1) << 4; z++) {
                 boolean near = x >= -R - 2 && x < R + 2 && z >= -R - 2 && z < R + 2;
                 for (int y = 62; y <= 70; y++) {
                     int state = world.state(x, y, z);
@@ -825,7 +834,10 @@ final class PacketFuzzer {
         if (teleports != null) {
             manyTeleports(t + 3);
         }
-        if (mode == Mode.VANILLA && r.nextInt(400) == 0 && !serverDead && chunksAt == 0) {
+        if (kit != null) {
+            kit.server.tick(t + 3);
+        }
+        if (mode == Mode.VANILLA && kit == null && r.nextInt(400) == 0 && !serverDead && chunksAt == 0) {
             // The other player hits us: an S12 (the client takes it as it comes, V1), bracketed by transactions as the
             // plugin's OutboundBridge writes them.
             double a = r.nextDouble() * Math.PI * 2.0D;
@@ -1330,7 +1342,7 @@ final class PacketFuzzer {
         }
     }
 
-    private void transaction(long t) {
+    void transaction(long t) {
         sink.serverTransaction(t, 0, tx, false);
         down(t, D_TX, tx, 0, 0, 0, 0);
         if (socket != null) {
@@ -1402,7 +1414,7 @@ final class PacketFuzzer {
 
     private static final int ROTATION_RELATIVE = 8 | 16;
 
-    private void teleport(long t, double x, double y, double z, float turn, float look, int flags) {
+    void teleport(long t, double x, double y, double z, float turn, float look, int flags) {
         sink.serverPlayerPosLook(t, x, y, z, turn, look, flags);
         count(K_TELEPORT);
         down(t, D_POSLOOK, (long) Float.floatToIntBits(look) << 8 | flags, x, y, z, turn);
@@ -1806,6 +1818,9 @@ final class PacketFuzzer {
                     }
                     break;
                 default:
+                    if (kit != null) {
+                        kit.receive(at, kind, a, b, c, d);
+                    }
                     break;
             }
         }
@@ -1839,8 +1854,11 @@ final class PacketFuzzer {
         cTargetScale = cTargetNextScale;
     }
 
+    private long tickAt;
+
     private void clientTick(long ct, int index) {
         long at = ct;
+        tickAt = ct;
         if (lateAnswer != null && --lateIn <= 0) {
             send(at, lateAnswer);
             lateAnswer = null;
@@ -1885,6 +1903,14 @@ final class PacketFuzzer {
         }
         // PlayerControllerMP.updateController, before the tick's keys: the slot chosen last tick goes out now.
         sync(at);
+        if (kit != null) {
+            kit.tick(at);
+            move(at);
+            tickTarget();
+            show();
+            headYaw = yaw;
+            return;
+        }
         chooseIntent(at);
         steer();
         hop();
@@ -2117,7 +2143,7 @@ final class PacketFuzzer {
         slot = want;
     }
 
-    private void sync(long at) {
+    void sync(long at) {
         if (slot != syncedSlot) {
             syncedSlot = slot;
             send(at, Pk.held(slot));
@@ -2146,7 +2172,7 @@ final class PacketFuzzer {
     }
 
     /** Keys and mouse for this tick. */
-    private void steer() {
+    void steer() {
         if (screen) {
             forward = 0;
             strafe = 0;
@@ -2256,6 +2282,9 @@ final class PacketFuzzer {
         if (goal) {
             wantYaw = (float) Math.toDegrees(Math.atan2(-gx, gz));
             forward = 1;
+        }
+        if (kit != null) {
+            wantPitch = kit.hands.pitch(wantPitch, tickAt);
         }
         // M5: whole mouse counts per tick, a share of the way with a cap.
         float stepDeg = mouseStep * 0.15F;
@@ -2457,7 +2486,7 @@ final class PacketFuzzer {
     }
 
     /** resetBlockRemoving: aborts, but keeps currentBlock and its item. */
-    private void resetBlockRemoving(long at) {
+    void resetBlockRemoving(long at) {
         if (digging) {
             digging = false;
             digDamage = 0.0F;
@@ -2466,12 +2495,12 @@ final class PacketFuzzer {
     }
 
     /** isHittingPosition: the crosshair is on currentBlock with the same item in hand, digging or not. */
-    private boolean hittingPosition() {
+    boolean hittingPosition() {
         return hit.x == digX && hit.y == digY && hit.z == digZ && heldItem() == digItem;
     }
 
     private int heldItem() {
-        return slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
+        return kit != null ? kit.held() : slot == 0 ? SWORD : slot == 1 ? DIRT_ID : 0;
     }
 
     /** The block dug out comes back where it was (a generator) with the attack key still down, and is dug again. */
@@ -2538,14 +2567,14 @@ final class PacketFuzzer {
     }
 
     /** A C07 with the platform's dig target for START and FINISH (the held item; dirt under it). */
-    private void dig(long at, int action, int x, int y, int z, int face, boolean target) {
+    void dig(long at, int action, int x, int y, int z, int face, boolean target) {
         Pk k = Pk.dig(action, x, y, z, face, target);
         k.blockId = world.state(x, y, z) >>> 4;
         k.itemId = heldItem();
         send(at, k);
     }
 
-    private void removePlaced(int x, int y, int z) {
+    void removePlaced(int x, int y, int z) {
         for (int i = 0; i < placed; i++) {
             if (placedX[i] == x && placedY[i] == y && placedZ[i] == z) {
                 placed--;
@@ -2616,18 +2645,18 @@ final class PacketFuzzer {
     }
 
     /** The click on the block of {@link #hit}. */
-    private void placeHit(long at, int item) {
+    void placeHit(long at, int item) {
         int cx = (int) ((float) (hit.hx - hit.x) * 16.0F);
         int cy = (int) ((float) (hit.hy - hit.y) * 16.0F);
         int cz = (int) ((float) (hit.hz - hit.z) * 16.0F);
         send(at, Pk.place(hit.x, hit.y, hit.z, hit.face, cx, cy, cz, item).point(hit));
     }
 
-    private static final int[] FACE_X = {0, 0, 0, 0, -1, 1};
-    private static final int[] FACE_Y = {-1, 1, 0, 0, 0, 0};
-    private static final int[] FACE_Z = {0, 0, -1, 1, 0, 0};
+    static final int[] FACE_X = {0, 0, 0, 0, -1, 1};
+    static final int[] FACE_Y = {-1, 1, 0, 0, 0, 0};
+    static final int[] FACE_Z = {0, 0, -1, 1, 0, 0};
 
-    private static boolean boxTouches(double x, double y, double z, int bx, int by, int bz) {
+    static boolean boxTouches(double x, double y, double z, int bx, int by, int bz) {
         double w = PlayerPhysics.HALF_WIDTH;
         return x + w > bx && x - w < bx + 1 && y + PlayerPhysics.HEIGHT > by && y < by + 1
                 && z + w > bz && z - w < bz + 1;
@@ -2707,17 +2736,22 @@ final class PacketFuzzer {
         boolean running = p.sprinting && !hitStopped;
         boolean tapped = keys && tap.tick(keep && !running, p.onGround, p.sneaking, slowed, sprintKey, keyForward,
                 keyForward * (slowed ? 0.2F : 1.0F) * (p.sneaking ? 0.3F : 1.0F));
-        boolean sprint = keep && (running || sprintKey || tapped);
+        boolean sprint = kit != null ? kit.sprint(keyForward, keySneak, wall)
+                : keep && (running || sprintKey || tapped);
         hitStopped = false;
         p.yaw = yaw;
-        p.airSprinting = p.sprinting;
+        if (kit == null) {
+            p.airSprinting = p.sprinting;
+        }
         p.sprinting = sprint;
         p.sneaking = keySneak;
         if (modern) {
             p.crouched = crouchedPose;
         }
         sprintsAtWalkSpeed &= sprint;
-        p.moveSpeed = (float) (0.10000000149011612D * (sprint && !sprintsAtWalkSpeed ? 1.3000000119209290D : 1.0D));
+        if (kit == null) {
+            p.moveSpeed = (float) (0.10000000149011612D * (sprint && !sprintsAtWalkSpeed ? 1.3000000119209290D : 1.0D));
+        }
         p.tick(world, keyForward, keyStrafe, keyJump, slowed);
         if (modern) {
             p.endPose(world);
@@ -2812,7 +2846,7 @@ final class PacketFuzzer {
         double hz;
     }
 
-    private void mouseOver(double ex, double ey, double ez, float lookYaw, float lookPitch) {
+    void mouseOver(double ex, double ey, double ez, float lookYaw, float lookPitch) {
         if (Protocols.lookFormula(protocol) == LookVector.FORMULA_LEGACY) {
             LookVector.vanilla(lookYaw, lookPitch, look);
         } else {
@@ -3476,7 +3510,7 @@ final class PacketFuzzer {
 
     private long upSentLast;
 
-    private void send(long sentAt, Pk k) {
+    void send(long sentAt, Pk k) {
         if (k.type == Pk.FLY) {
             if (k.b1) {
                 viaX = k.x;
@@ -3616,6 +3650,9 @@ final class PacketFuzzer {
         if (onModern && writeModern(k, t)) {
             return;
         }
+        if (kit != null) {
+            kit.server.arrived(k);
+        }
         switch (k.type) {
             case Pk.FLY:
                 if (bridgeStops(k)) {
@@ -3664,8 +3701,12 @@ final class PacketFuzzer {
                 break;
             case Pk.USE:
                 sink.clientRawFields(t, ConnectionEvents.RAW_PLACE, ConnectionEvents.PLACE_FACE_USE_ITEM, -1, -1, -1, 0);
-                sink.traceUsedItem(t, k.itemId, 0);
-                sink.traceItemUse(t, k.b);
+                if (kit != null) {
+                    kit.server.beforeUse(sink, t, k);
+                } else {
+                    sink.traceUsedItem(t, k.itemId, 0);
+                    sink.traceItemUse(t, k.b);
+                }
                 sink.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
                 count(K_USE);
                 break;
@@ -3910,7 +3951,7 @@ final class PacketFuzzer {
     }
 
     /** A server packet on its way to the client. */
-    private void down(long t, int kind, long a, double b, double c, double d, float yawArg) {
+    void down(long t, int kind, long a, double b, double c, double d, float yawArg) {
         long arrive = Math.max(t + downBase + (downJitter > 0 ? (long) (r.nextDouble() * downJitter) : 0L),
                 downLast + 1);
         if (mode == Mode.VANILLA && arrive > downStallUntil && r.nextInt(rough ? 20_000 / ROUGH : 20_000) == 0) {

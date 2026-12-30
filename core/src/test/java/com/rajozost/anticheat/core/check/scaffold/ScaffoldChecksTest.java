@@ -243,6 +243,27 @@ class ScaffoldChecksTest {
         assertEquals(0, checks.violations(CheckType.SCAFFOLD_D));
     }
 
+    /** At 10 fps two ticks share a frame and its look: to a block and back is two steps, however smooth the hand. */
+    @Test
+    void aFlickAtTenFramesASecondIsNotJudgedByScaffoldD() {
+        for (int i = 0; i < 6; i++) {
+            for (int k = 0; k < 5; k++) {
+                frame(0.0F, 50.0F + 0.1F * i);
+            }
+            frame(25.0F, 60.0F);
+            clickFloor(25.0F, 60.0F);
+        }
+        frame(0.0F, 50.0F);
+        frame(0.0F, 50.0F);
+        assertEquals(0, checks.failures(CheckType.SCAFFOLD_D));
+    }
+
+    private void frame(float yaw, float pitch) {
+        flying(yaw, pitch);
+        player.clientFlying(t + MS, false, 0, 0, 0, false, 0, 0, true);
+        t += 50 * MS;
+    }
+
     @Test
     void smoothTurnToTheBlockPasses() {
         // A hand never retraces its looks to the float (ScaffoldI): a slow drift of 0.01 deg per tick.

@@ -41,6 +41,20 @@ class TeleportHandlingTest {
         assertEquals(AttackResult.Status.OK, statuses.get(0));
     }
 
+    /** A tick without a look has the one the last tick reported: the hand moved back what the teleport turned. */
+    @Test
+    void aTickWithoutALookAfterATeleportThatTurned() {
+        ctx.clientFlying(1, true, 0.5, 64, 0.5, true, 30F, 10F, true);
+        ctx.serverPlayerPosLook(2, 3, 65, 3, 30.5F, 10F, 0);
+        ctx.serverTransaction(2, 0, (short) -1, false);
+        ctx.clientFlying(3, true, 3, 65, 3, true, 30.5F, 10F, false);
+        assertEquals(30.5F, ctx.self().yaw());
+        ctx.clientTransaction(4, 0, (short) -1, true);
+        ctx.clientFlying(5, true, 3, 65, 3.1, false, 0F, 0F, false);
+        assertEquals(30F, ctx.self().yaw());
+        assertEquals(10F, ctx.self().pitch());
+    }
+
     @Test
     void teleportAnsweredBeforeLaterTransactionAck() {
         ctx.serverTransaction(0, 0, (short) -10, false);

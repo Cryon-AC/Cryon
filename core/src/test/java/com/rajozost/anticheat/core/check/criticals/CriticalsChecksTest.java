@@ -98,6 +98,23 @@ class CriticalsChecksTest {
         }
     }
 
+    /** A computer below the frame limit's 10 fps runs two to four ticks a frame (packet fuzzer, kits seed 12002721). */
+    @Test
+    void slowestComputersPassC() {
+        for (double fps = 5.0D; fps < 10.0D; fps += 0.4D) {
+            for (int jitter : new int[]{1, 8}) {
+                for (int seed = 0; seed < 8; seed++) {
+                    Result legit = simulate(1.0D, 0, seed, fps, jitter, seed % 4 != 0);
+                    assertEquals(0, legit.checks.violations(CheckType.CRITICALS_C),
+                            fps + " fps, jitter " + jitter + ": " + legit);
+                }
+            }
+            // A slow timer later than such a frame still fails.
+            Result slow = simulate(0.6D, 250, 3, fps, 1, true);
+            assertTrue(slow.checks.violations(CheckType.CRITICALS_C) > 0, fps + " fps: " + slow);
+        }
+    }
+
     /** A shaky line blurs the frames in the tick intervals (packet fuzzer seed 5000404: 32 fps). */
     @Test
     void lowFrameRatesOnAShakyLinePassC() {
