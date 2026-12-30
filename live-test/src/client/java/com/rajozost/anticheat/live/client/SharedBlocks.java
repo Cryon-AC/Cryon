@@ -19,8 +19,9 @@ import java.util.function.Predicate;
 final class SharedBlocks implements BlockStates {
 
     private static final String READER = "com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader";
-    /** {@code ServerBlockReader} asks for the client's classes by name. */
-    static final String[] LOADED_WITH_THE_CLIENT = {READER, READER + "$Changed"};
+    /** {@code ServerBlockReader} asks for the client's classes by name, and a server's older names through the other. */
+    static final String[] LOADED_WITH_THE_CLIENT = {READER, READER + "$Changed",
+            "com.rajozost.anticheat.spigot.engine.modern.ServerNames"};
 
     private final Reach reach;
     private final BlockTable table;

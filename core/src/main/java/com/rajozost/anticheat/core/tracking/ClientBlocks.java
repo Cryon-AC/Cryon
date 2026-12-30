@@ -455,6 +455,11 @@ public final class ClientBlocks {
         return guessed;
     }
 
+    private boolean sameStand(int a, int b) {
+        return actionStood[3 * a] == actionStood[3 * b] && actionStood[3 * a + 1] == actionStood[3 * b + 1]
+                && actionStood[3 * a + 2] == actionStood[3 * b + 2];
+    }
+
     private int look(int x, int y, int z, int now, boolean unsent, long answered, long tick, boolean remember) {
         found.clear();
         long columnSince = Long.MIN_VALUE;
@@ -498,17 +503,22 @@ public final class ClientBlocks {
     /**
      * Where the client may have gone back to by the tick without a word of the server's: once it has the answer to an own
      * change and the block that it restores collides with its player, it puts the player where that stood as it made the
-     * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first; returns how
-     * many. Not what it surely did before a packet that had answered {@code since}: that one tells of it.
+     * change ({@code ClientLevel.syncBlockState}). Three numbers each into {@code out}, the latest first, as far as they
+     * fit; returns how many there are: after the server hung, all that it changed meanwhile. Not what it surely did
+     * before a packet that had answered {@code since}: that one tells of it.
      */
     public synchronized int returns(long since, long answered, long tick, double[] out) {
         int n = 0;
-        for (int i = actions - 1; i >= 0 && 3 * n < out.length; i--) {
+        int before = -1;
+        for (int i = actions - 1; i >= 0; i--) {
             int a = firstAction + i & MAX_ACTIONS - 1;
-            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered) && (n == 0
-                    || out[3 * n - 3] != actionStood[3 * a] || out[3 * n - 2] != actionStood[3 * a + 1]
-                    || out[3 * n - 1] != actionStood[3 * a + 2])) {
-                System.arraycopy(actionStood, 3 * a, out, 3 * n++, 3);
+            if (actionY[a] != NOWHERE && actionNanos[a] < tick && goesBack(i, since, answered)
+                    && (before < 0 || !sameStand(a, before))) {
+                if (3 * n < out.length) {
+                    System.arraycopy(actionStood, 3 * a, out, 3 * n, 3);
+                }
+                before = a;
+                n++;
             }
         }
         return n;

@@ -143,7 +143,7 @@ public final class ClickPointChecks extends CheckFamily
 
     /** What the client sees, null where nobody follows it (a replay): it may put its player back ({@link #fromBefore}). */
     private final ClientBlocks client;
-    private final double[] back = new double[3 * 8];
+    private double[] back = new double[3 * 8];
 
     public ClickPointChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         this(config, sink, null);
@@ -344,7 +344,12 @@ public final class ClickPointChecks extends CheckFamily
      * server refused a block, and what stood there before collides with the player ({@link ClientBlocks#returns}).
      */
     private boolean fromBefore(PlayerContext player, int i, float yaw, float pitch, long nanos) {
-        int n = client == null ? 0 : client.returns(Long.MIN_VALUE, player.latency().ackedSequence(), nanos, back);
+        long acked = player.latency().ackedSequence();
+        int n = client == null ? 0 : client.returns(Long.MIN_VALUE, acked, nanos, back);
+        while (3 * n > back.length) {
+            back = new double[3 * n];
+            n = client.returns(Long.MIN_VALUE, acked, nanos, back);
+        }
         if (n == 0) {
             return false;
         }

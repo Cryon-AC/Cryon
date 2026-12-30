@@ -10,8 +10,12 @@ import java.util.UUID;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.sight.BlockView;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.tracking.ClientWorld;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import org.junit.jupiter.api.Test;
 
@@ -144,5 +148,85 @@ class PutBackPhaseTest {
             }
             assertEquals("{}", flags.toString(), protocol + "");
         }
+    }
+
+    /** A modern server with a stone floor, on which only what the client places changes: {@code placed}. */
+    private static final class Hanging implements ClientBlocks.World {
+        boolean placed;
+
+        @Override
+        public int state(int x, int y, int z) {
+            return y < 1 || placed && x == 0 && y == 1 && z == 0 ? BlockTable.FIRST : 0;
+        }
+
+        @Override
+        public boolean unsent(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public boolean breaks(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public int block(int x, int y, int z) {
+            return 0;
+        }
+
+        @Override
+        public int handled() {
+            return -1;
+        }
+    }
+
+    /**
+     * The server hangs while the client places 30 blocks from 30 places. It refuses the first, which puts the client back
+     * to where it stood then: inside the second, which it places beside that.
+     */
+    @Test
+    void putBackIntoWhatItPlacedWhileTheServerHung() {
+        BlockTable.Builder stone = new BlockTable.Builder();
+        double[] cube = {0, 0, 0, 1, 1, 1};
+        stone.add(cube, cube, 0.6F, 1F, 1F, 0, 0);
+        BlockTable table = stone.build();
+        Map<String, Integer> flags = new TreeMap<>();
+        PhaseChecks phase = new PhaseChecks(CheckConfig::defaults, v -> flags.merge(v.detail, 1, Integer::sum));
+        PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
+        long nanos = 1_000_000_000L;
+        player.serverVersion(nanos, Protocols.V1_21);
+        player.clientVersion(nanos, Protocols.V1_21);
+        player.addTickListener(phase);
+        player.serverJoinGame(nanos, 1);
+        Hanging server = new Hanging();
+        ClientBlocks blocks = new ClientBlocks(table);
+        ClientWorld client = new ClientWorld(table, server).of(blocks, Protocols.V1_21);
+        short ping = -1;
+        for (int i = 0; i < 3; i++) {
+            player.serverTransaction(nanos, 0, ping, false);
+            player.clientTransaction(nanos, 0, ping--, true);
+            player.clientFlying(nanos += 50_000_000L, true, 1.2D, 1.0D, 0.5D, false, 0.0F, 0.0F, true);
+        }
+        double x = 1.2D;
+        for (int i = 0; i < 30; i++) {
+            blocks.stands(x, 1.0D, 0.5D);
+            boolean second = i == 5;
+            blocks.act(ClientBlocks.MAYBE, second ? 0 : 1 + i, 1, second ? 0 : 1, 0, BlockTable.FIRST, i, nanos + 1L,
+                    player.latency().ackedSequence(), player.latency().sentSequence());
+            x += 0.1D;
+            player.clientFlying(nanos += 50_000_000L, true, x, 1.0D, 0.5D, false, 0.0F, 0.0F, true);
+        }
+        server.placed = true;
+        blocks.sent(0, 1, 0, BlockTable.FIRST, player.latency().sentSequence());
+        blocks.answered(29, player.latency().sentSequence());
+        player.serverTransaction(nanos, 0, ping, false);
+        player.clientTransaction(nanos, 0, ping, true);
+        for (int i = 0; i < 4; i++) {
+            player.clientFlying(nanos += 50_000_000L, true, 1.21D + 0.03D * i, 1.0D, 0.5D, false, 0.0F, 0.0F, true);
+        }
+        blocks.settle(server, player.latency().ackedSequence(), true, Long.MAX_VALUE);
+        phase.drain(client, client, false);
+        assertEquals("{}", flags.toString());
+        assertTrue(phase.judged() > 25L, "judged " + phase.judged());
     }
 }

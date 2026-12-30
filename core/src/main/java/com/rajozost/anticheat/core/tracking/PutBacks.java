@@ -13,7 +13,8 @@ import com.rajozost.anticheat.core.self.SelfState;
  */
 public final class PutBacks {
 
-    private static final int SIZE = 16;
+    /** As many blocks as a player changes while the server hangs for some seconds: it answers them all at once. */
+    private static final int SIZE = 64;
     /**
      * The transactions the client has answered since the action when none of its answers can be left: the server handles
      * it in its next tick, ViaVersion answers two ticks after that, a proxy somewhere in between.

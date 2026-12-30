@@ -49,7 +49,7 @@ public final class BlockClickChecks extends CheckFamily implements PlayerContext
 
     private final BlockClicks clicks = new BlockClicks();
     private final ClickRay ray = new ClickRay();
-    private final double[] backs = new double[3 * BACKS];
+    private double[] backs = new double[3 * BACKS];
     private final Vec3 look = new Vec3();
     private volatile long judged;
 
@@ -166,6 +166,10 @@ public final class BlockClickChecks extends CheckFamily implements PlayerContext
     /** The click as seen from where a refused dig or block may have put the player back before the tick. */
     private int fromBefore(ClientWorld world, BlockClick c, int verdict) {
         int n = world.returns(c.lastAcked, backs);
+        while (3 * n > backs.length) {
+            backs = new double[3 * n];
+            n = world.returns(c.lastAcked, backs);
+        }
         if (n > 0) {
             ray.of(world, c, c.backSlack);
         }

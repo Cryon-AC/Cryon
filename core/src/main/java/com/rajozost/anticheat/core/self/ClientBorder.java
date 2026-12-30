@@ -14,8 +14,9 @@ package com.rajozost.anticheat.core.self;
  * are handled at its start), so the diameter is known as a range, exact while still. A packet the client may or may
  * not have handled (its transaction answered up to the one written just before it) gives the range of both.
  *
- * <p>{@link #tick} runs on the connection's netty thread for every client tick, in order, and keeps the border of the
- * last {@value #RING} ticks; {@link #at} reads it on the main thread by the tick's flying packet time. Not known
+ * <p>{@link #tick} runs on the connection's netty thread for every client tick, in order, and keeps the
+ * last {@value #RING} borders that differ (while it moves, one a tick), each with the ticks it held for; {@link #at}
+ * reads them on the main thread by the tick's flying packet time, however late that thread comes. Not known
  * (the platform keeps its own fallback): before the first {@code INITIALIZE} after a join the session saw, after
  * too many packets at once, or for a tick too old.
  */
@@ -46,7 +47,7 @@ public final class ClientBorder {
     static final double UNSENT = 0.03D;
     /** Border packets the client may not have handled yet; beyond, the oldest merge (and the border is not known). */
     static final int MAX_PENDING = 16;
-    /** Ticks kept for {@link #at}. */
+    /** Borders kept for {@link #at}: a border that stands still is one, for as long as it does. */
     public static final int RING = 32;
 
     private static final int HAS_CENTER = 1;
@@ -96,8 +97,9 @@ public final class ClientBorder {
     /** A respawn written after this transaction gives a new player entity (flag false) once handled. */
     private long respawnSeq = Long.MIN_VALUE;
 
-    // ---- per tick, read by the main thread (lock held) ----
-    private final long[] rNanos = new long[RING];
+    // ---- ticks in a row with the same border, read by the main thread (lock held) ----
+    private final long[] rFirst = new long[RING];
+    private final long[] rLast = new long[RING];
     private final byte[] rInside = new byte[RING];
     private final double[] rBounds = new double[RING * 8];
     private int rNext;
@@ -249,37 +251,54 @@ public final class ClientBorder {
             flag = FLAG_IN;
             respawnSeq = Long.MIN_VALUE;
         }
-        int slot = rNext;
-        rNext = (rNext + 1) % RING;
-        if (rCount < RING) {
-            rCount++;
-        }
-        rNanos[slot] = nanos;
-        if (noBorder) {
-            rInside[slot] = OUTSIDE;
-            return;
-        }
+        keep(nanos, noBorder ? OUTSIDE : insideAt(nanos, ackedSequence, hasPosition, x, z));
+    }
+
+    /** What {@link #at} gives for the tick at {@code nanos}, with the bounds in {@link #u}; and the client's flag after it. */
+    private int insideAt(long nanos, long ackedSequence, boolean hasPosition, double x, double z) {
         if (!bounds(nanos, ackedSequence)) {
-            rInside[slot] = NOT_KNOWN;
             flag = FLAG_UNKNOWN;
-            return;
+            return NOT_KNOWN;
         }
-        System.arraycopy(u, 0, rBounds, slot * 8, 8);
         int inside;
         if (!hasPosition || respawnSeq == ackedSequence) {
             // No position yet, or the old player entity's flag or the new one's (false).
             inside = EITHER;
-        } else if (flag == FLAG_OUT) {
-            inside = test(x, z, 1.0D);
-        } else if (flag == FLAG_IN) {
-            inside = test(x, z, -1.0D);
+        } else if (flag != FLAG_UNKNOWN) {
+            inside = test(x, z, flag == FLAG_OUT ? 1.0D : -1.0D);
         } else {
-            int shrunk = test(x, z, 1.0D);
-            int grown = test(x, z, -1.0D);
-            inside = shrunk == INSIDE ? INSIDE : grown == OUTSIDE ? OUTSIDE : EITHER;
+            inside = test(x, z, 1.0D) == INSIDE ? INSIDE : test(x, z, -1.0D) == OUTSIDE ? OUTSIDE : EITHER;
         }
         flag = inside == INSIDE ? FLAG_IN : inside == OUTSIDE ? FLAG_OUT : FLAG_UNKNOWN;
-        rInside[slot] = (byte) inside;
+        return inside;
+    }
+
+    /** One more tick of the newest border, or the first of another. */
+    private void keep(long nanos, int inside) {
+        int newest = (rNext - 1 + RING) % RING;
+        if (rCount > 0 && rInside[newest] == inside && (!hasBounds(inside) || sameBounds(newest))) {
+            rLast[newest] = nanos;
+            return;
+        }
+        rFirst[rNext] = nanos;
+        rLast[rNext] = nanos;
+        rInside[rNext] = (byte) inside;
+        System.arraycopy(u, 0, rBounds, rNext * 8, 8);
+        rNext = (rNext + 1) % RING;
+        rCount = Math.min(rCount + 1, RING);
+    }
+
+    private static boolean hasBounds(int inside) {
+        return inside != OUTSIDE && inside != NOT_KNOWN;
+    }
+
+    private boolean sameBounds(int slot) {
+        for (int i = 0; i < 8; i++) {
+            if (rBounds[slot * 8 + i] != u[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -434,9 +453,12 @@ public final class ClientBorder {
     public synchronized int at(long tickNanos, double[] bounds) {
         for (int n = 1; n <= rCount; n++) {
             int i = (rNext - n + RING) % RING;
-            if (rNanos[i] == tickNanos) {
+            if (rLast[i] < tickNanos) {
+                return NOT_KNOWN;
+            }
+            if (rFirst[i] <= tickNanos) {
                 int inside = rInside[i];
-                if (inside != OUTSIDE && inside != NOT_KNOWN) {
+                if (hasBounds(inside)) {
                     System.arraycopy(rBounds, i * 8, bounds, 0, 8);
                 }
                 return inside;

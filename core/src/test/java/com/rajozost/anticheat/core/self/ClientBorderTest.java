@@ -138,11 +138,41 @@ class ClientBorderTest {
         now += 50 * MS;
         border.tick(now, 6, true, 0, 0, true);
         assertEquals(ClientBorder.OUTSIDE, border.at(now, bounds));
+    }
+
+    /** The main thread hung: it asks for ticks of seconds ago. */
+    @Test
+    void aBorderThatStandsStillIsKnownForEveryTickOfALongHang() {
+        initialize(0.5, 0.5, 100, 5);
+        tick(6, 0, 0);
+        long first = now;
+        for (int k = 0; k < 20 * ClientBorder.RING; k++) {
+            tick(6 + k, 0, 0);
+        }
+        long last = now;
+        border.border(ClientBorder.SET_SIZE, 0, 0, 60, 60, 0L, SIZE, 1000, now);
+        assertEquals(ClientBorder.INSIDE, tick(1001, 0, 0));
+        assertArrayEquals(exact(-29.5, 30.5, -29.5, 30.5), bounds);
+        for (long at = first; at <= last; at += 50 * MS) {
+            assertEquals(ClientBorder.INSIDE, border.at(at, bounds));
+            assertArrayEquals(exact(-49.5, 50.5, -49.5, 50.5), bounds);
+        }
+        assertEquals(ClientBorder.NOT_KNOWN, border.at(first - 1, bounds));
+        assertEquals(ClientBorder.NOT_KNOWN, border.at(last + 1, bounds));
+        assertEquals(ClientBorder.NOT_KNOWN, border.at(now + 1, bounds));
+    }
+
+    @Test
+    void ofABorderThatMovesTheOldestTicksAreForgotten() {
+        initialize(0.5, 0.5, 100, 5);
+        border.border(ClientBorder.LERP_SIZE, 0, 0, 100, 50, 60_000L, SIZE, 5, now);
+        tick(6, 0, 0);
         long old = now;
         for (int k = 0; k < ClientBorder.RING; k++) {
             tick(6, 0, 0);
         }
         assertEquals(ClientBorder.NOT_KNOWN, border.at(old, bounds));
+        assertEquals(ClientBorder.INSIDE, border.at(old + 50 * MS, bounds));
     }
 
     @Test
