@@ -1635,9 +1635,10 @@ public final class NetworkSimulation {
             if (rests || !readsMouse && !cfg.lagRangeHits) {
                 // The crosshair stays where it was: it crosses the box's front face at this x. A mouse turns it once a
                 // frame, an aura in every tick.
-                double at = -Math.tan(Math.toRadians(yaw)) * (dz - 0.3D);
+                double eye = stepped ? cfg.stepBlocks : 0.0D;
+                double at = eye - Math.tan(Math.toRadians(yaw)) * (dz - 0.3D);
                 inReach = rise <= 0.0D && Math.abs(at - dx) < 0.29D
-                        && Math.sqrt(at * at + (dz - 0.3D) * (dz - 0.3D)) / Math.cos(Math.toRadians(pitch)) < cfg.attackReach;
+                        && Math.sqrt((at - eye) * (at - eye) + (dz - 0.3D) * (dz - 0.3D)) / Math.cos(Math.toRadians(pitch)) < cfg.attackReach;
             } else if (rise <= 0.0D) {
                 double dy = 0.9D - 1.62D;
                 yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
