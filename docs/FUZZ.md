@@ -196,7 +196,7 @@ Kit PvP (`KNOWN_KITS`), over 4,000 seeds (133 hours; half of them on slow comput
 | Check | Seeds | Why |
 |---|---|---|
 | AutoPotB | 13 (0 confirmed) | the fuzzer's mouse turns back within one tick at full speed; a hand slows down first |
-| BlinkF | 15 (1 confirmed) | only with eight times as many lost segments: several of 0.55-0.8 s within half a minute |
+| BlinkF | 15 (2 confirmed) | only with eight times as many lost segments: several of 0.55-0.8 s within half a minute |
 | KnockbackDelayB, TickBaseB | 1 each (0 confirmed) | hitches at 20 fps; 6 fps on a jittery line |
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
