@@ -12,9 +12,9 @@ import com.rajozost.anticheat.core.util.Angles;
  * angle the opponent moved in tick k and all the player knew before it. The coefficient of that move is the answer to
  * what was new in it, and its t value how surely it is not zero. Who foresees a move (the rhythm of a strafe) turns
  * before it as much as after it, so the t value for the ticks just before is subtracted. Every {@value #WINDOW} rows
- * give two scores, each about normal for a hand; the sum of the last 1 to {@value RunningScore#KEPT} over the square root of
- * their number fails above {@code margin}: a strong assist in one window, a weak one in a longer fight. See {@code
- * docs/checks/aim.md}. 18 KB from the first fight tick, four 14 x 14 solves per window.
+ * ({@link ReflexFit}) give two scores, each about normal for a hand; their {@link RunningScore} fails above {@code
+ * margin}: a strong assist in one window, a weak one in a longer fight. See {@code docs/checks/aim.md}. 18 KB from the
+ * first fight tick, four 14 x 14 solves per window.
  */
 final class ReflexCheck {
 
@@ -31,7 +31,7 @@ final class ReflexCheck {
      * A hand that foresees a move turns most in tick k itself and half as surely in tick k - 1: what tick k - 1 shows
      * counts this many times against the turn of tick k. An aura turns in tick k alone.
      */
-    private static final double FORESIGHT = 3.0D;
+    static final double FORESIGHT = 3.0D;
     /** The in-tick score is this much stricter: a hand's scatters less (at most 2.5 in 37 hours, the later one 3.9). */
     private static final double IN_TICK = 1.25D;
     private static final double MOST = 5.0D;
@@ -39,7 +39,7 @@ final class ReflexCheck {
 
     private final SubCheck check;
 
-    private final ReflexFit fit = new ReflexFit(WINDOW, MAX_ERROR, MAX_TURN, MAX_MOVE);
+    private final ReflexFit fit = new ReflexFit(WINDOW, 2, MAX_ERROR, MAX_TURN, MAX_MOVE);
 
     /** For the turn after the move's tick, and for the turn in it. */
     private final RunningScore after = new RunningScore();

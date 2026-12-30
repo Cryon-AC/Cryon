@@ -44,7 +44,7 @@ legit-drop4-alfa.actrace	legit	-	vs delta002, Clumsy Drop 4% only, 191 hits; Bac
 legit-lag75-alfa-02.actrace	legit	-	vs delta002, Clumsy Lag 75 (~180 ms), 249 hits
 legit-lag75-delta002-02.actrace	legit	-	the opponent's side of the same fight, ~173 ms, 314 hits
 legit-drop4-delta002.actrace	legit	-	vs alfa, Clumsy Drop 4% only, 482 hits
-aimassist-vape-adaptive-closest.actrace	pending	-	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
+aimassist-vape-adaptive-closest.actrace	cheat	AimP	Vape v4 Aim Assist only (Adaptive, speed 10/10, target area Closest), 186 hits; whole mouse steps; once failed ReachB (nearest point measured to the tight box)
 killaura-vape-angle25-aimassist.actrace	cheat	HitboxA,AutoClickerD	Vape v4 KillAura max angle 25, range 3, plus Aim Assist Adaptive 10/10, 517 hits
 backtrack-drip-delay100-alfa-03.actrace	cheat	BacktrackA	Drip Backtrack, Delay 100, range 3.0-6.0 (assumed), custom KB, 691 hits over 143 s; holds of 76-90 ms on a 15 ms floor, also out of combat
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA	same as -03 with a more vanilla-like KB, 276 hits over 59 s; holds of 74-85 ms

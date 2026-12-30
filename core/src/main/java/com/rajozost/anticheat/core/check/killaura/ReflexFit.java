@@ -11,16 +11,17 @@ final class ReflexFit {
 
     /** Least squares of the opponent's moves (degrees squared) per row left after what was foreseeable. */
     static final double MIN_NEWS = 0.125D;
-    /** Ticks a row reaches back and forth from its tick k. */
+    /** Ticks a row reaches back from its tick k. */
     private static final int BACK = 5;
-    private static final int AHEAD = 2;
-    /** The next tick's row reaches this many ticks back. */
-    private static final int UNSEEN = BACK + AHEAD;
     /** The opponent's move, a constant, 3 turns, 4 earlier moves, 4 ticks of own walking, an older aim error. */
     private static final int TERMS = 14;
     private static final double RIDGE = 1.0e-3D;
 
     private final int window;
+    /** Ticks a row reaches past its tick k. */
+    private final int ahead;
+    /** The next tick's row reaches this many ticks back. */
+    private final int unseen;
     /** Fight ticks after which a window that is not full is closed, and the fewest rows it is judged with then. */
     private final int most;
     private final int least;
@@ -48,9 +49,14 @@ final class ReflexFit {
     private double coefficient;
     private double deviation;
 
-    /** {@code window}: rows judged together; the largest error, turn and move (degrees) a row may have. */
-    ReflexFit(int window, float maxError, float maxTurn, float maxMove) {
+    /**
+     * {@code window}: rows judged together; {@code ahead}: ticks after a move in which an answer is looked for; the
+     * largest error, turn and move (degrees) a row may have.
+     */
+    ReflexFit(int window, int ahead, float maxError, float maxTurn, float maxMove) {
         this.window = window;
+        this.ahead = ahead;
+        unseen = BACK + ahead;
         this.maxError = maxError;
         this.maxTurn = maxTurn;
         this.maxMove = maxMove;
@@ -76,7 +82,7 @@ final class ReflexFit {
         if (turn == null) {
             allocate();
         }
-        if (ticks - UNSEEN - kept() >= UNSEEN) {
+        if (ticks - unseen - kept() >= unseen) {
             compact(kept());
         }
         int i = ticks++;
@@ -89,27 +95,27 @@ final class ReflexFit {
         near[i] = inRange;
         exact[i] = sure;
         // The run's first tick has no turn.
-        if (run > BACK + AHEAD + 1 && usable(i - AHEAD)) {
-            rows[rowCount++] = (short) (i - AHEAD);
+        if (run > unseen + 1 && usable(i - ahead)) {
+            rows[rowCount++] = (short) (i - ahead);
         }
         return rowCount == window || ticks == most;
     }
 
     /** The first tick no row so far reaches. */
     private int kept() {
-        return rowCount == 0 ? 0 : rows[rowCount - 1] + AHEAD + 1;
+        return rowCount == 0 ? 0 : rows[rowCount - 1] + ahead + 1;
     }
 
     /** Drops the ticks from {@code to} on that no row reaches and none to come will: a window is rows, not time. */
     private void compact(int to) {
-        int from = ticks - UNSEEN;
-        System.arraycopy(turn, from, turn, to, UNSEEN);
-        System.arraycopy(move, from, move, to, UNSEEN);
-        System.arraycopy(own, from, own, to, UNSEEN);
-        System.arraycopy(error, from, error, to, UNSEEN);
-        System.arraycopy(near, from, near, to, UNSEEN);
-        System.arraycopy(exact, from, exact, to, UNSEEN);
-        ticks = to + UNSEEN;
+        int from = ticks - unseen;
+        System.arraycopy(turn, from, turn, to, unseen);
+        System.arraycopy(move, from, move, to, unseen);
+        System.arraycopy(own, from, own, to, unseen);
+        System.arraycopy(error, from, error, to, unseen);
+        System.arraycopy(near, from, near, to, unseen);
+        System.arraycopy(exact, from, exact, to, unseen);
+        ticks = to + unseen;
     }
 
     /** Enough rows to judge a window that ran out of ticks. */
@@ -140,17 +146,22 @@ final class ReflexFit {
         if (!near[k] || Math.abs(error[k]) > maxError || Math.abs(move[k]) > maxMove) {
             return false;
         }
-        for (int j = k - BACK; j <= k + AHEAD; j++) {
+        for (int j = k - BACK; j <= k + ahead; j++) {
             if (Math.abs(turn[j]) > maxTurn) {
                 return false;
             }
         }
-        return exact[k - 2] && exact[k - 1] && exact[k] && exact[k + 1];
+        for (int j = k - 2; j < k + ahead; j++) {
+            if (!exact[j]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
      * The t value (its standard error robust to unequal noise) of the opponent's move in the row's tick k in the turn
-     * of the {@code length} (1 or 2) ticks from k + {@code from} on, or NaN if there was nothing to react to.
+     * of the {@code length} ticks from k + {@code from} on, or NaN if there was nothing to react to.
      */
     double value(int from, int length) {
         fit.clear(RIDGE);
@@ -208,6 +219,10 @@ final class ReflexFit {
             row[9 + n] = own[at - 1 + n];
         }
         row[13] = error[at - 3];
-        return length == 1 ? turn[at + 1] : (double) turn[at + 1] + turn[at + 2];
+        double turned = 0.0D;
+        for (int n = 1; n <= length; n++) {
+            turned += turn[at + n];
+        }
+        return turned;
     }
 }
