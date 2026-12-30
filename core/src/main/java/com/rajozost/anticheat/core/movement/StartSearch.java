@@ -17,7 +17,8 @@ final class StartSearch {
     private final EitherBlocks blocks;
     private final WebHold webs;
     private final IdleTicks idle;
-    private final IdlePushes pushes;
+    /** Null until a push may have come in a tick that the client says nothing of. */
+    private IdlePushes pushes;
     private final TickStart from;
 
     /** Another start's inputs may end farther from its own by the motion under 0.005 a tick begins with zeroing. */
@@ -43,7 +44,6 @@ final class StartSearch {
         this.blocks = blocks;
         this.webs = webs;
         this.idle = idle;
-        this.pushes = new IdlePushes(chosen, client, search, idle);
         this.from = from;
     }
 
@@ -422,6 +422,9 @@ final class StartSearch {
             dig.air = air != (a == 1);
             from.afterIdle |= idle.idleSearch(w, t, from.others, from.keys);
             if (t.velocity != 0 && search.bestScore > Margins.LANDED) {
+                if (pushes == null) {
+                    pushes = new IdlePushes(chosen, client, search, idle);
+                }
                 from.afterIdle |= pushes.idlePush(w, t, from.others);
             }
         }

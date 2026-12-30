@@ -31,7 +31,8 @@ final class IdleTicks {
     boolean ghostSeen;
     /** The server's word on the glide came after the idle ticks ({@link ClientState#glideTurns}). */
     private boolean turned;
-    private final PlayerPhysics beforeWord = new PlayerPhysics();
+    /** Null until it is needed. */
+    private PlayerPhysics beforeWord;
     /** What the end of the idle run being searched from leaves open. */
     private final StartOptions open = new StartOptions();
 
@@ -59,6 +60,9 @@ final class IdleTicks {
     private PlayerPhysics start(int si) {
         if (!turned) {
             return client.start(si);
+        }
+        if (beforeWord == null) {
+            beforeWord = new PlayerPhysics();
         }
         beforeWord.copyFrom(client.start(si));
         beforeWord.body ^= Body.GLIDES;
