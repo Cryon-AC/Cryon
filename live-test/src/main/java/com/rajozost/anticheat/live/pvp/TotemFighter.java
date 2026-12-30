@@ -73,10 +73,6 @@ public final class TotemFighter extends PvpPlayer {
         } else if (way == Way.MODULE_LOOKS && (id == S_SET_SLOT && ownOffHand(in)
                 || id == S_SET_PLAYER_INVENTORY && in.readVarInt() == OFF_HAND)) {
             holds = in.readVarInt() > 0 && in.readVarInt() == TOTEM;
-            if (!holds && phase == 0) {
-                phase = 1;
-                nextPress = now + TICK * between(2, 8);
-            }
         }
     }
 
@@ -100,6 +96,11 @@ public final class TotemFighter extends PvpPlayer {
         if (way == Way.MODULE_LOOKS && popped && holds && phase == 0) {
             ready = true; // the hit came before the sword was back, and took the main hand's
             popped = false;
+        }
+        if (way == Way.MODULE_LOOKS && !holds && phase == 0) {
+            // Every tick: a pop and a swap in one tick of the server leave the slot as it was, and it says nothing.
+            phase = 1;
+            nextPress = now + TICK * between(2, 8);
         }
         while (phase > 0 && nextPress <= now) {
             if (way == Way.MODULE_LOOKS && holds) {
