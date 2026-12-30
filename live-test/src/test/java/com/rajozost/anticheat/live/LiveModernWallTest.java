@@ -94,6 +94,9 @@ class LiveModernWallTest {
         Thread.sleep(2000L);
         LiveModernPhaseTest.arena(server);
         LiveModernPhaseTest.ready(server, clients, LiveModernPhaseTest.DIG_SPEED);
+        for (ModernClient c : clients) {
+            LiveModernPhaseTest.items(server, c);
+        }
         server.command("liveblocks start " + said + " " + from[0] + " " + from[1] + " " + changed + " "
                 + LiveModernPhaseTest.WIDTH + " " + LiveModernPhaseTest.HEIGHT + " " + LiveModernPhaseTest.CHANGED + " "
                 + LiveModernPhaseTest.CANCELLED_PERCENT + " 7 " + String.join(" ", fighters.keySet()));

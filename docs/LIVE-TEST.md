@@ -42,7 +42,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
 | `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21; 25 for 26.x) |
 | `live.server` | 1.21.11 | the modern server, 1.20.1 to 26.4.1 (`ModernServer`; commands of newer releases are said in the older ones' words, `before1205`): on another than 1.21.11 the bots, 1.21.11 clients, play through ViaVersion and ViaBackwards (`LiveModernBlocksTest`, `LiveModernPhaseTest`, `LiveModernWallTest`, `LiveModernMoveTest`) |
-| `live.client` | 1.21.11 | 1.21.3, 1.21.1, 1.20.6 or 1.20.4: the bots speak and move as that release's client (`Dialect`, `LiveModernMoveTest`) |
+| `live.client` | 1.21.11 | 1.21.3, 1.21.1, 1.20.6, 1.20.4, 1.19.4 or 1.19.2: the bots speak and move as that release's client (`Dialect`, `LiveModernMoveTest`) |
 | `live.velocity` | false | with one of those two: ViaVersion and ViaBackwards run on a Velocity in front of the server (Java 25, `VelocityProxy`) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |
 | `live.seconds` | 60 | play time of the main scenario |

@@ -233,6 +233,12 @@ public final class ModernClient implements Connection.Listener {
     private volatile int configurations;
     private volatile Cheat cheat = Cheat.NONE;
     private volatile long tickNanos = TICK_NANOS;
+    /**
+     * What came to keep the connection before the world did, for a client without a configuration phase: while the server
+     * is in its own, ViaVersion loses some of the answers, and over one that is missing Paper throws the client out. In
+     * the game it takes them all.
+     */
+    private List<Buf> early = Connection.BOTS < Connection.PROTOCOL_1_20_2 ? new ArrayList<>() : null;
     /** In the configuration phase again: the server's packets are its packets, and the walk pauses. */
     private volatile boolean configuring;
     private volatile LineModule line;
@@ -398,8 +404,23 @@ public final class ModernClient implements Connection.Listener {
         received.add(new Object[]{id, in});
     }
 
-    private void keepAlive(Buf in) throws IOException {
+    private synchronized void keepAlive(Buf in) throws IOException {
+        if (early != null) {
+            early.add(in);
+            return;
+        }
         connection.send(C_KEEP_ALIVE, new Buf().writeLong(in.readLong()));
+    }
+
+    /** The world came: {@link #early}. */
+    private synchronized void joined() throws IOException {
+        List<Buf> kept = early;
+        early = null;
+        if (kept != null && !ModernServer.chosen().forgetsKeepAlives()) {
+            for (Buf in : kept) {
+                keepAlive(in);
+            }
+        }
     }
 
     private void receive(int id, Buf in) {
@@ -429,6 +450,9 @@ public final class ModernClient implements Connection.Listener {
             }
             if (script != null) {
                 script.packet(id, Buf.wrap(in.array(), in.readerIndex(), in.readable()));
+            }
+            if (id == S_LOGIN) {
+                joined();
             }
             if (id == S_START_CONFIGURATION) {
                 configuring = true;
