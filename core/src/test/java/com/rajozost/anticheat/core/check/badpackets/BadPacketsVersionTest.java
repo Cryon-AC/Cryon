@@ -184,6 +184,37 @@ class BadPacketsVersionTest {
         assertEquals(1, failures(CheckType.BADPACKETS_F));
     }
 
+    /** Since 1.19.3 a rider's sprint is its tick's last packet, and one that got off sends its next before the move. */
+    @Test
+    void aRidersSprintIsTheLastTicksF() {
+        version(Protocols.V1_21_11);
+        player.serverJoinGame(0, 1);
+        player.serverSpawnMob(0, 9, 100, 0, 64 * 32, 0);
+        fly(0, true, 1.0, true, 0F);
+        player.serverAttachEntity(1 * MS, 1, 9);
+        player.serverTransaction(2 * MS, 0, (short) -2, false);
+        player.clientTransaction(2 * MS, 0, (short) -2, true);
+        long ms = 0;
+        for (int i = 0; i < SkippedTicks.WINDOW; i++) {
+            fly(ms += 50, false, 0, true, 3F + i);
+        }
+        player.clientEntityAction((ms + 1) * MS, ConnectionEvents.ACTION_START_SPRINTING);
+        player.serverAttachEntity((ms + 10) * MS, 1, -1);
+        player.serverTransaction((ms + 10) * MS, 0, (short) -9, false);
+        player.clientEntityAction((ms + 40) * MS, ConnectionEvents.ACTION_STOP_SPRINTING);
+        fly(ms += 50, true, 1.0, true, 60F);
+        assertEquals(0, failures(CheckType.BADPACKETS_F));
+        player.clientTransaction((ms + 1) * MS, 0, (short) -9, true);
+        // On foot again: twice in one tick is a sprint reset.
+        for (int i = 0; i < SkippedTicks.WINDOW; i++) {
+            fly(ms += 50, true, 1.1 + 0.05 * i, true, 61F + i);
+        }
+        player.clientEntityAction((ms + 10) * MS, ConnectionEvents.ACTION_START_SPRINTING);
+        player.clientEntityAction((ms + 20) * MS, ConnectionEvents.ACTION_STOP_SPRINTING);
+        fly(ms + 50, true, 9, true, 0F);
+        assertEquals(1, failures(CheckType.BADPACKETS_F));
+    }
+
     @Test
     void sprintWhileBlockingIsNotJudgedForModernClientsG() {
         version(340); // no sword blocking: ViaVersion's shield

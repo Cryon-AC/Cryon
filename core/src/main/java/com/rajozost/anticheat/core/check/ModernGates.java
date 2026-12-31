@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
@@ -124,6 +125,9 @@ public final class ModernGates {
         if (check == ClickPointChecks.class) {
             // It has the blocks it was made with.
             return client >= Protocols.V1_11 && (blocks || !proxied);
+        }
+        if (check == HorseJumpChecks.class) {
+            return Protocols.sendsTickEnd(client) || server < Protocols.V1_21_2; // else its keys come at any time
         }
         if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class) {
             return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap

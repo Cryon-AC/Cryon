@@ -388,7 +388,8 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 
 `LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
 holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,
-teleports and block changes.
+teleports and block changes. On modern servers `LiveModernMoveTest` and `LiveGameTest` do the same, from a legit
+player's first flag on, confirmed or not.
 
 ### Bad lines and slow computers (`-Dlive.scenario=rough`)
 

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.live.FlagWindow;
 import com.rajozost.anticheat.live.ModernServer;
 import com.rajozost.anticheat.live.TestServer;
 import com.rajozost.anticheat.live.Violations;
@@ -93,6 +94,7 @@ class LiveGameTest {
             if (!old && v.of(MODDED).stream().filter(e -> e.check.equals("ClientJ")).count() != 1L) {
                 problems.add(MODDED + " should be flagged by ClientJ once: " + v.byCheck(MODDED));
             }
+            FlagWindow.print(server.dataFolder().resolve("traces"), v, "");
         } finally {
             leave();
         }

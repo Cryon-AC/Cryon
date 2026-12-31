@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayDeque;
@@ -58,6 +59,7 @@ final class RideRun {
     long moves;
     long judged;
     long judgedAir;
+    long jumps;
     final Map<String, Integer> flags = new TreeMap<>();
     final List<String> examples = new ArrayList<>();
 
@@ -100,7 +102,9 @@ final class RideRun {
         CheckConfig config = CheckConfig.defaults();
         VehicleChecks checks = new VehicleChecks(() -> config, this::flagged);
         player = new PlayerContext(new UUID(client.protocol, seed), "client");
+        HorseJumpChecks keyed = new HorseJumpChecks(() -> config, this::flagged);
         player.addListeners(checks);
+        player.addListeners(keyed);
         player.addListeners(new Place());
         wire = new Wire(player, client.protocol);
         down.clear();
@@ -135,6 +139,7 @@ final class RideRun {
         checks.drain(world);
         judged += checks.judged();
         judgedAir += checks.judgedAir();
+        jumps += keyed.judged();
     }
 
     private void join() throws ReflectiveOperationException {
