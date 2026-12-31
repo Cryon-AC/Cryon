@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.core.check;
 
+import com.rajozost.anticheat.core.PlayerContext;
+
 /**
- * Whether one window after another is used with the same times, in client ticks: from the moment it opened to the first
+ * Whether one window after another is used with the same times: from the moment it opened to the first
  * click, from click to click, and from the last click to the close (RefillD, ChestStealerE). A hand's way in and way out
  * differ every time, however even its clicks are, or those of a clicker it holds. See {@code docs/checks/refill.md}.
  *
@@ -9,14 +11,16 @@ package com.rajozost.anticheat.core.check;
  */
 public final class SameTimes {
 
+    /** ms of a client tick. The times are ms: whole ticks, or by the clock for a client that sends none when it stands still. */
+    private static final int TICK = 50;
     /** Fewer clicks say little about their beat. */
     private static final int CLICKS = 3;
-    /** A first click sooner than this many ticks may be two fingers one after the other: as even as a module's. */
-    private static final int LOOKED = 4;
-    /** Gaps up to this many ticks are as even with any clicker a hand holds: only the ends speak then. */
-    private static final int CLICKER = 2;
+    /** A first click sooner than this may be two fingers one after the other: as even as a module's. */
+    private static final int LOOKED = 4 * TICK;
+    /** Gaps shorter than this are as even with any clicker a hand holds: only the ends speak then. */
+    private static final int CLICKER = 3 * TICK;
     /** A step longer than this is no part of one go. */
-    private static final int LONGEST = 40;
+    private static final int LONGEST = 40 * TICK;
 
     private static final int EXACT = 0;
     private static final int NEAR = 1;
@@ -30,32 +34,42 @@ public final class SameTimes {
     private static final double HAND_EXACT_ENDS = 0.50D;
     private static final double HAND_NEAR_ENDS = 0.75D;
 
+    /** Clicks a window needs to count. */
+    private final int least;
     private final Evidence evidence = new Evidence(4);
-    /** Ticks to the first click and from click to click, equal every time; or all three steps within two ticks. */
-    private final Band exactFirst = new Band(0);
-    private final Band exactGap = new Band(0);
-    private final Band exactClose = new Band(0);
-    private final Band nearFirst = new Band(1);
-    private final Band nearGap = new Band(1);
-    private final Band nearClose = new Band(1);
+    /** The first click and the clicks after it in the same tick every time; or all three steps within two ticks. */
+    private final Band exactFirst = new Band(TICK - 1);
+    private final Band exactGap = new Band(TICK - 1);
+    private final Band exactClose = new Band(TICK - 1);
+    private final Band nearFirst = new Band(2 * TICK - 1);
+    private final Band nearGap = new Band(2 * TICK - 1);
+    private final Band nearClose = new Band(2 * TICK - 1);
 
-    private int tick;
-    /** The tick the window opened in, or -1 when none is judged. */
-    private int opened = -1;
+    private int ticks;
+    /** When the window opened, or -1 when none is judged. */
+    private long opened = -1L;
     private int first;
-    private int last;
+    private long last;
     private int clicks;
     private int shortest;
     private int longest;
     private int close;
     private int alike;
 
-    public void tick() {
-        tick++;
+    public SameTimes(int least) {
+        this.least = least;
     }
 
-    public void open() {
-        opened = tick;
+    public void tick() {
+        ticks++;
+    }
+
+    private long now(PlayerContext player, long nanos) {
+        return player.skipsTicks() ? nanos / 1_000_000L : (long) ticks * TICK;
+    }
+
+    public void open(PlayerContext player, long nanos) {
+        opened = Math.max(0L, now(player, nanos));
         clicks = 0;
         shortest = Integer.MAX_VALUE;
         longest = 0;
@@ -63,40 +77,45 @@ public final class SameTimes {
 
     /** The window is not judged any more. */
     public void drop() {
-        opened = -1;
+        opened = -1L;
     }
 
     public boolean judging() {
-        return opened >= 0;
+        return opened >= 0L;
     }
 
-    public void click() {
+    public void click(PlayerContext player, long nanos) {
+        long now = now(player, nanos);
         if (clicks++ == 0) {
-            first = tick - opened;
+            first = capped(now - opened);
         } else {
-            shortest = Math.min(shortest, tick - last);
-            longest = Math.max(longest, tick - last);
+            shortest = Math.min(shortest, capped(now - last));
+            longest = Math.max(longest, capped(now - last));
         }
-        last = tick;
+        last = now;
+    }
+
+    private static int capped(long ms) {
+        return (int) Math.min(ms, LONGEST + 1L);
     }
 
     /** The client closed the window. @return {@link Evidence#settle()} */
-    public int close() {
-        boolean counts = opened >= 0 && clicks >= CLICKS && first >= LOOKED && first <= LONGEST && longest <= LONGEST
-                && tick - last <= LONGEST;
-        opened = -1;
+    public int close(PlayerContext player, long nanos) {
+        close = capped(now(player, nanos) - last);
+        boolean counts = opened >= 0L && clicks >= least && first >= LOOKED && first <= LONGEST && longest <= LONGEST
+                && close <= LONGEST;
+        opened = -1L;
         if (!counts) {
             return 0;
         }
-        close = tick - last;
         // Every band takes every window.
         boolean firstExact = exactFirst.takes(first, first);
-        boolean gapsExact = exactGap.takes(shortest, longest);
+        boolean gapsExact = clicks > 1 && exactGap.takes(shortest, longest);
         boolean closeExact = exactClose.takes(close, close);
-        boolean gapsNear = nearGap.takes(shortest, longest);
+        boolean gapsNear = clicks > 1 && nearGap.takes(shortest, longest);
         boolean endsNear = nearFirst.takes(first, first) & nearClose.takes(close, close);
         alike = endsNear || firstExact && gapsExact ? alike + 1 : 0;
-        if (longest > CLICKER) {
+        if (clicks >= CLICKS && longest >= CLICKER) {
             add(EXACT, firstExact && gapsExact, HAND_EXACT);
             add(NEAR, endsNear && gapsNear, HAND_NEAR);
         }
@@ -111,15 +130,15 @@ public final class SameTimes {
 
     /** {@code what}: "refills" or "chests". */
     public String detail(String what) {
-        return String.format("%d %s in a row with the same times: first click after %d ticks, then one every %d-%d, closed"
-                + " after %d", alike, what, first, shortest, longest, close);
+        return String.format("%d %s in a row with the same times: first click after %d ms, then one every %d-%d, closed"
+                + " after %d", alike, what, first, clicks > 1 ? shortest : 0, longest, close);
     }
 
     public double evidence() {
         return evidence.value();
     }
 
-    /** The values of all windows since the last one apart, never more than {@link #width} ticks from each other. */
+    /** The values of all windows since the last one apart, never more than {@link #width} ms from each other. */
     private static final class Band {
 
         private final int width;

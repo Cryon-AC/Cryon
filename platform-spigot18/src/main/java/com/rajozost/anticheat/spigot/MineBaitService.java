@@ -62,7 +62,6 @@ final class MineBaitService {
     private final JavaPlugin plugin;
     private final SessionRegistry sessions;
     private final CheckService checks;
-    private final ServerEngine engine;
     private final BaitCell cell = new BaitCell();
     private final Map<UUID, Shown> shown = new HashMap<>();
     /** Per player: the tick its next bait may come. */
@@ -109,7 +108,6 @@ final class MineBaitService {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
-        this.engine = sessions.engine();
     }
 
     void start() {
@@ -181,7 +179,7 @@ final class MineBaitService {
         }
         boolean teleported = dx * dx + dz * dz > TELEPORTED * TELEPORTED;
         if (!teleported && !checks.watch().on() && ticks < bait.until && at.getY() - bait.feetY <= RISEN
-                && engine.air(bait.world, bait.x, bait.y, bait.z) >= 0) {
+                && bait.session.engine().air(bait.world, bait.x, bait.y, bait.z) >= 0) {
             return false;
         }
         remove(bait, teleported ? ConnectionEvents.BAIT_VOID : ConnectionEvents.BAIT_GONE);
@@ -190,7 +188,7 @@ final class MineBaitService {
 
     private void remove(Shown bait, int action) {
         // Something was built there: the server has sent that block itself.
-        int air = engine.air(bait.world, bait.x, bait.y, bait.z);
+        int air = bait.session.engine().air(bait.world, bait.x, bait.y, bait.z);
         run(bait, () -> {
             if (air >= 0) {
                 bait.session.packets.send(bait.x, bait.y, bait.z, air);
@@ -224,6 +222,7 @@ final class MineBaitService {
                 || !canTake(player)) {
             return;
         }
+        ServerEngine engine = session.engine();
         int state = engine.baitState(mine.lastBlock());
         if (state < 0) {
             return;

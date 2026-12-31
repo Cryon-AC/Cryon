@@ -3,14 +3,17 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
-import org.bukkit.command.CommandSender;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -21,11 +24,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
-
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Velocity probe ({@code velocity-probe.enabled}, default off): now and then a player standing in open air, out of
@@ -152,7 +150,8 @@ final class VelocityProbe implements Listener {
 
     private boolean probeable(Player player, long now) {
         Session session = sessions.get(player.getUniqueId());
-        if (session == null || !session.fullChecks() || player.hasPermission(Permissions.BYPASS)) {
+        NumericBlocks numbers = session == null ? null : session.engine().numbers();
+        if (numbers == null || !session.fullChecks() || player.hasPermission(Permissions.BYPASS)) {
             return false;
         }
         GameMode mode = player.getGameMode();
@@ -167,23 +166,24 @@ final class VelocityProbe implements Listener {
         Location at = player.getLocation();
         World world = at.getWorld();
         int feetY = at.getBlockY();
-        Material feet = world.getBlockAt(at.getBlockX(), feetY, at.getBlockZ()).getType();
-        if (feet == Material.WATER || feet == Material.STATIONARY_WATER || feet == Material.LAVA
-                || feet == Material.STATIONARY_LAVA || feet == Material.LADDER || feet == Material.VINE
-                || feet == Material.WEB) {
+        if (holds(numbers.id(world, at.getBlockX(), feetY, at.getBlockZ()))) {
             return false;
         }
         for (int corner = 0; corner < 4; corner++) {
             int x = floor(at.getX() + ((corner & 1) == 0 ? -HALF_WIDTH : HALF_WIDTH));
             int z = floor(at.getZ() + ((corner & 2) == 0 ? -HALF_WIDTH : HALF_WIDTH));
             for (int y = feetY + 2; y <= feetY + 3; y++) {
-                Block b = world.getBlockAt(x, y, z);
-                if (b.getType() != Material.AIR) {
+                if (numbers.id(world, x, y, z) != 0) {
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    /** Water, lava, a cobweb, a ladder or a vine. */
+    private static boolean holds(int block) {
+        return block >= 8 && block <= 11 || block == 30 || block == 65 || block == 106;
     }
 
     private static int floor(double v) {

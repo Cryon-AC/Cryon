@@ -321,7 +321,11 @@ final class EspShield {
         WrapperPlayServerSpawnPlayer spawn = new WrapperPlayServerSpawnPlayer(event);
         PlayerEntities players = view.players;
         int id = spawn.getEntityId();
-        players.spawned(id);
+        if (session.user() instanceof WireUser) {
+            players.spawnedPlain(id);
+        } else {
+            players.spawned(id);
+        }
         if (!players.isOtherPlayer(id, self)) {
             return;
         }

@@ -33,8 +33,6 @@ class LiveLastHitTest {
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
         int client = Integer.getInteger("live.lasthit.client", 47);
         boolean via = client != 47;
-        Path java = Paths.get(System.getProperty(via ? "live.java17" : "live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         Bot hand = bot("Hand", 1L, client, new Fighter("GuardOne") {
             @Override
             protected RemotePlayer target(Bot b) {
@@ -45,8 +43,7 @@ class LiveLastHitTest {
         Bot guardOne = new Bot("GuardOne", 3L, new Dummy());
         Bot guardTwo = new Bot("GuardTwo", 4L, new Dummy());
         List<Bot> bots = Arrays.asList(guardOne, guardTwo, hand, aura);
-        try (TestServer server = new TestServer(dir.resolve("server-lasthit"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-lasthit")) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             if (via) {
                 server.via(cache);
@@ -63,6 +60,7 @@ class LiveLastHitTest {
             for (Bot bot : Arrays.asList(hand, aura)) {
                 server.command("cryon lasthit add " + bot.name);
                 server.command("give " + bot.name + " wooden_sword");
+                ModernServer.withoutCooldown(server, bot.name);
             }
             server.command("tp Hand 0.5 4 0.5 0 0");
             server.command("tp Aura 60.5 4 0.5 0 0");
@@ -74,14 +72,16 @@ class LiveLastHitTest {
                 place(server, guardTwo, 1, deaths, aura, waits);
                 Thread.sleep(250);
             }
-            // The guards leave, and both are tested with one of their own.
+            // The guards leave, and both are tested with one of their own, long after their last hit on a real player.
             server.command("tp GuardOne 0.5 4 200.5");
             server.command("tp GuardTwo 0.5 4 200.5");
             server.command("tp Hand 0.5 4 0.5 0 0");
             server.command("tp Aura 60.5 4 0.5 0 0");
+            hand.go = false;
+            aura.go = false;
+            Thread.sleep(5_500);
             hand.go = true;
             aura.go = true;
-            Thread.sleep(2_000);
             int from = server.lines();
             server.command("cryon probe Hand lasthit");
             server.command("cryon probe Aura lasthit");

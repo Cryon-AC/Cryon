@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.util.Angles;
@@ -20,6 +21,8 @@ final class AimTick {
     static final double MAX_DISTANCE = 6.0D;
     /** Half a player's width with the border the 1.8 pick adds. */
     static final double HALF_WIDTH = 0.4D;
+    /** A shift key pressed or let go moves the eye within so many ticks. */
+    static final int POSE_TICKS = 2;
 
     private final AimTick[] ring;
     private final int slot;
@@ -42,6 +45,8 @@ final class AimTick {
     float pitch;
     double x;
     double z;
+    /** The height of the eyes; NaN unless {@link #usable} and it is known for sure: standing, for a while already. */
+    double eye;
     /** Turned since the tick before, in degrees; NaN unless both were {@link #usable}. */
     double yawTurn;
     double pitchTurn;
@@ -58,6 +63,10 @@ final class AimTick {
     /** From the player to the opponent: blocks (horizontally) and the yaw of a look at its centre; NaN if unknown. */
     double distance;
     double bearing;
+    /** Where the opponent stood when the tick ended; NaN if unknown, or if it may have stood somewhere else. */
+    double targetX;
+    double targetY;
+    double targetZ;
     /** Degrees from the crosshair to the opponent's centre (yaw); NaN unless {@link #inRange}. */
     double offset;
 
@@ -70,6 +79,8 @@ final class AimTick {
         pitchTurn = Double.NaN;
         distance = Double.NaN;
         offset = Double.NaN;
+        targetX = Double.NaN;
+        eye = Double.NaN;
         ring[slot] = this;
     }
 
@@ -107,6 +118,7 @@ final class AimTick {
         t.pitch = self.pitch();
         t.x = self.x();
         t.z = self.z();
+        t.eye = t.usable ? standingEye(p, self) : Double.NaN;
         boolean turned = t.usable && usable;
         t.yawTurn = turned ? Angles.wrap((double) t.yaw - (double) yaw) : Double.NaN;
         t.pitchTurn = turned ? (double) t.pitch - (double) pitch : Double.NaN;
@@ -119,6 +131,13 @@ final class AimTick {
         return t;
     }
 
+    private static double standingEye(PlayerContext p, SelfState self) {
+        ModernSelf modern = p.modernSelf();
+        double scale = modern == null ? 1.0D : modern.eyeScale(false, p.latency());
+        return self.sneaking() || self.sneakChangedWithin(POSE_TICKS) ? Double.NaN
+                : self.y() + SelfState.EYE_HEIGHT * scale;
+    }
+
     private void follow() {
         TrackedPlayer p = usable && opponent >= 0 ? player.entities().get(opponent) : null;
         if (p == null || p.branchCount() == 0 || p.degraded()) {
@@ -126,9 +145,13 @@ final class AimTick {
             distance = Double.NaN;
             bearing = Double.NaN;
             offset = Double.NaN;
+            targetX = Double.NaN;
             return;
         }
         target = p;
+        targetX = p.branchCount() == 1 ? p.branchX(0) : Double.NaN;
+        targetY = p.branchY(0);
+        targetZ = p.branchZ(0);
         double dx = p.branchX(0) - x;
         double dz = p.branchZ(0) - z;
         distance = Math.sqrt(dx * dx + dz * dz);

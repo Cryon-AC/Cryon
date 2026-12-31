@@ -29,7 +29,7 @@ copyright header of their own, so ours names the GrimAC contributors. The sine t
 computed at class load from OptiFine's formula; no OptiFine code or data is in this repository.
 
 Licenses verified on 2026-12-22 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus,
-Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), AntiCheatAddition (GPL-3.0, 2026-12-31), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
+Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), AntiCheatAddition (GPL-3.0, 2026-12-31), GrimML (MIT, 2026-12-31), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
 Adventure and examination (MIT), ViaVersion (GPL-3.0), BungeeCord and SpecialSource (BSD-3-Clause), Velocity API
 (`api/`, MIT), Shadow (Apache-2.0), FML 1.7.10 (LGPL-2.1, MCP data excluded, see Dependencies). All are compatible
 with GPL-3.0 for the use made of them.
@@ -127,6 +127,8 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 
 - KillAuraI (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.
   Own design: an exact miss from `C0A` without `C02`, crosshair exits from our own look-ray model.
+- AimQ (one point of the body): GrimML's research notes ([GrimML](https://github.com/vanillaxtra/grimml), MIT) report
+  that some auras meet the exact eye height far more often than people do. Idea only; own rule, limits and measurements.
 - KillAuraP (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
   who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
   drawn by lot, and the odds of those lots as the proof; no code taken.
@@ -138,6 +140,8 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
   the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
   changes, and it covers window input after clicks too.
+- ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
+  Ours also fails a click after the client's own close.
 - ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
   code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
   asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits

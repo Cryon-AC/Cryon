@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
@@ -82,6 +83,10 @@ final class ModernOutboundBridge implements PacketListener {
 
     private void handleSend(PacketSendEvent event, long now) {
         PacketTypeCommon common = event.getPacketType();
+        if (common == PacketType.Login.Server.LOGIN_SUCCESS) {
+            User user = event.getUser();
+            event.getTasksAfterSend().add(() -> sessions.loggedIn(user));
+        }
         if (!(common instanceof PacketType.Play.Server) || event.isCancelled()) {
             return;
         }
@@ -91,6 +96,9 @@ final class ModernOutboundBridge implements PacketListener {
         }
         Session session = sessions.get(event.getUser());
         if (session == null) {
+            if (type == PacketType.Play.Server.CHUNK_DATA) {
+                sessions.chunkUnseen(event.getUser());
+            }
             return;
         }
         read(event, type, session, now);
