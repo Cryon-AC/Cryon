@@ -101,6 +101,15 @@ public final class PhaseChecks extends CheckFamily implements PlayerContext.Tick
         reader.onClientTick(player, nanos);
     }
 
+    /**
+     * Main thread, for {@code ClientBlocks.settle}: what the client had answered at the last position it sent before the
+     * first that {@link #drain} has still to read. A block may have come to it since then ({@link ArrivedBlock}).
+     */
+    public long answeredBefore(long now) {
+        long last = reader.answeredBefore(now); // first: what it sends meanwhile comes after that
+        return Math.min(last, queue.answeredBefore(now));
+    }
+
     public boolean hasQueued() {
         return waiting() || !queue.isEmpty();
     }

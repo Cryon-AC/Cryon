@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.tracking.ClientBlocks;
+import com.rajozost.anticheat.core.tracking.ClientWorld;
+import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -136,6 +140,86 @@ class ArrivedBlockTest {
             assertEquals(false, flagsNextTick(state, pushed, true), "came meanwhile: " + state + " " + flags);
             assertEquals(true, flagsNextTick(state, pushed, false), "was there, the hair is claimed: " + state);
             assertEquals(true, flagsNextTick(state, 1.6999D, true), "not in it when it came: " + state);
+        }
+    }
+
+    /** Stone from y = 0 down, and one at 2 1 0 once it was sent. */
+    private static final class Server implements ClientBlocks.World {
+        boolean set;
+
+        @Override
+        public int state(int x, int y, int z) {
+            return y < 1 || set && x == 2 && y == 1 && z == 0 ? BlockTable.FIRST : 0;
+        }
+
+        @Override
+        public boolean unsent(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public boolean breaks(int x, int y, int z) {
+            return false;
+        }
+
+        @Override
+        public int block(int x, int y, int z) {
+            return 0;
+        }
+
+        @Override
+        public int handled() {
+            return -1;
+        }
+    }
+
+    /**
+     * As {@link #flags} on a modern server, whose blocks and shapes are one view. The client leaves out {@code hidden}
+     * positions at {@code x}, and the block comes in the last of them or before it got there.
+     */
+    private boolean flagsOnModern(double[] boxes, double x, int hidden, boolean cameWhileHidden) {
+        flags.clear();
+        BlockTable.Builder builder = new BlockTable.Builder();
+        builder.add(boxes, boxes, 0.6F, 1F, 1F, 0, 0);
+        BlockTable table = builder.build();
+        PhaseChecks checks = new PhaseChecks(CheckConfig::defaults, flags::add);
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
+        player.serverVersion(now, Protocols.V1_21_11);
+        player.clientVersion(now, Protocols.V1_21_11);
+        player.addTickListener(checks);
+        player.serverJoinGame(now, SELF);
+        Server server = new Server();
+        ClientBlocks blocks = new ClientBlocks(table);
+        ClientWorld client = new ClientWorld(table, server).of(blocks, Protocols.V1_21_11);
+        for (int i = 0; i < hidden + 5; i++) {
+            if (i == (cameWhileHidden ? hidden + 1 : 1)) {
+                server.set = true;
+                blocks.sent(2, 1, 0, BlockTable.FIRST, player.latency().sentSequence());
+            }
+            player.serverTransaction(now, 0, (short) (-1 - i), false);
+            player.clientTransaction(now, 0, (short) (-1 - i), true);
+            boolean told = i < 3 || i >= hidden + 3;
+            double at = x + 0.1D * (i < 3 ? i - 2 : i - hidden - 2);
+            player.clientFlying(now += TICK, told, told ? at : 0.0D, told ? 1.0D : 0.0D, told ? 0.5D : 0.0D, true, 0.0F,
+                    0.0F, false);
+            blocks.settle(server, player.latency().ackedSequence(), true, checks.answeredBefore(now));
+            checks.drain(client, client, false);
+        }
+        return !flags.isEmpty();
+    }
+
+    @Test
+    void andOnAModernServer() {
+        double[] cube = {0, 0, 0, 1, 1, 1};
+        double[] slab = {0, 0, 0, 1, 0.5D, 1};
+        for (double[] boxes : new double[][] {cube, slab}) {
+            for (int hidden : new int[] {2, 19}) {
+                String what = boxes[4] + " high, " + hidden + " left out: ";
+                assertEquals(false, flagsOnModern(boxes, 1.69995D, hidden, true), what + "came meanwhile " + flags);
+                assertEquals(true, flagsOnModern(boxes, 1.69995D, hidden, false), what + "was there");
+                assertEquals(true, flagsOnModern(boxes, 1.6997D, hidden, true), what + "too far away");
+            }
+            assertEquals(true, flagsOnModern(boxes, 1.69995D, 60, false), "no client leaves out so many");
         }
     }
 }

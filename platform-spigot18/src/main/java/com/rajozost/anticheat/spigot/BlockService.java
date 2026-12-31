@@ -248,14 +248,15 @@ final class BlockService implements Listener {
         lane.world.enter(player, feed.shown());
         PredictionChecks prediction = session.drained.prediction;
         BlockClickChecks clicks = session.drained.clicks;
+        PhaseChecks phase = session.drained.phase;
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,
-                Math.min(prediction == null ? Long.MAX_VALUE : prediction.answeredBefore(),
-                        clicks == null ? Long.MAX_VALUE : clicks.answeredBefore()));
+                Math.min(phase == null ? Long.MAX_VALUE : phase.answeredBefore(now),
+                        Math.min(prediction == null ? Long.MAX_VALUE : prediction.answeredBefore(),
+                                clicks == null ? Long.MAX_VALUE : clicks.answeredBefore())));
         if (!whole) {
             return;
         }
         lane.client.of(feed.client(), session.protocol(), session.context().border(), lane.world);
-        PhaseChecks phase = session.drained.phase;
         if (phase != null && phase.hasQueued()) {
             phase.drain(lane.client, lane.client, false);
         }

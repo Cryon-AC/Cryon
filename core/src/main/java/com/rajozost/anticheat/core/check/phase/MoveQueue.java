@@ -89,6 +89,11 @@ final class MoveQueue {
         return true;
     }
 
+    /** Main thread: {@link SentMove#sentAcked} of the oldest position, as {@link MoveReader#answeredBefore}. */
+    synchronized long answeredBefore(long now) {
+        return size == 0 || now - qSentNanos[head] > MoveReader.HIDES_NANOS ? Long.MAX_VALUE : qSentAcked[head];
+    }
+
     synchronized boolean isEmpty() {
         return size == 0;
     }
