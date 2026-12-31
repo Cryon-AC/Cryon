@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.sim.AutomationSimulation.Config;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Module;
 import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.BridgeSimulation.Technique;
+import com.rajozost.anticheat.core.sim.HurtBlockSimulation;
+import com.rajozost.anticheat.core.sim.HurtBlockSimulation.Blocker;
 import com.rajozost.anticheat.core.sim.MiningSimulation;
 import com.rajozost.anticheat.core.sim.MiningSimulation.Digger;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
@@ -180,6 +182,22 @@ final class CoverageScenarios {
                 + " blocks", 463, Activity.SPARRING, Module.BLINK_BLOCK, c -> { }));
         s.add(cheat("sim-aura-three-targets-200ms", "KillAuraM", "switch aura over three players, a hit every 4 ticks", 464,
                 Activity.IDLE, Module.AURA_THREE_TARGETS, c -> c.moduleDelayMs = 200));
+        s.add(blocks("sim-autoblock-hurt-time-50ms", "cheat", "BlockHitB", "AutoBlock that blocks 5 ticks after every hit"
+                + " it takes, 50 ms", 491, c -> c.blocker = Blocker.MODULE));
+        s.add(blocks("sim-autoblock-hurt-time-150ms", "cheat", "BlockHitB", "the same 7 ticks after, 150 ms, jitter 15,"
+                + " 60 fps", 492, c -> {
+            c.blocker = Blocker.MODULE;
+            c.hurtTime = 2;
+            c.latencyMs = 75;
+            c.jitterMs = 15;
+            c.fps = 60;
+        }));
+        s.add(blocks("sim-legit-block-next-hit", "legit", "-", "a hand that blocks for the next hit, 25 ms off", 493,
+                c -> c.spreadMs = 25));
+        s.add(blocks("sim-legit-block-spam", "legit", "-", "a hand that presses the block 6 times a second", 494, c -> {
+            c.blocker = Blocker.SPAMS;
+            c.cps = 6;
+        }));
         // A crit fight: the sword's durability packet after each hit ends most blocks before the key is up.
         s.add(swords("sim-legit-crit-blockhit-50ms", "legit", "-", "a crit every jump and a block after each, 50 ms", 465,
                 c -> { }));
@@ -198,6 +216,18 @@ final class CoverageScenarios {
             c.jitterMs = 60;
             c.fps = 30;
         }));
+    }
+
+    /** {@link HurtBlockSimulation} for 5 minutes. */
+    private static Scenario blocks(String name, String label, String expected, String notes, long seed,
+                                   Consumer<HurtBlockSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"AutoBlock", "BlockHit", "HitSelect",
+                "KillAuraE", "KillAuraJ", "BadPackets", "Timer"}, sink -> {
+            HurtBlockSimulation.Config c = new HurtBlockSimulation.Config();
+            c.seed = seed;
+            tweak.accept(c);
+            new HurtBlockSimulation(c, sink).run();
+        });
     }
 
     /** {@link SwordFightSimulation} for 5 minutes: the opponent has no position, so only clicks, blocks and sprint count. */

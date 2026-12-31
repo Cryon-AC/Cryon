@@ -640,6 +640,10 @@ public enum CheckType {
             "Held packets back so that its sword block stayed up on the server: through a hit, or between "
                     + "its own hits (AutoBlock).",
             Rule.of(2.5D, 0.002D, 0.0D).statistical()),
+    /** A sword block that starts the same number of ticks after every hit the player takes. */
+    BLOCKHIT_B("BlockHit", "B", "blocked exactly as many ticks after every hit it took (AutoBlock)",
+            "Its sword block starts exactly as many ticks after every hit it takes, as no hand can (AutoBlock).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt
      * again.

@@ -324,6 +324,7 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `fastplace-delay-3` | the held button clicks every 3rd tick | FastPlaceC 1978 |
 | `hitselect-first-hit`, `-150ms` | no click until the opponent's hit, 10 minutes | HitSelectB 9 / 9 |
 | `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
+| `autoblock-hurt-time-50ms`, `-150ms` | blocks as many ticks after every hit it takes | BlockHitB 15 / 4 |
 | `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 280 |
 | `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506, AutoMineB 419 |
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |

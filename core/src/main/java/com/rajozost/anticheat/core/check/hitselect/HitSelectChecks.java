@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ReachScan;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -13,7 +14,6 @@ import com.rajozost.anticheat.core.combat.AttackCharge;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -21,8 +21,7 @@ import java.util.function.Supplier;
  * {@code docs/checks/hitselect.md}.
  */
 public final class HitSelectChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener,
-        Consumer<TrackedPlayer> {
+        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener {
 
     /** Ticks of hurt resistance after a landed hit in which another hit does nothing. */
     static final int RESIST_TICKS = 10;
@@ -91,12 +90,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private double mostEvidence;
     private long engagements;
     private long fastEngagements;
-    private boolean anyNear;
-    /** The player {@link #accept} scans for; set for the scan only. */
-    private PlayerContext scanPlayer;
-    private double scanX;
-    private double scanZ;
-    private long scanAcked;
+    private final ReachScan near = new ReachScan(REACH);
 
     private long tick;
     /** Ticks beyond one the spans so far may have held ({@link TickSpans#tickGap}), summed. */
@@ -274,14 +268,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             silent = 0;
             return;
         }
-        scanPlayer = player;
-        scanX = player.self().x();
-        scanZ = player.self().z();
-        scanAcked = player.latency().ackedSequence();
-        anyNear = false;
-        player.entities().forEach(this);
-        scanPlayer = null;
-        if (anyNear) {
+        if (near.anyone(player)) {
             silent++;
         } else {
             if (silent >= enough && kbTick < 0) {
@@ -316,23 +303,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             }
         }
         return ended / seen;
-    }
-
-    /** Scans one tracked player for HitSelectB: certainly within reach on every branch. No allocation. */
-    @Override
-    public void accept(TrackedPlayer target) {
-        if (anyNear || target.degraded() || target.branchCount() == 0 || !target.spawnedOnClient(scanAcked)) {
-            return;
-        }
-        for (int b = 0; b < target.branchCount(); b++) {
-            double dx = target.branchX(b) - scanX;
-            double dz = target.branchZ(b) - scanZ;
-            if (dx * dx + dz * dz > 16.0D) {
-                return;
-            }
-        }
-        // Certainly within reach from every eye the client may have had.
-        anyNear = scanPlayer.maxPointDistance(target) <= REACH;
     }
 
     private static int firstSilent(PlayerContext player) {
