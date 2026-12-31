@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.DelayDraws;
-import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -33,7 +32,6 @@ public final class AnchorBaitChecks extends CheckFamily implements PlayerContext
 
     private final BaitWindows windows = new BaitWindows(FIGHT);
     private final DelayDraws draws = new DelayDraws();
-    private final Evidence evidence = new Evidence(1);
     /** Since when an anchor waits for glowstone; 0: none does. */
     private long waits;
     /** The block that last got some: a click on it with another anchor sets it off. */
@@ -41,7 +39,6 @@ public final class AnchorBaitChecks extends CheckFamily implements PlayerContext
     private int chargedY = Integer.MIN_VALUE;
     private int chargedZ;
     private long clicked;
-    private long judged;
 
     public AnchorBaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.ANCHORAURA_B);
@@ -95,7 +92,7 @@ public final class AnchorBaitChecks extends CheckFamily implements PlayerContext
             over(player, waits == 0L ? DelayDraws.IDLE : DelayDraws.NEVER);
             waits = 0L;
         }
-        windows.tick(nanos, evidence.value() > 0D && evidence.value() < Evidence.FIRST + 2D * Evidence.NEXT);
+        windows.tick(nanos, draws.undecided());
     }
 
     /** When it could first have used glowstone in this window. */
@@ -105,11 +102,7 @@ public final class AnchorBaitChecks extends CheckFamily implements PlayerContext
 
     private void over(PlayerContext player, long nanos) {
         windows.over();
-        judged++;
-        if (!evidence.add(0, draws.says(windows.lookalike(), nanos))) {
-            draws.forget();
-        }
-        int result = evidence.settle();
+        int result = draws.window(windows.lookalike(), nanos);
         CheckSettings s = settings(CheckType.ANCHORAURA_B);
         if (result < 0) {
             sub(CheckType.ANCHORAURA_B).pass(s);
@@ -122,10 +115,10 @@ public final class AnchorBaitChecks extends CheckFamily implements PlayerContext
 
     /** Windows so far. */
     public long judged() {
-        return judged;
+        return draws.windows();
     }
 
     public double evidence() {
-        return evidence.value();
+        return draws.evidence();
     }
 }
