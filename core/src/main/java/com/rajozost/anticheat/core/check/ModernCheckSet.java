@@ -29,6 +29,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.killaura.SpearChecks;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -133,6 +134,7 @@ public final class ModernCheckSet {
             KillAuraChecks aura = new KillAuraChecks(config, sink, host.camera());
             host.add(aura);
             host.add(new TriggerTrapChecks(config, sink, aura::triggerEvidence));
+            host.add(new SpearChecks(config, sink));
         }
     }
 

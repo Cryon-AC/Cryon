@@ -955,6 +955,14 @@ public enum CheckType {
             "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
                     + "again (triggerbot).",
             Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * A 1.21.11+ client stabbed with a spear in fewer ticks after its last attack than the spear takes to charge.
+     * {@code Minecraft.startAttack} sends nothing before ({@code Player.cannotAttackWithItem}).
+     */
+    KILLAURA_Q("KillAura", "Q", "stabbed with a spear before it was charged",
+            "Stabbed with a spear sooner after its last attack than the spear takes to charge. The game does not send "
+                    + "such a click. Catches auras and macros that click for the player.",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",

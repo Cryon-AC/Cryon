@@ -188,6 +188,20 @@ final class ModernItems {
         }
     }
 
+    /** {@link UseComponents#fullCharge} of that item. */
+    static boolean fullCharge(Object bukkitPlayer, int slot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return false;
+        }
+        Player player = (Player) bukkitPlayer;
+        try {
+            return UseComponents.fullCharge(UseComponents.stack(player,
+                    slot >= 0 ? slot : player.getInventory().getHeldItemSlot()));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** What using that item does: by its type, unless its components make another use of it ({@link UseComponents}). */
     static int use(Object bukkitPlayer, int slot) {
         if (!(bukkitPlayer instanceof Player)) {

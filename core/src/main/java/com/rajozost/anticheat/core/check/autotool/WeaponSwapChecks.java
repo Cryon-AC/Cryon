@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.autotool;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -52,6 +53,11 @@ public final class WeaponSwapChecks extends CheckFamily implements PlayerContext
         grid.arrive(player, nanos);
         hits.click(player);
         uses.otherwise();
+    }
+
+    @Override
+    public void onStab(PlayerContext player, boolean full, long nanos) {
+        onAttackClick(player, ConnectionEvents.STAB, nanos);
     }
 
     @Override

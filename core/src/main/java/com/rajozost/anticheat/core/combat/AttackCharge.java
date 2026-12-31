@@ -111,6 +111,8 @@ public final class AttackCharge {
     private long ackedEnd2 = -1L;
 
     private int attacksThisTick;
+    /** The tick of the last attack, or none. */
+    private long attackTick = Long.MIN_VALUE / 2;
     private byte last = UNKNOWN;
     /** From 26.3 a teleport while digging aborts the dig before the clicks of its tick. */
     private boolean teleportAborts;
@@ -224,6 +226,7 @@ public final class AttackCharge {
     /** An attack that reaches no check (an entity only this client has): it resets the ticker all the same. */
     public void hidden() {
         attacksThisTick++;
+        attackTick = ticks + 1L;
         if (useOpen) {
             // No attack while an item is in use: it completed (the server's S19 status 9, processed at the start of a
             // frame) before this tick's clicks at the latest, and its new stack may reset the ticker at the end of
@@ -231,6 +234,11 @@ public final class AttackCharge {
             useOpen = false;
             changeThisTick = true;
         }
+    }
+
+    /** Ticks since the last attack: the ticker is this at most, for a client that ends every tick with a packet. */
+    public long ticksSinceAttack() {
+        return ticks + 1L - attackTick;
     }
 
     private byte verdict(long acked) {

@@ -490,11 +490,13 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     public void clientHiddenAttack(long nanos, int entityId) {
         clientPackets++;
         hand.hiddenAttack();
-        charge.hidden();
-        if (entityId != STAB) {
+        if (entityId <= STAB_AT_ONCE) {
+            listeners.onStab(entityId == STAB, nanos);
+        } else {
             clicks.hiddenAttack(entityId);
             attacks.decoys.onHit(entityId, nanos);
         }
+        charge.hidden();
     }
 
     @Override

@@ -37,6 +37,9 @@ public final class SwapSimulation {
         public boolean uses;
         /** ... at the ground: each one asks the block first. */
         public boolean onBlocks;
+        /** The weapon is a spear: its clicks are stabs, whatever they aim at, with a swing or (26.4) without. */
+        public boolean spear;
+        public boolean stabSwings = true;
         /** Share of attacks before which the sword hits once as well. */
         public double swordHits = 0.4D;
         /** From the weapon's key to its click and from the click to the sword's key, and their spreads, ms. */
@@ -406,6 +409,10 @@ public final class SwapSimulation {
             return;
         }
         macroHit &= cfg.uses;
+        boolean stab = cfg.spear && slot == cfg.weapon;
+        if (stab) {
+            syncSlot();
+        }
         if (hit) {
             hitTick = tick;
             syncSlot();
@@ -421,10 +428,14 @@ public final class SwapSimulation {
             }
         }
         up(() -> {
-            if (hit) {
+            if (stab) {
+                sink.clientHiddenAttack(nanos(), ConnectionEvents.STAB);
+            } else if (hit) {
                 sink.clientAttack(nanos(), TARGET);
             }
-            sink.clientSwing(nanos());
+            if (!stab || cfg.stabSwings) {
+                sink.clientSwing(nanos());
+            }
         });
     }
 

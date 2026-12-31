@@ -205,6 +205,35 @@ class WeaponSwapChecksTest {
         }));
     }
 
+    private static void spear(SwapSimulation.Config c) {
+        c.protocol = Protocols.V1_21_11;
+        c.spear = true;
+        c.stabSwings = c.seed % 2 == 0;
+    }
+
+    /** A spear stabs whatever it aims at, and so sends its slot with every click. */
+    @Test
+    void spearsAreWeapons() {
+        fights(200, "", c -> {
+            anyHand(c);
+            spear(c);
+        });
+        assertEquals(new ArrayList<Violation>(), raised);
+        assertTrue(judged > 20_000L, "judged " + judged);
+        assertEquals(16, macro(16, 1, c -> {
+            spear(c);
+            c.weapon = 3 + (int) (c.seed % 4);
+        }));
+        assertTrue(macro(16, 4, c -> {
+            spear(c);
+            c.ticks = 9000;
+        }) >= 15);
+        assertEquals(16, macro(16, 0, c -> {
+            spear(c);
+            c.ticks = 1200;
+        }));
+    }
+
     /** Items for a right click, by the same steady and random hands. */
     @Test
     void handsWithItemsNeverFlag() {

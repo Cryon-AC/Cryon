@@ -373,6 +373,13 @@ public interface PlayerEvents {
     interface LeftClickListener {
         void onAttackClick(PlayerContext player, int entityId, long nanos);
 
+        /**
+         * A 1.21.11+ client's click with a spear, whatever it aims at; {@code full}: one that needs the full charge. The
+         * {@link PlayerContext#attackCharge()} is still the one before it.
+         */
+        default void onStab(PlayerContext player, boolean full, long nanos) {
+        }
+
         /** A swing no placed block, used item or dig explains: of an attack before it, or a click on nothing. */
         default void onSwingClick(PlayerContext player, long nanos) {
         }
