@@ -34,16 +34,13 @@ class LiveTriggerTest {
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
         int client = Integer.getInteger("live.trigger.client", 47);
         boolean via = client != 47;
-        Path java = Paths.get(System.getProperty(via ? "live.java17" : "live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         Clicker person = new Clicker(false);
         Clicker cheat = new Clicker(true);
         Bot hand = bot("Hand", 1L, client, person);
         Bot trigger = bot("Trigger", 2L, client, cheat);
         Bot[] rivals = {new Bot("RivalOne", 3L, new Dummy()), new Bot("RivalTwo", 4L, new Dummy())};
         List<Bot> bots = Arrays.asList(rivals[0], rivals[1], hand, trigger);
-        try (TestServer server = new TestServer(dir.resolve("server-trigger"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-trigger")) {
             if (via) {
                 server.via(cache);
             }

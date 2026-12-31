@@ -103,10 +103,14 @@ final class ModernItems {
         }
         try {
             ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
-            return item == null ? 0 : IDS[item.getType().ordinal()];
+            return item == null ? 0 : id(item);
         } catch (RuntimeException e) {
             return -1;
         }
+    }
+
+    static int id(ItemStack item) {
+        return IDS[item.getType().ordinal()];
     }
 
     /** {@code id << 16 | data} as {@link #id}, with the data value an item of its kind had in 1.8 if a check asks. */
@@ -149,13 +153,18 @@ final class ModernItems {
     }
 
     private static boolean heals(ItemMeta meta) {
+        // HEALING or STRONG_HEALING, INSTANT_HEAL before 1.20.5.
+        PotionType type = potion(meta);
+        return type != null && (type.name().endsWith("HEALING") || type.name().equals("INSTANT_HEAL"));
+    }
+
+    /** What a potion of any kind is made of, null for a plugin's own effects. */
+    static PotionType potion(ItemMeta meta) {
         if (!(meta instanceof PotionMeta)) {
-            return false;
+            return null;
         }
         try {
-            // PotionType.HEALING or STRONG_HEALING, INSTANT_HEAL before 1.20.5, null for a plugin's own effects.
-            PotionType type = (PotionType) BASE_POTION.invokeExact((PotionMeta) meta);
-            return type != null && (type.name().endsWith("HEALING") || type.name().equals("INSTANT_HEAL"));
+            return (PotionType) BASE_POTION.invokeExact((PotionMeta) meta);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Throwable e) {

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.live.script.Cheats;
 import com.rajozost.anticheat.live.script.Dummy;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,12 +30,7 @@ class LiveWatchOnlyTest {
         if (!"watch".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        try (TestServer started = new TestServer(dir.resolve("server-watch"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer started = ModernServer.forOldClients("server-watch")) {
             server = started;
             server.helper(Paths.get(System.getProperty("live.helper")));
             server.start(CONFIG);
@@ -55,7 +49,7 @@ class LiveWatchOnlyTest {
         // Op only once the server knows the bot: an unknown name may get the UUID of a real account from Mojang.
         join("Staff1", new Dummy(), "0.5 4 300.5 0 0");
         server.command("op Staff1");
-        server.waitFor(Pattern.compile("Opped Staff1"), 20);
+        server.waitFor(Pattern.compile("Opped Staff1|Made Staff1 a server operator"), 20);
         leave();
         server.waitFor(Pattern.compile("Staff1 left the game"), 20);
         Bot staff = join("Staff1", new Dummy(), "0.5 4 300.5 0 0");
@@ -67,10 +61,9 @@ class LiveWatchOnlyTest {
             server.command("effect " + name + " 11 100000 255 true");
         }
         server.command("effect ReachDummy 10 100000 4 true");
-        // The server itself puts a bot back a few times right after the tp.
-        Thread.sleep(2000);
+        settle(fly, reach, timer);
         String before = show();
-        int told = fly.teleportsReceived + reach.teleportsReceived + timer.teleportsReceived;
+        int told = teleports(fly, reach, timer);
         int from = server.lines();
         go(fly, reach, timer);
         Thread.sleep(SECONDS * 1000L);
@@ -81,8 +74,9 @@ class LiveWatchOnlyTest {
             assertEquals(0, of(after, act), act + "\n" + after + "\n" + log);
         }
         assertEquals(of(after, "others") - of(before, "others"),
-                fly.teleportsReceived + reach.teleportsReceived + timer.teleportsReceived - told,
-                "a teleport no Bukkit event told of\n" + log);
+                teleports(fly, reach, timer) - told,
+                "a teleport no Bukkit event told of: " + fly.teleportsReceived + ", " + reach.teleportsReceived + ", "
+                        + timer.teleportsReceived + "\n" + log);
         for (Bot bot : new Bot[] {fly, reach, timer, dummy, staff}) {
             assertTrue(bot.connected(), bot.name + " is gone\n" + log);
         }
@@ -133,6 +127,28 @@ class LiveWatchOnlyTest {
         assertTrue(of(after, "setbacks") > 0 && of(after, "teleports") > 0, before + "\n" + after + "\n" + log);
     }
 
+    /**
+     * Until the server has put none of them back for a second. Right after the tp it does: a client falls slowly until
+     * the chunk under it is there, which takes a modern server up to some seconds.
+     */
+    private static void settle(Bot... bots) throws InterruptedException {
+        for (int tries = 0; tries < 20; tries++) {
+            int before = teleports(bots);
+            Thread.sleep(1000);
+            if (tries > 0 && teleports(bots) == before) {
+                return;
+            }
+        }
+    }
+
+    private static int teleports(Bot... bots) {
+        int all = 0;
+        for (Bot bot : bots) {
+            all += bot.teleportsReceived;
+        }
+        return all;
+    }
+
     private static void go(Bot... cheats) {
         for (Bot bot : cheats) {
             bot.go = true;
@@ -166,8 +182,11 @@ class LiveWatchOnlyTest {
         Thread.sleep(500);
         StringBuilder report = new StringBuilder();
         for (String line : server.output(said)) {
-            // Without the log's time in front.
-            report.append(line.replaceFirst("^\\[[^]]*]:? ?", "")).append('\n');
+            // Without the log's time in front, and what other plugins say meanwhile.
+            String text = line.replaceFirst("^\\[[^]]*]:? ?", "");
+            if (!text.startsWith("[") || text.startsWith("[Cryon]")) {
+                report.append(text).append('\n');
+            }
         }
         return report.toString();
     }

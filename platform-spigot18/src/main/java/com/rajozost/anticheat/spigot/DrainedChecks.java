@@ -26,6 +26,8 @@ final class DrainedChecks {
     volatile NukerChecks nuker;
     volatile LagChecks lag;
     volatile BlockClickChecks clicks;
+    /** At the end of the last tick the server kept packets of it from the client. Main thread, read on drain lanes. */
+    boolean heldBack;
 
     /** {@code check} was registered. */
     void keep(Object check) {
