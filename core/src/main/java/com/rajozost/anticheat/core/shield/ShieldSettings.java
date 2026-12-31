@@ -8,14 +8,16 @@ public final class ShieldSettings {
 
     /** Nothing is hidden. */
     public static final ShieldSettings OFF = new ShieldSettings(new boolean[ShieldOption.values().length],
-            DEFAULT_FAKE_NAME);
+            DEFAULT_FAKE_NAME, BehindWalls.OFF);
 
     private final boolean[] values;
     private final String fakeName;
+    private final BehindWalls behindWalls;
 
-    private ShieldSettings(boolean[] values, String fakeName) {
+    private ShieldSettings(boolean[] values, String fakeName, BehindWalls behindWalls) {
         this.values = values;
         this.fakeName = fakeName;
+        this.behindWalls = behindWalls;
     }
 
     public static ShieldSettings defaults() {
@@ -23,7 +25,7 @@ public final class ShieldSettings {
         for (ShieldOption option : ShieldOption.values()) {
             values[option.ordinal()] = option.defaultValue();
         }
-        return new ShieldSettings(values, DEFAULT_FAKE_NAME);
+        return new ShieldSettings(values, DEFAULT_FAKE_NAME, BehindWalls.DEFAULT);
     }
 
     public boolean get(ShieldOption option) {
@@ -33,12 +35,21 @@ public final class ShieldSettings {
     public ShieldSettings with(ShieldOption option, boolean value) {
         boolean[] next = values.clone();
         next[option.ordinal()] = value;
-        return new ShieldSettings(next, fakeName);
+        return new ShieldSettings(next, fakeName, behindWalls);
     }
 
     /** A valid player name (1-16 of A-Z, a-z, 0-9, _) or the default. */
     public ShieldSettings withFakeName(String name) {
-        return new ShieldSettings(values, validName(name) ? name : DEFAULT_FAKE_NAME);
+        return new ShieldSettings(values, validName(name) ? name : DEFAULT_FAKE_NAME, behindWalls);
+    }
+
+    public ShieldSettings withBehindWalls(BehindWalls value) {
+        return new ShieldSettings(values, fakeName, value);
+    }
+
+    /** Which players are not sent while blocks hide them. */
+    public BehindWalls behindWalls() {
+        return behindWalls;
     }
 
     static boolean validName(String name) {
@@ -71,6 +82,6 @@ public final class ShieldSettings {
         for (ShieldOption option : ShieldOption.values()) {
             b.append(b.length() == 0 ? "" : " ").append(option.key()).append('=').append(get(option));
         }
-        return b.append(" fake-name=").append(fakeName).toString();
+        return b.append(' ').append(BehindWalls.KEY).append('=').append(behindWalls.key()).append(" fake-name=").append(fakeName).toString();
     }
 }

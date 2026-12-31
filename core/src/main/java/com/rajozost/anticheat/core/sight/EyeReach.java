@@ -34,15 +34,18 @@ public final class EyeReach {
     private final double[] box = new double[6];
     private final double[] start = new double[6];
 
-    /** How the player moved in its last tick, as its packets tell. */
+    /** How the player moved lately, as its packets tell. */
     public static final class Motion {
         public double x;
         /** The feet. */
         public double y;
         public double z;
-        public double vx;
+        /** Slowest and fastest it may have moved in its last tick: the server does not know which packets were one tick. */
+        public double minVx;
+        public double maxVx;
+        public double minVz;
+        public double maxVz;
         public double vy;
-        public double vz;
         /** Lowest and highest eye above the feet the player can have (sneaking or not). */
         public double lowEye;
         public double highEye;
@@ -60,12 +63,12 @@ public final class EyeReach {
         start[3] = m.x;
         start[4] = m.y + m.highEye;
         start[5] = m.z;
-        box[0] = m.x - along(-m.vx, m.acceleration, ticks);
+        box[0] = m.x - along(-m.minVx, m.acceleration, ticks);
         box[1] = start[1] - down(m.vy, ticks);
-        box[2] = m.z - along(-m.vz, m.acceleration, ticks);
-        box[3] = m.x + along(m.vx, m.acceleration, ticks);
+        box[2] = m.z - along(-m.minVz, m.acceleration, ticks);
+        box[3] = m.x + along(m.maxVx, m.acceleration, ticks);
         box[4] = start[4] + up(m, ticks);
-        box[5] = m.z + along(m.vz, m.acceleration, ticks);
+        box[5] = m.z + along(m.maxVz, m.acceleration, ticks);
         // Twice: a side that was cut leaves the others smaller layers to be full.
         for (int pass = 0; pass < 2; pass++) {
             for (int axis = 0; axis < 3; axis++) {

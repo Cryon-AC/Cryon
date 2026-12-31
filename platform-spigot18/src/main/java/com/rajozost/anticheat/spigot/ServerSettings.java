@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
@@ -130,6 +131,14 @@ public final class ServerSettings {
         for (ShieldOption option : ShieldOption.values()) {
             nextShield = nextShield.with(option, values.getBoolean("anti-esp." + option.key(), option.defaultValue()));
         }
+        Object behind = values.get("anti-esp." + BehindWalls.KEY, BehindWalls.DEFAULT.key());
+        BehindWalls behindWalls = BehindWalls.of(behind);
+        if (behindWalls == null) {
+            behindWalls = BehindWalls.DEFAULT;
+            plugin.getLogger().warning("anti-esp." + BehindWalls.KEY + " '" + behind + "' is not off, sneaking or all; using "
+                    + behindWalls.key());
+        }
+        nextShield = nextShield.withBehindWalls(behindWalls);
         String fakeName = values.getString("anti-esp.fake-name", ShieldSettings.DEFAULT_FAKE_NAME);
         nextShield = nextShield.withFakeName(fakeName);
         if (!nextShield.fakeName().equals(fakeName)) {
@@ -439,6 +448,12 @@ public final class ServerSettings {
     public void setShield(ShieldOption option, boolean value, String actor) {
         file.change("anti-esp." + option.key(), value, actor, "set anti-esp " + option.key() + " " + onOff(value));
         shield = shield.with(option, value);
+    }
+
+    /** Sets whom walls hide, saves {@code config.yml} and applies it. */
+    public void setBehindWalls(BehindWalls value, String actor) {
+        file.change("anti-esp." + BehindWalls.KEY, value.key(), actor, "set anti-esp " + BehindWalls.KEY + " " + value.key());
+        shield = shield.withBehindWalls(value);
     }
 
     public long alertCooldownMillis() {

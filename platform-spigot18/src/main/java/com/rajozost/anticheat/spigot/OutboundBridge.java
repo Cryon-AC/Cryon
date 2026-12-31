@@ -130,6 +130,9 @@ final class OutboundBridge implements PacketListener {
             }
             return;
         }
+        if (HiddenPackets.keepsBack(event, type, session.sight.hidden)) {
+            return;
+        }
         long now = System.nanoTime();
         ConnectionEvents sink = session.sink();
         if (type != PacketType.Play.Server.JOIN_GAME) {

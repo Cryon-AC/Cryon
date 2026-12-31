@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.sight.RayShapes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.ViaSettings;
+import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
 import org.bukkit.entity.Player;
@@ -36,6 +37,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon hitHold;
     private MainTick mainTick;
     private WallService walls;
+    private SightService sight;
     private StaffTools staff;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
@@ -208,6 +210,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
+        PlayerTracker tracker = engine.tracker();
+        if (tracker != null) {
+            sight = new SightService(this, sessions, engine, tracker, () -> checks.settings().shieldInUse().behindWalls(),
+                    mainTick.pool(), mainTick.failures());
+            sight.start();
+        }
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
         lastHits = new LastHitService(this, sessions, checks);
@@ -479,6 +487,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (mineBaits != null) {
             mineBaits.stop();
+        }
+        if (sight != null) {
+            sight.stop();
         }
         if (walls != null) {
             walls.stop();

@@ -39,7 +39,7 @@ class SightLineTest {
         fill(0, 0, 0, SIZE - 1, 0, SIZE - 1, true);
         fill(20, 1, 0, 20, 8, SIZE - 1, true);
         EyeReach.Motion m = standing(19.7D, 1.0D, 30.5D);
-        m.vx = 0.28D;
+        m.maxVx = 0.28D;
         assertEquals(19.7D, new EyeReach().after(m, 6, view)[3], 1.0e-9D);
         fill(20, 1, 30, 20, 3, 30, false);
         assertTrue(new EyeReach().after(m, 6, view)[3] > 21.0D, "through the door");
@@ -199,9 +199,9 @@ class SightLineTest {
 
         EyeReach.Motion motion(int t) {
             EyeReach.Motion m = standing(at[t][0], at[t][1], at[t][2]);
-            m.vx = speed[t][0];
+            m.minVx = m.maxVx = speed[t][0];
             m.vy = speed[t][1];
-            m.vz = speed[t][2];
+            m.minVz = m.maxVz = speed[t][2];
             return m;
         }
 

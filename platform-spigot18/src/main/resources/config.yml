@@ -357,7 +357,7 @@ report:
 
 anti-esp:
   # Rewrites what each client is told about OTHER players (never mobs, never the player itself), so ESP, Nametags
-  # and ArmorHUD cheats learn nothing useful. Checks still see the real values. Positions are not hidden. See
+  # and ArmorHUD cheats learn nothing useful. Checks still see the real values. See
   # docs/checks/anti-esp.md for what still leaks.
   # Others' health is always sent as 20 (dead players keep their real health) and their absorption as 0. Their maximum
   # health is not sent, and with names (below) neither are scores in the tab list or below the name.
@@ -377,6 +377,11 @@ anti-esp:
   names: true
   # The shared name: 1-16 letters, digits or _.
   fake-name: ANTICHEAT
+  # Players the client cannot see, because full blocks stand between them, are not sent to it at all: ESP and tracers have
+  # nothing to draw. They are sent again before a line of sight can open, ping included.
+  # sneaking: only players who sneak. Vanilla shows the names of the others through walls, and this leaves them.
+  # all: everyone; names no longer show through walls. off: everyone is sent. Only on a 1.8.8 server.
+  behind-walls: sneaking
 
 # BacktrackH, BlinkG/H and PingSpoofC/D read the kernel's TCP data for the player's connection (send queue, network ping). auto:
 # only for connections that are the player's own. Players behind a proxy or a host's DDoS proxy in front of this server
