@@ -57,6 +57,20 @@ class RecordingReportTest {
         assertTrue(text.contains("- Reach (A): player-00000001 at 0:"), text);
     }
 
+    /** The recorder's folder comes with what staff know of its players. */
+    @Test
+    void theMarksBesideTheRecordingsCount() throws IOException {
+        recording(LEGIT, "player-1", "a.actrace.gz");
+        recording(CHEAT, "player-2", "b.actrace.gz");
+        Files.write(folder.resolve("labels.csv"),
+                "player,mark,marked\nplayer-1,cheat,2027-01-01\nplayer-2,legit,2027-01-01\n".getBytes(StandardCharsets.UTF_8));
+        RecordingReport report = new RecordingReport(folder.toFile(), Collections.emptyList(), Collections.emptyList());
+        report.replay();
+        assertEquals("player-1", report.groups.get(RecordingReport.Group.CHEAT).get(0).trace.player);
+        assertEquals("player-2", report.groups.get(RecordingReport.Group.LEGIT).get(0).trace.player);
+        assertEquals(new java.util.ArrayList<String>(), report.unread);
+    }
+
     /** An older trace that starts in the middle of a sprint does not say so; the client's stop does. */
     @Test
     void aSprintTheTraceStartsInIsNoSpeed() throws IOException {

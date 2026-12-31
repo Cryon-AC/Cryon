@@ -1,6 +1,5 @@
-package com.rajozost.anticheat.spigot;
+package com.rajozost.anticheat.replay;
 
-import com.rajozost.anticheat.replay.ContinuousRecorder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
