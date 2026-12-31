@@ -35,6 +35,7 @@ final class OwnPackets implements Unanswered.Answer {
     private static final int PROBE_CAPACITY = 128;
     /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
     private static final long PROBE_ID_BASE = -1_000_000_000L;
+    private static final int PROBE_ID_MASK = 0xFFFFF;
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
 
@@ -187,7 +188,7 @@ final class OwnPackets implements Unanswered.Answer {
             return null;
         }
         lastProbeNanos = now;
-        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & 0xFFFFF);
+        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & PROBE_ID_MASK);
         synchronized (probes) {
             probes[probeNext] = id;
             probeNext = (probeNext + 1) % PROBE_CAPACITY;
@@ -205,6 +206,16 @@ final class OwnPackets implements Unanswered.Answer {
             eventLoop = Pinger.eventLoopOf(user.getChannel());
         }
         return eventLoop;
+    }
+
+    /** Any thread: how many answers we have asked the client for, transactions and probes. */
+    int asked() {
+        return transactionCounter.get() + probeCounter.get();
+    }
+
+    /** Whether {@code id} is one that {@link #probePacket} gives out. */
+    static boolean probeId(long id) {
+        return id <= PROBE_ID_BASE && id >= PROBE_ID_BASE - PROBE_ID_MASK;
     }
 
     /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */
