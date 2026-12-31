@@ -24,6 +24,8 @@ final class VehicleJudge {
     private static final double BELOW = 0.55D;
     /** A block beside the vehicle ends where its box begins, or this little inside: vanilla stops at 1.0E-7. */
     private static final double TOUCH = 1.0E-6D;
+    /** Blocks per tick: more than a motion that is not known may be. */
+    private static final double ANY = 4.0D;
     private static final int WET = VehicleWorld.WATER | VehicleWorld.LAVA;
 
     private final SubCheck a;
@@ -50,6 +52,10 @@ final class VehicleJudge {
     private int risesOf;
     /** The water lifted the boat to its surface ({@code Boat.floatBoat}): it moved, and has no motion upwards. */
     private boolean lifted;
+    /** {@link VehicleMove#corners}: the most of its motion along x that a corner may have left it. */
+    private double kept;
+    /** The longest this move could be, if not in free air. */
+    private double farthest;
     private long judged;
     private long judgedAir;
 
@@ -85,6 +91,7 @@ final class VehicleJudge {
             // What it did is not known, nor what the next motion begins with.
             airMoves = 0;
             openMoves = 0;
+            kept = m.corners ? ANY : 0.0D;
             return;
         }
         // A strider stands on lava as on a block, and is still then; what floats it up in lava is no ground.
@@ -112,6 +119,7 @@ final class VehicleJudge {
         leapt = false;
         judgeFall(m, fall, air || openMoves > past && m.upward() == 0.0D, around, aloft, leaps);
         judgeSpeed(m, speed, air, around, slippery, grounded, aloft, leaps);
+        kept = m.corners && !air ? farthest : 0.0D;
         if (leapt) {
             jumpsUsed = m.jumps; // one waits until the mount stands, and a new one replaces it
         }
@@ -225,11 +233,12 @@ final class VehicleJudge {
         boolean water = unknown || (around & VehicleWorld.WATER) != 0;
         boolean splash = boat && water && aloft;
         boolean cold = m.kind == ConnectionEvents.VEHICLE_STRIDER && !unknown && (around & VehicleWorld.LAVA) == 0;
-        double pace = cold ? m.speed * VehiclePhysics.COLD : m.speed;
+        double pace = m.airSpeed > 0.0D && !solid && !fluid ? m.airSpeed : cold ? m.speed * VehiclePhysics.COLD : m.speed;
         double dx = m.x - m.fromX;
         double dz = m.z - m.fromZ;
         double length = Math.sqrt(dx * dx + dz * dz);
         double over = Double.MAX_VALUE;
+        farthest = 0.0D;
         for (int i = 0; i < m.count; i++) {
             double mx = m.motions[i * 3];
             double mz = m.motions[i * 3 + 2];
@@ -238,9 +247,12 @@ final class VehicleJudge {
                 miss = boat ? VehiclePhysics.boatMiss(mx, mz, dx, dz, m.yaw)
                         : VehiclePhysics.mountMiss(mx, mz, dx, dz, pace, i > 0, m.dragged);
             } else {
-                miss = length - VehiclePhysics.reach(boat, Math.sqrt(mx * mx + mz * mz), pace, solid,
+                mx = Math.max(Math.abs(mx), kept);
+                double most = VehiclePhysics.reach(boat, Math.sqrt(mx * mx + mz * mz), pace, solid,
                         unknown ? VehiclePhysics.MAX_SLIP : slip, fluid, water, boat ? splash : i > 0, grounded,
                         m.dragged);
+                farthest = Math.max(farthest, most);
+                miss = length - most;
             }
             over = Math.min(over, miss);
         }

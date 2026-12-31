@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -385,6 +386,36 @@ class VehicleChecksTest {
             ride(1);
         }
         caught(CheckType.VEHICLE_B);
+    }
+
+    /** A corner takes only the z motion of a 1.14-1.18.1 client's mount: past it, it has the speed it walked there with. */
+    @Test
+    void aCornerKeepsTheMotionAlongXOfAnOlderClient() {
+        assertEquals(0L, pastACorner(Protocols.V1_18));
+        assertEquals(1L, pastACorner(Protocols.V1_21));
+    }
+
+    private long pastACorner(int protocol) {
+        player.clientVersion(0L, protocol);
+        y = FLOOR;
+        player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_HORSE, 1.4F, 1.6F, 0.2F, 1.0F, 0.7F, 0.08D);
+        answer();
+        wall = true;
+        push(0.0D, 20);
+        wall = false;
+        long before = checks.failures(CheckType.VEHICLE_B);
+        push(0.4D, 1);
+        return checks.failures(CheckType.VEHICLE_B) - before;
+    }
+
+    private void push(double dx, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            answer();
+            look();
+            x += dx;
+            send();
+            checks.drain(world);
+        }
     }
 
     @Test

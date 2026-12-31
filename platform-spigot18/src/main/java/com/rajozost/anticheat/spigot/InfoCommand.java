@@ -181,7 +181,7 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.WHITE + " hits judged " + (combat == null ? 0 : combat.evaluatedAttacks()));
         sender.sendMessage(ChatColor.WHITE + " judged against blocks: InteractA " + (interact == null ? 0
                 : interact.wallJudged()) + ", PhaseA " + (phase == null ? 0 : phase.judged())
-                + (vehicle == null ? "" : ", VehicleA " + vehicle.judged())
+                + (vehicle == null ? "" : ", VehicleA " + vehicle.judged() + " (" + vehicle.ridden() + " ticks in a seat)")
                 + ", PredictionA " + (prediction == null ? 0 : prediction.judged())
                 + (prediction == null || prediction.ticksLost() == 0L ? ""
                 : " (" + prediction.ticksLost() + " ticks lost while the server hung)"));

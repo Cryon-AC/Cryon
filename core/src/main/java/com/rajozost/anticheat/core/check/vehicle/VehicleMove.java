@@ -28,9 +28,13 @@ final class VehicleMove {
     int kind;
     /** The client takes a mob's drag from its mount too (up to 1.21.4). */
     boolean dragged;
+    /** The client's motion along x may outlast a corner that stopped it ({@code Protocols.cornerKeepsX}). */
+    boolean corners;
     float width;
     float height;
     double speed;
+    /** What its push in the air is a tenth of, 0 if that is its speed: the client of a strider before 1.19.4. */
+    double airSpeed;
     double step;
     /** The speed of a horse's full jump: the most and the least it may be. */
     double jump;

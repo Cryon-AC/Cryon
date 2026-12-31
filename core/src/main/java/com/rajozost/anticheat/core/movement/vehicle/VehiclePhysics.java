@@ -45,6 +45,8 @@ public final class VehiclePhysics {
     public static final double MAX_SLIP = 0.989F;
     /** {@code Strider.tick}, {@code getRiddenSpeed}: a strider outside lava, of its speed in it. */
     public static final double COLD = (1.0D - 0.34F) * 0.35F / 0.55F;
+    /** {@code Strider}: what its rider gets of its {@code movement_speed}. */
+    public static final double STRIDER = 0.55F;
 
     private VehiclePhysics() {
     }

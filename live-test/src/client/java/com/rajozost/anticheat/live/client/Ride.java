@@ -153,7 +153,9 @@ final class Ride {
     /** Its rider used the stick in its hand: for how many ticks it is faster. */
     int boost() throws ReflectiveOperationException {
         call("boost");
-        return (Integer) reach.call(Reach.get(vehicle, "steering"), "boostTimeTotal");
+        Object steering = Reach.get(vehicle, "steering");
+        return (Integer) (client.protocol < Protocols.V1_19_4 ? Reach.get(steering, "boostTimeTotal")
+                : reach.call(steering, "boostTimeTotal"));
     }
 
     /** {@code ClientPacketListener.handleSetEntityMotion}: from 1.21.9 on in the precision the test sent it. */

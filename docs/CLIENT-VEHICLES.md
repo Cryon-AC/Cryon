@@ -50,6 +50,8 @@ Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push alon
 - Currents push boats and mounts 0.014 a tick (lava less). Step height 1.
 - A ridden horse jump: up by the jump strength, and up to 0.4 forward, on the ground only.
 - Speed: the `movement_speed` attribute; a pig times 0.225, a strider times 0.55, each up to 2.15 times that boosted.
+  Up to 1.19.3 a strider's push in the air is a tenth of the whole attribute.
+- 1.14 to 1.18.1: a corner that stops it on both axes takes its z motion only (`Entity.move`), a boat's too.
 
 ## From 1.21.2 on
 

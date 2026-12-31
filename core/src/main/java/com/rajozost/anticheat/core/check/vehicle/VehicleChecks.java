@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
+import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.function.Supplier;
@@ -67,6 +68,8 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
     private double motionY;
     private double motionZ;
     private int movesThisTick;
+    /** One writer. */
+    private volatile long ridden;
     /** Of its flying packet: the blocks and the world border are noted by it. */
     private long tickNanos;
     private int jumps;
@@ -161,6 +164,9 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         tickNanos = nanos;
+        if (vehicle != -1) {
+            ridden++;
+        }
         if (dueJump > 0.0D) {
             jumps++;
             jumpScale = dueJump;
@@ -290,9 +296,12 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
         boolean settled = acked > factsSeq;
         m.kind = kind;
         m.dragged = player.protocol() <= Protocols.V1_21_4;
+        m.corners = Protocols.cornerKeepsX(player.protocol());
         m.width = width;
         m.height = height;
         m.speed = settled ? speed : Math.max(speed, speedBefore);
+        m.airSpeed = kind == ConnectionEvents.VEHICLE_STRIDER && player.protocol() < Protocols.V1_19_4
+                ? m.speed / VehiclePhysics.STRIDER : 0.0D;
         m.step = settled ? step : Math.max(step, stepBefore);
         m.jump = settled ? jump : Math.max(jump, jumpBefore);
         m.jumpLeast = settled ? jump : Math.min(jump, jumpLeastBefore);
@@ -337,6 +346,11 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
     }
 
     // ---- numbers for /ac info and tests -----------------------------------------------------------------------------
+
+    /** The client's ticks on anything it sat on, whoever steered it. Any thread. */
+    public long ridden() {
+        return ridden;
+    }
 
     /** Moves VehicleA and B judged. */
     public long judged() {
