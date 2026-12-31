@@ -140,7 +140,7 @@ final class OpenHang {
         double fell = Math.min(least, t.ghosts > 0 ? -2.0D * slack : 0.0D);
         low = Math.min(low, y + (fell - GRAVITY) * DRAG) - slack - NEAR;
         high += slack + FLUSH;
-        if (!gather(w, low, high, PlayerPhysics.HEIGHT)) {
+        if (!gather(w, low, high, PlayerPhysics.HEIGHT, false)) {
             return true;
         }
         boxes.addMeeting(w.solids(), minX - NEAR, low, minZ - NEAR, maxX + NEAR, high + NEAR, maxZ + NEAR);
@@ -164,7 +164,7 @@ final class OpenHang {
         maxX += slack;
         minZ -= slack;
         maxZ += slack;
-        boolean clear = gather(w, y + slack, y - slack + BODY, 0.0D);
+        boolean clear = gather(w, y + slack, y - slack + BODY, 0.0D, true);
         minX = bodyMinX;
         maxX = bodyMaxX;
         minZ = bodyMinZ;
@@ -197,9 +197,10 @@ final class OpenHang {
 
     /**
      * Takes the blocks' boxes that meet the box from {@code low} to {@code high}. False if one is not known, or if one
-     * near it, up to {@code above} higher, may hold a player.
+     * near it, up to {@code above} higher, may hold a player. {@code certain}: not a chest or anvil whose shape is not
+     * known, which may stop no one there.
      */
-    private boolean gather(BlockStates w, double low, double high, double above) {
+    private boolean gather(BlockStates w, double low, double high, double above, boolean certain) {
         int x0 = PlayerPhysics.floor(minX - NEAR);
         int x1 = PlayerPhysics.floor(maxX + NEAR);
         int y0 = PlayerPhysics.floor(low) - 1;
@@ -223,6 +224,9 @@ final class OpenHang {
                     }
                     if (!BlockEffects.one(state) || BlockEffects.moves(w, state) && !BlockEffects.bounces(w, state)) {
                         return false;
+                    }
+                    if (certain && BlockShapes.anyBounds(w, state)) {
+                        continue;
                     }
                     BlockShapes.collect(w, bx, by, bz, minX, low, minZ, maxX, high, maxZ, boxes);
                 }

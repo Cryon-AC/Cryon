@@ -183,7 +183,7 @@ behind the eye fails on every axis, slabs and unloaded blocks are not judged, ey
 
 ## Modern servers: every click and dig picked again (2026-12-28, #307)
 
-Experimental, 1.17+ clients. `BlockClickChecks` casts the ray that the client says it
+Experimental, 1.16.2+ clients. `BlockClickChecks` casts the ray that the client says it
 clicked along through the blocks this client had (`ClientBlocks`, two states where a change is on its way) and compares
 what it stops at with the packet. InteractF asks whether a click lies on that ray at all; here the ray has to end there.
 

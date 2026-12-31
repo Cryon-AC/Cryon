@@ -35,6 +35,8 @@ public final class SelfWord {
     private static final long CERTAIN = 1L << 62;
     private static final long NEW = 1L << 61;
     private static final long STATES = (1L << 4 * BITS) - 1L;
+    /** Where the state is that a word which came for certain took the place of ({@link #passed}). */
+    private static final int PASSED = 4 * BITS;
 
     /** {@code Entity.FLAG_SPRINTING}, of the own flag byte. */
     private static final int SPRINT_FLAG = 8;
@@ -100,6 +102,7 @@ public final class SelfWord {
         int first = 0;
         int sure = 0;
         int last = 0;
+        int passed = 0;
         for (int i = 0; i < count; i++) {
             int slot = (head + i) % MAX;
             if (sent[slot] == acked) {
@@ -109,6 +112,7 @@ public final class SelfWord {
             } else if (sent[slot] < acked) {
                 sure = then(sure, said[slot]);
             }
+            passed = passed == 0 && sent[slot] < acked ? said[slot] : passed;
         }
         while (count > 0 && sent[head] < acked) {
             head = (head + 1) % MAX;
@@ -119,6 +123,7 @@ public final class SelfWord {
         before = acked;
         int certain = then(first, sure);
         long states = with(with(with(with(0L, certain), sure), then(sure, last)), then(certain, last));
+        states |= passed != certain ? (long) passed << PASSED : 0L;
         return states | (certain != 0 ? CERTAIN : 0L) | (fresh ? NEW : 0L) & (states != 0L ? -1L : 0L);
     }
 
@@ -147,6 +152,14 @@ public final class SelfWord {
     /** The first state of {@code states}, 0 none. */
     public static int state(long states) {
         return (int) states & ONE;
+    }
+
+    /**
+     * The state the client had for certain before the first of {@code states}, 0 none: no more in the tick that sent a
+     * packet, but in one before it that sent none.
+     */
+    public static int passed(long states) {
+        return (int) (states >>> PASSED) & ONE;
     }
 
     /** {@code states} without the first. */

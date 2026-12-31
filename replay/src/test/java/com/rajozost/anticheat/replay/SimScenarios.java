@@ -1110,6 +1110,13 @@ final class SimScenarios {
                     c.bitsPerSecond = 12;
                     c.hangs = 0.1;
                 }));
+        s.add(refill("sim-legit-refill-keys", "legit", "-", "refills with number keys (10 bits a second), the first pressed 25-50 ms"
+                + " after the inventory key", 755, c -> {
+                    c.bitsPerSecond = 10;
+                    c.rollMs = 50;
+                    c.numberKeys = true;
+                    c.order = LootSimulation.Order.NEAREST;
+                }));
         s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
                 c -> {
                     c.downMs = 80;

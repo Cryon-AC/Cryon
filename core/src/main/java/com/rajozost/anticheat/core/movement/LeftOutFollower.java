@@ -51,6 +51,10 @@ final class LeftOutFollower {
         } else {
             hidden(w, t, startSlack, unsure);
         }
+        if (search.reach.cornerHides(t, from) || search.reach.edgeHides(w, t, from)
+                && search.reach.edgeHidesAll(w, t, from)) {
+            client.motionSlack = Margins.MAX_SLACK;
+        }
         PlayerPhysics end = client.state;
         if (end.box.overlaps() != 0 && !end.walls.sweepFree(w, end.x, end.y, end.z, ROUNDING)) {
             end.box.unsure();

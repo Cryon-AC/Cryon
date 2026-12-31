@@ -26,7 +26,7 @@ class LiveModernFlightTest {
 
     private static final long SECONDS = Long.getLong("live.flight.seconds", 60L);
     /** The middle of the field. */
-    private static final int[] AT = {-200, -60, -200};
+    private static final int[] AT = {-200, ModernServer.GROUND, -200};
     private static final int PILLARS = 24;
     private static final int[] TRIDENTS = {1, 2, 3};
     /** Of the ticks an honest one moves in. */

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import java.util.stream.LongStream;
 
@@ -128,37 +129,42 @@ class TimerBusyClientTest {
     }
 
     /**
-     * The real 1.21.11 client on a slow computer: the first frame of a game that answers works on the world for {@code work}
-     * ms before its answers, up to the newest one, and the next frame still runs the ticks that came due meanwhile.
+     * The real 1.21.11 client on a slow computer: in its first seconds a frame can take long at the packets, at a tick and
+     * at the picture. The next one still runs the ticks that came due meanwhile.
      */
     @Test
-    void aLongFirstFrameIsNotAFastTimer() {
-        for (int work = 0; work <= 1_000; work += 50) {
-            assertEquals(0, firstFrame(work, 1.0D), work + " ms");
+    void aGameThatWarmsUpIsNotAFastTimer() {
+        for (long seed = 0; seed < 400; seed++) {
+            assertEquals(0, warmsUp(seed, 1.0D), "seed " + seed);
         }
-        assertTrue(firstFrame(200, 1.1D) > 0);
+        assertTrue(warmsUp(1, 1.1D) > 0);
     }
 
-    /** Failures of TimerA in the first 10 s of a game: a frame of {@code work} ms before its ticks, then frames of 16. */
-    private static long firstFrame(int work, double speed) {
+    /** Failures of TimerA in the first 16 s of a game, of which the first 9 have long frames. */
+    private static long warmsUp(long seed, double speed) {
+        Random random = new Random(seed);
         List<long[]> events = new ArrayList<>(); // {ms, 0 the server's transaction / 1 its answer / 2 a tick, id}
-        for (int id = 1; id <= 220; id++) {
+        for (int id = 1; id <= 320; id++) {
             events.add(new long[]{id * 50L, 0, -id});
         }
         double due = 10;
         long answered = 0;
         long last = 1_000;
-        for (long begin = 1_000; begin < 10_000;) {
+        for (long begin = 1_000; begin < 16_000;) {
             due = Math.min(10, due + (begin - last) / 50.0D * speed);
             last = begin;
-            long now = begin + (begin == 1_000 ? work : 1);
-            for (; (answered + 1) * 50 < now; answered++) {
-                events.add(new long[]{now, 1, -answered - 1});
+            boolean cold = begin < 10_000;
+            long now = begin + 1;
+            for (int work = begin == 1_000 ? 1_000 : 160; cold && random.nextInt(10) == 0; work /= 2) {
+                answered = answers(events, answered, now);
+                now += random.nextInt(work + 1);
             }
+            answered = answers(events, answered, now);
             for (; due >= 1; due--) {
-                events.add(new long[]{++now, 2, 0});
+                now += cold && random.nextInt(10) == 0 ? random.nextInt(160) : 1;
+                events.add(new long[]{now, 2, 0});
             }
-            begin = Math.max(now, begin + 16);
+            begin = Math.max(now + (cold && random.nextInt(10) == 0 ? random.nextInt(400) : 1), begin + 16);
         }
         events.sort(Comparator.comparingLong(e -> e[0]));
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "slow");
@@ -179,6 +185,13 @@ class TimerBusyClientTest {
             }
         }
         return timer.failures(CheckType.TIMER_A);
+    }
+
+    private static long answers(List<long[]> events, long answered, long now) {
+        for (; (answered + 1) * 50 < now; answered++) {
+            events.add(new long[]{now, 1, -answered - 1});
+        }
+        return answered;
     }
 
     /** The same for 1.14-1.21 clients that say nothing in a tick in which nothing changed. */

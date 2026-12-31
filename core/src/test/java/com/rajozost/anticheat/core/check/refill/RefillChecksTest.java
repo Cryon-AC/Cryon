@@ -4,10 +4,13 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.sim.LootSimulation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -152,6 +155,125 @@ class RefillChecksTest {
         }
         assertEquals(3, checks.failures(CheckType.REFILL_B));
         assertEquals(1, count(CheckType.REFILL_B), raised.toString());
+    }
+
+    /** Opens, and clicks these slots in the tick after. */
+    private void openAndClick(int... slots) {
+        open();
+        tick();
+        t -= 40 * MS;
+        for (int slot : slots) {
+            click(slot);
+        }
+        t += 40 * MS;
+        tick();
+        close();
+    }
+
+    @Test
+    void aKeyRightAfterTheInventoryKeyIsAHandUnderTheCursor() {
+        close();
+        for (int i = 0; i < 20; i++) {
+            openAndClick(13);
+            openAndClick(12, 22);
+        }
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals(40, checks.opensJudged());
+    }
+
+    @Test
+    void aFarSlotAfterTheOneUnderTheCursorFails() {
+        close();
+        for (int i = 0; i < 3; i++) {
+            openAndClick(13, 17);
+        }
+        assertEquals(1, count(CheckType.REFILL_B), raised.toString());
+    }
+
+    @Test
+    void aSlotAFlickAwayTakesFive() {
+        close();
+        for (int i = 0; i < 4; i++) {
+            openAndClick(10);
+        }
+        assertEquals(0, count(CheckType.REFILL_B), raised.toString());
+        openAndClick(10);
+        assertEquals(1, count(CheckType.REFILL_B), raised.toString());
+    }
+
+    @Test
+    void theOpeningTickReadsNoClickUnderTheCursorEither() {
+        close();
+        for (int i = 0; i < 3; i++) {
+            open();
+            click(13);
+            tick();
+            close();
+        }
+        assertEquals(1, count(CheckType.REFILL_B), raised.toString());
+    }
+
+    /** Refills as fast as the keys go: the inventory key and the first number key or click 20 to 80 ms apart. */
+    @Test
+    void quickHandsPass() {
+        for (int i = 0; i < 240; i++) {
+            LootSimulation.Config cfg = new LootSimulation.Config();
+            cfg.seed = i;
+            cfg.refill = true;
+            cfg.chests = 150;
+            cfg.rollMs = 20 + 20 * (i % 4);
+            cfg.numberKeys = i / 4 % 2 == 0;
+            cfg.potions = i / 8 % 2 == 0 ? 1.0 : 0.6;
+            cfg.bitsPerSecond = 8 + 2 * (i / 16 % 3);
+            cfg.hangs = i / 48 % 2 * 0.1;
+            cfg.jitterMs = i % 3 * 10;
+            List<Violation> flags = new ArrayList<>();
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+            player.addListeners(new RefillChecks(CheckConfig::defaults, flags::add));
+            player.addListeners(new RefillPaceChecks(CheckConfig::defaults, flags::add));
+            player.addListeners(new ChestStealerChecks(CheckConfig::defaults, flags::add));
+            player.clientVersion(0, 47);
+            new LootSimulation(cfg, player).run();
+            int seed = i;
+            assertTrue(flags.stream().noneMatch(v -> v.confirmed), () -> seed + ": " + flags);
+        }
+    }
+
+    /** Confirmed reports of 150 refills with the clicker on, the mouse in full flight as the screen opens. */
+    private static long autoclicker(long seed, double cps, double speed) {
+        Random r = new Random(seed);
+        RefillChecksTest hand = new RefillChecksTest();
+        hand.close();
+        for (int i = 0; i < 150; i++) {
+            hand.open();
+            hand.tick();
+            double angle = r.nextDouble() * 2 * Math.PI;
+            double press = r.nextDouble() * 1000 / cps;
+            for (int tick = 1; tick <= 6; tick++) {
+                for (; press < 50 * tick; press += 1000 / cps * (0.8 + 0.4 * r.nextDouble())) {
+                    // The cursor starts in the middle of the first row's fifth slot, at its upper edge.
+                    int column = (int) Math.floor(4.5 + Math.cos(angle) * speed * press / 1000);
+                    int row = (int) Math.floor(Math.sin(angle) * speed * press / 1000);
+                    if (column >= 0 && column < 9 && row >= 0 && row < 3) {
+                        hand.click(9 + 9 * row + column);
+                    }
+                }
+                hand.tick();
+            }
+            hand.close();
+        }
+        return hand.count(CheckType.REFILL_B);
+    }
+
+    @Test
+    void anAutoclickerOnWhileTheInventoryOpensPasses() {
+        for (double speed : new double[] {0, 10, 20, 30, 40, 50, 60}) {
+            for (int cps = 8; cps <= 20; cps += 4) {
+                for (int seed = 0; seed < 25; seed++) {
+                    assertEquals(0, autoclicker(seed, cps, speed), speed + " slots/s, " + cps + " cps, seed " + seed);
+                }
+            }
+        }
     }
 
     @Test
