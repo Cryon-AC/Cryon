@@ -664,6 +664,10 @@ public enum CheckType {
             "Stood by a player without clicking, got hit and clicked within 1 tick, far more often than "
                     + "its own pauses end so (waits for the first hit).",
             Rule.of(2.5D, 1.0D, 0.0D).statistical()),
+    /** A swing without its attack at a player the client's mouse-over certainly held. */
+    HITSELECT_C("HitSelect", "C", "swung at a player in its crosshair without hitting",
+            "Clicks at a player in its crosshair swing the arm but send no hit, as if something chose which hits count.",
+            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
      * A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish).
      *
@@ -860,6 +864,18 @@ public enum CheckType {
     /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
             "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Chest after chest with the same times: opened to first click, click to click, last click to close. */
+    CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
+            "Took the same time for every step in its chests, chest after chest.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
+    REFILL_D("Refill", "D", "refilled with the same times every time",
+            "Took the same time for every step of its refills, refill after refill.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Potions taken by the mouse passing over them, faster or with fewer wasted clicks than a clicker (inventory fill). */
+    REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
+            "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).

@@ -169,7 +169,7 @@ off and runs in again; 10-190 ms, 12-200 fps, 200 fights a row).
 
 The later the block, the more often the opponent stands out of reach by then in this simulation.
 
-**Real traces.** 0 failures on all recordings, but they have only 10 blocks after a hit taken.
+**Real traces.** 0 failures on all recordings (10 blocks after a hit taken).
 
 **Known false positives (theoretical).** A block pressed by a machine: a clicker set to exactly 2 presses a second against
 an opponent that hits every 10 ticks (51 of 200 fights at 1 % unevenness).

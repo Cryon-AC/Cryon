@@ -59,12 +59,29 @@ skipped; the translator's idle filler between them is not taken for a tick.
   each rotation, starting from "no key" when the player mounts or the passengers are sent again. So the keys count
   from the first `C0C` of the ride with one down, and are forgotten when the jump key goes up without a jump packet.
 
+## On a modern server
+
+There the client moves its mount itself, so the power it sends is how high the mount jumps: VehicleA lets a jump go as
+high as its power says, and HorseJumpA judges the power.
+
+- A 1.21.2+ client tells its keys when they change (`PLAYER_INPUT`) and the end of every tick, so each tick is known with
+  its keys (`HorseJumpChecks.modernTick`). ViaVersion's `C0C` for a server before 1.21.2 is not read then.
+- An older client on a server before 1.21.2 sends its keys in every tick of a ride, as in 1.8.9. On a newer server they come
+  through ViaBackwards at no known tick: not judged (`ModernGates`).
+- What it rides comes with `serverVehicle`. A camel and a nautilus rest after a dash, and the client does not count the key
+  meanwhile: only that the key was held before the jump and let go with it, not how long.
+- A new mount, a teleport or a respawn makes the count unknown until the next press.
+
 ## Results
 
 - Unit test (`HorseJumpChecksTest`): a vanilla client model over 20 000 random riding ticks, with dismounts, 0 failures;
   a tap at 100, a power of 55 and a jump without release fail.
 - 1.9+ (`ViaHorseJumpTest`): ten releases, ViaVersion's key copy, passengers sent again, mounts with the key held: 0
   failures in 40 000 riding and walking ticks per run; full power from any press is confirmed on each.
+- **Mojang's own clients** (`clientOracleTest`, `RideRun`): real key presses on horses, camels and nautiluses from 1.20.6 to
+  26.4.1, 0 failures; `RideCheats.FULL_JUMP`, a full jump at a tap, is caught.
+- `ModernHorseJumpTest`: 36 riders with 40,000 ticks each on three releases, up to nine ticks away, from one mount to another: 0
+  failures.
 - Corpus: traces before 2026-11-22 record neither `C0B` nor `C0C`, so the check judges nothing in them yet. Needs a
   legit trace of riding and jumping a horse (short taps and long holds), and one with a horse-jump cheat.
 

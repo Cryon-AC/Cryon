@@ -14,6 +14,11 @@ confirmed. One single fast click can be a click pressed right before the window 
 furnace, hopper ...) is judged. Plugin menus from NPCs (`C02` interact), commands or items in the air have no block
 click and open at once, so a fast first click there is no proof (false flag on an NPC menu, the owner 2026-11-22).
 
+**Under the cursor (2026-12-31).** The cursor starts in the middle of every window that opens (`CursorStart`), in a chest of
+27 between its last row and the player's first. A clicker that is on, or a finger that already moves, takes the slot there
+at once. A first click under 45.5 pixels (2.5 slots) from it is not judged, one up to 63 weighs 0.6. Only for chests, whose
+layout is known; any slot of another container counts as far.
+
 **First click before the answer (2026-12-20, red team).** Until then a first click that arrived before the client
 answered the transaction after the `S2D` was skipped, and the window was then done: a stealer that clicks as soon as
 it handles the window and answers the transaction after its clicks (or whose answer simply came in a later frame) was
@@ -40,8 +45,16 @@ first still fails (`ChestStealerChecksTest.aChestOpenedTwiceCountsFromTheFirstWi
 click in the new screen at once (mode 0, button 1). Such a first click is not judged and ends the window's judgement;
 stealers take items with left or shift clicks. `ChestStealerChecksTest.rightClickSpamIntoTheOpenedWindowIsNotJudged`.
 
-**Known remainder:** a plugin menu opened by right-clicking a block (e.g. a sign) is still judged on left and shift
-first clicks.
+## Plugin menus are not judged (2026-12-31)
+
+An item in an NPC's menu, a shop, a crate or a kit selector is a button. The `S2D` of such a window looks like a chest's, so
+the server says whose it is: `WindowKinds` reads the inventory of every `InventoryOpenEvent` (`CraftInventoryCustom` is what
+`Bukkit.createInventory` makes) and tells the core right before the `S2D` (`serverWindowKind`, trace record 131). A to E
+judge no click in one. A window without that event came from a plugin's own packet and is a menu as well, once the server
+has named one window. The player's own inventory is still judged. Traces from before judge every window, as before.
+
+Loot chests that are a plugin's own windows are not judged either; `chest-stealer-in-menus: true` in `config.yml` turns
+that around. Tests: `ChestStealerChecksTest.aPluginsMenuIsNotJudged`, `WindowKindsTest`.
 
 ## ChestStealerB: shift-click burst
 
@@ -179,6 +192,19 @@ the confirmed flag, median:
 
 Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`.
 
+## ChestStealerE: the same times in every chest (2026-12-31)
+
+[RefillD](refill.md)'s rule (`SameTimes`) for chests, class `ChestPatternChecks`: from the client's answer to the transaction
+after the `S2D` to the first click, from click to click and to the close. The time to the first click and to the close count
+without the clicks between too, so a stealer that waits longer for a far slot, as a hand does, or clicks on empty slots on
+purpose is judged as well. Counted: chests with 3 shift-clicks or more on their own slots and nothing else, closed by the
+client. Plugin menus are not judged, nor clients that skip idle ticks.
+
+Simulated: 150-200 ms between slots, with or without a fifth of clicks on empty slots, confirmed after 41 chests; a
+delay by the way after 29 (the same opening and closing time) or 76 (random within 50 ms). 100 players of 100 chests in
+each of 9 ways, hands and a clicker: 0 flags, the highest evidence 3.8 of 13.8. Tests: `RefillPatternTest`; simulator
+`sim-cheststealer-same-times`. Alerts and `violations.log` only.
+
 ## 1.9+ clients (2026-12-22)
 
 A to C judge 1.9+ clients. 1.13+ clicks come between ticks and belong to the span between two flying packets. For a
@@ -192,7 +218,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## On a modern server (2026-12-30)
 
-A to D judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
+A to E judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
 so whatever those slots hold is what it moved, and one that changed no slot was on an empty slot (`ModernWindows.click`).
 That is what 1.8 says in the click itself: B and C tell a double-click release by it, D an empty slot. ViaVersion says
 of a client up to 1.16.5 that its click changed nothing: there B falls back to the double click itself and D does not judge. The size of a

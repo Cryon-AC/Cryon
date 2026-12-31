@@ -699,6 +699,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
+            order.sprintAction();
+        }
         boolean late = self.sneakLate() && (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING);
         if (late || ticksMissing(nanos)) {
             return; // the translator tells it late on a timer: no packet of the client's in this tick
@@ -706,7 +709,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.action(ActionOrder.ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
-            order.entityAction();
+            order.entityAction(action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING);
             clicks.disarm();
         }
         if (action == ACTION_START_GLIDING && modernSelf != null) {
@@ -1748,6 +1751,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverChestSlots(long nanos, int slots) {
         window.chestSlots(slots);
+    }
+
+    @Override
+    public void serverWindowKind(long nanos, boolean menu) {
+        window.kind(menu);
     }
 
     @Override

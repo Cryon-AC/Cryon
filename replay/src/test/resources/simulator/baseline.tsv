@@ -15,17 +15,17 @@ timer-cheat-01.actrace	cheat	TimerA=452 TimerB=65
 timer-cheat-02.actrace	cheat	TimerA=2312 TimerB=45
 timer-cheat-03.actrace	cheat	TimerA=479 TimerB=39
 timer-cheat-04.actrace	cheat	TimerA=1037 TimerB=164
-killaura-cheat-02.actrace	cheat	HitboxA=33 KillAuraI=5
+killaura-cheat-02.actrace	cheat	HitSelectC=1 HitboxA=33 KillAuraI=5
 killaura-cheat-03.actrace	cheat	AutoClickerA=30 AutoClickerH=3 HitboxA=250 KillAuraI=5 WallE=9
 killaura-cheat-04.actrace	cheat	AutoClickerA=31 HitboxA=94
-killaura-cheat-05.actrace	cheat	AutoClickerH=1 HitboxA=268 HitboxB=2 KillAuraI=4
+killaura-cheat-05.actrace	cheat	AutoClickerH=1 HitSelectC=2 HitboxA=268 HitboxB=2 KillAuraI=4
 killaura-cheat-06.actrace	cheat	HitboxA=132 HitboxB=17 KillAuraI=2
 legit-player-lag-340ms.actrace	legit	AutoClickerH=1
 legit-player-02.actrace	legit	-
 reach-cheat-05.actrace	cheat	HitboxA=3 ReachB=3
 backtrack-cheat-01.actrace	cheat	AutoClickerE=4 AutoClickerH=1 BacktrackA=102 BacktrackB=15 BacktrackE=28 BacktrackF=2
 backtrack-cheat-02.actrace	cheat	-
-backtrack-cheat-03.actrace	cheat	AimP=1 AutoClickerJ=7
+backtrack-cheat-03.actrace	cheat	AimP=1 AutoClickerJ=7 HitSelectC=1
 lagrange-cheat-01.actrace	cheat	BacktrackE=9
 fakelag-cheat-01.actrace	pending	AutoClickerH=1
 fakelag-cheat-02.actrace	cheat	AutoClickerE=3 AutoClickerH=2 AutoClickerI=2 CriticalsC=7 FakeLagC=32
@@ -38,7 +38,7 @@ legit-player-lag150-330ms.actrace	legit	AimP=1
 reach-cheat-06.actrace	cheat	AimP=3 AutoClickerA=10 ReachA=32 ReachB=24
 hitbox-cheat-02.actrace	cheat	AutoClickerA=3 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
 timer-cheat-06.actrace	cheat	TimerA=11
-killaura-cheat-07.actrace	cheat	AutoClickerD=24 AutoClickerI=9 HitboxA=26 KillAuraI=2
+killaura-cheat-07.actrace	cheat	AutoClickerD=24 AutoClickerI=9 HitSelectC=3 HitboxA=26 KillAuraI=2
 backtrack-cheat-04.actrace	cheat	BacktrackA=1
 lagrange-cheat-02.actrace	cheat	BacktrackA=11 CriticalsC=4 FakeLagA=4
 legit-drop4-alfa.actrace	legit	-
@@ -46,7 +46,7 @@ legit-lag75-alfa-02.actrace	legit	-
 legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-cheat-01.actrace	cheat	AimP=2
-killaura-cheat-08.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitboxA=4
+killaura-cheat-08.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitSelectC=30 HitboxA=4
 backtrack-cheat-05.actrace	cheat	AimP=1 AutoClickerJ=8 BacktrackA=43
 backtrack-cheat-06.actrace	cheat	BacktrackA=27
 backtrack-cheat-07.actrace	cheat	AimP=1 BacktrackC=3 RefillB=1
@@ -410,6 +410,7 @@ sim-legit-loot	legit	-
 sim-legit-loot-spam	legit	ChestStealerC=16
 sim-cheststealer-slow	cheat	ChestStealerD=28
 sim-cheststealer-slow-shuffled	cheat	ChestStealerD=13
+sim-cheststealer-same-times	cheat	ChestStealerE=9
 sim-disabler-sprint	cheat	WTapB=1198
 sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
 sim-disabler-sneak	cheat	BadPacketsF=1199
@@ -422,9 +423,13 @@ sim-disabler-spectate	cheat	BadPacketsW=1199
 sim-disabler-keepalive-fake	cheat	PingSpoofB=59
 sim-legit-refill-fast	legit	-
 sim-refill-slow	cheat	RefillC=17
-sim-refill-instant	cheat	ChestStealerB=108 RefillC=44
+sim-refill-instant	cheat	ChestStealerB=108 RefillC=44 RefillE=77
 sim-legit-refill-frames-hang	legit	-
 sim-legit-refill-keys	legit	-
+sim-refill-same-times	cheat	RefillC=2 RefillD=39
+sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
+sim-refill-clicker-unlimited	cheat	ChestStealerC=74 RefillE=146
+sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
 sim-autopot-held	cheat	AutoPotD=51
 sim-refill-fixed-action	cheat	BadPacketsS=94
@@ -575,6 +580,8 @@ sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
 sim-hitselect-first-hit-150ms	cheat	HitSelectB=9
+sim-hitselect-swing-only	cheat	HitSelectC=15
+sim-hitselect-swing-only-150ms	cheat	HitSelectC=13
 sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=17 BlockHitA=22
 sim-aura-three-targets-200ms	cheat	KillAuraM=280
 sim-autoblock-hurt-time-50ms	cheat	BlockHitB=15

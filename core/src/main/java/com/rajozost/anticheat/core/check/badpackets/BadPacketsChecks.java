@@ -79,6 +79,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private int selfInteracts;
     /** F: sprint and sneak actions since the last tick-ending flying packet. */
     private int sprintActions;
+    /** A sprint of this span was the last packet of the tick before ({@code ActionOrder.sprintsLast}). */
+    private boolean lastTicksSprint;
     private int sneakActions;
     // H: a failure needs a new proof of the open window before the next.
     private boolean windowArmed = true;
@@ -140,7 +142,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                 break;
             case START_SPRINTING:
             case STOP_SPRINTING:
-                sprintActions++;
+                if (player.order().sprintsLast() && !lastTicksSprint) {
+                    lastTicksSprint = true;
+                } else {
+                    sprintActions++;
+                }
                 break;
             case SNEAKING:
                 sneakActions++;
@@ -325,6 +331,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         int sprints = sprintActions;
         int sneaks = sneakActions;
         sprintActions = 0;
+        lastTicksSprint = false;
         sneakActions = 0;
         if (!oneTick) {
             return;

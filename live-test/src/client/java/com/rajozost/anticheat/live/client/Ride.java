@@ -117,6 +117,11 @@ final class Ride {
         reach.call(call("getAttribute", attribute), "setBaseValue", value);
     }
 
+    /** The next jump is a full one, however long the key was held. */
+    void charge() throws ReflectiveOperationException {
+        Reach.field(client.player.getClass(), "jumpRidingScale").setFloat(client.player, 1.0F);
+    }
+
     /** What the bridge tells of it. */
     void tell(PlayerContext player, long now) throws ReflectiveOperationException {
         float width = (Float) call("getBbWidth");

@@ -117,6 +117,10 @@ one that a block was placed over).
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on); older versions drop it. A
   teleport's answer counts as the movement of its tick there (`markMovementReceived`), and from 5.13.1 (#5178) a dead
   player's flying packets stop after 20 ticks.
+- **ViaVersion's packet limit** (from 2026-12-31): it kicks a client whose mean over 5 s is above 200 packets a second, and
+  counts what it makes of a packet as one more: a pong to a transaction of ours counts twice before 1.17, and every tick
+  end without a movement gives a flying packet. `ViaPacketLimit`, right in front of `via-decoder`, switches the limiter
+  off (`PacketTracker.setPacketLimiterEnabled`) while an answer we asked for passes, never for more answers than that.
 - **The tick end as the client sent it** (from 2026-12-28, `TickEnds`): `ViaInputTap` reads the one-byte frame
   (`Protocols.tickEndPacketId`: 0x0B for 1.21.2-1.21.5, 0x0C for 1.21.6-1.21.11, 0x0D for 26.x) and tells the session once
   ViaVersion has handled it; on a 1.21.2+ server the bridge reads it off the wire. `ClientTicks` gives a tick without a
@@ -286,7 +290,7 @@ never assumed: those sessions get no KeepSprint.
 | Blindness stops a running sprint | 1.21.9+ |
 | The sprint runs out after 600 ticks | 1.8 only |
 
-BlockHitA and HitSelectA, B have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+BlockHitA and HitSelectA-C have no rule of the client's to follow, only its packets (skipped ticks) and its pick
 border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)

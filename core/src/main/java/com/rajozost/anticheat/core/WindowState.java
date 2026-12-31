@@ -29,6 +29,10 @@ public final class WindowState {
     private long lastOpenSeq = -1L;
     /** Slots of the chest the {@code S2D} being dispatched opens, 0 for another window. */
     private int chestSlots;
+    /** The plugins' windows are told from the server's own; the kind told for the next window; the last one is a menu. */
+    private boolean kindsKnown;
+    private boolean nextIsServers;
+    private boolean menu;
     /** World actions that arrived this tick while the window was certainly open. */
     private int worldActionsThisTick;
     private int worldAction;
@@ -97,12 +101,19 @@ public final class WindowState {
         chestSlots = slots;
     }
 
+    void kind(boolean pluginMenu) {
+        kindsKnown = true;
+        nextIsServers = !pluginMenu;
+    }
+
     /**
      * {@code S2D}, written after transaction {@code seq}: open on the client only once it processed the packet, proven by
      * the first click.
      */
     void serverOpen(int windowId, long seq) {
         lastOpenSeq = seq;
+        menu = kindsKnown && !nextIsServers;
+        nextIsServers = false;
         openWindow = windowId;
         serverWindow = windowId;
         proven = false;
@@ -202,6 +213,11 @@ public final class WindowState {
      */
     public int chestSlots() {
         return chestSlots;
+    }
+
+    /** The window the server opened last is a plugin's menu, not a block's or an entity's; false when nothing tells. */
+    public boolean menu() {
+        return menu;
     }
 
     /**

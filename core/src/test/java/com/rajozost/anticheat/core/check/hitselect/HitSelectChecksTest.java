@@ -105,6 +105,85 @@ class HitSelectChecksTest {
         }
     }
 
+    private long swingOnly() {
+        return raised.stream().filter(v -> v.check == CheckType.HITSELECT_C && v.confirmed).count();
+    }
+
+    /** HitSelectC: the hits a module takes away while it keeps the swings. 1.9+: {@link ModernHitSelectTest}. */
+    @Test
+    void swingsWithoutTheirHitFail() {
+        for (int protocol : new int[]{5, 47}) {
+            HitSelectChecksTest test = new HitSelectChecksTest();
+            test.ctx.clientVersion(test.t, protocol);
+            test.cheat(new Random(1), 12.0D, 400, FAKE_SWING);
+            assertTrue(test.swingOnly() > 0, protocol + ": " + test.raised);
+        }
+    }
+
+    @Test
+    void swingsBesideTheTargetAndHitsPass() {
+        cheat(new Random(1), 12.0D, 1200, MISS_LOOKING_AWAY);
+        assertEquals(0L, checks.cancelled(), raised.toString());
+    }
+
+    /** A target that dies or turns spectator is not in the mouse-over any more, whatever the server still sends of it. */
+    @Test
+    void swingsAtATargetThatIsNeverHitAgainPass() {
+        for (int fight = 0; fight < 10; fight++) {
+            cheat(new Random(fight), 12.0D, 100, FAKE_NONE);
+            for (int i = 0; i < 60; i++) {
+                swingTick(-1, -90.0F);
+            }
+        }
+        assertEquals(0L, checks.cancelled(), raised.toString());
+    }
+
+    /**
+     * A button held on a block in front of the target swings without a dig as often as the last break's
+     * {@code blockHitDelay} is left, however long ago the break was: five times, and never a sixth.
+     */
+    @Test
+    void swingsOfTheBlockHitDelayPass() {
+        for (int swings : new int[]{5, 6}) {
+            HitSelectChecksTest test = new HitSelectChecksTest();
+            for (int fight = 0; fight < 10; fight++) {
+                test.ctx.clientDigging(test.t++, ConnectionEvents.DIG_FINISH);
+                for (int i = 0; i < 30; i++) {
+                    test.tick(false);
+                }
+                test.tick(true);
+                for (int i = 0; i < swings; i++) {
+                    test.swingTick(-1, -90.0F);
+                }
+                test.tick(true);
+            }
+            assertEquals(swings == 5 ? 0L : 10L, test.checks.cancelled(), swings + ": " + test.raised);
+        }
+    }
+
+    /** Digs in the way, and adventure mode, where a block in the way sends none. */
+    @Test
+    void swingsAtABlockInTheWayPass() {
+        for (boolean adventure : new boolean[]{false, true}) {
+            HitSelectChecksTest test = new HitSelectChecksTest();
+            if (adventure) {
+                test.ctx.serverGameMode(test.t++, 2);
+            }
+            for (int i = 0; i < 300; i++) {
+                if (i % 10 == 5) {
+                    test.ctx.clientSwing(test.t);
+                    if (!adventure) {
+                        test.ctx.clientDigging(test.t, ConnectionEvents.DIG_START);
+                    }
+                    test.tick(false);
+                } else {
+                    test.tick(i % 10 == 0);
+                }
+            }
+            assertEquals(0L, test.checks.cancelled(), adventure + ": " + test.raised);
+        }
+    }
+
     @Test
     void aSwingThatMayMissIsAnEarlyClick() {
         cheat(new Random(1), 12.0D, 1200, MISS_LOOKING_AWAY);

@@ -67,6 +67,7 @@ public final class ServerSettings {
     private volatile boolean blinkSetback = true;
     private volatile boolean swordBlockFix = true;
     private volatile boolean itemUseFix = true;
+    private volatile boolean chestStealerInMenus;
     private volatile boolean swordWearWaits = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile long banMinutes = DEFAULT_BAN_MINUTES;
@@ -88,19 +89,7 @@ public final class ServerSettings {
         // On before and off after everything else changes, so that nothing acts by half-read settings.
         boolean watch = readWatchOnly(values);
         watchOnly |= watch;
-        List<Long> steps = new ArrayList<>();
-        for (Object o : values.getList("punishment.escalation", new ArrayList<>())) {
-            try {
-                steps.add(Math.max(0L, Long.parseLong(String.valueOf(o).trim())));
-            } catch (NumberFormatException e) {
-                plugin.getLogger().warning("punishment.escalation: '" + o + "' is not a number of minutes; skipped.");
-            }
-        }
-        long[] nextEscalation = new long[steps.size()];
-        for (int i = 0; i < nextEscalation.length; i++) {
-            nextEscalation[i] = steps.get(i);
-        }
-        escalation = nextEscalation;
+        escalation = readEscalation(values);
         cancelHits = values.getBoolean("mitigation.cancel-hits", true);
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, values.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
@@ -132,6 +121,7 @@ public final class ServerSettings {
         cancelLaggedHits = values.getBoolean("mitigation.cancel-lagged-hits", true);
         swordBlockFix = values.getBoolean("mitigation.sword-block-fix", true);
         itemUseFix = values.getBoolean("mitigation.item-use-fix", true);
+        chestStealerInMenus = values.getBoolean("chest-stealer-in-menus", false);
         swordWearWaits = values.getBoolean("mitigation.sword-wear-waits", true);
         String command = values.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
@@ -148,6 +138,18 @@ public final class ServerSettings {
         }
         shield = nextShield;
         watchOnly = watch;
+    }
+
+    private long[] readEscalation(FileConfiguration values) {
+        List<Long> steps = new ArrayList<>();
+        for (Object o : values.getList("punishment.escalation", new ArrayList<>())) {
+            try {
+                steps.add(Math.max(0L, Long.parseLong(String.valueOf(o).trim())));
+            } catch (NumberFormatException e) {
+                plugin.getLogger().warning("punishment.escalation: '" + o + "' is not a number of minutes; skipped.");
+            }
+        }
+        return steps.stream().mapToLong(Long::longValue).toArray();
     }
 
     private static ClientRules readClientRules(FileConfiguration values) {
@@ -218,6 +220,11 @@ public final class ServerSettings {
     /** End a meal, drink or bow draw the server goes on with when the player attacks in it. */
     public boolean itemUseFix() {
         return itemUseFix && !watchOnly;
+    }
+
+    /** ChestStealer judges the windows plugins make too ({@link WindowKinds}). */
+    public boolean chestStealerInMenus() {
+        return chestStealerInMenus;
     }
 
     /** Send the wear of a sword after its block instead of in it ({@link WornSword}). */

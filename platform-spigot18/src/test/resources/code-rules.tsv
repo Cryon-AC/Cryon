@@ -29,7 +29,6 @@ method	core.TeleportQueue.onFlying	100
 method	core.alt.AltMatcher.compare	75
 method	core.blocks.PlayerBlocks.drain	75
 method	core.check.badpackets.ClickCounters.clicked	100
-method	core.check.hitselect.HitSelectChecks.onClientTick	75
 method	core.check.phase.MoveReader.onClientTick	75
 method	core.check.prediction.SetbackTarget.take	100
 method	core.check.prediction.TargetRun.project	75
@@ -84,7 +83,6 @@ method	spigot.OutboundBridge.handleSend	350
 method	spigot.PerfCommand.perf	75
 method	spigot.ProfileCommand.lines	100
 method	spigot.ReportService.write	75
-method	spigot.ServerSettings.read	75
 method	spigot.Setbacks.askedSetback	75
 method	spigot.StaffTabs.complete	100
 method	spigot.TraceCommand.startTrace	125
