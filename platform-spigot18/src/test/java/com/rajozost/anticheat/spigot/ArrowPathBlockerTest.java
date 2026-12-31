@@ -28,13 +28,16 @@ class ArrowPathBlockerTest {
     private final List<PacketWrapper<?>> own = new ArrayList<>();
     private boolean on = true;
 
+    private static final int ARROWS_LAND = 60;
+    private short transaction;
+
     ArrowPathBlockerTest() throws ReflectiveOperationException {
         // What the main thread asks Bukkit.
         set("fits", true);
         set("entityId", ID);
         ModernWire.Api.silent = own::add;
         wire.session.context().addListeners(blocker); // as CheckRegistry does
-        ticks(3);
+        ticks(ARROWS_LAND);
     }
 
     @AfterEach
@@ -48,9 +51,17 @@ class ArrowPathBlockerTest {
         f.set(blocker, value);
     }
 
+    /** As Pinger does. */
+    private void serverTick() {
+        blocker.begin(on);
+        short id = --transaction;
+        wire.session.sink().serverTransaction(wire.now, 0, id, false);
+        wire.transactions.add(id);
+    }
+
     private void ticks(int n) {
         for (int i = 0; i < n; i++) {
-            blocker.begin(on);
+            serverTick();
             wire.answer();
             wire.clientTick();
         }
@@ -141,6 +152,23 @@ class ArrowPathBlockerTest {
         assertEquals(SHOWN, told());
     }
 
+    /** Its game stands still: what it is sent now it reads together with the arrow, which has not flown yet. */
+    @Test
+    void itWaitsForAClientThatStandsStill() {
+        look(0F);
+        draw();
+        ticks(3);
+        told();
+        wire.write(PacketType.Play.Server.SPAWN_ENTITY, buf -> arrow(buf, 60, 0D, -3D));
+        assertEquals(GONE, told());
+        for (int i = 0; i < 30; i++) {
+            serverTick();
+        }
+        assertEquals(NOTHING, told());
+        ticks(11);
+        assertEquals(SHOWN, told());
+    }
+
     @Test
     void itIsGoneBeforeThePlayerIsThrown() {
         look(0F);
@@ -161,6 +189,8 @@ class ArrowPathBlockerTest {
         ticks(10);
         assertEquals(NOTHING, told());
         on = true;
+        ticks(ARROWS_LAND - 1); // arrows shot before it was on
+        assertEquals(NOTHING, told());
         ticks(1);
         assertEquals(SHOWN, told());
         on = false;
