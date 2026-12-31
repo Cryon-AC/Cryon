@@ -1117,6 +1117,28 @@ final class SimScenarios {
                     c.numberKeys = true;
                     c.order = LootSimulation.Order.NEAREST;
                 }));
+        s.add(refill("sim-refill-same-times", "cheat", "RefillD", "Refill that waits 250 ms, takes a potion every 200 ms and closes,"
+                + " always the closest next", 756, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.NEAREST;
+                    c.minDelayMs = 200;
+                    c.maxDelayMs = 200;
+                    c.firstMinMs = 250;
+                    c.firstMaxMs = 250;
+                }));
+        s.add(refill("sim-refill-fill", "cheat", "RefillE", "Inventory fill: takes each potion the mouse passes at 60 slots a"
+                + " second", 757, c -> {
+                    c.style = LootSimulation.Style.DRAG;
+                    c.sweepSpeed = 60;
+                    c.potions = 1.0;
+                    c.order = LootSimulation.Order.SNAKE;
+                }));
+        s.add(refill("sim-legit-refill-clicker", "legit", "-", "holds a clicker of 12 a second over the potions", 758, c -> {
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 12;
+                    c.sweepSpeed = 14;
+                    c.order = LootSimulation.Order.SNAKE;
+                }));
         s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
                 c -> {
                     c.downMs = 80;

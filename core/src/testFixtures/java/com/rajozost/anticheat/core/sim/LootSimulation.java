@@ -51,6 +51,11 @@ public final class LootSimulation {
          * after the other), when a potion is under the cursor; else after the way there. 0: the player looks first.
          */
         public double rollMs = 0;
+        /** ms from the inventory key to the first click of a refill, and from the last one to the close. */
+        public int firstMinMs = 250;
+        public int firstMaxMs = 550;
+        public int closeMinMs = 100;
+        public int closeMaxMs = 100;
         /** Number keys instead of shift-clicks. */
         public boolean numberKeys = false;
         public int minItems = 5;
@@ -161,7 +166,7 @@ public final class LootSimulation {
         }
         x = 4;
         y = -1;
-        double now = start + 250 + r.nextInt(300);
+        double now = start + cfg.firstMinMs + r.nextInt(Math.max(1, cfg.firstMaxMs - cfg.firstMinMs));
         if (cfg.rollMs > 0) {
             // The cursor starts on the first row's middle slot.
             y = 0;
@@ -170,9 +175,10 @@ public final class LootSimulation {
             now = runs(tickEnd) + cfg.rollMs * (0.5 + 0.5 * r.nextDouble()) + (way > 0 ? way(way) : 0);
         }
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
-        ticksUntil(now + 100);
-        out.clientCloseWindow(at(now + 100), 0);
-        return now + 100;
+        now += cfg.closeMinMs + (cfg.closeMaxMs > cfg.closeMinMs ? r.nextInt(cfg.closeMaxMs - cfg.closeMinMs) : 0);
+        ticksUntil(now);
+        out.clientCloseWindow(at(now), 0);
+        return now;
     }
 
     private void fill() {

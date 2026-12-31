@@ -25,7 +25,9 @@ import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPatternChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
@@ -418,6 +420,8 @@ class CorpusTest {
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
         RefillPaceChecks refillPace = new RefillPaceChecks(cfg, rate);
+        RefillPatternChecks refillPattern = new RefillPatternChecks(cfg, rate);
+        RefillFillChecks refillFill = new RefillFillChecks(cfg, rate);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
@@ -582,6 +586,8 @@ class CorpusTest {
             ctx.addListeners(autoPot);
             ctx.addListeners(refill);
             ctx.addListeners(refillPace);
+            ctx.addListeners(refillPattern);
+            ctx.addListeners(refillFill);
             ctx.addListeners(fastBow);
             ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
@@ -676,7 +682,7 @@ class CorpusTest {
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
-                autoBlock, stealer, autoPot, refill, refillPace, fastBow, tickBase, backtrackWait,
+                autoBlock, stealer, autoPot, refill, refillPace, refillPattern, refillFill, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
                 modernRefill, inventory, blockHit, entityWalls, walls}) {
             check.rules(rule -> {

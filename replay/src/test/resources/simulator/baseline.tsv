@@ -422,9 +422,12 @@ sim-disabler-spectate	cheat	BadPacketsW=1199
 sim-disabler-keepalive-fake	cheat	PingSpoofB=59
 sim-legit-refill-fast	legit	-
 sim-refill-slow	cheat	RefillC=17
-sim-refill-instant	cheat	ChestStealerB=108 RefillC=44
+sim-refill-instant	cheat	ChestStealerB=108 RefillC=44 RefillE=77
 sim-legit-refill-frames-hang	legit	-
 sim-legit-refill-keys	legit	-
+sim-refill-same-times	cheat	RefillC=4 RefillD=42
+sim-refill-fill	cheat	ChestStealerB=3 RefillE=68
+sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
 sim-autopot-held	cheat	AutoPotD=51
 sim-refill-fixed-action	cheat	BadPacketsS=94

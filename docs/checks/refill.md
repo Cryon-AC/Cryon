@@ -74,6 +74,48 @@ sweeps with 7-25 clicks a second, drags: 0 flags, the highest evidence 5.8 of th
 `RefillPaceTest`; simulator `sim-refill-slow`, `sim-legit-refill-fast`. Alerts and `violations.log` only. Requires more
 testing.
 
+## RefillD: the same times in every refill (2026-12-31)
+
+A hand's refills differ from each other. A module with a set delay takes the same time for every step, refill after refill,
+also where its way looks like a hand's (row by row, always the next potion). Class `RefillPatternChecks`, in client ticks:
+
+| Step | Same time every refill | Within two ticks |
+|---|---|---|
+| inventory key to first click | equal | yes |
+| click to click | all equal | all of them |
+| last click to close | not asked | yes |
+| evidence for / against | +1.0 / -2.6 (0.95 against a hand's 0.35) | +0.46 / -2.1 (0.95 against 0.60) |
+
+A report needs 13.8 and ln 2 more, the next one 2.3 more; the second confirms. The clicks' beat alone is no evidence: a hand
+with a rhythm, or one that holds a clicker, is as even as a module. The way in and the way out are the hand's own.
+The order of the slots does not count: players have habits too.
+
+Counted: shift-clicks and number keys on the three rows, 3 or more, closed by the client. A click on an empty slot or twice on
+one speaks for a hand. Not judged: a first click within 3 ticks (two fingers right after each other are that even), creative,
+an inventory used for anything else too, clients that send no `C16` or no packet in idle ticks (all of 1.9+ on a 1.8 server).
+
+Simulated (`LootSimulation`, 24 players of 150 refills): a set delay is confirmed after about 20 refills, a random one of 50 ms
+or less after about 42; more random than that is not caught. Hands with 8-14 bits a second in four orders, with and
+without a beat, and clickers of 8-25 clicks a second: 0 flags, the highest evidence 3.4.
+
+## RefillE: potions taken as the mouse passes (2026-12-31)
+
+An inventory fill takes each potion the mouse passes. A clicker, by hand or a program's, knows nothing of the slots:
+some clicks hit a slot twice, an empty one, or jump over one. Class `RefillFillChecks`, shift-clicks on potions and soup:
+
+- **None wasted:** the next potion beside the last one, within a tick: +0.24, any other click -1.6 (0.95 against 0.75; a
+  clicker of 25 a second over a mouse at a constant speed reaches 0.83).
+- **Too fast:** 5 potions or more with at least 1.6 a tick, 32 a second: +3.2, slower -0.67. Not after a frame that hung.
+
+Not judged where a double-click's release may have taken the potions. A held clicker in the inventory alone is therefore no
+flag. **Mouse Tweaks** and other mods that shift-click what the mouse drags over send the same packets and are flagged when
+they refill; a server that allows them turns the rule off (`checks.AutoItem.rules.RefillE.enabled: false`).
+
+Simulated (24 players of 150 refills): a flick of 70 slots a second is confirmed after 11 refills (36 with 60 % potions), 45 after
+25 (7 of 24 players with 60 %), 30 and slower hardly ever. Clickers of 8-25 a second over 12-40 slots a second and hands:
+0 flags, the highest evidence 1.9 of 13.8. Tests of both: `RefillPatternTest`; simulator `sim-refill-same-times`,
+`sim-refill-fill`, `sim-legit-refill-clicker`. Alerts and `violations.log` only. Requires more testing.
+
 ## 1.9+ clients (2026-12-22)
 
 1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A and B alike. 1.12+ send none (1.12.2's

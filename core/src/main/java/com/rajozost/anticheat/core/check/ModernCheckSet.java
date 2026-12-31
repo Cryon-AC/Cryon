@@ -42,6 +42,7 @@ import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -259,6 +260,7 @@ public final class ModernCheckSet {
         host.add(new InventoryTurnChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
+        host.add(new RefillFillChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.
         host.add(new FastBowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
