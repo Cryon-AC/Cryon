@@ -49,6 +49,10 @@ final class Scene {
     int[] enchanted;
     /** What the server puts in and around the player now and then, null: nothing. */
     String[] placed;
+    /** Of how many layers, from the one that holds it up. */
+    int placedHeight = 4;
+    /** One such block every so many ticks. */
+    int placedEvery = 8;
     /** It wears something to glide with, uses rockets then, and throws itself with a Riptide trident of this level. */
     boolean glider;
     boolean rockets;
@@ -126,6 +130,13 @@ final class Scene {
     Scene placed(String... palette) {
         placed = palette;
         return this;
+    }
+
+    /** Only the floor under its feet changes. */
+    Scene undermined(String... palette) {
+        placedHeight = 1;
+        placedEvery = 2;
+        return placed(palette);
     }
 
     Scene blown(double blocks) {

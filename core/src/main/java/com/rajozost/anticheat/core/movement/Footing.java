@@ -22,11 +22,11 @@ final class Footing {
     private int heldX;
     private int heldZ;
     /**
-     * 1.20+: the last move ended over a block the client may have broken, and which block held it up hangs on it: its
-     * column with that block there, and with it gone ({@link #splitSupport}). The next friction comes from the one it
-     * was then, whether the block has come back since or not.
+     * 1.20+: the column of the block that held the client up when its last move ended ({@link #hold}): with the block it
+     * may have broken there, and with it gone. The next friction comes from what is in that column now, also if the
+     * block has gone or come back since.
      */
-    boolean supportSplit;
+    boolean supportKnown;
     int thereX;
     int thereZ;
     int goneX;
@@ -52,7 +52,7 @@ final class Footing {
         supportX = o.supportX;
         supportY = o.supportY;
         supportZ = o.supportZ;
-        supportSplit = o.supportSplit;
+        supportKnown = o.supportKnown;
         thereX = o.thereX;
         thereZ = o.thereZ;
         goneX = o.goneX;
@@ -119,6 +119,10 @@ final class Footing {
         if (p.protocol < Protocols.V1_20 || !p.onGround) {
             return property(w, w.state(PlayerPhysics.floor(p.x), by, PlayerPhysics.floor(p.z)), property);
         }
+        if (supportKnown) {
+            return ofEither(property(w, w.state(thereX, by, thereZ), property),
+                    property(w, w.state(goneX, by, goneZ), property), property);
+        }
         supportCells(w);
         float f = property(w, w.state(supportX0, by, supportZ0), property);
         for (int i = supportX0; i <= supportX1; i++) {
@@ -142,12 +146,14 @@ final class Footing {
             // Nothing else held it up.
             return there;
         }
-        float gone = property(w, w.state(heldX, by, heldZ), property);
-        if (property == BlockEffects.FRICTION) {
-            return pickFriction(there, gone);
-        }
-        p.uncertain |= there != gone;
-        return gone;
+        return ofEither(there, property(w, w.state(heldX, by, heldZ), property), property);
+    }
+
+    /** With the block the client may have broken there, or gone: {@link #frictionPick} says which, if it is known. */
+    private float ofEither(float there, float gone, int property) {
+        boolean friction = property == BlockEffects.FRICTION;
+        p.uncertain |= there != gone && (!friction || frictionPick == 0);
+        return friction && frictionPick != 2 ? there : gone;
     }
 
     /** 1.14+ {@code SlimeBlock.stepOn}: walking on it slows, unless sneaking. */
@@ -203,7 +209,7 @@ final class Footing {
 
     float slipperiness(BlockStates w) {
         if (Protocols.newerThan18(p.protocol)) {
-            return slipperinessModern(w);
+            return under(w, Protocols.frictionY(p.protocol, p.y), BlockEffects.FRICTION);
         }
         int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y) - 1, PlayerPhysics.floor(p.z));
         if (s == BlockStates.UNKNOWN) {
@@ -211,16 +217,6 @@ final class Footing {
             return 0.6F;
         }
         return Materials.slipperiness(s >>> 4);
-    }
-
-    /** 1.9+: the block at {@link Protocols#frictionY}. */
-    private float slipperinessModern(BlockStates w) {
-        int by = Protocols.frictionY(p.protocol, p.y);
-        if (supportSplit) {
-            return pickFriction(property(w, w.state(thereX, by, thereZ), BlockEffects.FRICTION),
-                    property(w, w.state(goneX, by, goneZ), BlockEffects.FRICTION));
-        }
-        return under(w, by, BlockEffects.FRICTION);
     }
 
     /**
@@ -246,27 +242,35 @@ final class Footing {
         return (most - least) * 0.91F;
     }
 
-    /** After a tick: keeps the supporting block with the blocks the client may have broken there and gone. */
-    void splitSupport(BlockStates w, DigView dig) {
-        boolean air = dig.air;
+    /** After a tick on the ground: keeps the column of the supporting block; not if the rounding decides it. */
+    void hold(BlockStates w) {
         boolean unsure = p.uncertain;
         p.uncertain = false;
-        dig.air = false;
         boolean found = supportCell(w);
-        thereX = found ? heldX : PlayerPhysics.floor(p.x);
-        thereZ = found ? heldZ : PlayerPhysics.floor(p.z);
-        dig.air = true;
-        found = supportCell(w);
-        goneX = found ? heldX : PlayerPhysics.floor(p.x);
-        goneZ = found ? heldZ : PlayerPhysics.floor(p.z);
-        dig.air = air;
-        supportSplit = !p.uncertain && (thereX != goneX || thereZ != goneZ);
+        thereX = goneX = found ? heldX : PlayerPhysics.floor(p.x);
+        thereZ = goneZ = found ? heldZ : PlayerPhysics.floor(p.z);
+        supportKnown = !p.uncertain;
         p.uncertain = unsure;
     }
 
-    private float pickFriction(float there, float gone) {
-        p.uncertain |= there != gone && frictionPick == 0;
-        return frictionPick == 2 ? gone : there;
+    /** {@link #hold} with the blocks the client may have broken there and gone. */
+    void hold(BlockStates w, DigView dig) {
+        if (dig.touched == 0) {
+            hold(w);
+            return;
+        }
+        boolean air = dig.air;
+        dig.air = true;
+        hold(w);
+        int x = thereX;
+        int z = thereZ;
+        boolean known = supportKnown;
+        dig.air = false;
+        hold(w);
+        goneX = x;
+        goneZ = z;
+        supportKnown &= known;
+        dig.air = air;
     }
 
     /**

@@ -146,14 +146,14 @@ final class ClientState {
         boolean air = dig.air;
         dig.touched = 0;
         dig.groups = 0;
-        p.endPose(w);
+        p.poses.endPose(w);
         int body = p.body;
         int added = body;
         for (int i = 1; i < (dig.touched == 0 ? 1 : dig.groups < 2 ? 2 : 4); i++) {
             p.body = before;
             dig.air = air != ((i & 1) != 0);
             dig.split = i > 1;
-            p.endPose(w);
+            p.poses.endPose(w);
             int other = p.body;
             p.body = body;
             if (!Body.same(body, other) && !Body.same(added, other)) {

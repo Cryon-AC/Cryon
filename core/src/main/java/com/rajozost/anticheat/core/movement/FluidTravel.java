@@ -51,13 +51,18 @@ final class FluidTravel {
         boolean flewBefore = p.flyToggle == 0 ? p.flying : p.flyToggle == PlayerPhysics.TOGGLE_STOP;
         boolean eyes = !p.dry && read(w, s);
         // Entity.updateSwimming (Player: never while flying). 1.16-26.3 LocalPlayer.isUnderWater is the last tick's.
-        boolean under = p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V26_4 ? (b & Body.EYES_WET) != 0 : eyes;
+        boolean last = p.protocol >= Protocols.V1_16 && p.protocol < Protocols.V26_4;
+        boolean under = last ? (b & Body.EYES_WET) != 0 : eyes;
         boolean sprinted = p.airSprinting && !p.struck;
         boolean swims = sprinted && !flewBefore && ((b & Body.SWIMS) != 0 ? s.inWater
                 : under && maySwim(w));
         b = b & ~(Body.SWIMS | Body.EYES_WET) | (swims ? Body.SWIMS : 0) | (eyes ? Body.EYES_WET : 0);
         if (!sprinted || !s.inWater) {
             b &= ~Body.SWIM_UNSEEN;
+        }
+        if ((p.body & Body.UNSURE) != 0 && !swims && !eyes && !flewBefore && (sprinted || last) && maySwim(w)) {
+            // In a lower pose its eyes were in the water, which begins a swim.
+            b |= Body.SWIM_UNSEEN;
         }
         double room = poses.headroom(w);
         int pose = b & Body.POSE;

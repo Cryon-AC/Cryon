@@ -231,7 +231,7 @@ jobs:
     needs: pick
     if: needs.pick.outputs.run == '1' && inputs.jobs != 'jmh'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -252,19 +252,22 @@ jobs:
         run: ./gradlew :live-test:clientOracleTest --no-daemon -Doracle.seeds=4 -Doracle.first=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 % 5000 * 4 ))' || '0' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java
       - name: Skærm til det rigtige spil
         if: ${{ !cancelled() }}
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgl1 libgl1-mesa-dri
-      - name: Det rigtige 1.21.11-spil på Paper 1.21.11 og på 1.8.8 med ViaVersion
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgl1 libgl1-mesa-dri libegl1
+      - name: Det rigtige spil, 1.21.11 på Paper 1.21.11 og på 1.8.8 med ViaVersion, og 26.4.1 på 26.4.1
         if: ${{ !cancelled() }}
         run: |
-          for server in 1.21.11 1.8.8; do
-            ./gradlew :live-test:gameTest --no-daemon -Dlive.server=$server -Dgame.seed=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 ))' || '1' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java || failed=1
-            mv live-test/build/live/live-game-report.md live-test/build/live/live-game-report-$server.md
-            mv live-test/build/live/server-game live-test/build/live/server-game-$server
-          done
+          game() {
+            ./gradlew :live-test:gameTest --no-daemon -Dlive.client=$1 -Dlive.server=$2 -Dgame.seed=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 ))' || '1' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java -Dlive.modernJava=$3/bin/java || failed=1
+            mkdir -p live-test/build/live/games/$2
+            mv live-test/build/live/live-game-report.md live-test/build/live/game-* live-test/build/live/server-game* live-test/build/live/games/$2/
+          }
+          game 1.21.11 1.21.11 $JAVA_HOME_21_X64
+          game 1.21.11 1.8.8 $JAVA_HOME_21_X64
+          game 26.4.1 26.4.1 $JAVA_HOME_25_X64
           [ -z "$failed" ]
       - name: Klient-rapport
         if: always()
-        run: cat live-test/build/oracle/client-oracle-report.md live-test/build/live/live-game-report-*.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat live-test/build/oracle/client-oracle-report.md live-test/build/live/games/*/live-game-report.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -272,10 +275,10 @@ jobs:
           path: |
             live-test/build/oracle/*.md
             live-test/build/oracle/client/*/output.txt
-            live-test/build/live/live-game-report-*.md
-            live-test/build/live/game-*/output.txt
-            live-test/build/live/server-game-*/console.log
-            live-test/build/live/server-game-*/plugins/Cryon/traces/*.actrace
+            live-test/build/live/games/*/live-game-report.md
+            live-test/build/live/games/*/game-*/output.txt
+            live-test/build/live/games/*/server-game*/console.log
+            live-test/build/live/games/*/server-game*/plugins/Cryon/traces/*.actrace
           if-no-files-found: ignore
 
   # A full green run on main marks the build as tested (testbuild-pick.sh); a failure on main becomes an issue.

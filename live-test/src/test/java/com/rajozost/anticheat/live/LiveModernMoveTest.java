@@ -67,8 +67,8 @@ class LiveModernMoveTest {
      */
     private static final int UNTOLD_CLICKS = 50;
     /**
-     * Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way. One
-     * that builds a lot on a slow line had 94 %.
+     * Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way.
+     * They have 99 %, one on a server that hung for ten seconds 95 %.
      */
     private static final double STANDS = 0.9D;
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",

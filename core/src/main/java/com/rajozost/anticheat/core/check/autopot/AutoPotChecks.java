@@ -196,7 +196,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         useRotated = false;
         lastYaw = yaw;
         lastPitch = pitch;
-        rotationKnown = true;
+        rotationKnown = player.self().hasLook();
         if (!judged) {
             return;
         }
@@ -327,7 +327,8 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
 
     private void judgeLook(PlayerContext player, boolean skip, long nanos) {
         CheckSettings s = settings(CheckType.AUTOPOT_D);
-        boolean unknown = skip || player.rotationForcedThisTick() || !player.selfCertainlyNotRiding();
+        boolean unknown = skip || player.rotationForcedThisTick() || !player.selfCertainlyNotRiding()
+                || !player.self().hasLook();
         int result = throwLook.tick(nanos, player.self().yaw(), player.self().pitch(), threw, unknown,
                 s.margin);
         threw = false;
@@ -364,7 +365,7 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
         have0 = have1 && !forced;
         yaw0 = yaw1;
         pitch0 = pitch1;
-        have1 = true;
+        have1 = player.self().hasLook();
         yaw1 = yaw;
         pitch1 = pitch;
         forcedLast = forced;

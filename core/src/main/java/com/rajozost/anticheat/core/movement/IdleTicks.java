@@ -155,7 +155,7 @@ final class IdleTicks {
             idleFirst.airSprinting = n == 1 ? client.lastSprinting : sprint;
             idleFirst.crouched = ghostPrev.sneaking;
             idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], tap == FIRST_JUMPS, t.itemUse == 1);
-            idleFirst.endPose(w);
+            idleFirst.poses.endPose(w);
             search.runs.simulations++;
             // At rest with another shift key than before, the next tick starts with another pose.
             if (!client.idles(idleFirst)
@@ -265,7 +265,7 @@ final class IdleTicks {
                             }
                             search.idleNow.tick(w, InputRun.FORWARD[keys], InputRun.STRAFE[keys], jump, item);
                             apart |= either && !apart && !sameState(search.idleNow, ghostOther);
-                            search.idleNow.endPose(w);
+                            search.idleNow.poses.endPose(w);
                             search.runs.simulations++;
                             if (search.idleNow.uncertain) {
                                 if (search.reach.leastFromSent(search.idleNow, WallProbe.ALL_FACES) <= client.omit) {
@@ -386,7 +386,7 @@ final class IdleTicks {
                         search.idleNow.crouched = from.sneaking;
                         search.idleNow.dry = !wet;
                         search.idleNow.tick(w, InputRun.FORWARD[keys], InputRun.STRAFE[keys], jump, item);
-                        search.idleNow.endPose(w);
+                        search.idleNow.poses.endPose(w);
                         search.runs.simulations++;
                         if (search.idleNow.uncertain || client.idles(search.idleNow)) {
                             return true;

@@ -221,6 +221,8 @@ final class Scenes {
         s.add(new Scene("pistons", 0.5D, 67.0D, 0.5D, all(stone, Scenes::pistons)).keys(0.4D, 0.4D, 0.3D, 0.05D));
         s.add(new Scene("placed", 0.5D, 67.0D, 0.5D, all(stone, scatter(64, 2, 0.3D, SOLIDS)))
                 .placed(join(SOLIDS, STAIRS, THIN, DOORS, SHAPES, SLOWING, CLIMBS, WATER, new String[] {"air", "air"})));
+        s.add(new Scene("undermined", 0.5D, 65.0D, 0.5D, scatter(34, 30, 1.0D, "ice", "blue_ice", "slime_block", "stone"))
+                .undermined("ice", "blue_ice", "slime_block", "stone", "soul_sand", "air", "air").keys(0.5D, 0.1D, 0.4D, 0.1D));
         s.add(new Scene("thrown", 0.5D, 67.0D, 0.5D, all(floor(50, SOLIDS), scatter(51, 30, 0.12D,
                 join(CLIMBS, SLOWING, WATER, SOLIDS)))).thrown(4.0D));
         worn(s, stone);

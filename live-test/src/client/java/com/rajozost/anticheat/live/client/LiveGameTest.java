@@ -114,6 +114,10 @@ class LiveGameTest {
                 System.getProperty("oracle.java" + release.java), "-Xmx1200m", "-XX:+UseSerialGC",
                 // As for the client oracle: the loader renames the game's classes, the verifier would load all of them.
                 "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote", "-Dplayer.ground=" + ground));
+        if (release.java >= 25) {
+            command.addAll(List.of("--enable-native-access=ALL-UNNAMED",
+                    "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"));
+        }
         for (String key : new String[] {"player.only", "player.slot"}) {
             String value = System.getProperty(key + "." + name, System.getProperty(key));
             if (value != null) {
@@ -127,7 +131,9 @@ class LiveGameTest {
                 .redirectOutput(own.resolve("output.txt").toFile());
         // Mesa's software renderer, one thread a client: a slow computer's frames, but the same on every machine.
         game.environment().putAll(Map.of("LIBGL_ALWAYS_SOFTWARE", "1", "GALLIUM_DRIVER", "llvmpipe",
-                "LP_NUM_THREADS", "1"));
+                "LP_NUM_THREADS", "1",
+                // 26.x: Xvfb has no GLX visual with an sRGB framebuffer, EGL has.
+                "SDL_VIDEO_FORCE_EGL", "1"));
         int from = server.lines();
         games.add(game.start());
         server.waitFor(Pattern.compile(name + "\\[/.*logged in"), 180, from);

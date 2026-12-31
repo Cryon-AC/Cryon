@@ -634,18 +634,20 @@ or on the server's own machine, may not be confirmed by any rule at all.
 
 Every other client here is our own copy of what the game sends. This one is the game: Mojang's own 1.21.11 jar, unchanged,
 with its window on a virtual screen (`xvfb-run`, Mesa's software renderer), on Paper with Cryon. `GamePlayer` holds the
-keyboard and the mouse through the callbacks the window itself would call (`GameInput`), so keys, clicks, screens, ticks
-and packets are all the game's own. Two of them play five minutes, one of them 120 ms away on a line that loses 1 %: they
+keyboard and the mouse where the window hands the game its events (`GameInput`: `GlfwInput`, and `SdlInput` from 26.x on),
+so keys, clicks, screens, ticks and packets are all the game's own. Two of them play five minutes, one of them 120 ms away on a line that loses 1 %: they
 fight, run around, build, dig, sort their inventory, empty a chest, eat, shoot, throw, block, and climb into boats, on
 ground with slabs, stairs, ice, water, ladders, cobwebs, soul sand and slime (`GameArena`), every third night all of it on
-ice or soul sand. No rule may flag anything. The same is played on PaperSpigot 1.8.8 with ViaVersion (`-Dlive.server=1.8.8`), where most such clients are.
+ice or soul sand. No rule may flag anything. The same is played on PaperSpigot 1.8.8 with ViaVersion
+(`-Dlive.server=1.8.8`), where most such clients are, and by the newest release on its own server
+(`-Dlive.client=26.4.1 -Dlive.server=26.4.1`, both on Java 25).
 
 ```
-./gradlew :live-test:gameTest -Doracle.java21=<java 21> -Dlive.modernJava=<java 21> [-Dgame.minutes=5] [-Dgame.seed=1]
+./gradlew :live-test:gameTest -Doracle.java21=<java 21> [-Doracle.java25=<java 25>] -Dlive.modernJava=<java 21 or 25> [-Dgame.minutes=5] [-Dgame.seed=1]
     [-Dlive.server=1.8.8] [-Dlive.client=1.21.4] [-Dgame.floor=ice|soul_sand] [-Dplayer.only[.GameFar]=USE] [-Dplayer.slot=3]
 ```
 
-Needs `xvfb`, `xauth`, `libgl1` and `libgl1-mesa-dri`. The game's jar is downloaded from Mojang and checked, as for the
+Needs `xvfb`, `xauth`, `libgl1`, `libgl1-mesa-dri` and `libegl1`. The game's jar is downloaded from Mojang and checked, as for the
 client oracle; nothing of it is committed or shipped. Report: `live-game-report.md`; what each of the
 two sent and was told is in `server-game/plugins/Cryon/traces`. Its first hours found a meal that ends while the button is
 still down (NoSlow), a player that sits down in a boat while sprinting (BadPacketsK) and the first chest of a game, whose

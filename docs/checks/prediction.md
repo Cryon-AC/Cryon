@@ -183,7 +183,9 @@ while the world still holds that state.
   dug. Such idle ticks are tried with the block there and gone; if that decides where they end or with what motion, the
   tick after them is tried both ways too (the block came back, or was dug only then). `DugUnderSneakTest`.
 - 1.20+: friction, slime and soul sand come from the block that held the client up (`Footing.supportCell`,
-  `Entity.checkSupportingBlock`), found with a block it dug since still there or gone. Ticks over the edge of ice or
+  `Entity.checkSupportingBlock`): from what is there now in the column of the block it ended its last move on, also if
+  that is gone since (`Footing.hold`; the real 26.4.1 client digging ice away under its feet failed once before,
+  2026-12-30), found with a block it dug still there or gone. Ticks over the edge of ice or
   slime were not judged before; in the recordings of the real clients 70-77 % of all ticks are judged now, 62-74 %
   before (`VanillaRecordingsTest`).
 - Right click on a block (`C08`): the clicked block, its upper and lower neighbour (doors toggle both halves, also
@@ -322,7 +324,7 @@ The engine is the same one (`docs/ENGINE.md`), told by the server itself what it
 | Teleports | by their id. `TeleportMotions` has what each release keeps of the motion: up to 1.21.1 a relative axis keeps it and an absolute one clears it, from 1.21.2 the packet says it per axis and may turn it with the head |
 | Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion |
 | Who pushes or stops the player | `Bodies`: every living entity and boat that the client may show beside it, by the size the server's own registry gives; `Meetings` asks at each tick, and a move that may have met one it can stand against (a boat on its way, a happy ghast, a shulker) is not judged. A boat at rest is a box in its way like a block, exactly where the server has it: the client only moves one towards the place it was last told (`RestingBoats`, `RestingBoatTest`). A boat that comes to a player can hold it in a pose, so the tick after such a one starts in a pose not known. Players on their own feet and mobs only push, by at most 0.05 a tick each. Each does so in its own tick, from where the client then shows it (`LivingEntity.pushEntities`, whose client only pushes its own player): right after the client's player, or before it once a respawn put the player last. `Pushers` works out how much from both, and the tick is judged with a tolerance of what is left open (about 0.03), up to 64 of them at once, and of the larger size while one crouches, swims or grows. The tick after it is exact again: where the client went shows its motion. Not judged: a pushed tick that also has a knockback, a teleport that may not have arrived, or a trident's throw |
-| Its own sprint, swim and pose | the server tells the client what its player does a round trip after it did it, and that takes the place of what the client has until its next tick (`SelfWord`): such a tick may start as either (`WordStarts`). Without it a swimmer whose sprint had just ended failed by 0.02 to 0.05 |
+| Its own sprint, swim and pose | the server tells the client what its player does a round trip after it did it, and that takes the place of what the client has until its next tick (`SelfWord`): such a tick may start as either (`WordStarts`). Without it a swimmer whose sprint had just ended failed by 0.02 to 0.05. A boat over a sprinter in the water may keep it low and so begin a swim, which only a jump or a look down shows: it stays open (`Body.SWIM_UNSEEN`, `HeldSwimTest`) |
 | Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).

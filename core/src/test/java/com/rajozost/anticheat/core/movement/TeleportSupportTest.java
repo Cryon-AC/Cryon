@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.version.Protocols;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -36,27 +40,34 @@ class TeleportSupportTest {
     private int missed;
 
     /** A floor of cells of two by two blocks, each as slippery as one of the four. */
-    private static BlockStates floor(int protocol) {
-        return new BlockStates() {
-            @Override
-            public int state(int x, int y, int z) {
-                return y < 0 ? BlockTable.FIRST + ((x >> 1) + 3 * (z >> 1) & 3) : 0;
-            }
+    private static final class Floor implements BlockStates {
+        private final int protocol;
+        /** By {@code x, y, z}: what it is now instead. */
+        private final Map<List<Integer>, Integer> changed = new HashMap<>();
 
-            @Override
-            public BlockTable table() {
-                return TABLE;
-            }
+        Floor(int protocol) {
+            this.protocol = protocol;
+        }
 
-            @Override
-            public int protocol() {
-                return protocol;
-            }
-        };
+        @Override
+        public int state(int x, int y, int z) {
+            Integer now = changed.isEmpty() ? null : changed.get(Arrays.asList(x, y, z));
+            return now != null ? now : y < 0 ? BlockTable.FIRST + ((x >> 1) + 3 * (z >> 1) & 3) : 0;
+        }
+
+        @Override
+        public BlockTable table() {
+            return TABLE;
+        }
+
+        @Override
+        public int protocol() {
+            return protocol;
+        }
     }
 
     private void run(int protocol, Random random) {
-        BlockStates w = floor(protocol);
+        BlockStates w = new Floor(protocol);
         PhysicsPlayer player = new PhysicsPlayer();
         PlayerPhysics p = player.body;
         p.protocol = protocol;
@@ -97,6 +108,50 @@ class TeleportSupportTest {
                 missed += predictor.offset() > predictor.tolerance() ? 1 : 0;
             }
         }
+    }
+
+    /** A block under the box is dug or becomes another: what held the player up is still its column, with what is there. */
+    private void undermine(int protocol, Random random) {
+        Floor w = new Floor(protocol);
+        PhysicsPlayer player = new PhysicsPlayer();
+        PlayerPhysics p = player.body;
+        p.protocol = protocol;
+        player.placed(random.nextDouble() * 8.0D, 0.0D, random.nextDouble() * 8.0D, 0.0D, 0.0D, 0.0D);
+        p.onGround = true;
+        MovementPredictor predictor = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        t.protocol = protocol;
+        t.exact = true;
+        for (int i = 0; i < 120; i++) {
+            t.yaw += (float) random.nextGaussian() * 9.0F;
+            boolean change = i > 10 && p.onGround && random.nextInt(4) == 0;
+            if (change) {
+                w.changed.put(Arrays.asList(PlayerPhysics.floor(p.x + random.nextDouble() * 0.6D - 0.3D),
+                        PlayerPhysics.floor(p.y - 0.5D), PlayerPhysics.floor(p.z + random.nextDouble() * 0.6D - 0.3D)),
+                        random.nextBoolean() ? 0 : BlockTable.FIRST + random.nextInt(4));
+            }
+            player.tick(w, random.nextInt(8) == 0 ? 0 : PhysicsPlayer.FORWARD, t.yaw, 0.0F);
+            t.x = p.x;
+            t.y = p.y;
+            t.z = p.z;
+            t.sprinting = player.sprinting();
+            t.onGround = p.onGround;
+            predictor.tick(w, t);
+            if (predictor.judged()) {
+                judged++;
+                lifted += change ? 1 : 0;
+                missed += predictor.offset() > predictor.tolerance() ? 1 : 0;
+            }
+        }
+    }
+
+    @Test
+    void aBlockThatGoesUnderItsFeetIsWhatItStoodOn() {
+        for (int seed = 0; seed < 200; seed++) {
+            undermine(RELEASES[seed % RELEASES.length], new Random(seed * 7919L));
+        }
+        assertEquals(0, missed, "of " + judged);
+        assertTrue(judged > 15_000 && lifted > 1000, judged + " " + lifted);
     }
 
     @Test

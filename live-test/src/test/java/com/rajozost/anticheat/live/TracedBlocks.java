@@ -10,21 +10,30 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** The blocks in a trace of a modern server: does the player stand on one of them wherever it says it is on the ground? */
 final class TracedBlocks extends NoOpConnectionEvents {
 
     private static final double HALF_WIDTH = 0.3D;
     private static final double CLOSE = 1.0E-4D;
+    /** How high a boat is. */
+    private static final double BOAT = 0.5625D;
 
     /** Blocks written, and those of a state that the trace had not said what it is. */
     int blocks;
     int unnamed;
-    /** Positions on the ground, and those with a block's top right under them. */
+    /** Positions on the ground, but for a boat, and those that a block's top was right under. */
     int stands;
     int held;
+    /** Where the server has the other entities, and which of them are boats: a player stands on those too. */
+    private final Map<Integer, double[]> bodies = new HashMap<>();
+    private final Set<Integer> boats = new HashSet<>();
+    private double lastX;
+    private double lastZ;
     private final BlockTable.Builder states = new BlockTable.Builder();
     private BlockTable table = states.build();
     private final Map<List<Integer>, Integer> cells = new HashMap<>();
@@ -66,10 +75,65 @@ final class TracedBlocks extends NoOpConnectionEvents {
     @Override
     public void clientFlying(long nanos, boolean hasPos, double x, double y, double z, boolean hasLook, float yaw,
                              float pitch, boolean onGround) {
-        if (hasPos && onGround && scanned(x, y, z)) {
-            stands++;
-            held += stands(x, y, z) ? 1 : 0;
+        if (!hasPos) {
+            return;
         }
+        if (onGround && scanned(x, y, z)) {
+            // It goes down before it goes on: over an edge it landed on what was under it before.
+            boolean found = stands(x, y, z) || stands(lastX, y, lastZ);
+            held += found ? 1 : 0;
+            stands += found || !atBoat(x, y, z) ? 1 : 0;
+        }
+        lastX = x;
+        lastZ = z;
+    }
+
+    @Override
+    public void serverEntityBody(long nanos, int entityId, double x, double y, double z, double halfWidth,
+                                 double height) {
+        bodies.put(entityId, new double[] {x, y, z});
+    }
+
+    @Override
+    public void serverEntityBoat(long nanos, int entityId, double halfWidth) {
+        boats.add(entityId);
+    }
+
+    @Override
+    public void serverEntityDelta(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
+        double[] at = bodies.get(entityId);
+        if (at != null) {
+            at[0] += deltaX / 4096.0D;
+            at[1] += deltaY / 4096.0D;
+            at[2] += deltaZ / 4096.0D;
+        }
+    }
+
+    @Override
+    public void serverEntityPosition(long nanos, int entityId, double x, double y, double z, boolean base,
+                                     boolean onGround) {
+        if (bodies.containsKey(entityId)) {
+            bodies.put(entityId, new double[] {x, y, z});
+        }
+    }
+
+    @Override
+    public void serverDestroyEntities(long nanos, int[] entityIds) {
+        for (int id : entityIds) {
+            boats.remove(id);
+            bodies.remove(id);
+        }
+    }
+
+    /** Whether it may stand on a boat, which the client shows a little behind where the server has it. */
+    private boolean atBoat(double x, double y, double z) {
+        for (int id : boats) {
+            double[] at = bodies.get(id);
+            if (Math.abs(at[0] - x) < 1.5D && Math.abs(at[2] - z) < 1.5D && Math.abs(at[1] + BOAT - y) < 0.5D) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean scanned(double x, double y, double z) {

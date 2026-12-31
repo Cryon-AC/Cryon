@@ -259,7 +259,7 @@ final class ModernMove {
             p.z += rz;
         }
         footing.heldSupport = false;
-        footing.supportSplit = false;
+        footing.supportKnown = false;
         footing.lastMoveX = rx;
         footing.lastMoveZ = rz;
         boolean xClip = Protocols.clipByEpsilon(p.protocol) ? Math.abs(rx - ox) >= (double) 1.0E-5F : ox != rx;

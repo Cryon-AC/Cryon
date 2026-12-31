@@ -354,6 +354,10 @@ final class InsideWalk {
         }
         int kind = BlockEffects.kind(w, BlockStates.first(s));
         p.uncertain |= BlockStates.twoStates(s) && kind != BlockEffects.kind(w, BlockStates.second(s));
+        if (kind == BlockTable.POWDER_SNOW && PlayerShapes.overSnow(p, Math.min(fromY, fromY + wayY), y)) {
+            // Not in it, and not met either: a cobweb met after it ends the fall, and the next look is in it.
+            return;
+        }
         boolean ends = !onlyHolds && p.protocol >= Protocols.V26_4 && FallCount.mayEnd(w, s);
         if (!ends && !BlockEffects.actsInside(w, BlockStates.first(s)) || seen(x, y, z)) {
             return;
@@ -371,7 +375,7 @@ final class InsideWalk {
                 bubbles(x, y, z, kind == BlockTable.BUBBLES_DOWN);
             }
         } else if (kind == BlockTable.POWDER_SNOW) {
-            snow(y);
+            snow();
         } else if (kind == BlockTable.COBWEB || kind == BlockTable.BERRY_BUSH) {
             stick(kind == BlockTable.COBWEB && p.own.weaving ? WEAVING_WEB : kind);
         }
@@ -400,10 +404,7 @@ final class InsideWalk {
     }
 
     /** Powder snow holds only who has its feet in it. */
-    private void snow(int y) {
-        if (PlayerShapes.overSnow(p, Math.min(fromY, fromY + wayY), y)) {
-            return;
-        }
+    private void snow() {
         p.body |= Body.IN_SNOW;
         int feet = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
         if (feet == BlockStates.UNKNOWN || BlockStates.twoStates(feet)) {

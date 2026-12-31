@@ -36,7 +36,7 @@ final class IdlePushes {
                 from.airSprinting = sprint;
                 from.crouched = before.sneaking;
                 from.tick(w, 0, 0, false, false);
-                from.endPose(w);
+                from.poses.endPose(w);
                 search.runs.simulations++;
                 sprint = false;
                 if (!client.idles(from) || IdleTicks.sameState(from, before)) {

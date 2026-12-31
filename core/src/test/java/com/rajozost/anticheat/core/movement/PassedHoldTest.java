@@ -128,6 +128,47 @@ class PassedHoldTest {
         check(true);
     }
 
+    /**
+     * It falls to just over the box powder snow catches a long fall with, so it is not in it, and slides into a cobweb,
+     * which ends the fall: the client looks at the snow once more and is held by that. The real 26.4.1 client with an
+     * elytra.
+     */
+    @Test
+    void aWebBesideItLetsTheSnowHoldWhoItCaught() {
+        BlockTable.Builder b = new BlockTable.Builder();
+        b.add(CUBE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION | BlockTable.STURDY * 15);
+        b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION | BlockTable.Builder.kind(BlockTable.COBWEB));
+        b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.UNSURE | BlockTable.Builder.kind(BlockTable.POWDER_SNOW));
+        BlockTable table = b.build();
+        for (int protocol : new int[] {Protocols.V1_21_5, Protocols.V1_21_11, Protocols.V26_4}) {
+            BlockStates w = new BlockStates() {
+                @Override
+                public int state(int x, int y, int z) {
+                    return y < 0 ? BlockTable.FIRST : y > 0 ? 0 : BlockTable.FIRST + (x > 0 ? 1 : 2);
+                }
+
+                @Override
+                public BlockTable table() {
+                    return table;
+                }
+
+                @Override
+                public int protocol() {
+                    return protocol;
+                }
+            };
+            PlayerPhysics client = new PlayerPhysics();
+            client.place(0.5D, 1.3D, 0.5D);
+            client.motionX = 0.4D;
+            client.motionZ = 0.1D;
+            client.motionY = -0.35D;
+            client.fallDistance = 5.0D;
+            client.tick(w, 0, 0, false, false);
+            assertEquals(0.95D, client.y, 1.0E-9D, protocol + ": over it");
+            assertTrue(client.inWeb && client.stuckIn == BlockTable.POWDER_SNOW, protocol + ": held by " + client.stuckIn);
+        }
+    }
+
     /** A trident throws it off the ground, up along a bush and away from it: that lift is a move of its own. */
     @Test
     void whatAThrowLiftedItAlong() {

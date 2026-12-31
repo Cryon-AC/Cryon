@@ -156,10 +156,9 @@ final class TickFollower {
             dig.air = chosen.air;
             client.webUnsure = other >= 0 && (other == 1) != client.state.inWeb;
         }
-        if (dig.touched > 0 && t.protocol >= Protocols.V1_20 && client.state.onGround) {
-            client.state.footing.splitSupport(w, dig);
-            for (int i = 0; i < client.altStartCount; i++) {
-                client.altStart(i).footing.splitSupport(w, dig);
+        if (t.protocol >= Protocols.V1_20 && client.state.onGround) {
+            for (int i = client.altStartCount; i >= 0; i--) {
+                client.start(i).footing.hold(w, dig);
             }
         }
         if (t.eitherFlight()) {
