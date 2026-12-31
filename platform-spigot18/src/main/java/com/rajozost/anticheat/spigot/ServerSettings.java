@@ -60,7 +60,7 @@ public final class ServerSettings {
     private volatile long velocityProbeIntervalSeconds = 60L;
     private volatile double velocityProbeVertical = 0.15D;
     private volatile ClientRules clientRules = ClientRules.DEFAULTS;
-    private volatile ClientRules silentClientRules = ClientRules.DEFAULTS.withoutModList();
+    private volatile ClientRules silentClientRules = ClientRules.DEFAULTS.withoutQuestions();
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     private volatile RecordingSettings recordingSettings = RecordingSettings.DEFAULTS;
     private volatile boolean blinkSetback = true;
@@ -122,8 +122,10 @@ public final class ServerSettings {
                 values.getBoolean("client.forge-mod-list", true),
                 values.isList("client.brand-channels") ? values.getStringList("client.brand-channels")
                         : ClientRules.DEFAULT_BRAND_CHANNELS,
-                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD));
-        silentClientRules = clientRules.withoutModList();
+                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD),
+                values.isList("client.mod-texts") ? values.getStringList("client.mod-texts")
+                        : ClientRules.DEFAULT_MOD_TEXTS);
+        silentClientRules = clientRules.withoutQuestions();
         replaySettings = ReplaySettings.read(values);
         recordingSettings = RecordingSettings.read(values);
         blinkSetback = values.getBoolean("mitigation.blink-setback", true);
@@ -273,7 +275,7 @@ public final class ServerSettings {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
     }
 
-    /** Forbidden brands, Forge mods and channels for ClientA-C. Any thread. Watch-only asks no Forge client anything. */
+    /** Forbidden brands, mods and channels for ClientA-C and J. Any thread. Watch-only asks no client anything. */
     public ClientRules clientRules() {
         return watchOnly ? silentClientRules : clientRules;
     }

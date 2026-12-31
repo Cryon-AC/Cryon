@@ -24,7 +24,7 @@ last-hit trap, anti-ESP, sword or item fix, kick or ban. Use it to try Cryon on 
 - The ban counts start again when it is turned on or off, so nobody is banned for what they did during the trial.
 - Crash packets go through too: only watching means that Cryon protects the server from nothing.
 - Cryon still sends its own pings (window confirmations, keep-alives), which the checks need. The client answers them by
-  itself and shows nothing.
+  itself and shows nothing. No client is asked for its mods (ClientB, ClientJ).
 - With [anti-ESP names](checks/anti-esp.md) on, players who are online keep the names they were told until they join again.
 - A value that is not `true` or `false` counts as on, also in a config.yml that does not parse at the start.
 
@@ -76,8 +76,9 @@ must follow the project migration policy.
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
 | `client.forbidden-brands` | `["wurst", "liquidbounce", "sigma", "jigsaw", "huzuni", "wolfram", "aristois", "novoline", "vape"]` | List of brand substrings to report; strings. | `ClientRules` |
-| `client.forbidden-mods` | `["xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce", "vape", "cheat"]` | List of Forge mod ID substrings to report; strings. | `ClientRules` |
+| `client.forbidden-mods` | `["xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce", "vape", "cheat", "meteor-client", "thunderhack", "autoaim", "autototem", "cheststealer"]` | List of mod ID substrings to report; strings. | `ClientRules` |
 | `client.forbidden-channels` | `["wdl\|", "wdl:", "wurst", "liquidbounce", "vape"]` | List of plugin-channel substrings to report; strings. | `ClientRules` |
+| `client.mod-texts` | 21 `name=key` pairs (`ClientRules.DEFAULT_MOD_TEXTS`) | A mod and the key of a text in its own language file; 1.19.4+ clients on a modern server are asked for them once, `[]` asks nobody; strings. | `ClientRules` |
 | `client.forge-mod-list` | `true` | Request the Forge mod list when supported; boolean. | `ClientRules` |
 | `client.brand-channels` | `["lunarclient=lunar"]` | List of brand-part=channel-part mappings; strings. | `ClientRules` |
 | `client.score-threshold` | `3` | ClientI aggregate score threshold; integer, 0 disables. | `ClientRules` |

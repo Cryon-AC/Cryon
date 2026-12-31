@@ -757,6 +757,10 @@ public enum CheckType {
     CLIENT_I("Client", "I", "several client tells together (hidden or spoofed client)",
             "Several client signs together: hidden or forged client (combined score).",
             Rule.standard().noMitigation()),
+    /** Asked, the client knew a text that only a forbidden mod brings (1.19.4+ clients on a modern server). */
+    CLIENT_J("Client", "J", "forbidden mod (the client has its texts)",
+            "1.19.4+ clients: the client has the texts of a banned mod.",
+            Rule.standard().noMitigation()),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)",
             "Said \"on ground\" mid-air where the position is exactly a fall (NoFall: avoids fall damage).",

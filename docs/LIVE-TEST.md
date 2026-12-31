@@ -661,6 +661,9 @@ still down (NoSlow), a player that sits down in a boat while sprinting (BadPacke
 screen takes the client 100 ms (TimerA). On a computer with too much to do it also failed TimerA and BlinkB once each,
 seconds after the join.
 
+The second one's game has a resource pack with a text of a forbidden mod: ClientJ must ask both, name that mod for the second
+and nothing for the first, and no frame of either may show an anvil's window.
+
 ### Hits through others (`LiveModernCrowdTest`)
 
 The same clients in two lanes of three, each after the next one and the last after the first, with the second in between.

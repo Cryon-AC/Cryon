@@ -86,7 +86,7 @@ final class ModernWire {
     /** What {@link #receiveListed} and {@link #sendListed} failed to read. */
     final Logger log = Logger.getAnonymousLogger();
     private final FailureLog failures = new FailureLog(log);
-    private final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
+    final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
     private final ModernInboundBridge inbound;
     private final ModernOutboundBridge outbound;
     private final HitHoldBridge holds;

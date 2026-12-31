@@ -138,11 +138,13 @@ final class ModernInboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             flying(event, session, now);
+            ModProbe.ask(session);
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
             // Minecraft.tick, 1.21.2+: the end of every tick in a world. For an older client ViaBackwards makes them up,
             // on a timer of its own (PlayerPacketsTickTask).
             if (Protocols.sendsTickEnd(session.protocol())) {
                 session.clientTicks.clientTickDone(now);
+                ModProbe.ask(session);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             interact(session, new WrapperPlayClientInteractEntity(event), event, now);
@@ -222,6 +224,8 @@ final class ModernInboundBridge implements PacketListener {
             keepAlive(event, session, now);
         } else if (type == PacketType.Play.Client.VEHICLE_MOVE) {
             session.vehicles.moved(new WrapperPlayClientVehicleMove(event), session.context(), session.sink(), now);
+        } else if (type == PacketType.Play.Client.NAME_ITEM) {
+            ModProbe.named(event, session);
         } else {
             messages.read(event, type, session);
         }
