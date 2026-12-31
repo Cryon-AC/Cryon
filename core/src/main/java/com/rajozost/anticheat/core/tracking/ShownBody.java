@@ -103,6 +103,23 @@ final class ShownBody {
     }
 
     /**
+     * It rides what is shown somewhere in {@code on}, and its middle is within that one's box: every vehicle seats its
+     * riders there ({@code Entity.positionRider}). Until it has surely got on it may still be where it was.
+     */
+    void sits(double[] on, long settled, double seat) {
+        if (settled > changed) {
+            clear(box, 0);
+            clear(box, 6);
+        }
+        for (int i = 0; i < 3; i++) {
+            double down = i == 1 ? seat + mostHeight / 2.0D : mostHalf;
+            double up = i == 1 ? seat + mostHeight : mostHalf;
+            box[i] = Math.min(box[i], Math.min(on[i], on[i + 6]) - down);
+            box[i + 3] = Math.max(box[i + 3], Math.max(on[i + 3], on[i + 9]) + up);
+        }
+    }
+
+    /**
      * A boat of which nothing the client has not {@code settled} has moved it or put it there, and that nobody rides or
      * destroyed: the client shows it where the server has it, and does not move it itself ({@code AbstractBoat.tick}).
      */

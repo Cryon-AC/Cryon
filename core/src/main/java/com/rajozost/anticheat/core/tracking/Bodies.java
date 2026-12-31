@@ -24,8 +24,8 @@ public final class Bodies {
     static final int SETTLE_PLAYER = 4;
     /** Up to 1.21.4 a boat is 10 ticks on its way ({@code Boat.lerpTo}). */
     private static final int SETTLE_OTHER = 11;
-    /** A rider sits this close to its vehicle's middle, and is put down as far from it. */
-    private static final double SEAT = 2.0D;
+    /** A rider's feet are no further than this above its vehicle's box, or below it and half the rider's own height. */
+    private static final double SEAT = 0.5D;
     /** Boxes no deeper in each other than this only touch. */
     private static final double TOUCH = 1.0E-5D;
     /** More than a client is ever sent in practice; beyond it no place is known to be free until the next world. */
@@ -239,33 +239,30 @@ public final class Bodies {
     }
 
     /** It rides {@code vehicle} from now on, or nothing (-1): no place is sent for a rider. */
-    public void rides(int id, int vehicle) {
+    public void rides(int id, int vehicle, long sent) {
         ShownBody b = bodies.get(id);
         if (b == null || b.vehicle == vehicle) {
             return;
         }
-        ShownBody from = b.vehicle == ShownBody.NONE ? null : bodies.get(b.vehicle);
-        if (from != null) {
-            // Put down beside its vehicle, wherever that is shown.
-            for (int i = 0; i < 12; i += 6) {
-                if (from.box[i] <= from.box[i + 3]) {
-                    seat(b, from.box, i);
-                }
+        settle(b, sent);
+        b.vehicle = vehicle;
+        for (ShownBody on = vehicle(b); on != null; on = vehicle(on)) {
+            if (on == b) {
+                b.vehicle = ShownBody.NONE; // the client does not let it on either (Entity.startRiding)
             }
         }
-        b.vehicle = vehicle;
-        b.changed = ShownBody.UNKNOWN_PLACE;
+        b.since = sent;
+        b.changed = b.vehicle == ShownBody.NONE ? ShownBody.UNKNOWN_PLACE : sent;
     }
 
-    /** {@code b} may be on or beside a vehicle that {@code box} holds. */
-    private static void seat(ShownBody b, double[] box, int i) {
-        double top = b.height * b.scale + SEAT;
-        b.box[0] = Math.min(b.box[0], box[i] - SEAT);
-        b.box[1] = Math.min(b.box[1], box[i + 1] - SEAT);
-        b.box[2] = Math.min(b.box[2], box[i + 2] - SEAT);
-        b.box[3] = Math.max(b.box[3], box[i + 3] + SEAT);
-        b.box[4] = Math.max(b.box[4], box[i + 4] + top);
-        b.box[5] = Math.max(b.box[5], box[i + 5] + SEAT);
+    /** What {@code b} rides, null if nothing or not followed. */
+    private ShownBody vehicle(ShownBody b) {
+        return b.vehicle == ShownBody.NONE ? null : bodies.get(b.vehicle);
+    }
+
+    /** Whether it does no more than push from where it is known to be: on its feet, or a mob on what is followed. */
+    private boolean walks(ShownBody b) {
+        return b.pushes && (b.vehicle == ShownBody.NONE || !b.player && bodies.get(b.vehicle) != null);
     }
 
     /**
@@ -345,7 +342,13 @@ public final class Bodies {
     }
 
     private void settle(ShownBody b, long sent) {
-        b.settle(b.quick ? settledPlayer : settledOther, sent);
+        ShownBody on = vehicle(b);
+        if (on != null) {
+            settle(on, sent);
+            b.sits(on.box, settledOther, SEAT);
+        } else if (b.vehicle == ShownBody.NONE) {
+            b.settle(b.quick ? settledPlayer : settledOther, sent);
+        }
     }
 
     private void remove(ShownBody b) {
@@ -359,7 +362,7 @@ public final class Bodies {
 
     /**
      * Whether no entity can have been shown in the box in the ticks since the last call for a tick, not counting those
-     * that only push, on their own feet ({@link #walkers}), nor the {@link #restingBoats} that lie below {@code top}.
+     * that only push ({@link #walkers}), nor the {@link #restingBoats} that lie below {@code top}.
      */
     public boolean free(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, double top,
                         long sent) {
@@ -368,9 +371,7 @@ public final class Bodies {
         }
         for (int i = 0; i < size; i++) {
             ShownBody b = list[i];
-            if (b.vehicle != ShownBody.NONE && carried(b, minX, minY, minZ, maxX, maxY, maxZ)
-                    || !(b.pushes && b.vehicle == ShownBody.NONE) && !(b.y < top && rests(b))
-                    && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+            if (!walks(b) && !(b.y < top && rests(b)) && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
                 return false;
             }
         }
@@ -378,7 +379,7 @@ public final class Bodies {
     }
 
     /**
-     * How many that push, on their own feet, or boats at rest can have been shown there, in {@code ids}; -1 if there is
+     * How many that only push, or boats at rest can have been shown there, in {@code ids}; -1 if there is
      * no room.
      */
     public int walkers(double minX, double minY, double minZ, double maxX, double maxY, double maxZ, long sent,
@@ -386,8 +387,7 @@ public final class Bodies {
         int n = 0;
         for (int i = 0; i < size; i++) {
             ShownBody b = list[i];
-            if ((b.pushes && b.vehicle == ShownBody.NONE || rests(b))
-                    && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+            if ((walks(b) || rests(b)) && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
                 if (n == ids.length) {
                     return -1;
                 }
@@ -399,24 +399,19 @@ public final class Bodies {
 
     private boolean in(ShownBody b, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
                        long sent) {
-        if (!b.overlaps(minX, minY, minZ, maxX, maxY, maxZ)) {
+        if (!near(b, minX, minY, minZ, maxX, maxY, maxZ)) {
             return false;
         }
         settle(b, sent);
         return b.overlaps(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
-    /** Whether a rider may be in the box where its vehicle is shown. */
-    private boolean carried(ShownBody b, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-        double top = b.height * b.scale + SEAT;
-        ShownBody on = bodies.get(b.vehicle);
-        for (int deep = 0; on != null && deep < 4; deep++) {
-            if (on.overlaps(minX - SEAT, minY - top, minZ - SEAT, maxX + SEAT, maxY + SEAT, maxZ + SEAT)) {
-                return true;
-            }
-            on = on.vehicle == ShownBody.NONE ? null : bodies.get(on.vehicle);
-        }
-        return false;
+    /** Whether {@link #settle} may leave it in the box: at one of its places, or on its vehicle at one of those. */
+    private boolean near(ShownBody b, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        ShownBody on = vehicle(b);
+        double half = b.mostHalf;
+        return b.overlaps(minX, minY, minZ, maxX, maxY, maxZ) || on != null && near(on, minX - half,
+                minY - SEAT - b.mostHeight, minZ - half, maxX + half, maxY + SEAT + b.mostHeight, maxZ + half);
     }
 
     /** What a trace started now needs of those that are no players, whose spawns say the same. */

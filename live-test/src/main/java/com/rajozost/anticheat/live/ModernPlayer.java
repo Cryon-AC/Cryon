@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.sim.ClientEntityView;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.live.net.Buf;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -37,6 +39,9 @@ final class ModernPlayer {
     private float height;
     /** A boat: it stands in the way as well. */
     private boolean boat;
+    /** Who sits in it, in this order. */
+    private final List<ModernPlayer> riders = new ArrayList<>();
+    private boolean rides;
 
     ModernPlayer(UUID uuid, double x, double y, double z) {
         this(uuid, false, x, y, z);
@@ -110,6 +115,30 @@ final class ModernPlayer {
     void tick() {
         scale = nextScale;
         view.tick();
+    }
+
+    /** {@code ClientPacketListener.handleSetEntityPassengersPacket}: these ride it from now on, and nobody else. */
+    void carries(List<ModernPlayer> now) {
+        riders.forEach(r -> r.rides = false);
+        riders.clear();
+        riders.addAll(now);
+        riders.forEach(r -> r.rides = true);
+    }
+
+    boolean rides() {
+        return rides;
+    }
+
+    List<ModernPlayer> riders() {
+        return riders;
+    }
+
+    /** A boat's riders, once it and they ticked ({@code AbstractBoat.getPassengerAttachmentPoint}); it faces south. */
+    void seats() {
+        for (int i = 0; i < riders.size(); i++) {
+            double front = riders.size() == 1 ? 0.0D : i == 0 ? 0.4F : -0.4F;
+            riders.get(i).view.spawnAt(view.x, view.y + height / 3.0F, view.z + front);
+        }
     }
 
     /** {@code EntityDimensions.makeBoundingBox}. */
