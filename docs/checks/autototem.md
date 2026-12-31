@@ -58,17 +58,17 @@ No allocation unless the check reports.
   open inventory: medians of 150-230 ms, spread 15-70 ms, also while they change slots onto totems up to three times a
   second, 0 reports. A swap key held for seconds at a time or pressed four times a second all the time, one pressed 2-5
   times around every hit, and one that follows the player's own anchor by 40-200 ms: 0 reports. With jitter up to 40 ms.
-- A hand that expects every single pop, off by 55-70 ms (one standard deviation), 5,760 fights: 1 flag. Off by 40 ms: 121 of
+- A hand that expects every single pop, off by 55-70 ms (one standard deviation), 3,840 fights: 3 flags. Off by 40 ms: 144 of
   1,920 fights of 10 minutes. No hand is known to foresee an opponent's explosion that well 330 times in a row.
-- **Modules**, 192 fights each, all ways to fill a hand, refills judged until the confirmed flag:
+- **Modules**, 192 fights each, pops until the confirmed flag; AutoTotemB needs 2-8 on 1.21.2+:
 
 | Delay after the pop | Caught | Median |
 |---|---|---|
 | none | 192/192 | 29 |
 | 1 tick | 192/192 | 29 |
-| 0-2 ticks, drawn anew | 192/192 | 52 |
-| 2 ticks | 192/192 | 83 |
-| 3, 5 or 10 ticks | 572/576 | 95-102 |
+| 0-2 ticks, drawn anew | 192/192 | 48 |
+| 2, 3, 5 or 10 ticks | 768/768 | 57 |
+| any of these, with two clicks at once | 1,344/1,344 | 5 |
 
 - An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
   1.21.2+, whatever its delay (`docs/checks/refill.md`); one that opens the inventory for a tick is RefillB's.

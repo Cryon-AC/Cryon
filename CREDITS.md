@@ -144,6 +144,7 @@ client's screens and ticks.
 | PacketOrderD, the own inventory behind a close (1.21.2+) | `InventoryC` | Adapted: a click in the own inventory after a close, and a second close of it, in one tick. |
 | PacketOrderD, clicks in the tick a window closes | `InventoryF` | The idea. Theirs rests on the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod changes, and it covers window input after clicks too. |
 | ChestStealerF, clicks in a window that is not open | `InventoryD` | The idea. Ours also fails a click after the client's own close. |
+| `/cryon probe <player> totem`, a test staff asks for | `ManualTotemA` | The idea. Theirs takes the player's totem away and times the next one; ours shows that player a look-alike item, 16 times at moments drawn by lot, and the real totem stays in the hand. |
 | BadPacketsZ, a teleport confirmed that was never sent | `TickC` | The idea. Ours goes by the teleports Cryon follows anyway, so ids from before a reload and those of a client that left too many unanswered are not judged. |
 | ClientJ, texts of forbidden mods | `AnvilNameEcho`, `ModSession` | The idea: an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits for a moment when the player cannot notice. The default texts are keys from the mods' own language files. |
 

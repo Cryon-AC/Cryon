@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernPvpTest {
 
     private static final long SECONDS = Long.getLong("live.pvp.seconds", 90L);
+    private static final int PROBE_SECONDS = 90;
     private static final int Y = ModernServer.GROUND;
     private static final int X = 300;
     /** Between two fighters. */
@@ -234,6 +236,9 @@ class LiveModernPvpTest {
             }
             Thread.sleep(POP_MS);
         }
+        if (ModernServer.chosen().hasItemModels()) {
+            probe(server, problems);
+        }
         fighters.values().forEach(f -> f.stop.run());
         Thread.sleep(1500L);
         triggers.forEach((name, f) -> {
@@ -250,6 +255,28 @@ class LiveModernPvpTest {
             f.client.disconnect();
         }
         Thread.sleep(1000L);
+    }
+
+    /** {@code /cryon probe <player> totem} with nobody hurt: the module answers the look-alikes, the hand sees none. */
+    private static void probe(TestServer server, List<String> problems) throws Exception {
+        Map<String, String> says = new LinkedHashMap<>();
+        says.put("LegitTotem", "nothing replaces its totem");
+        says.put("SlowTotem", "AutoTotem. ");
+        Thread.sleep(1500L);
+        int from = server.output(0).size();
+        for (String name : says.keySet()) {
+            server.command("cryon probe " + name + " totem");
+        }
+        for (int i = 0; i < PROBE_SECONDS && !says.isEmpty(); i++) {
+            Thread.sleep(1000L);
+            for (String line : server.output(from)) {
+                says.entrySet().removeIf(e -> line.contains("Totem probe on " + e.getKey() + ": ") && line.contains(e.getValue()));
+            }
+        }
+        for (String name : says.keySet()) {
+            problems.add("the probe on " + name + " should say '" + says.get(name) + "': " + server.output(from).stream()
+                    .filter(l -> l.contains("probe on " + name)).collect(Collectors.toList()));
+        }
     }
 
     private static void give(TestServer server, String name, Fighter f) throws Exception {

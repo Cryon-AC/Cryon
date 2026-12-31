@@ -256,9 +256,9 @@ fishing with baits.
 | `sim19-anchor-macro` | the hand clicks 9 times a second, a macro changes the slot after each click | AnchorAuraA 72 |
 | `sim19-autototem` | AutoTotem: swap key in the tick that saw the pop | AutoTotemA 81 |
 | `sim19-autototem-random-delay` | the same 0-2 ticks later, on 1.20 | AutoTotemA 36 |
-| `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 21, also InventoryWalkB, RefillB |
+| `sim19-autototem-slow` | clicks the totem into the off-hand slot 4 ticks later, always | AutoTotemA 325, also InventoryWalkB, RefillB |
 | `sim19-autototem-hotbar` | AutoDoubleHand: takes a totem from the hotbar 0-1 ticks after the pop | AutoTotemA 49 |
-| `sim19-autototem-inventory` | clicks the totem into the off-hand slot at a delay drawn anew, without the inventory's screen, walking | RefillA 272 |
+| `sim19-autototem-inventory` | clicks the totem into the off-hand slot at a delay drawn anew, without the inventory's screen, walking | AutoTotemA 269, RefillA 272 |
 | `sim19-mace-macro` | the sword again 3 ticks after every hit with the mace | AutoToolC 16 |
 | `sim19-mace-macro-next-tick` | the same in the next tick, three slots away, on 1.21 | AutoToolC 47 |
 | `sim19-attribute-swap` | every hit with the weapon beside the sword, back in the next tick | AutoToolC 19 |
