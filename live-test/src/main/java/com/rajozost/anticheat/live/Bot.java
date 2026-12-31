@@ -78,6 +78,9 @@ public class Bot {
     public static final int ACTION_START_SPRINTING = 3;
     public static final int ACTION_STOP_SPRINTING = 4;
 
+    private static final int BOW = 261;
+    private static final int ARROW = 262;
+
     static final UUID SPRINT_MODIFIER = UUID.fromString("662A6B8D-DA3E-4C1C-8813-96EA6097278D");
 
     public final String name;
@@ -1047,7 +1050,7 @@ public class Bot {
             syncHeldItem();
             send(C_PLACE, new Buf().writeLong(-1L).writeByte(255).writeItem(held[0], held[1], held[2])
                     .writeByte(0).writeByte(0).writeByte(0));
-            if (isSword(held[0]) || isFood(held[0])) {
+            if (isSword(held[0]) || isFood(held[0]) || held[0] == BOW && hasArrow()) {
                 usingItem = true;
                 usedStack = held;
             }
@@ -1172,6 +1175,16 @@ public class Bot {
     /** A hotbar key: the slot is synced by the next click or at the start of the next tick. */
     public void selectSlot(int slot) {
         heldSlot = slot;
+    }
+
+    /** {@code InventoryPlayer.hasItem}: without an arrow {@code ItemBow.onItemRightClick} draws nothing. */
+    private boolean hasArrow() {
+        for (int slot = 9; slot < 45; slot++) {
+            if (inventory[slot] != null && inventory[slot][0] == ARROW) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isSword(int id) {

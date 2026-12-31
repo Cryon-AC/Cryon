@@ -116,8 +116,8 @@ public final class HeldItem {
     void clientSlot(long nanos, int slot) {
         // The same slot again keeps the stack in hand, and with it the server's item use.
         // An S09 that names it too changes nothing about that while the client cannot have it yet: the report is its own.
-        boolean changed = heldSlot < 0 || slot != heldSlot
-                || lastSlotPacket >= 0 && slot != lastSlotPacket && latency.ackedSequence() < serverSlotSeq;
+        boolean changed = heldSlot < 0 || slot != heldSlot || latency.ackedSequence() < serverSlotSeq
+                && slot != (lastSlotPacket >= 0 ? lastSlotPacket : slotBefore);
         boolean back = reported(slot, changed);
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
