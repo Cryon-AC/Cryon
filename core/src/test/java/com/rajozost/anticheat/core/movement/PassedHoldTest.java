@@ -26,6 +26,8 @@ class PassedHoldTest {
         b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.MOTION | BlockTable.Builder.kind(BlockTable.COBWEB));
         b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.Builder.kind(BlockTable.BERRY_BUSH));
         b.add(NONE, CUBE, 0.6F, 1.0F, 1.0F, 0, BlockTable.Builder.kind(BlockTable.POWDER_SNOW));
+        b.add(NONE, NONE, 0.6F, 1.0F, 1.0F, 8, 0);
+        b.add(NONE, NONE, 0.6F, 1.0F, 1.0F, 8, BlockTable.Builder.kind(BlockTable.BUBBLES_DOWN));
         TABLE = b.build();
     }
 
@@ -199,5 +201,44 @@ class PassedHoldTest {
             assertTrue(p.x < 0.7D && p.y > 1.0D, protocol + ": at " + p.x + " " + p.y);
             assertEquals(protocol >= Protocols.V1_21_5, p.inWeb, "" + protocol); // Entity.move tells its way since then
         }
+    }
+
+    /** Thrown off the ground through bubbles that pull down: the lift and the move after it meet each block once. */
+    @Test
+    void bubblesAThrowLiftedItThroughPullOnce() {
+        for (int protocol : new int[] {Protocols.V1_21_5, Protocols.V1_21_11, Protocols.V26_4}) {
+            double pulled = thrownThrough(protocol, BlockTable.FIRST + 4) - thrownThrough(protocol, BlockTable.FIRST + 5);
+            // From 1.21.9 on also the block the move began in.
+            assertEquals(protocol >= Protocols.V1_21_9 ? 0.06D : 0.03D, pulled, 1.0E-9D, "" + protocol);
+        }
+    }
+
+    /** Its vertical motion after a throw through two blocks of {@code state}, one above the other. */
+    private static double thrownThrough(int protocol, int state) {
+        BlockStates w = new BlockStates() {
+            @Override
+            public int state(int x, int y, int z) {
+                return y < 0 ? BlockTable.FIRST : y < 2 && x == 0 ? state : 0;
+            }
+
+            @Override
+            public BlockTable table() {
+                return TABLE;
+            }
+
+            @Override
+            public int protocol() {
+                return protocol;
+            }
+        };
+        PlayerPhysics p = new PlayerPhysics();
+        p.protocol = protocol;
+        p.place(0.5D, 0.0D, 0.5D);
+        p.onGround = true;
+        p.pitch = -89.0F;
+        p.riptide(w, SpecialMotion.riptideStrength(protocol, 1));
+        p.tick(w, 0, 0, false, false);
+        assertTrue(p.y > 2.0D && p.y < 4.0D, protocol + ": at " + p.y);
+        return p.motionY;
     }
 }

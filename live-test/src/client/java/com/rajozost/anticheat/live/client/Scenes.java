@@ -275,6 +275,9 @@ final class Scenes {
         s.add(new Scene("riptide-held", 0.5D, 64.0D, 0.5D, all(sky(0.0D, "stone"),
                 scatter(64, 3, 0.15D, join(SLOWING, WATER, CLIMBS)))).riptide(2).keys(0.3D, 0.2D, 0.5D, 0.0D)
                 .pitch(80.0F));
+        s.add(new Scene("riptide-bubbles", 0.5D, 64.0D, 0.5D, all(sky(0.0D, "stone"),
+                scatter(64, 3, 0.4D, "bubble_column[drag=true]", "bubble_column[drag=false]", "water", "stone")))
+                .riptide(2).keys(0.3D, 0.2D, 0.5D, 0.0D).pitch(80.0F));
         s.add(new Scene("riptide-glide", 0.5D, 80.0D, 0.5D, blocks).riptide(3).glider().rockets()
                 .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(80.0F));
         s.add(new Scene("blown", 0.5D, 67.0D, 0.5D, blocks).blown(2.0D));

@@ -25,6 +25,7 @@ final class InsideWalk {
     private final SpecialMotion honey = new SpecialMotion();
     private final long[] met = new long[64];
     private int count;
+    private boolean goesOn;
     private BlockStates w;
 
     /** The box at the end of the part of the move looked at, less a hair. */
@@ -52,8 +53,15 @@ final class InsideWalk {
         this.box = box;
     }
 
+    /** The next move is one more of the same tick. */
+    void goesOn() {
+        goesOn = true;
+    }
+
     /** The move that ended at the player's position came from {@code x0, y0, z0}. */
     void pass(BlockStates w, double x0, double y0, double z0) {
+        count = goesOn ? count : 0;
+        goesOn = false;
         if (p.flying) {
             return;
         }
@@ -65,7 +73,6 @@ final class InsideWalk {
             return;
         }
         this.w = w;
-        count = 0;
         directed = p.protocol >= Protocols.V1_21_9;
         if (p.protocol < Protocols.V1_21_2) {
             ended();

@@ -149,6 +149,9 @@ final class InsideBlocks {
         if (p.protocol < Protocols.V1_16) {
             touch(w);
         }
+        if (p.lift != 0.0D && p.protocol >= Protocols.V1_21_5) {
+            lifted(w, x0, y0, z0); // Entity.move records its way since then
+        }
         walk().pass(w, x0, y0, z0);
     }
 
@@ -163,9 +166,6 @@ final class InsideBlocks {
     void travelled(BlockStates w, double x0, double y0, double z0) {
         if (p.protocol >= Protocols.V1_21_2) {
             p.footing.stepOnSlime(w);
-            if (p.lift != 0.0D && p.protocol >= Protocols.V1_21_5) {
-                lifted(w, x0, y0, z0); // Entity.move records its way since then
-            }
             enter(w, x0, y0, z0);
         }
         if (p.protocol >= Protocols.V26_4) {
@@ -174,7 +174,10 @@ final class InsideBlocks {
         p.lift = 0.0D;
     }
 
-    /** What the {@link PlayerPhysics#lift} before the tick, up to {@code x, y, z}, went through. */
+    /**
+     * What the {@link PlayerPhysics#lift} before the tick, up to {@code x, y, z}, went through. The client looks at both
+     * moves of the tick in one go: a block met here does nothing again.
+     */
     private void lifted(BlockStates w, double x, double y, double z) {
         double x1 = p.x;
         double y1 = p.y;
@@ -182,7 +185,8 @@ final class InsideBlocks {
         p.x = x;
         p.y = y;
         p.z = z;
-        enter(w, x, y - p.lift, z);
+        walk().pass(w, x, y - p.lift, z);
+        walk().goesOn();
         p.x = x1;
         p.y = y1;
         p.z = z1;
