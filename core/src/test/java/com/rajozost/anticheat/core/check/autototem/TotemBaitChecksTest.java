@@ -116,6 +116,22 @@ class TotemBaitChecksTest {
         }));
     }
 
+    /** The best: 190 ms to the keys, one pop after another, and up to 300 ms of ping that never stays the same. */
+    @Test
+    void quickHandsInTheInventoryPass() {
+        for (double jitter : new double[] {3D, 40D}) {
+            assertEquals(0, caught(c -> {
+                c.who = Who.FLICK;
+                c.oneWay = 5D + c.seed % 4 * 48D;
+                c.jitter = jitter;
+                c.reaction = 190D;
+                c.spread = 25D;
+                c.popMin = 12;
+                c.popMax = 40;
+            }));
+        }
+    }
+
     /** A mod that warns sees the look-alike too; its player still misses some of the warnings. */
     @Test
     void handsThatAModWarnsPass() {

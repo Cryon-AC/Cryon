@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.refill;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.sim.TotemSimulation;
@@ -11,6 +12,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -25,6 +27,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AutoTotemInventoryTest {
 
     private static final int[] VERSIONS = {Protocols.V1_21_2, Protocols.V1_21_6, Protocols.V1_21_11};
+    /** They tell neither their keys nor where a tick ends. */
+    private static final int[] OLDER = {Protocols.V1_16, Protocols.V1_20, Protocols.V1_21};
+
+    private int[] versions = VERSIONS;
 
     private final Map<CheckType, Integer> flags = new EnumMap<>(CheckType.class);
 
@@ -34,7 +40,7 @@ class AutoTotemInventoryTest {
         for (int seed = 0; seed < runs; seed++) {
             TotemSimulation.Config c = new TotemSimulation.Config();
             c.seed = seed;
-            c.protocol = VERSIONS[seed % VERSIONS.length];
+            c.protocol = versions[seed % versions.length];
             c.fps = new double[]{30D, 60D, 144D, 240D}[seed / 2 % 4];
             c.oneWay = new double[]{5D, 25D, 75D, 150D}[seed / 3 % 4];
             c.jitter = seed % 4 * 5D;
@@ -84,8 +90,34 @@ class AutoTotemInventoryTest {
         assertTrue(flags.containsKey(CheckType.REFILL_B), flags::toString);
     }
 
+    /** One press of the swap key on the totem, by a client that tells neither keys nor tick ends, on a newer server. */
+    @Test
+    void caughtOnOlderClientsWhileTheyTurn() {
+        versions = OLDER;
+        for (int version : versions) {
+            assertTrue(new ModernGates(version, Protocols.V1_21_11, false, true, false).judges(ModernRefillChecks.class));
+        }
+        for (boolean walks : new boolean[]{false, true}) {
+            assertEquals(24, fights(24, c -> {
+                c.delayMin = 2;
+                c.delayMax = 8;
+                c.clicks = true;
+                c.swaps = true;
+                c.closes = true;
+                c.walks = walks;
+            }), flags::toString);
+        }
+        assertEquals(EnumSet.of(CheckType.REFILL_B), flags.keySet());
+    }
+
     @Test
     void handsNeverFlag() {
+        neverFlags();
+        versions = OLDER;
+        neverFlags();
+    }
+
+    private void neverFlags() {
         for (Hand hand : Hand.values()) {
             fights(24, c -> {
                 c.hand = hand;

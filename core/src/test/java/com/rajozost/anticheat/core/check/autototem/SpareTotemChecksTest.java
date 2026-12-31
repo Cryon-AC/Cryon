@@ -108,6 +108,22 @@ class SpareTotemChecksTest {
         }
     }
 
+    /** Always the same slot of the open inventory, one pop after another, over a line that never stays the same. */
+    @Test
+    void quickHandsInTheInventoryPass() {
+        for (double jitter : new double[] {3D, 40D}) {
+            passes("jitter " + jitter, c -> {
+                c.who = Who.FLICK;
+                c.oneWay = 5D + c.seed % 4 * 48D;
+                c.jitter = jitter;
+                c.reaction = 190D;
+                c.spread = 25D;
+                c.popMin = 12;
+                c.popMax = 40;
+            });
+        }
+    }
+
     /** Whichever of them it always takes, or none of a habit. */
     @Test
     void handsPassWithAnyNumberOfTotems() {

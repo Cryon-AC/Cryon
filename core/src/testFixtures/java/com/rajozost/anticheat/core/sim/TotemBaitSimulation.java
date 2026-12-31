@@ -28,6 +28,8 @@ public final class TotemBaitSimulation {
         TWICE,
         /** Presses the swap key several times around every pop, on whatever it holds. */
         MASH,
+        /** Flicks the mouse onto a totem it knows in the open inventory and presses the swap key there, often twice. */
+        FLICK,
         /** Plays with a mod that warns while the off hand holds no totem, by the item: it refills until that stops. */
         WARNED,
         /** A module, {@link Config#delayMin} to {@link Config#delayMax} ticks after it finds no totem. */
@@ -84,8 +86,7 @@ public final class TotemBaitSimulation {
     private final Random r;
     private final Random coin;
     private final ConnectionEvents sink;
-    private final PriorityQueue<Event> events = new PriorityQueue<>();
-    private long order;
+    private final SimEvents events = new SimEvents();
     private double now;
     private double upFree;
     private double downFree;
@@ -132,7 +133,7 @@ public final class TotemBaitSimulation {
     }
 
     private void at(double time, Runnable what) {
-        events.add(new Event(time, order++, what));
+        events.at(time, what);
     }
 
     private double late() {
@@ -163,10 +164,9 @@ public final class TotemBaitSimulation {
         at(2D + r.nextDouble() * TICK, this::serverTick);
         at(2D + r.nextDouble() * TICK, this::clientTick);
         double end = cfg.ticks * TICK;
-        while (!events.isEmpty() && events.peek().time < end) {
-            Event e = events.poll();
-            now = Math.max(now, e.time);
-            e.what.run();
+        while (events.before(end)) {
+            now = Math.max(now, events.time());
+            events.next().run();
         }
     }
 
@@ -340,7 +340,12 @@ public final class TotemBaitSimulation {
     private void gets(int what) {
         boolean empty = what == 0 && sees != 0;
         sees = what;
-        if (cfg.who == Who.HAND || cfg.who == Who.TWICE) {
+        if (cfg.who == Who.FLICK && empty) {
+            double key = now + reacts() + 60D + 120D * r.nextDouble();
+            for (int n = r.nextDouble() < cfg.twice ? 2 : 1; n > 0; n--) {
+                at(key += 70D + 60D * r.nextDouble(), () -> take(HOTBAR + (int) (cfg.seed % cfg.bag), true));
+            }
+        } else if (cfg.who == Who.HAND || cfg.who == Who.TWICE) {
             if (empty) {
                 double key = now + reacts() + (real == -1 && r.nextDouble() < cfg.doubts ? 1000D : 0D);
                 keys.add(key);
@@ -423,20 +428,27 @@ public final class TotemBaitSimulation {
     private void find() {
         if (real >= HOTBAR || real == ALL && !spare()) {
             if (cfg.digs && cfg.bag > 0) {
-                int from = real == ALL ? HOTBAR : real;
-                up(() -> {
-                    sink.clientWindowClick(nanos(), 0, from, 40, 2);
-                    spares.clicked();
-                    boolean was = off;
-                    off = true;
-                    if (!was) {
-                        filled();
-                    }
-                });
+                take(real == ALL ? HOTBAR : real, false);
             }
         } else if (real != -1) {
             press(true, real);
         }
+    }
+
+    /** The swap key on that slot of its own inventory. */
+    private void take(int from, boolean closes) {
+        up(() -> {
+            sink.clientWindowClick(nanos(), 0, from, 40, 2);
+            spares.clicked();
+            boolean was = off;
+            off = true;
+            if (!was) {
+                filled();
+            }
+            if (closes) {
+                sink.clientCloseWindow(nanos(), 0);
+            }
+        });
     }
 
     private void press(boolean choose) {
@@ -478,24 +490,6 @@ public final class TotemBaitSimulation {
             slot = 0;
             sink.traceUsedItem(nanos(), 0, 0);
             sink.clientHeldItemChange(nanos(), 0);
-        }
-    }
-
-    private static final class Event implements Comparable<Event> {
-        private final double time;
-        private final long order;
-        private final Runnable what;
-
-        Event(double time, long order, Runnable what) {
-            this.time = time;
-            this.order = order;
-            this.what = what;
-        }
-
-        @Override
-        public int compareTo(Event o) {
-            int c = Double.compare(time, o.time);
-            return c != 0 ? c : Long.compare(order, o.order);
         }
     }
 }

@@ -198,6 +198,9 @@ inventory open is caught in 24 of 24 fights of 3 minutes, whether it waits 0, 1-
 RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that open
 the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is confirmed by
 RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong slot gave 1 flag.
+From 2026-12-31 RefillB also judges 1.12-1.21.1 clients there: an AutoTotem that presses the swap key on the totem 2-8 ticks
+after the pop, drawn anew each time, is confirmed after 5 pops while it walks and 12-14 while it stands and turns (before:
+never). 5,000 fights of the quickest hands (`docs/checks/autototem.md`): 0 flags.
 1,000 fuzzed clients on modern servers: 0 flags. Requires more testing.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)

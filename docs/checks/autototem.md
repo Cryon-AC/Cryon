@@ -36,8 +36,8 @@ the second confirms.
   too early or too late now and then: an action in the 10 ticks before the pop, or 3 ticks after it and later, takes 4.5
   off (0.996 against 0.65). When it is not certain which of two ticks saw the pop, neither counts.
 - **Rhythm:** the ticks from pop to totem against those of the pops before. A hand's reaction spreads by 20 ms (one
-  standard deviation) and more, so the same number comes back at most 0.70 of the time. +0.33 for the same number, -2.3
-  for another (0.97 against 0.70). Always in the pop's tick or always in the next is no reaction but a guess, off by 40 ms
+  standard deviation) and more, so the same number comes back at most 0.75 of the time. +0.26 for the same number, -2.1
+  for another (0.97 against 0.75). Always in the pop's tick or always in the next is no reaction but a guess, off by 40 ms
   and more: +0.66 and -2.8 (0.97 against 0.50), unless the key was already going before the pop.
 - **Two clicks at once:** a totem from the inventory takes two clicks, on its slot and on the off hand's, and a mouse moves
   from one to the other in between. +3.9 when the second comes within 5 ms of the first, in the same tick and with no
@@ -58,6 +58,12 @@ No allocation unless the check reports.
   open inventory: medians of 150-230 ms, spread 15-70 ms, also while they change slots onto totems up to three times a
   second, 0 reports. A swap key held for seconds at a time or pressed four times a second all the time, one pressed 2-5
   times around every hit, and one that follows the player's own anchor by 40-200 ms: 0 reports. With jitter up to 40 ms.
+- **The quickest hands**, against every check of a newer server (`QuickTotemHandsTest`): the inventory key, the mouse flicked
+  onto a totem or still flying from the fight, the swap key or two clicks, and the inventory key again, with 20-90 ms from
+  one to the next; one pop after another; up to 300 ms of ping with 40 ms of jitter and a line that holds packets back
+  for up to 400 ms. 1.20.4 and 1.21.11, 11,100 fights of 10 minutes: 0 flags. AutoTotemB and C, the same hands: 0.
+- A hand that keeps the inventory open with the mouse on a totem and answers every pop 150 ms after it, off by 20 ms (one
+  standard deviation) and never more: 1 of 480 fights. Off by 25 ms, or around 170 ms: 0 of 1,920.
 - A hand that expects every single pop, off by 55-70 ms (one standard deviation), 3,840 fights: 3 flags. Off by 40 ms: 144 of
   1,920 fights of 10 minutes. No hand is known to foresee an opponent's explosion that well 330 times in a row.
 - **Modules**, 192 fights each, pops until the confirmed flag; AutoTotemB needs 2-8 on 1.21.2+:
@@ -67,11 +73,12 @@ No allocation unless the check reports.
 | none | 192/192 | 29 |
 | 1 tick | 192/192 | 29 |
 | 0-2 ticks, drawn anew | 192/192 | 48 |
-| 2, 3, 5 or 10 ticks | 768/768 | 57 |
+| 2, 3, 5 or 10 ticks | 768/768 | 70 |
 | any of these, with two clicks at once | 1,344/1,344 | 5 |
 
 - An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
-  1.21.2+, whatever its delay (`docs/checks/refill.md`); one that opens the inventory for a tick is RefillB's.
+  1.21.2+, whatever its delay (`docs/checks/refill.md`), after 1-5 pops; one that opens the inventory for a tick is
+  RefillB's. Up to 1.21.1 it is InventoryWalkB's after 2 if it never closes the window, else RefillB's after 5-14.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*totem*` (`docs/SIMULATOR.md`), unit tests `AutoTotemChecksTest`.
 

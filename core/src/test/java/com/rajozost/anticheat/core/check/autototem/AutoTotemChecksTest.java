@@ -60,7 +60,7 @@ class AutoTotemChecksTest {
                 fights(24, c -> {
                     c.hand = hand;
                     c.reaction = reaction;
-                    c.spread = 15D + c.seed % 3 * 15D;
+                    c.spread = 20D + c.seed % 3 * 15D;
                     c.hotbar = hand == Hand.REACT && c.seed % 2 == 1;
                     c.scroll = c.seed % 4 * 0.5D;
                 });

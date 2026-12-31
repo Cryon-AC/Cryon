@@ -31,7 +31,7 @@ import java.util.function.Supplier;
  *       every pop and is off by 50 ms (one standard deviation).</li>
  *   <li><b>Steady</b>: the same number of ticks from pop to totem, pop after pop. A hand's reaction spreads by 20 ms (one
  *       standard deviation) and more; cut to ticks the same number comes back at most {@value #HAND_SAME} of the time. A
- *       module is known after about 50. One pop in other ticks takes 7 of them back. Within {@link #GUESS} ticks it is
+ *       module is known after about 70. One pop in other ticks takes 8 of them back. Within {@link #GUESS} ticks it is
  *       {@value #HAND_GUESS} at most, and 25 pops are enough.</li>
  *   <li><b>Together</b>: in the inventory, the click that takes something up and the one that puts it into the off hand come
  *       at one moment, pop or not ({@link PutDown}).</li>
@@ -60,7 +60,7 @@ public final class AutoTotemChecks extends CheckFamily
     private static final double EARLY = Math.log(MODULE_FAST / HAND_FAST);
     private static final double LATE = Math.log((1D - MODULE_FAST) / (1D - HAND_FAST));
     /** Share of refills as many ticks after the pop as the one before: more than any hand's, and a module's. */
-    private static final double HAND_SAME = 0.70D;
+    private static final double HAND_SAME = 0.75D;
     private static final double MODULE_SAME = 0.97D;
     private static final double SAME = Math.log(MODULE_SAME / HAND_SAME);
     private static final double OTHER = Math.log((1D - MODULE_SAME) / (1D - HAND_SAME));
