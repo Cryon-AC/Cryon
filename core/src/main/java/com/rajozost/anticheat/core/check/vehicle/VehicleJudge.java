@@ -119,10 +119,20 @@ final class VehicleJudge {
         leapt = false;
         judgeFall(m, fall, air || openMoves > past && m.upward() == 0.0D, around, aloft, leaps);
         judgeSpeed(m, speed, air, around, slippery, grounded, aloft, leaps);
-        kept = m.corners && !air ? farthest : 0.0D;
+        kept = m.corners && faces(m.x, half) && faces(m.z, half) ? farthest : 0.0D;
         if (leapt) {
             jumpsUsed = m.jumps; // one waits until the mount stands, and a new one replaces it
         }
+    }
+
+    /** Whether a side of it touches a block's, which lie on sixteenths: one stopped it there, or none did on this axis. */
+    private static boolean faces(double at, double half) {
+        return sixteenth(at - half) || sixteenth(at + half);
+    }
+
+    private static boolean sixteenth(double side) {
+        double parts = side * 16.0D;
+        return Math.abs(parts - Math.rint(parts)) <= TOUCH * 16.0D;
     }
 
     /** Only a pig and a strider climb: to the others a ladder is what its box makes it. */

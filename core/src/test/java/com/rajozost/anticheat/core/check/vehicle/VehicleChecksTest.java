@@ -398,7 +398,9 @@ class VehicleChecksTest {
     private long pastACorner(int protocol) {
         player.clientVersion(0L, protocol);
         y = FLOOR;
-        player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_HORSE, 1.4F, 1.6F, 0.2F, 1.0F, 0.7F, 0.08D);
+        x = 0.25D;
+        z = 0.25D;
+        player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_HORSE, 1.5F, 1.6F, 0.2F, 1.0F, 0.7F, 0.08D);
         answer();
         wall = true;
         push(0.0D, 20);
@@ -406,6 +408,27 @@ class VehicleChecksTest {
         long before = checks.failures(CheckType.VEHICLE_B);
         push(0.4D, 1);
         return checks.failures(CheckType.VEHICLE_B) - before;
+    }
+
+    /** On flat ground nothing stops it along two axes, and an older client's mount is judged as any other. */
+    @Test
+    void aMountOfAnOlderClientIsJudgedOnFlatGround() {
+        player.clientVersion(0L, Protocols.V1_18);
+        y = FLOOR;
+        player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_HORSE, 1.4F, 1.6F, 0.2F, 1.0F, 0.7F, 0.08D);
+        answer();
+        gallop(1.0D);
+        none();
+        gallop(1.05D);
+        caught(CheckType.VEHICLE_B);
+    }
+
+    private void gallop(double times) {
+        for (int i = 0; i < 60; i++) {
+            mz = mz * 0.6F * 0.91F + 0.2D * 0.98F * Math.sqrt(0.5D) * times;
+            z += mz;
+            push(mz, 1);
+        }
     }
 
     private void push(double dx, int ticks) {
