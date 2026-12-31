@@ -665,6 +665,10 @@ public enum CheckType {
             "Stood by a player without clicking, got hit and clicked within 1 tick, far more often than "
                     + "its own pauses end so (waits for the first hit).",
             Rule.of(2.5D, 1.0D, 0.0D).statistical()),
+    /** A swing without its attack at a player the client's mouse-over certainly held. */
+    HITSELECT_C("HitSelect", "C", "swung at a player in its crosshair without hitting",
+            "Clicks at a player in its crosshair swing the arm but send no hit, as if something chose which hits count.",
+            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
      * A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish).
      *

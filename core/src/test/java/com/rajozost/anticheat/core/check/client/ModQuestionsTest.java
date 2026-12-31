@@ -23,6 +23,10 @@ class ModQuestionsTest {
     private static final String METEOR = "key.meteor-client.open-gui";
     private static final UnaryOperator<String> HONEST = key -> "";
 
+    private static final int BINDINGS = (int) ClientRules.DEFAULT_MOD_TEXTS.stream()
+            .filter(t -> t.contains("=" + ModQuestions.BINDING)).count();
+    /** The key a binding is on, of a client without any of them: its name. */
+    private UnaryOperator<String> bindings = name -> name;
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
     private ClientRules rules = ClientRules.DEFAULTS;
@@ -62,6 +66,7 @@ class ModQuestionsTest {
         for (ModQuestion q : questions) {
             StringBuilder name = new StringBuilder(q.mark);
             q.texts.forEach(key -> name.append(language.apply(key)));
+            name.append(q.binding == null ? "" : bindings.apply(q.binding));
             assertTrue(checks.onItemName(ctx, name.substring(0, Math.min(name.length(), ModQuestions.FIELD))));
         }
     }
@@ -76,8 +81,8 @@ class ModQuestionsTest {
     void aClientWithoutThemIsAskedOnce() {
         join(Protocols.V1_21_11, "fabric");
         List<ModQuestion> all = calmTurn();
-        assertEquals(1, all.size());
-        assertEquals(ClientRules.DEFAULT_MOD_TEXTS.size(), all.get(0).texts.size());
+        assertEquals(1 + BINDINGS, all.size());
+        assertEquals(ClientRules.DEFAULT_MOD_TEXTS.size() - BINDINGS, all.get(0).texts.size());
         assertTrue(checks.summary().contains("forbidden mods: not answered"), checks.summary());
         answer(all, HONEST);
         assertTrue(checks.summary().contains("forbidden mods: none"), checks.summary());
@@ -92,13 +97,35 @@ class ModQuestionsTest {
         answer(calmTurn(), meteor);
         assertTrue(raised.isEmpty(), "the first answer may be anything");
         List<ModQuestion> each = calmTurn();
-        assertEquals(ClientRules.DEFAULT_MOD_TEXTS.size() + 1, each.size());
+        assertEquals(ClientRules.DEFAULT_MOD_TEXTS.size() + 2, each.size());
         answer(each, meteor);
         assertEquals(CheckType.CLIENT_J, raised.get(0).check);
         assertEquals(1, raised.stream().filter(v -> v.check == CheckType.CLIENT_J).count());
         assertTrue(raised.get(0).detail.contains("Meteor Client"), raised.get(0).detail);
         assertTrue(checks.summary().contains("forbidden mods: Meteor Client"), checks.summary());
         neverAsked();
+    }
+
+    @Test
+    void aModWithoutTextsIsNamedByItsKeyBinding() {
+        join(Protocols.V1_21_11, "fabric");
+        bindings = name -> name.equals("Restore Screen") ? "V" : name;
+        answer(calmTurn(), HONEST);
+        assertTrue(raised.isEmpty(), raised.toString());
+        answer(calmTurn(), HONEST);
+        assertEquals(1, raised.stream().filter(v -> v.check == CheckType.CLIENT_J).count());
+        assertTrue(raised.get(0).detail.contains("UI Utils (a key is bound to 'Restore Screen')"), raised.get(0).detail);
+        neverAsked();
+    }
+
+    @Test
+    void aClientWithAKeyForEveryBindingHasNone() {
+        join(Protocols.V1_21_11, "fabric");
+        bindings = name -> "V";
+        answer(calmTurn(), HONEST);
+        answer(calmTurn(), HONEST);
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertTrue(checks.summary().contains("forbidden mods: none"), checks.summary());
     }
 
     @Test

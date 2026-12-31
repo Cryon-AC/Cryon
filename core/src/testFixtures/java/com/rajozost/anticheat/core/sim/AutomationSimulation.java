@@ -222,6 +222,8 @@ public final class AutomationSimulation {
         AURA_LETS_GO_LATE,
         /** HitSelect "wait for first hit": no click until the opponent's hit, then the clicker for 1.5 s, and again. */
         WAIT_FOR_HIT,
+        /** SPARRING: clicks by hand, but those within 10 ticks after a hit only swing: the hit is not sent. */
+        SWING_ONLY,
         /**
          * Blink on block, every 2 s: the client blocks, then holds everything it sends for 0.7 s. On its own screen it
          * lets go of the block at once and hits; the server sees it block until the packets come out.
@@ -560,6 +562,8 @@ public final class AutomationSimulation {
     /** SPARRING: whether the opponent is in the client's world, and the tick that changed. */
     private boolean opponentSeen;
     private long opponentTick;
+    /** SPARRING: the tick the opponent can be hurt again ({@link Module#SWING_ONLY}). */
+    private long resistedUntil;
     /** SPARRING: the tick the client last lost health, and the tick the module began to wait for that. */
     private long hurtTick = -1;
     private long waitTick;
@@ -2339,7 +2343,10 @@ public final class AutomationSimulation {
         } else if (spinLeft == 0.0F && leftClickCounter == 0 && tick >= nextClickTick
                 && (opponentSeen ? since >= reaction : since < reaction)) {
             nextClickTick = tick + 2 + hand.nextInt(4);
-            if (opponentSeen) {
+            if (opponentSeen && cfg.module == Module.SWING_ONLY && tick < resistedUntil) {
+                out(t, UP_SWING, 0, 0, 0);
+            } else if (opponentSeen) {
+                resistedUntil = tick + 10;
                 hit(t);
             } else {
                 out(t, UP_SWING, 0, 0, 0);
