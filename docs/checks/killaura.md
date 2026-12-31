@@ -700,7 +700,7 @@ is up, takes the axe out, hits and goes back to the sword. What gives it away is
 
 **What the client saw.** `RaisedShields` reads which hand another player uses (metadata) and whether that hand holds a shield
 (equipment), and puts a transaction right behind the packet that raises or lowers one (`serverEntityShield`, also in the
-trace). `Shields` counts the ticks from the client's answer on, as `LivingEntity` does. A shield stops hits only from its
+trace). `Shields`, in `EntityTracker`, counts the ticks from the client's answer on, as `LivingEntity` does. A shield stops hits only from its
 sixth tick (`BlocksAttacks.blockDelayTicks`), and a program may wait for that or not.
 
 **Rule.** A chance opens in the first tick in which the crosshair is surely on one player only (`Crosshair`, as for KillAuraO)

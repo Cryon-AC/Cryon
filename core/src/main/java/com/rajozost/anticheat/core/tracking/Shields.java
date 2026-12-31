@@ -6,7 +6,7 @@ package com.rajozost.anticheat.core.tracking;
  *
  * <p>Network thread. Bounded: a raise beyond {@value #MOST} at once is left out, and its player counts as unshielded.
  */
-public final class Shields {
+final class Shields {
 
     static final int MOST = 16;
     private static final long UP = Long.MAX_VALUE;
@@ -19,7 +19,7 @@ public final class Shields {
     private int count;
 
     /** Lifted, or not any more, in a packet written after transaction {@code seqBefore}. */
-    public void set(int entityId, boolean up, long seqBefore) {
+    void set(int entityId, boolean up, long seqBefore) {
         for (int i = count - 1; i >= 0; i--) {
             if (ids[i] == entityId && lowered[i] == UP) {
                 lowered[i] = up ? UP : seqBefore;
@@ -35,7 +35,7 @@ public final class Shields {
     }
 
     /** The client ends a tick, having answered {@code ackedSeq}. */
-    public void tick(long ackedSeq) {
+    void tick(long ackedSeq) {
         int kept = 0;
         for (int i = 0; i < count; i++) {
             if (lowered[i] < ackedSeq) {
@@ -50,17 +50,17 @@ public final class Shields {
     }
 
     /** A new world. */
-    public void clear() {
+    void clear() {
         count = 0;
     }
 
     /** No client tick of late showed anybody's shield up. */
-    public boolean none() {
+    boolean none() {
         return count == 0;
     }
 
     /** The ticks the client has begun with this player's shield up, or 0. */
-    public int ticks(int entityId) {
+    int ticks(int entityId) {
         int most = 0;
         for (int i = 0; i < count; i++) {
             most = ids[i] == entityId ? Math.max(most, ticks[i]) : most;

@@ -25,7 +25,6 @@ import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.PutBacks;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
-import com.rajozost.anticheat.core.tracking.Shields;
 import com.rajozost.anticheat.core.tracking.SkippedTicks;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -958,9 +957,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void serverEntityShield(long nanos, int entityId, boolean up) {
-        if (entities().get(entityId) != null) {
-            shields().set(entityId, up, latency.sentSequence());
-        }
+        entities().onShield(entityId, up, latency.sentSequence());
     }
 
     @Override
@@ -1961,11 +1958,6 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** Paintings and item frames of the client's world. */
     public Hangings hangings() {
         return world.hangings();
-    }
-
-    /** On a modern server, the players this client shows with a shield up. Network thread. */
-    public Shields shields() {
-        return world.shields();
     }
 
     /** Mobs this client knows about (see {@link MobSizes}); separate from the players in {@link #entities()}. */

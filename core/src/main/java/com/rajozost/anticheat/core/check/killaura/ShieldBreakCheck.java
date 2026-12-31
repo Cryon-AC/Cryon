@@ -2,7 +2,7 @@ package com.rajozost.anticheat.core.check.killaura;
 
 import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.check.SubCheck;
-import com.rajozost.anticheat.core.tracking.Shields;
+import com.rajozost.anticheat.core.tracking.EntityTracker;
 
 /**
  * KillAuraR (shield breaker): takes another item, the axe, into the hand the same number of ticks after its crosshair is
@@ -49,16 +49,16 @@ final class ShieldBreakCheck {
     }
 
     private void judge(AimTick t, boolean took) {
-        Shields shields = t.player.shields();
+        EntityTracker players = t.player.entities();
         int now = FirstChance.NO;
         int ready = FirstChance.NO;
-        if (!shields.none()) {
+        if (players.anyShield()) {
             int on = crosshair.at(t.yaw, t.pitch);
             if (on == Crosshair.UNSURE || crosshair.met() == Crosshair.SEVERAL && on == Crosshair.ON) {
                 now = FirstChance.UNKNOWN;
                 ready = FirstChance.UNKNOWN;
             } else if (on == Crosshair.ON) {
-                int up = shields.ticks(crosshair.met());
+                int up = players.shieldTicks(crosshair.met());
                 now = up > 0 ? FirstChance.YES : FirstChance.NO;
                 ready = up > DELAY ? FirstChance.YES : FirstChance.NO;
             }
