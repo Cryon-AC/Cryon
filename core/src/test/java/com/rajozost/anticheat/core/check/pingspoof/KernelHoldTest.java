@@ -105,7 +105,7 @@ class KernelHoldTest {
 
     @Test
     void repeatedClientFreezesPassPingSpoofD() {
-        // The owner on mc-test 2026-11-28 (legit): the game froze ~300 ms every 1.3 s. The kernel ACKs every transaction
+        // Legit on a small slow server (2026-11-28): the game froze ~300 ms every 1.3 s. The kernel ACKs every transaction
         // at once, the game answers them at the start of its next frame, before that frame's ticks.
         // (The harness adds the frame wait of 0-16 ms to every answer; ticks resume after the last of them.)
         long t = playHolds(0, 10, 20, 0, ms -> 0);

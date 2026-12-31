@@ -41,8 +41,8 @@ backend. The edge's kernel acknowledges every segment for the player, and the ba
   (medians), against 87 and 196 ms without a proxy.
 - **Nothing replaces it.** TCPShield passes the real IP (signed handshake or PROXY protocol v2) and nothing else: no
   per-player round trip, no API for it ([docs](https://docs.tcpshield.com/llms-full.txt)). The packet the 1.8.9 client
-  answers on its network thread (keep-alive) is held by the same modules (Slinky, Drip, Vape
-  FakeLag Dynamic hold keep-alives too, `backtrack-fakelag.md`), so the game layer has no reference that bypasses them.
+  answers on its network thread (keep-alive) is held by the same modules (some
+  FakeLags hold keep-alives too, `backtrack-fakelag.md`), so the game layer has no reference that bypasses them.
   Probing the player's IP from the backend (ICMP) would reach the home router, not the PC: Wi-Fi power save alone adds
   100 ms+ that the router never sees, and hosts and ISPs treat it as scanning.
 - **PingSpoofE goes blind.** TCPShield fetches the MOTD every second and answers the server list from that cache, so

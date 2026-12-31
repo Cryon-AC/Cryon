@@ -268,4 +268,4 @@ ceilings, holes, steps), 3,000 ticks each with sprint jumps, knockback up to 1.5
 ender pearls into walls and blocks placed on the player: 0 failures in over 100,000 judged moves. Fails and confirms:
 VClip -3 through a floor (PhaseB), VClip into a floor (PhaseA, also every later tick inside), HClip 1.7 through a wall
 (PhaseB), creeping 0.02 per tick into a wall (PhaseA), and a phase right after a setback. Live play and cheat tests
-(Vape/Drip Phase, VClip, HClip) are still missing.
+(Phase, VClip, HClip) are still missing.

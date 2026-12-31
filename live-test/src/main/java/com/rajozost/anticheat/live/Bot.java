@@ -1127,6 +1127,13 @@ public class Bot {
         return true;
     }
 
+    /** The client uses {@code held} from now on, until {@link #useKey} is let go: a bow, after its {@code C08}. */
+    public void draw(int[] held) {
+        usingItem = true;
+        usedStack = held;
+        useKey = true;
+    }
+
     private void stopUsingItem() {
         syncHeldItem();
         usingItem = false;

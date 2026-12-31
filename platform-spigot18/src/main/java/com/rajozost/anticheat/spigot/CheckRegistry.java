@@ -91,6 +91,7 @@ final class CheckRegistry {
             }
             return;
         }
+        session.context().addListeners(session.arrowPath);
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(settings.shieldInUse().names());
         CheckSet checks = new CheckSet(host(session), cfg, sink);

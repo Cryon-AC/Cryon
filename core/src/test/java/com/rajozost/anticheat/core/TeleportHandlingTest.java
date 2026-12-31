@@ -117,7 +117,7 @@ class TeleportHandlingTest {
     }
 
     /**
-     * Test-mode replay #26 from mc-test (2026-11-29): two setbacks to the join position with a transaction between,
+     * From a recording (2026-11-29): two setbacks to the join position with a transaction between,
      * the client lagging. It answers the first, sends its next tick (no movement: the S08 zeroed the motion) at the
      * same place in the same rotation (taken as the second answer: nothing tells them apart yet), walks 45 ticks and
      * only then answers the second, before the transaction after it: that late C06 is an answer, not a tick.

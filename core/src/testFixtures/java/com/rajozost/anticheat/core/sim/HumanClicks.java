@@ -62,7 +62,7 @@ public final class HumanClicks {
     public static final Skill[] CORPUS = {
             new Skill("velocity-LEGITCPS029", 68, 0.08, 0.02, 0.02, 200, 0.40, 0.70),
             new Skill("velocity-LEGITCPS034", 150, 0.12, 0.0, 0.04, 200, 0.10, 0.35),
-            new Skill("keepsprint-slinky-trace6", 65, 0.16, 0.02, 0.04, 200, 0.35, 0.85),
+            new Skill("legit-sprint-held-01", 65, 0.16, 0.02, 0.04, 200, 0.35, 0.85),
             new Skill("legit-drop4-delta002", 100, 0.12, 0.0, 0.15, 200, 0.0, 0.0),
             new Skill("legit-highping-200ms-25min", 55, 0.25, 0.0, 0.04, 200, 0.20, 0.50),
             new Skill("legit-lag75-alfa-02", 80, 0.40, 0.04, 0.15, 200, 0.0, 0.0),

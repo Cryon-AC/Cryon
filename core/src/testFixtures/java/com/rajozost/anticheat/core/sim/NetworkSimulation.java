@@ -117,13 +117,13 @@ public final class NetworkSimulation {
     /** What the client does to its own connection. */
     public enum Cheat {
         NONE,
-        /** Holds every incoming packet for {@code cheatMs} while fighting (Drip/Vape Backtrack). */
+        /** Holds every incoming packet for {@code cheatMs} while fighting (Backtrack). */
         BACKTRACK,
         /** Holds incoming packets from a hit until the next hit, at most {@code cheatMs} (india's Backtrack). */
         BACKTRACK_ON_HIT,
         /** Holds its own packets while fighting and flushes them every {@code cheatMs} (FakeLag, LagRange). */
         FAKELAG,
-        /** Holds its own packets except keep-alive answers for {@code cheatMs}, every few seconds (Vape Blink). */
+        /** Holds its own packets except keep-alive answers for {@code cheatMs}, every few seconds (Blink). */
         BLINK,
         /** Delays every own packet by {@code cheatMs} from the start (constant FakeLag): plain ping, not detectable. */
         CONSTANT_DELAY,
@@ -178,7 +178,7 @@ public final class NetworkSimulation {
         /** TimerRange (FDPClient "Modern"): every 30-60 ticks in a fight, 2 ticks normal, 3 at 0.45x, 5 at 1.5x. */
         TIMER_RANGE,
         /**
-         * Backtrack that holds only the target's own movement packets (OpenMyau/Raven "BackTrack", Drip): transactions,
+         * Backtrack that holds only the target's own movement packets (OpenMyau/Raven "BackTrack"): transactions,
          * keep-alives and everything else pass at once, so the client's answers show no hold. Within 1 s of an own
          * attack, a target update that would show the target farther than it is shown is held (the first held one at
          * most {@code cheatMs}); one that would show it closer flushes the held ones.
@@ -227,7 +227,7 @@ public final class NetworkSimulation {
         BOUNDED,
         /**
          * BOUNDED plus, with {@code dropChance}, a drop of {@code dropMinMs}-{@code dropMaxMs} ms added to the delay
-         * (Vape Extra/Extra+ "drops").
+         * ("drops").
          */
         DROP,
         /**
@@ -361,13 +361,13 @@ public final class NetworkSimulation {
         public long cheatRedrawMs;
         /** BLINK: a blink starts this often (ms). */
         public long blinkEveryMs = 4_000;
-        /** BLINK: hold the keep-alive answers too (Slinky); off, they pass ahead of the held packets (Vape). */
+        /** BLINK: hold the keep-alive answers too; off, they pass ahead of the held packets. */
         public boolean blinkHoldsKeepAlives;
         /** BLINK: the transaction answers pass too, only the client's own packets are held (LiquidBounce, Rise). */
         public boolean blinkPassesAnswers;
         /** BLINK: the held packets leave this many flying packets per 50 ms after the blink (0: all at once). */
         public int blinkDrain;
-        /** BLINK: the server's packets wait for the end of the blink too (Slinky "Both", a lag switch that cuts the line). */
+        /** BLINK: the server's packets wait for the end of the blink too (a Blink both ways, a lag switch that cuts the line). */
         public boolean blinkHoldsIncoming;
         /** BLINK: only blinks that start in a fight (a lag switch pressed in combat). */
         public boolean blinkInFights;
@@ -1029,7 +1029,7 @@ public final class NetworkSimulation {
                 && (kind != KEEPALIVE_ANSWER || cfg.blinkHoldsKeepAlives)
                 && (kind != TX_ANSWER || !cfg.blinkPassesAnswers)) {
             // Held in the cheat's queue until the blink ends; a keep-alive answer it lets through goes on the wire
-            // ahead of them (Vape).
+            // ahead of them.
             outGate.add(new long[]{t, kind, id});
             return;
         }

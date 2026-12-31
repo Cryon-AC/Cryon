@@ -28,15 +28,15 @@ OptiFine Fast Math tables (`FastMath`, `ModernFastMath`).
 **AutoClicker statistics (Kauri/Vulcan/Karhu style).** All 327 traces were reduced to click intervals in client ticks
 (the 1.8.9 client handles clicks once per tick, so a tick is the true resolution). Over windows of 100 and 200
 intervals: mean, std-dev, skewness, kurtosis, distinct values, outliers (>= 4 ticks), lag-1 autocorrelation and the
-dispersion of 20-interval means (tempo drift). The 9 clicker traces AutoClickerB/D do not catch (Drip 003/004/007,
-Vape Extra 003/004/006/007, Slinky jitter/butterfly 14) overlap human references (delta002, Charli, alfa, hotel) on
+dispersion of 20-interval means (tempo drift). The 9 clicker traces AutoClickerB/D do not catch (autoclicker-cheat-06/-07/-09,
+autoclicker-cheat-17/-18/-20/-21, autoclicker-cheat-13 to -15) overlap human references (delta002, Charli, alfa, hotel) on
 every feature: a steady human at 10-14 CPS also gives 2-3 distinct values, std-dev ~0.5 and no outliers. Lowest
-human lag-1 autocorrelation -0.30, Slinky jitter -0.25 to -0.75. No rule with 0 legit failures; not built. The CPS
+human lag-1 autocorrelation -0.30, clickers -0.25 to -0.75. No rule with 0 legit failures; not built. The CPS
 cap (17, opt-in) is the practical answer for these clickers. Since then AutoClickerD-H judge what does separate (one-tick
 gap share, outlier count, fixed-delay variance, fixed bounds), and AutoClickerF judges near-tight windows over many
 sessions.
 
-**Aim statistics (Vulcan/Karhu Aim).** On 2026-11-17 no KillAura trace turned the camera (Vape silent rotations), so no
+**Aim statistics (Vulcan/Karhu Aim).** On 2026-11-17 no KillAura trace turned the camera (silent rotations), so no
 aim statistic could be measured against a cheat. AimA-J were built from 2026-11-22 on, with limits just above the
 human maximum in the corpus; AimAssist traces since then calibrate F-J (`docs/checks/aim.md`).
 
@@ -59,6 +59,6 @@ exactly, `prediction.md` "Prediction"), and its combat checks (ours are stricter
 
 ## Still wanted (traces)
 
-- Vape/Slinky NoSlow with sword block and sprint on (BadPacketsG).
+- NoSlow with sword block and sprint on (BadPacketsG).
 - KillAura with inventory open, AutoArmor/InvManager during a fight (BadPacketsH).
 - A KillAura/AimAssist that rotates the camera (aim statistics).

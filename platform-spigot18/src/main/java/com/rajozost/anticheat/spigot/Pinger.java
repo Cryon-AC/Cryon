@@ -29,6 +29,8 @@ final class Pinger implements Runnable {
     private int loopCount;
     /** KillAuraP's lots are drawn: written before the tick's tasks are handed out. */
     private volatile boolean traps;
+    /** {@link ArrowPathBlocker} works: as {@link #traps}. */
+    private volatile boolean arrowPaths;
     private final WorldCopies copies;
 
     Pinger(SessionRegistry sessions, CheckService checks, WorldCopies copies) {
@@ -46,9 +48,13 @@ final class Pinger implements Runnable {
         boolean steady = checks.rules().config().get(CheckType.FAKELAG_C).enabled;
         boolean canary = checks.rules().config().get(CheckType.BADPACKETS_Q).enabled;
         traps = checks.rules().config().get(CheckType.KILLAURA_P).enabled && !checks.watch().on();
+        arrowPaths = checks.settings().arrowPathBlocker() && !checks.watch().on();
         for (Session session : sessions.all()) {
             if (traps) {
                 session.triggerBait.draw();
+            }
+            if (arrowPaths) {
+                session.arrowPath.check();
             }
             PacketWrapper<?> transaction = session.packets.transactionPacket();
             PacketWrapper<?> canaryPacket = canary ? session.packets.canaryPacket() : null;
@@ -99,6 +105,7 @@ final class Pinger implements Runnable {
             }
             if (tick != 0) {
                 session.triggerBait.begin(traps);
+                session.arrowPath.begin(arrowPaths);
             }
             engine.send(session.user(), packet);
             if (tick == 0) {
