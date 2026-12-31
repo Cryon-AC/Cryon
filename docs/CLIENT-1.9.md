@@ -1317,7 +1317,8 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   not apply a teleport and answers at its seat; ViaVersion 5.13.1+ confirms the target with a `C04` (onGround false)
   and drops that answer (`ridingTeleportConfirmedByTranslator`, BadPacketsM).
 - Use items: 1.17-1.20.6 send a position-and-look before every use (`useItem`), 1.21+ ViaVersion writes one at its
-  stored position (`UseRotations`); neither moves `xLast`, `positionReminder` or `yRotLast`. ViaVersion cancels a
+  stored position (`UseRotations`; a riding 1.21.2+ client's is where it answered the last teleport from, not where the
+  server put it); neither moves `xLast`, `positionReminder` or `yRotLast`. ViaVersion cancels a
   sword's main-hand use while it fakes shield blocking (1.9-1.21.3); with no off hand yet that packet stays a flying
   packet, and the tick's own flying packet repeats its rotation (`PlayerContext.tickMaybeUse`).
 - Swings: ViaVersion's `cancel-swing-in-inventory` (1.16+, on by default) drops a `C0A` while a window the server opened
