@@ -29,7 +29,6 @@ method	core.TeleportQueue.onFlying	100
 method	core.alt.AltMatcher.compare	75
 method	core.blocks.PlayerBlocks.drain	75
 method	core.check.badpackets.ClickCounters.clicked	100
-method	core.check.hitselect.HitSelectChecks.onClientTick	75
 method	core.check.phase.MoveReader.onClientTick	75
 method	core.check.prediction.SetbackTarget.take	100
 method	core.check.prediction.TargetRun.project	75
