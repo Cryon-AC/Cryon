@@ -124,7 +124,8 @@ final class FishBaitService implements Listener {
     /** A bot looks at one of the two signals: once it has taken a bait, it gets that kind again. */
     private Order own(UUID id) {
         FishBait bait = kind.getOrDefault(id, FishBait.SILENT);
-        if (sessions.engine().fullPlatform()) {
+        Session session = sessions.get(id);
+        if (session == null || session.engine().fullPlatform()) {
             return new Order(bait, 0.0D, 1);
         }
         return new Order(bait, 0.0D, 1) {

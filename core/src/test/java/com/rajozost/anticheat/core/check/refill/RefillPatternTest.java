@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.sim.LootSimulation;
 import com.rajozost.anticheat.core.sim.LootSimulation.Order;
 import com.rajozost.anticheat.core.sim.LootSimulation.Style;
@@ -41,9 +42,12 @@ class RefillPatternTest {
         ctx.addListeners(chests);
         ctx.addListeners(pattern);
         ctx.addListeners(fill);
-        ctx.clientVersion(0, 47);
+        RefillPaceChecks pace = new RefillPaceChecks(CheckConfig::defaults, raised::add);
+        ctx.addListeners(pace);
+        ctx.addListeners(new ClosedWindowChecks(CheckConfig::defaults, raised::add));
+        ctx.clientVersion(0, cfg.idlePackets ? 47 : 765);
         new LootSimulation(cfg, ctx).run();
-        evidence = Math.max(chests.patternEvidence(), Math.max(pattern.patternEvidence(), fill.fillEvidence()));
+        evidence = Math.max(chests.patternEvidence(), Math.max(pattern.patternEvidence(), Math.max(pace.paceEvidence(), fill.fillEvidence())));
         return raised;
     }
 
@@ -90,6 +94,103 @@ class RefillPatternTest {
             c.potions = 0.6;
             c.sweepSpeed = 70;
         });
+    }
+
+    @Test
+    void stacksThrownOutTooFastAreCaught() {
+        caught(CheckType.REFILL_C, "two in a tick", c -> {
+            throwsOut(c);
+            c.style = Style.STEALER;
+            c.order = Order.ROWS;
+            c.minDelayMs = 0;
+            c.maxDelayMs = 50;
+        });
+        caught(CheckType.REFILL_C, "50-100 ms, in any order", c -> {
+            throwsOut(c);
+            c.style = Style.STEALER;
+            c.order = Order.ANY;
+            c.minDelayMs = 50;
+            c.maxDelayMs = 100;
+        });
+    }
+
+    @Test
+    void visitsOfAClickOrTwoWithTheSameTimesAreCaught() {
+        caught(CheckType.REFILL_D, "armour now and then", c -> {
+            throwsOut(c);
+            c.potions = 0.93;
+            c.style = Style.STEALER;
+            c.order = Order.ROWS;
+            c.firstMinMs = 250;
+            c.firstMaxMs = 300;
+        });
+    }
+
+    /** The drop key does nothing over an empty slot: quick presses over the rows waste no packet. */
+    @Test
+    void sweepsWithTheDropKeyPass() {
+        for (Order order : new Order[] {Order.SNAKE, Order.ROWS}) {
+            for (int cps : new int[] {8, 12, 20}) {
+                for (int speed : new int[] {12, 25, 40, 55}) {
+                    clean("throws " + cps + " a second over " + speed + " slots, " + order, c -> {
+                        throwsOut(c);
+                        c.potions = 0;
+                        c.style = Style.SPAM;
+                        c.order = order;
+                        c.cps = cps;
+                        c.sweepSpeed = speed;
+                        c.firstMaxMs = 450;
+                        c.closeMaxMs = 200;
+                    });
+                }
+            }
+        }
+    }
+
+    @Test
+    void handsThatThrowOutPass() {
+        for (Order order : Order.values()) {
+            for (double keep : new double[] {0.5, 0.93}) {
+                clean("throws out by hand " + order + ", keeps " + keep, c -> {
+                    throwsOut(c);
+                    c.potions = keep;
+                    c.order = order;
+                    c.bitsPerSecond = 12;
+                    c.firstMinMs = 270;
+                    c.firstMaxMs = 390;
+                    c.closeMinMs = 80;
+                    c.closeMaxMs = 130;
+                });
+            }
+        }
+    }
+
+    private static void throwsOut(LootSimulation.Config c) {
+        c.throwsOut = true;
+        c.potions = 0.5;
+    }
+
+    /** 1.9-1.21.1 send no packet while they stand at the chest: the clock counts. */
+    @Test
+    void clientsThatSkipTicksAreJudgedByTheClock() {
+        caught(CheckType.CHESTSTEALER_E, "1.20.4", c -> {
+            c.refill = false;
+            c.idlePackets = false;
+            c.style = Style.STEALER;
+            c.order = Order.ROWS;
+            c.chestFirstMaxMs = 350;
+            c.chestCloseMaxMs = 250;
+        });
+        for (int jitter : new int[] {3, 15}) {
+            clean("1.20.4 by hand, jitter " + jitter, c -> {
+                c.refill = false;
+                c.idlePackets = false;
+                c.jitterMs = jitter;
+                c.chestFirstMaxMs = 420;
+                c.chestCloseMinMs = 150;
+                c.chestCloseMaxMs = 220;
+            });
+        }
     }
 
     /** Its clicks take as long as a hand's would; the way in and the way out do not change. */

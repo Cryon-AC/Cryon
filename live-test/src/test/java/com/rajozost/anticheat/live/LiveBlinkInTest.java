@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.rajozost.anticheat.live.net.LagProxy;
 import com.rajozost.anticheat.live.script.Cheats;
 import com.rajozost.anticheat.live.script.Walker;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,10 +36,6 @@ class LiveBlinkInTest {
         if (!"blinkin".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         Bot cheat = new Bot("BlinkIn", 1L, Cheats.blinkIn(0.5, 0.5, 24, 80));
         Bot walker = new Bot("Walker", 2L, new Walker(60.5, 0.5, 8));
         Bot slow = new Bot("SlowWalker", 3L, new Walker(120.5, 0.5, 8));
@@ -58,8 +53,7 @@ class LiveBlinkInTest {
         bots.add(pingSpoof);
         bots.add(bothWays);
         List<LagProxy> proxies = new ArrayList<>();
-        try (TestServer server = new TestServer(dir.resolve("server-blinkin"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-blinkin")) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             // Bots come from this machine, which is no player's address elsewhere.
             server.start("local-network-test: true\n");
@@ -83,6 +77,7 @@ class LiveBlinkInTest {
             Thread.sleep(SECONDS * 1000L);
             bots.forEach(b -> b.go = false);
             server.command("cryon net " + cheat.name);
+            server.command("cryon net " + pingSpoof.name);
             server.command("cryon net Relayed0");
             Thread.sleep(2_000);
             bots.forEach(Bot::disconnect);

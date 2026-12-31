@@ -38,6 +38,10 @@ final class SwordBlockRule {
         use.end(player, fromServer);
     }
 
+    void onServerSlot() {
+        use.slotSet();
+    }
+
     /** Sprinting at a tick end while blocking; judged once the next tick shows no silent end (C09, click in hand). */
     void onTick(PlayerContext player) {
         boolean handClick = player.window().handClicksThisTick() > 0;

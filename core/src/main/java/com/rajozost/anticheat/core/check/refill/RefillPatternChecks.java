@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CursorStart;
 import com.rajozost.anticheat.core.check.SameTimes;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
@@ -13,20 +14,26 @@ import com.rajozost.anticheat.core.self.GameModeTracker;
 import java.util.function.Supplier;
 
 /**
- * RefillD: refills that all take the same time ({@link SameTimes}), from the inventory key on. Clients that send {@code
- * C16} and a packet every tick. See {@code docs/checks/refill.md}.
+ * RefillD: visits to the own inventory that all take the same time ({@link SameTimes}), from the inventory key on: to
+ * refill, to put armour on, to throw things out. Clients that send {@code C16}, up to 1.11.2. See {@code docs/checks/refill.md}.
  */
 public final class RefillPatternChecks extends CheckFamily implements PlayerContext.WindowListener,
         PlayerContext.TickListener {
 
     private static final int OWN_INVENTORY = 0;
-    private static final int FIRST_SLOT = 9;
-    private static final int LAST_SLOT = 35;
-    private static final int MODE_SHIFT = 1;
-    private static final int MODE_NUMBER_KEY = 2;
+    /** The armour slots, the three rows and the hotbar. */
+    private static final int FIRST_SLOT = 5;
+    private static final int LAST_SLOT = 44;
+    private static final int MODE_DROP = 4;
+
+    /** Clicks from which on the mouse had to go somewhere. */
+    private static final int A_WAY = 3;
 
     private final SubCheck check = sub(CheckType.REFILL_D);
-    private final SameTimes times = new SameTimes();
+    private final SameTimes times = new SameTimes(1);
+    private int clicks;
+    /** The first click was where the cursor starts: key, click and key again are three taps, as even as a drummer's. */
+    private boolean tapped;
 
     public RefillPatternChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.REFILL_D);
@@ -34,10 +41,11 @@ public final class RefillPatternChecks extends CheckFamily implements PlayerCont
 
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
-        if (player.skipsTicks() || player.gameMode().possibly(GameModeTracker.CREATIVE)) {
+        if (player.gameMode().possibly(GameModeTracker.CREATIVE)) {
             times.drop();
         } else {
-            times.open();
+            times.open(player, nanos);
+            clicks = 0;
         }
     }
 
@@ -51,21 +59,30 @@ public final class RefillPatternChecks extends CheckFamily implements PlayerCont
         if (!times.judging() || windowId != OWN_INVENTORY) {
             return;
         }
-        if (mode != MODE_SHIFT && mode != MODE_NUMBER_KEY || slot < FIRST_SLOT || slot > LAST_SLOT) {
-            // Something else than a refill.
+        if (mode > MODE_DROP || slot >= 0 && slot < FIRST_SLOT || slot > LAST_SLOT) {
+            // Crafting, a drag or a double click: no module's work.
             times.drop();
             return;
         }
-        times.click();
+        if (++clicks == 1) {
+            tapped = CursorStart.inventory(slot) < CursorStart.NEAR;
+        }
+        times.click(player, nanos);
     }
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         if (fromServer) {
             times.drop();
-            return;
         }
-        int result = times.close();
+    }
+
+    @Override
+    public void onClientClose(PlayerContext player, long nanos) {
+        if (tapped && clicks < A_WAY) {
+            times.drop();
+        }
+        int result = times.close(player, nanos);
         CheckSettings s = check.settings();
         if (result < 0) {
             check.pass(s);

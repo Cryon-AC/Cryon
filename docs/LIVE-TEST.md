@@ -21,6 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=velocityprobe -Dlive.java=... # `/cryon probe <player> velocity`
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
@@ -31,6 +32,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=versions -Dlive.java17=...    # 1.7.10-1.21.4: mobs, digging, chests, teleports
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.modern=true -Dlive.modernJava=...      # the 1.8.9 bots on Paper 1.21.11
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=40  # its CPU
 ```
@@ -43,6 +45,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
 | `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21; 25 for 26.x) |
 | `live.server` | 1.21.11 | the modern server, 1.20.1 to 26.4.1 (`ModernServer`; commands of newer releases are said in the older ones' words, `before1205`): on another than 1.21.11 the bots, 1.21.11 clients, play through ViaVersion and ViaBackwards (`LiveModernBlocksTest`, `LiveModernPhaseTest`, `LiveModernWallTest`, `LiveModernMoveTest`) |
+| `live.modern` | false | a scenario of 1.8.9 bots on the server of `live.server`, through ViaVersion, ViaBackwards and ViaRewind: the main one, `shield`, `lasthit`, `trigger`, `automine`, `blinkin`, `watch`, `api`, `velocityprobe` and `recording` |
 | `live.client` | 1.21.11 | 1.21.3, 1.21.1, 1.20.6, 1.20.4, 1.19.4 or 1.19.2: the bots speak and move as that release's client (`Dialect`, `LiveModernMoveTest`) |
 | `live.velocity` | false | with one of those two: ViaVersion and ViaBackwards run on a Velocity in front of the server (Java 25, `VelocityProxy`) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |

@@ -341,7 +341,28 @@ risk. The design keeps it possible: the engine is chosen in one place, all state
 plugin instance, `onDisable` already leaves no threads or handlers behind (3× `/reload` in the live test), and
 `ConnectionEvents` is the seam a loader could keep while swapping what is behind it.
 
-### 3.12 Not in scope now
+### 3.12 1.8 clients
+
+A 1.8 client on a modern server still runs 1.8's own code, on what ViaVersion, ViaBackwards and ViaRewind make of the
+server's packets. So it is not judged by the modern engine, but as on a 1.8.8 server, by what is on its own side of them:
+
+- `ClientWire`: two handlers around Via's own, where each buffer is one packet of protocol 47. The bridges of a 1.8.8
+  server (`InboundBridge`, `OutboundBridge`) read them unchanged, and what Cryon writes to such a client goes out there
+  too, in its own words (`WireUser`). `OldClients` holds these bridges and the drains behind them. A 26.4 server turns
+  the compression on after the login: Via then moves its handlers, and `ClientWire` goes with them.
+- `ServerEngine.forClient` gives such a session its own engine, `OldClientEngine`: this server with its blocks and items
+  in 1.8's numbers. Bukkit's side of the checks asks it as it asks `LegacyEngine` (`NumericBlocks`).
+- What a block or an item looks like to a 1.8 client is not written down here but asked of the Via plugins that run
+  (`ViaClient`, a client who is not there): each block state and item goes through them once at startup (`OldBlocks`,
+  `OldItems`), so it is right for every release of theirs.
+- Only with the three plugins on the server itself. Behind a proxy that translates, such a client is one that nobody
+  knows the answers of (3.5, "Clients before 1.17").
+- They read from the moment the server has logged the client in, as on a 1.8.8 server. Via configures it alone, and in
+  that time `JoinPings` measures its ping: behind `JoinGame` the event loop translates everything of the join first.
+
+Not there yet: playback and `PacketGuard`.
+
+### 3.13 Not in scope now
 
 Folia (regionized threads, no single main thread for `MainTick`), Bedrock players (Geyser), servers older than
 1.17 other than 1.8.8 (1.9-1.12.2 keep 1.8's numeric block ids and most of its Bukkit API, so they may come cheaply
@@ -400,6 +421,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-29): PredictionA and the rules that share its engine for a 1.20+ client of another release, by what ViaVersion and ViaBackwards make of the packets that move a player (`Translation`; `docs/checks/prediction.md`, "Clients of another release") | 1.21.11 bots on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, and 1.20.4, 1.20.6, 1.21.1 and 1.21.3 bots on newer ones: 0 flags on legit ones, every movement cheat caught (`LiveModernMoveTest`) |
 | | Built (2026-12-29): InteractA, D and E, ScaffoldF and H, NukerB and FastBreakA for clients of another release, by the blocks and the tools they are shown (`docs/checks/fastbreak.md`, "Modern servers") | 1.21.11 and 1.21.1 bots on Paper 1.21.1, 1.21.11 and 26.3, with copper pickaxes from 1.21.9 on: 0 flags on legit ones, digging through a block, clicking air and breaking early caught |
 | | Built (2026-12-30): ScaffoldE for 1.11+ clients, by the exact point of every click (`docs/checks/scaffold.md`) | Paper 1.20.6, 1.21.11 and 26.4.1: 0 flags on legit runners, a builder that looks at the middle of every side is caught |
+| | Built (2026-12-31): 1.8 clients, with every check of a 1.8.8 server, the traps, the anti-ESP and the recordings (§3.12) | The live test of 1.8.8 on Paper 1.20.4, 1.21.11 and 26.4.1 through the three Via plugins (`-Dlive.modern=true`): no confirmed flag on a legit bot, every cheat caught |
 | 7 | Paper 1.17-1.19.4, Spigot, 1.9-1.12.2 servers | Live test per version |
 | | Built (2026-12-30): Paper 1.20-1.20.4, with every check that runs on 1.20.5 (`ServerNames`) | Every modern live test on Paper 1.20.4 with 1.21.11 bots, movement also with native 1.20.4 ones, movement and PvP on 1.20.1: 0 flags on legit ones, the cheats caught as on 1.20.6 |
 | | Built (2026-12-30): the blocks around a player in its trace and replay, below 0 and above 255 too, with the shape and the traits of each state (`TraceCells`, `traceBlockState`) | `TraceStatesTest`; Paper: the honest players of `LiveModernMoveTest` stand on a block of their trace in 96 to 99 % of the positions they say so of |

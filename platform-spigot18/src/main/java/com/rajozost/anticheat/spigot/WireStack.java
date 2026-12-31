@@ -14,11 +14,14 @@ final class WireStack {
     private static final int LIST = 9;
     private static final int COMPOUND = 10;
     private static final int KNOCKBACK = 19;
+    /** FNV-1a. */
+    private static final long BASIS = 0xCBF29CE484222325L;
+    private static final long PRIME = 0x100000001B3L;
 
     int id;
     int count;
     int damage;
-    /** A hash of the NBT's bytes. */
+    /** A hash of the NBT's bytes, without {@link #kept} ones. */
     long tag;
     /** The level of its Knockback, 0 without. */
     int knockback;
@@ -31,17 +34,19 @@ final class WireStack {
         tag = 0L;
         knockback = 0;
         if (id >= 0) {
+            tag = BASIS;
             int from = ByteBufHelper.readerIndex(buf);
             int type = ByteBufHelper.readByte(buf);
             if (type != 0) {
                 skip(buf, ByteBufHelper.readUnsignedShort(buf));
                 if (type == COMPOUND) {
+                    hash(buf, from);
                     readTag(buf);
-                } else {
-                    skipTag(buf, type, 0);
+                    return;
                 }
+                skipTag(buf, type, 0);
             }
-            tag = hash(buf, from, ByteBufHelper.readerIndex(buf));
+            hash(buf, from);
         }
     }
 
@@ -58,15 +63,34 @@ final class WireStack {
     /** The stack's own compound. */
     private void readTag(Object buf) {
         for (int type = ByteBufHelper.readByte(buf); type != 0; type = ByteBufHelper.readByte(buf)) {
+            int from = ByteBufHelper.readerIndex(buf) - 1;
             int name = ByteBufHelper.readUnsignedShort(buf);
             boolean enchantments = type == LIST && is(buf, name, "ench");
+            boolean kept = kept(buf, name);
             skip(buf, name);
             if (enchantments) {
                 readEnchantments(buf);
             } else {
                 skipTag(buf, type, 1);
             }
+            if (!kept) {
+                hash(buf, from);
+            }
         }
+    }
+
+    /**
+     * {@code VV|} or {@code VB|}: what ViaVersion and ViaBackwards keep there of a newer server's stack, for the way
+     * back. It holds the wear too, and is nothing to the client.
+     */
+    private static boolean kept(Object buf, int name) {
+        int from = ByteBufHelper.readerIndex(buf);
+        if (name < 3 || ByteBufHelper.getUnsignedByte(buf, from) != 'V'
+                || ByteBufHelper.getUnsignedByte(buf, from + 2) != '|') {
+            return false;
+        }
+        short whose = ByteBufHelper.getUnsignedByte(buf, from + 1);
+        return whose == 'V' || whose == 'B';
     }
 
     /** {@code EnchantmentHelper.getEnchantmentLevel}: the level of the first entry with the enchantment's id. */
@@ -114,12 +138,14 @@ final class WireStack {
         return true;
     }
 
-    private static long hash(Object buf, int from, int to) {
-        long hash = 0xCBF29CE484222325L; // FNV-1a
+    /** Adds the bytes from {@code from} to the reader index to {@link #tag}. */
+    private void hash(Object buf, int from) {
+        long hash = tag;
+        int to = ByteBufHelper.readerIndex(buf);
         for (int i = from; i < to; i++) {
-            hash = (hash ^ ByteBufHelper.getUnsignedByte(buf, i)) * 0x100000001B3L;
+            hash = (hash ^ ByteBufHelper.getUnsignedByte(buf, i)) * PRIME;
         }
-        return hash;
+        tag = hash;
     }
 
     private static void skipTag(Object buf, int type, int depth) {

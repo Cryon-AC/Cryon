@@ -51,7 +51,7 @@ final class JoinPings<K> {
         return joins.size();
     }
 
-    /** Network thread, right after {@code JoinGame} was written. */
+    /** Network thread, right after {@code JoinGame} (on a modern server: the login) was written. */
     void begin(K connection, long now) {
         Join join = new Join();
         join.since = now;

@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.net.Connection;
 import com.rajozost.anticheat.live.script.Dummy;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
@@ -33,12 +32,7 @@ class LiveShieldTest {
         if (!"shield".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        try (TestServer server = new TestServer(dir.resolve("server-shield"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-shield")) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             // The marker of the migration that once turned an old default equipment off.
             server.start("anti-esp:\n  equipment: true\nmigrations:\n  anti-esp-names-on: true\n");
@@ -85,8 +79,9 @@ class LiveShieldTest {
             System.out.println("Viewer: " + viewer);
 
             assertEquals("[20.0]", viewer.of("health").toString());
-            assertEquals("[0.0]", viewer.of("absorption").toString());
-            assertEquals("[0]", viewer.of("potion").toString());
+            // A modern server names only what differs from a new player's, and then nothing does.
+            assertEquals(ModernServer.OLD_CLIENTS ? "[]" : "[0.0]", viewer.of("absorption").toString());
+            assertEquals(ModernServer.OLD_CLIENTS ? "[]" : "[0]", viewer.of("potion").toString());
             assertEquals(0, viewer.changes, "packets that say that a value changed");
             assertEquals("[]", viewer.of("effects").toString());
             assertEquals("[]", viewer.of("attributes").toString());
@@ -94,7 +89,9 @@ class LiveShieldTest {
             assertEquals("[20]", viewer.of("num").toString());
             assertEquals("[17, 18]", viewer.of("side").toString());
             assertEquals("[1]", viewer.of("pearls").toString());
-            assertEquals("[\u00a7cTarget\u00a7r shown=0]", viewer.of("label").toString());
+            // Since 1.13 a team's colour is no suffix of its own.
+            assertEquals(ModernServer.OLD_CLIENTS ? "[\u00a7cTarget shown=0]" : "[\u00a7cTarget\u00a7r shown=0]",
+                    viewer.of("label").toString());
             assertTrue(target.of("absorption").contains(16.0F) && target.of("hp").size() > 2, target::toString);
 
             // A death is seen, and nothing of the life after it.
@@ -138,6 +135,8 @@ class LiveShieldTest {
         private final Map<String, Set<Object>> told = new TreeMap<>();
         /** Health, absorption and potion values that came after the player appeared, without its death. */
         volatile int changes;
+        /** False from a spawn by a modern server to what it tells of the player right after it. */
+        private boolean met;
 
         Told(String name, long seed, boolean self) {
             super(name, seed, new Dummy());
@@ -184,6 +183,7 @@ class LiveShieldTest {
                         id = spawned;
                         in.skip(12 + 2 + 2);
                         metadata(in.readMetadata());
+                        met = !ModernServer.OLD_CLIENTS;
                     }
                     break;
                 }
@@ -197,7 +197,9 @@ class LiveShieldTest {
                     int about = in.readVarInt();
                     if (about == id) {
                         Map<Integer, Object> entries = in.readMetadata();
-                        changes += metadata(entries);
+                        int values = metadata(entries);
+                        changes += met ? values : 0;
+                        met = true;
                     } else if (about == stand && stand != -1) {
                         label(in.readMetadata());
                     }

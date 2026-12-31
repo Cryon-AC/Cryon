@@ -34,6 +34,14 @@ public interface ServerEngine {
      */
     boolean fullPlatform();
 
+    /**
+     * The engine for a session whose client is of {@code protocol}: on a modern server a 1.8 one, which this server's
+     * ViaVersion shows a 1.8.8 server, is judged as there.
+     */
+    default ServerEngine forClient(int protocol) {
+        return this;
+    }
+
     /** {@code heldSlot} of the calls below for the item in the off hand (a modern server's {@code Inventory.SLOT_OFFHAND}). */
     int SLOT_OFFHAND = 40;
 
@@ -130,6 +138,19 @@ public interface ServerEngine {
      * server that follows each client's blocks ({@link #blocks}) knows them there and gives none here.
      */
     default void unsentBlocks(World world, UnsentBlocks into) {
+    }
+
+    /** Its blocks and items in 1.8's numbers; null where no client is judged by those ({@link #fullPlatform}). */
+    default NumericBlocks numbers() {
+        return null;
+    }
+
+    /**
+     * Main thread: whether the server has written less to the player's connection than the last tick handed to it, for a
+     * reason of its own.
+     */
+    default boolean holdsBack(Player player) {
+        return false;
     }
 
     /** Main thread: the world's own blocks as they are, or null where they cannot be read section by section. */

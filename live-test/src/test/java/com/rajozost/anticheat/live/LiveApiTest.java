@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.live.script.Cheats;
 import com.rajozost.anticheat.live.script.Dummy;
-import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -26,12 +25,7 @@ class LiveApiTest {
         if (!"api".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        try (TestServer server = new TestServer(dir.resolve("server-api"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-api")) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             server.start(null);
             Bot bot = new Bot(BOT, 0xA91L, Cheats.fly(400.5, 300.5));

@@ -486,6 +486,10 @@ final class ContextListeners {
         each(window, l -> l.onWindowClose(player, fromServer));
     }
 
+    void onClientClose(long nanos) {
+        each(window, l -> l.onClientClose(player, nanos));
+    }
+
     void onOpenInventory(long nanos) {
         each(window, l -> l.onOpenInventory(player, nanos));
     }

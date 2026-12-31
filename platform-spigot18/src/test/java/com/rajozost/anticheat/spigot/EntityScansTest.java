@@ -75,7 +75,7 @@ class EntityScansTest {
 
         AtomicInteger blocked = new AtomicInteger();
         run(lane -> {
-            BukkitPredictionWorld prediction = new BukkitPredictionWorld(null, null, new ConcurrentHashMap<>());
+            BukkitPredictionWorld prediction = new BukkitPredictionWorld(null, null, null, new ConcurrentHashMap<>());
             for (int i = 0; i < ROUNDS; i++) {
                 long now = 1_000_000_000L + i * 50_000_000L;
                 prediction.use(player, 47, null, null, null, now);

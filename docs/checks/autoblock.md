@@ -30,7 +30,7 @@ swap with it; up to 1.8.9 the release comes before any click, 2026-12-22, `docs/
 hand itself), and no server packet that may have replaced the stack in hand (`S2F`/`S30` on the held slot, `S09`,
 respawn) that the client may have processed: until it answered the transaction written before that packet the use
 surely goes on (review 2026-12-20: it was dropped when the packet was written, so the durability update after each hit
-hid a re-block for a round trip). A use sent while such a packet is on its way goes on the same way until the client
+hid a re-block for a round trip). An `S09` counts also when it names the slot in hand ("A switch the server hides"). A use sent while such a packet is on its way goes on the same way until the client
 answered the transaction before it (1.7/1.8; `ServerEnds`, 2026-12-25; from 1.9 it is not tracked). If the `C08` names a
 sword or bow that only this packet put in its hand, the client has the packet and the use is sure from its start
 (`HandProof`, 2026-12-27; before, a block begun right behind a new sword was not judged until the next click). A `C08`
@@ -130,6 +130,26 @@ which sends the byte and starts and stops the use by it.
 The traces cover legit blockhitting under ping, jitter and packet loss (corpus) and the aura traces;
 none of the auras in them uses an AutoBlock mode that sends these packets, so the cheat side is unit tests
 only (packet AutoBlock, re-block after hits, unblock-hit-block in one tick, NoSlow switch).
+
+## Worn items and server slots (2026-12-31)
+
+**A worn bow.** A shot wears the bow, and its `S2F` comes a round trip later, on a line or a client that stutters in the
+middle of the next draw. `EntityPlayer.onUpdate` compares the stack in use with the one in hand by identity, so the new
+stack ends the draw without a `C07`, and the held key clicks again: a new `C08`, and a new slowed draw. A, KillAuraE,
+BadPacketsG and PredictionA let the use end with that packet and not before; a click without one still fails.
+
+**A switch the server hides.** Two rare legit failures, found with the vanilla client code and a server that sets slots at
+random (about 1 in 200 of its runs):
+
+- A key takes the client to another slot, which ends the use in that tick; an `S09` back to the slot it had arrives
+  before `syncCurrentPlayItem` reports the switch, so no `C09` is ever sent. From the `S09` on, a use is sure only until
+  the client answered the transaction before it (A), or not at all until the next use (KillAuraE, BadPacketsG).
+- The client's first `C09` after its join named the same slot as an `S09` on its way, and was not taken for its own
+  switch.
+
+`VanillaClientTest` judges A, KillAuraE and BadPacketsG besides PredictionA since: sword, bow, golden apple and steak in
+use, with `S2F`, `S30`, `S09` and hits at any time. 14 scenarios, 3 sets of events, seeds 0-449: 0 failures. The same
+client that clicks on while it uses an item fails A (`clicksDuringAUseAreFlagged`).
 
 ## Known false positives and risks
 

@@ -177,6 +177,40 @@ class WornSwordTest {
         assertEquals(0, buf.readableBytes());
     }
 
+    /** A newer server's: its translators keep a hash of the wear in the NBT. */
+    @Test
+    void whatViaVersionKeepsIsNoOtherTag() {
+        WireStack stack = new WireStack();
+        ByteBuf buf = Unpooled.buffer();
+        translated("VV|original_hashes", 1).accept(buf);
+        translated("VV|original_hashes", 2).accept(buf);
+        translated("VB|Protocol", 2).accept(buf);
+        translated("other", 1).accept(buf);
+        translated("other", 2).accept(buf);
+        stack.read(buf);
+        long tag = stack.tag;
+        stack.read(buf);
+        assertEquals(tag, stack.tag);
+        stack.read(buf);
+        assertEquals(tag, stack.tag);
+        stack.read(buf);
+        long other = stack.tag;
+        assertNotEquals(tag, other);
+        stack.read(buf);
+        assertNotEquals(other, stack.tag);
+        assertEquals(0, buf.readableBytes());
+    }
+
+    private static Consumer<ByteBuf> translated(String name, int hash) {
+        return buf -> {
+            buf.writeShort(SlotWire.SWORD).writeByte(1).writeShort(5);
+            named(buf, 10, "");
+            named(buf, 1, "Unbreakable").writeByte(0);
+            named(buf, 3, name).writeInt(hash);
+            buf.writeByte(0);
+        };
+    }
+
     private static String packet(Consumer<ByteBuf> stack) {
         SlotWire other = new SlotWire();
         other.slot(HAND, stack);

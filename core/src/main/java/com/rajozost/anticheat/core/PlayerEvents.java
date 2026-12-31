@@ -324,6 +324,10 @@ public interface PlayerEvents {
         default void onWindowClose(PlayerContext player, boolean fromServer) {
         }
 
+        /** After {@link #onWindowClose} for a {@code C0D}: when it arrived. */
+        default void onClientClose(PlayerContext player, long nanos) {
+        }
+
         /** {@code C16} open inventory: the client opens its own inventory (window 0) in this tick. */
         default void onOpenInventory(PlayerContext player, long nanos) {
         }

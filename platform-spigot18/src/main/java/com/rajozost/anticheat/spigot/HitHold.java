@@ -37,6 +37,13 @@ final class HitHold {
     volatile long refusedWall;
     volatile long refusedAim;
 
+    /** The handler whose packets these are: what it lets go comes in behind it. */
+    private String handler = PacketEvents.DECODER_NAME;
+
+    void through(String handler) {
+        this.handler = handler;
+    }
+
     boolean holding() {
         return count > 0;
     }
@@ -101,7 +108,7 @@ final class HitHold {
             if (!open || serial != NOT_ATTACK && refuses(validator, serial, ++seenAttacks, closed)) {
                 ByteBufHelper.release(buffer);
             } else {
-                ChannelHelper.fireChannelReadInContext(channel, PacketEvents.DECODER_NAME, buffer);
+                ChannelHelper.fireChannelReadInContext(channel, handler, buffer);
             }
         }
         count = 0;

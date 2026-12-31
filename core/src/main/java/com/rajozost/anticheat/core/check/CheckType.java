@@ -870,6 +870,10 @@ public enum CheckType {
     CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
             "Took the same time for every step in its chests, chest after chest.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** A click in a window that is not open on the client: never opened, or closed before the click. */
+    CHESTSTEALER_F("ChestStealer", "F", "clicked in a window that is not open",
+            "Clicked in a chest or menu that was already closed.",
+            Rule.of(2.5D, 0.05D, 0D).noMitigation()),
     /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
     REFILL_D("Refill", "D", "refilled with the same times every time",
             "Took the same time for every step of its refills, refill after refill.",
@@ -1130,6 +1134,15 @@ public enum CheckType {
                     + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own "
                     + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
+    /**
+     * The look meets one point of the opponent's body, to within 3 cm, however far it has to turn up or down for it.
+     *
+     * <p>AimQ: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_Q("Aim", "Q", "aim stayed on one exact point of the opponent, however far it had to turn up or down",
+            "The aim came to the same point of the opponent's body (the eyes, the middle) to within 3 cm, again and again, "
+                    + "however far it had to turn up or down for it. Catches auras and aimbots that aim at a fixed point.",
+            Rule.of(Rule.EVIDENCE)),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "
                     + "one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.",
@@ -1338,6 +1351,11 @@ public enum CheckType {
             "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
                     + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
+    /** A dig while the client uses an item, and from 1.17 a right click while it breaks a block: each button waits. */
+    PACKETORDER_H("PacketOrder", "H", "dug and right-clicked at the same time",
+            "Dug while blocking, eating or drawing a bow, or (1.17+) right-clicked while breaking a block (vanilla ignores "
+                    + "one button while the other works). Nuker, BedNuker, MultiTask.",
+            Rule.of(Rule.PACKETORDER).noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
      *
