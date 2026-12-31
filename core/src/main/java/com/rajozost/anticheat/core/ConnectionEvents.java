@@ -653,6 +653,12 @@ public interface ConnectionEvents {
     int VEHICLE_STRIDER = 4;
     /** {@link #serverVehicle}: a pig, steered only while its rider holds the carrot on a stick. */
     int VEHICLE_PIG = 5;
+    /** {@link #serverVehicle}: a camel: as {@link #VEHICLE_HORSE}, but it dashes where a horse jumps. */
+    int VEHICLE_CAMEL = 6;
+    /** {@link #serverVehicle}: a happy ghast in its harness, which flies where its rider looks (1.21.6+). */
+    int VEHICLE_GHAST = 7;
+    /** {@link #serverVehicle}: a nautilus: in water it swims where its rider looks (1.21.11+). */
+    int VEHICLE_NAUTILUS = 8;
 
     /**
      * Modern servers only: the vehicle this client moves itself from now on, or new facts about it; {@code entityId} -1
@@ -660,10 +666,11 @@ public interface ConnectionEvents {
      *
      * @param width   of its box, and {@code height}
      * @param speed   the highest speed its movement may have: the {@code movement_speed} attribute as the client has it,
-     *                times what the vehicle makes of it (pig 0.225, strider 0.55, each times 2.15 for a boost); 0 for a
-     *                boat
+     *                times what the vehicle makes of it (pig 0.225, strider 0.55, each times 2.15 for a boost); the
+     *                {@code flying_speed} of a happy ghast; 0 for a boat
      * @param step    how high it steps; 0 for a boat
-     * @param jump    the speed of a full jump of a horse; 0 for the others
+     * @param jump    how fast a full jump of a horse, or a dash of a camel or a nautilus on land, lifts it; 0 for the
+     *                others
      * @param gravity per tick (boat 0.04, others 0.08), NaN while an effect changes how it falls
      */
     default void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed, float step,
