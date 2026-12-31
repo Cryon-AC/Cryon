@@ -13,9 +13,11 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.Random;
 import java.util.UUID;
@@ -47,6 +49,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_ROTATION = 0x47;
     private static final int S_REMOVE_ENTITIES = 0x4B;
     private static final int S_SET_ENTITY_DATA = 0x61;
+    private static final int S_SET_PASSENGERS = 0x69;
     private static final int S_START_CONFIGURATION = 0x74;
     private static final int S_TICKING_STATE = 0x7D;
     private static final int S_UPDATE_ATTRIBUTES = 0x81;
@@ -584,8 +587,21 @@ public final class ModernClient implements Connection.Listener {
             for (int n = in.readVarInt(); n > 0; n--) {
                 int entity = in.readVarInt();
                 players.remove(entity);
-                strangers.remove(entity);
+                ModernPlayer gone = strangers.remove(entity);
+                if (gone != null) {
+                    gone.carries(Collections.emptyList());
+                }
                 mobs.remove(entity);
+            }
+        } else if (id == S_SET_PASSENGERS) {
+            ModernPlayer vehicle = strangers.get(in.readVarInt());
+            List<ModernPlayer> riders = new ArrayList<>();
+            for (int n = in.readVarInt(); n > 0; n--) {
+                riders.add(strangers.get(in.readVarInt()));
+            }
+            riders.removeIf(Objects::isNull);
+            if (vehicle != null) {
+                vehicle.carries(riders);
             }
         } else if (id == S_UPDATE_ATTRIBUTES) {
             int entity = in.readVarInt();
@@ -963,7 +979,11 @@ public final class ModernClient implements Connection.Listener {
             ticks(p);
         }
         for (ModernPlayer p : mobs.values()) {
-            ticks(p);
+            if (!p.rides()) {
+                ticks(p);
+                p.riders().forEach(this::ticks); // from the last tick's seat (ClientLevel.tickPassenger)
+                p.seats();
+            }
         }
         scale = nextScale;
         if (script == null) {

@@ -86,7 +86,8 @@ final class GameArena {
         for (int i = 1; i <= 5; i++) {
             server.command("summon minecraft:cow -19" + i + " -59 -20" + i);
             for (String boat : new String[] {"oak_boat", "boat"}) {
-                server.command("summon minecraft:" + boat + " -20" + i + ".5 -59 -19" + i + ".5");
+                server.command("summon minecraft:" + boat + " -20" + i + ".5 -59 -19" + i + ".5"
+                        + (i % 2 == 0 ? "" : " {Passengers:[{id:\"minecraft:cow\"}]}"));
             }
         }
     }
