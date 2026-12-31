@@ -444,7 +444,7 @@ class PacketFuzzTest {
         run.counts = new int[PacketFuzzer.KINDS.length];
         try {
             run.trace = trace(seed, mode, client, ticks, run);
-            CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+            CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
             byte[] bytes = run.trace;
             long[] clock = new long[1];
             // Reports count from here: a second after the version is known, if it came late (VersionHold).

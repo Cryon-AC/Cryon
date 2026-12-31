@@ -58,7 +58,7 @@ final class ShapeSweep extends Sweep {
                                 span(y, maxY, boxes.minY(i), boxes.maxY(i))),
                                 span(minZ, maxZ, boxes.minZ(i), boxes.maxZ(i)));
                         if (depth <= t || from.touches(boxes, i) || from.opens(boxes, i)
-                                || arrived.shape(bx, by, bz, boxes, i)) {
+                                || arrived.shape(bx, by, bz, boxes, i) || arrived.turned(bx, by, bz)) {
                             continue;
                         }
                         if (!found || depth > deepest) {
@@ -127,7 +127,7 @@ final class ShapeSweep extends Sweep {
                         if (span(minX, maxX, boxes.minX(i), boxes.maxX(i)) <= reach
                                 || span(minY, maxY, boxes.minY(i), boxes.maxY(i)) <= reach
                                 || span(minZ, maxZ, boxes.minZ(i), boxes.maxZ(i)) <= reach
-                                || from.touches(boxes, i)
+                                || from.touches(boxes, i) || arrived.turned(bx, by, bz)
                                 || touchesTarget(boxes.minX(i), boxes.minY(i), boxes.minZ(i), boxes.maxX(i),
                                 boxes.maxY(i), boxes.maxZ(i))) {
                             continue;

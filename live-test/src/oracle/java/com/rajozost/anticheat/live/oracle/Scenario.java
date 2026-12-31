@@ -58,6 +58,9 @@ final class Scenario {
         this.startZ = startZ;
     }
 
+    /** Chests and anvils stand there: the client looks at one now and then. */
+    boolean shared;
+
     Scenario keys(double jump, double sneak, double sprint, double use) {
         this.jump = jump;
         this.sneak = sneak;
@@ -216,6 +219,27 @@ final class Scenario {
             {65, 2, 4, 3}, {106, 1, 15, 3},
     };
     static final int[][] FLUIDS = {{9, 0, 8}, {8, 1, 7}, {11, 0, 8}, {10, 1, 7}};
+
+    /** Blocks a player gets stuck in or on, chests and anvils (whose shape is the last one's looked at) among them. */
+    static final int[][] STICKY = {{145, 0, 4, 2}, {145, 0, 4}, {54, 2, 4, 2}, {146, 2, 4}, {130, 2, 4}, {78, 0, 8, 2},
+            {44, 0, 16, 2}, {53, 0, 8, 2}, {85, 0, 0, 2}, {139, 0, 2}, {102, 0, 0, 2}, {107, 0, 8}, {96, 0, 16},
+            {118, 0, 4}, {154, 0, 6}, {117, 0, 8}, {26, 0, 16}, {88, 0, 0}, {30, 0, 0}, {65, 2, 4, 2}, {171, 0, 0},
+            {60, 0, 8}, {1, 0, 0, 2}};
+
+    /**
+     * For {@link StuckTest} alone: {@link PlayerPhysics} by itself does not know which chest the client looked at.
+     */
+    static List<Scenario> sticky() {
+        List<Scenario> s = new ArrayList<>();
+        Layout blocks = both(floor(1, 0, 63, 12), scatter(64, 12, 0.6, STICKY));
+        s.add(new Scenario("sticky", 0.5, 67, 0.5, blocks).keys(0.35, 0.2, 0.5, 0.05));
+        s.add(new Scenario("sticky-sneak", 0.5, 67, 0.5, blocks).keys(0.2, 0.7, 0.2, 0.05));
+        s.add(new Scenario("anvils-chests", 0.5, 67, 0.5, both(floor(1, 0, 63, 12), scatter(64, 12, 0.5,
+                new int[][] {{145, 0, 4, 2}, {54, 2, 4}, {146, 2, 4}, {44, 0, 0}, {78, 0, 8}, {1, 0, 0}})))
+                .keys(0.3, 0.2, 0.5, 0.05));
+        s.forEach(x -> x.shared = true);
+        return s;
+    }
 
     static List<Scenario> all() {
         List<Scenario> s = new ArrayList<>();

@@ -17,12 +17,12 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 |---|---|---|
 | Reach | Hits or clicks players from further away than vanilla can. | ReachA, ReachB, ReachC, ReachD; AntiFireballA, AntiFireballB; MisplaceA, MisplaceB |
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
-| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP; AnchorAuraA, AnchorAuraB; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA, CrystalAuraB; KnockbackDisplaceB, KnockbackDisplaceC |
+| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP; AnchorAuraA, AnchorAuraB; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA, CrystalAuraB; KnockbackDisplaceC, KnockbackDisplaceD |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP; KillAuraD |
 | Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
-| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
+| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA, BlockHitB; HitSelectA, HitSelectB; WTapA, WTapB, WTapD, WTapE |
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |
 | Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders, boats and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA, JumpB; PredictionA; VehicleA, VehicleB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
@@ -36,4 +36,4 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 | AutoItem | Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill, AutoFish). | AutoFishA, AutoFishB; AutoPotB, AutoPotC, AutoPotD; AutoTotemA, AutoTotemB; ChestStealerA, ChestStealerB, ChestStealerC, ChestStealerD, ChestStealerE; FastBowB; RefillA, RefillB, RefillC, RefillD, RefillE |
 | BadPackets | Sends packets, or an order of packets, a vanilla client never sends. | BadPacketsC, BadPacketsD, BadPacketsE, BadPacketsF, BadPacketsH, BadPacketsI, BadPacketsJ, BadPacketsK, BadPacketsL, BadPacketsM, BadPacketsN, BadPacketsO, BadPacketsP, BadPacketsR, BadPacketsS, BadPacketsT, BadPacketsU, BadPacketsV, BadPacketsW, BadPacketsX; PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG; VehicleC |
 | Crasher | Sends packets that only exist to lag or crash the server. | CrasherA, CrasherB, CrasherC, CrasherD, CrasherE, CrasherF, CrasherG, CrasherH |
-| Client | Joined with a forbidden or disguised client. | ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, ClientG, ClientH, ClientI |
+| Client | Joined with a forbidden or disguised client. | ClientA, ClientB, ClientC, ClientD, ClientE, ClientF, ClientG, ClientH, ClientI, ClientJ |

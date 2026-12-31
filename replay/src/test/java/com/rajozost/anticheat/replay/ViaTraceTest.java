@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
@@ -188,7 +189,7 @@ class ViaTraceTest {
     }
 
     /**
-     * WTapA, B, D, E, HitSelectA, B and BlockHitA judge 1.9+ clients as version branches: none fails on the
+     * WTapA, B, D, E, HitSelectA, B and BlockHitA, B judge 1.9+ clients as version branches: none fails on the
      * real 1.9+ trace, nor on the hands of the legit traces replayed as clients that skip idle ticks and that do not.
      */
     @Test
@@ -217,6 +218,8 @@ class ViaTraceTest {
                     v -> failed.add(v.check.id() + " " + v.detail));
             BlockHitChecks block = new BlockHitChecks(CheckConfig::defaults,
                     v -> failed.add(v.check.id() + " " + v.detail));
+            ctx.addListeners(new BlockTimingChecks(CheckConfig::defaults,
+                    v -> failed.add(v.check.id() + " " + v.detail)));
             ctx.addListeners(wtap);
             ctx.addListeners(select);
             ctx.addListeners(block);

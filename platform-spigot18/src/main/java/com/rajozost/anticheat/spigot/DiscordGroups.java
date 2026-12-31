@@ -5,12 +5,15 @@ import com.rajozost.anticheat.core.check.Violation;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Flags waiting for Discord, gathered per player and kind of flag, and the message they become: one embed per player.
@@ -26,6 +29,10 @@ final class DiscordGroups {
     private static final int MAX_EMBEDS = 10;
     private static final int MAX_TEXT = 6000;
     private static final int MAX_NAME = 64;
+    /** The same flags wait at most 2^5 times as long: 320 seconds with the default. */
+    private static final int MAX_REPEATS = 4;
+    /** So long after the last message a player's flags are news again. */
+    private static final long FORGET_NANOS = TimeUnit.MINUTES.toNanos(15L);
     private static final int RED = 0xE74C3C;
     private static final int GOLD = 0xF1A33C;
 
@@ -47,11 +54,21 @@ final class DiscordGroups {
         }
     }
 
+    /** What Discord has been told of a player lately. */
+    private static final class Told {
+        final Set<String> kinds = new HashSet<>();
+        /** Messages in a row with nothing but these. */
+        int repeats;
+        long nanos;
+    }
+
     private static final class Group {
         final long sinceNanos;
         final long sinceMillis;
         final Map<FlagTexts.Text, Kind> kinds = new LinkedHashMap<>();
         final Set<String> rules = new LinkedHashSet<>();
+        /** Kinds, confirmed or not: what makes a message news. */
+        final Set<String> news = new HashSet<>();
 
         Group(long sinceNanos, long sinceMillis) {
             this.sinceNanos = sinceNanos;
@@ -64,16 +81,19 @@ final class DiscordGroups {
         final String json;
         private final List<UUID> players;
         private final long omitted;
+        private final long nanos;
 
-        Message(String json, List<UUID> players, long omitted) {
+        Message(String json, List<UUID> players, long omitted, long nanos) {
             this.json = json;
             this.players = players;
             this.omitted = omitted;
+            this.nanos = nanos;
         }
     }
 
     /** Oldest first. */
     private final Map<UUID, Group> groups = new LinkedHashMap<>();
+    private final Map<UUID, Told> told = new HashMap<>();
     private long omitted;
 
     void add(Violation v, Alerts.Flag f, FlagTexts.Text text, long nanos, long millis) {
@@ -87,6 +107,7 @@ final class DiscordGroups {
         }
         g.kinds.computeIfAbsent(text, k -> new Kind()).add(v, f);
         g.rules.add(Check.label(v.check));
+        g.news.add(text.title + v.confirmed);
     }
 
     /** Flags that never got here. */
@@ -96,18 +117,26 @@ final class DiscordGroups {
 
     void clear() {
         groups.clear();
+        told.clear();
         omitted = 0L;
     }
 
-    /** The players whose first flag is at least {@code age} old, as many as one message takes; null if there are none. */
+    /**
+     * The players whose first flag is at least {@code age} old, as many as one message takes; null if there are none.
+     * A player with nothing but the same flags as before waits twice as long each time, so one who is stuck in a block
+     * does not fill the channel; a new kind of flag goes out as usual.
+     */
     Message next(long nanos, long age) {
         List<UUID> players = new ArrayList<>();
         StringBuilder embeds = new StringBuilder(1024);
         int text = 0;
         for (Map.Entry<UUID, Group> e : groups.entrySet()) {
             Group g = e.getValue();
-            if (nanos - g.sinceNanos < age || players.size() == MAX_EMBEDS) {
+            if (players.size() == MAX_EMBEDS) {
                 break;
+            }
+            if (nanos - g.sinceNanos < age << repeats(e.getKey(), g)) {
+                continue;
             }
             String name = name(g.kinds.values().iterator().next().clearest.playerName);
             String description = description(g);
@@ -132,12 +161,26 @@ final class DiscordGroups {
         String content = omitted == 0L ? "" : "\"content\":\"" + omitted
                 + " more flags were too many to show. They are in violations.log.\",";
         return new Message("{" + content + "\"allowed_mentions\":{\"parse\":[]},\"embeds\":[" + embeds + "]}", players,
-                omitted);
+                omitted, nanos);
     }
 
     void sent(Message m) {
-        groups.keySet().removeAll(m.players);
+        for (UUID player : m.players) {
+            Group g = groups.remove(player);
+            if (g == null) {
+                continue;
+            }
+            Told t = told.computeIfAbsent(player, k -> new Told());
+            t.repeats = t.kinds.addAll(g.news) ? 0 : Math.min(MAX_REPEATS, t.repeats + 1);
+            t.nanos = m.nanos;
+        }
+        told.values().removeIf(t -> m.nanos - t.nanos > FORGET_NANOS);
         omitted -= m.omitted;
+    }
+
+    private int repeats(UUID player, Group g) {
+        Told t = told.get(player);
+        return t == null || !t.kinds.containsAll(g.news) ? 0 : t.repeats + 1;
     }
 
     private static int color(Group g) {

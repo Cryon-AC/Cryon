@@ -304,7 +304,7 @@ class ClientChecksTest {
 
     @Test
     void theServersOwnPairsNameTheBorrowedBrand() {
-        ClientRules own = new ClientRules(null, null, null, true, java.util.Arrays.asList("badlion=badlion"), 3);
+        ClientRules own = new ClientRules(null, null, null, true, java.util.Arrays.asList("badlion=badlion"), 3, null);
         for (String channel : new String[]{"badlion:mods", "LMC"}) {
             checks = new ClientChecks(CheckConfig::defaults, () -> own, raised::add, true);
             settings();
@@ -338,7 +338,7 @@ class ClientChecksTest {
         brand("Vape v4");
         assertEquals(1, count(CheckType.CLIENT_I));
         ClientRules off = new ClientRules(ClientRules.DEFAULT_BRANDS, null, null, false,
-                ClientRules.DEFAULT_BRAND_CHANNELS, 0);
+                ClientRules.DEFAULT_BRAND_CHANNELS, 0, null);
         checks = new ClientChecks(CheckConfig::defaults, () -> off, raised::add, true);
         brand("Vape v4");
         assertEquals(1, count(CheckType.CLIENT_I));

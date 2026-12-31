@@ -388,24 +388,24 @@ public enum CheckType {
                     + "behind stopped ticks).",
             Rule.of(2.5D, 0.25D, 6.0D).lagSensitive().noMitigation()),
     /**
-     * Yaw turned away 2-5 ticks before the hit and back in its tick (HitFlick).
-     *
-     * <p>KnockbackDisplaceB: a turned yaw held 2-5 ticks before the hit.
-     */
-    KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit",
-            "Kept yaw turned away until the hit.",
-            Rule.of(2.5D, 0.05D, 38.0D).off().clearAt(45.0D)),
-    /**
      * A returned flick around a hit whose turns away and back were an angle added to the mouse's own yaw.
      *
-     * <p>KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps; margin is
-     * the smallest flick in degrees. Off with A and B from 2026-11-17 until it was shown live-safe; on again since
-     * 2026-12-19: a hand only turns by whole steps (0 failures on every trace). A and B stay off. See {@code
+     * <p>KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps, after small
+     * turns that were; margin is the smallest flick in degrees. A hand only turns by whole steps. See {@code
      * docs/checks/knockback-displace.md}.
      */
     KNOCKBACK_DISPLACE_C("KnockbackDisplace", "C", "turned its yaw away for the hit by an angle no mouse made",
             "Yaw turned away for the hit at an angle no mouse made.",
             Rule.of(2.5D, 0.05D, 15.0D).mitigates()),
+    /**
+     * Flicks away and back for the hit, again and again in one jump each way, level and in time as no hand keeps it up.
+     *
+     * <p>KnockbackDisplaceD: every flick is weighed as a module's against a hand's; a failure (weight 2) is {@link
+     * Evidence} no hand has, two confirm. margin is the smallest flick in degrees (at least 30).
+     */
+    KNOCKBACK_DISPLACE_D("KnockbackDisplace", "D", "flicked away and back for its hits as no hand does",
+            "Flicked away and back for the hits more exactly than a hand can, many times.",
+            Rule.of(3.0D, 1.0D, 30.0D).noMitigation()),
     /**
      * A block finished before the ticks since its START could have broken it with the held item (FastMine).
      *
@@ -639,6 +639,10 @@ public enum CheckType {
             "Held packets back so that its sword block stayed up on the server: through a hit, or between "
                     + "its own hits (AutoBlock).",
             Rule.of(2.5D, 0.002D, 0.0D).statistical()),
+    /** A sword block that starts the same number of ticks after every hit the player takes. */
+    BLOCKHIT_B("BlockHit", "B", "blocked exactly as many ticks after every hit it took (AutoBlock)",
+            "Its sword block starts exactly as many ticks after every hit it takes, as no hand can (AutoBlock).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt
      * again.
@@ -755,6 +759,10 @@ public enum CheckType {
     /** The client tells together reach the score threshold: one alert with every reason. */
     CLIENT_I("Client", "I", "several client tells together (hidden or spoofed client)",
             "Several client signs together: hidden or forged client (combined score).",
+            Rule.standard().noMitigation()),
+    /** Asked, the client knew a text that only a forbidden mod brings (1.19.4+ clients on a modern server). */
+    CLIENT_J("Client", "J", "forbidden mod (the client has its texts)",
+            "1.19.4+ clients: the client has the texts of a banned mod.",
             Rule.standard().noMitigation()),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)",

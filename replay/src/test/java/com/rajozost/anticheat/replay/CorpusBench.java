@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
@@ -249,6 +250,7 @@ class CorpusBench {
         HitSelectChecks hitSelect = new HitSelectChecks(cfg, sink);
         VelocityHitChecks velocityHit = new VelocityHitChecks(cfg, sink);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, sink);
+        BlockTimingChecks blockTiming = new BlockTimingChecks(cfg, sink);
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, sink);
         InventoryChecks inventory = new InventoryChecks(cfg, sink);
         ctx.addListeners(checks);
@@ -272,6 +274,7 @@ class CorpusBench {
         ctx.addListeners(hitSelect);
         ctx.addListeners(velocityHit);
         ctx.addListeners(blockHit);
+        ctx.addListeners(blockTiming);
     }
 
     static byte[] readAll(InputStream in) throws IOException {

@@ -48,14 +48,15 @@ final class CheckFileValues {
             "CriticalsE", "FakeLagB", "FastBowA", "FastEatA", "FastLadderA", "FlyA", "FlyB",
             "HitboxC", "KeepSprint", "KeepSprintA", "KeepSprintB", "KillAuraB", "KillAuraF", "KillAuraK",
             "KillAuraN", "KnockbackDelayA",
-            "KnockbackDisplaceA", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
+            "KnockbackDisplaceA", "KnockbackDisplaceB", "LagScoreA", "NoSlow", "NoSlowA", "NoSlowB", "RegenA", "ScaffoldG", "ShiftA",
             "SpeedA", "SpeedB", "SpeedC", "SprintA", "SprintB", "SprintC", "StepA", "StepB", "TimerC", "TowerA",
             "VelocityA", "VelocityB",
             "VelocityC", "VelocityD", "VelocityF", "VelocityH", "VelocityJ", "WTapC"};
 
     /** Settings of features that no longer exist (the first last-hit trap, the proxy plugin, the Discord webhook). */
     static final String[] REMOVED_SETTINGS = {"guard-clone", "blinkg-proxy", "discord", "alts.discord",
-            "mitigation.setback-newer-clients", "checks.Backtrack.rules.G", "checks.AutoClicker.rules.B"};
+            "mitigation.setback-newer-clients", "checks.Backtrack.rules.G", "checks.AutoClicker.rules.B",
+            "checks.KillAura.rules.KnockbackDisplaceB", "migrations.knockback-displace-off"};
 
     /** Set once a config.yml listing every check with its defaults (before 2026-12-16) has been cut down. */
     static final String SHORT_CONFIG_MIGRATION = "migrations.short-config";

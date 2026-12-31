@@ -1254,10 +1254,10 @@ Measured:
 ## KnockbackDisplace (from 2026-12-22)
 
 The server knocks back with the yaw of the last flying packet before the attack. 1.9-1.10 aim with it too (the head
-yaw): A-C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
-displacing client's yaws: A and B do not judge 1.11+, C judges the added angle (turns that are no whole mouse steps)
-where the attack's tick is proven one tick. C up to 1.12.2 (1.8.9's mouse); holds counted in ticks
-(`docs/checks/knockback-displace.md`).
+yaw): C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
+displacing client's yaws: C judges the added angle (turns that are no whole mouse steps) where the attack's tick is
+proven one tick. D weighs how the flicks are made, on every release; not those with a skipped tick in them. Holds are
+counted in ticks (`docs/checks/knockback-displace.md`).
 
 ## Reach, Hitbox, Misplace (from 2026-12-22)
 
@@ -1471,7 +1471,6 @@ Measured: `docs/checks/antifireball.md`.
   deferral looks the same).
 - Wall for a client of the proxy's ViaVersion counts only what every joined state has in common (its settings are
   unknown). WallB and WallE keep the swimming eye for every sprinting 1.13+ client.
-- KnockbackDisplaceA and B cannot judge 1.11+ (the flick is not the aim there); C can.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
   move proof): judged on every view such a tick allows. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
@@ -1496,7 +1495,7 @@ Measured: `docs/checks/antifireball.md`.
   A hit with a Knockback item needs no charge (up to 1.20.6), but like the others a tick no idle one hides before: a sprint
   proves that by its distance, a walk (0.216 a tick, where one after a skipped tick can move 0.237) hardly ever.
 - WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
-  trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and
+  trace has confirmed WTapA-E, HitSelectA, B, BlockHitA, B and ShiftA yet; their numbers come from simulated clients and
   1.8 traces replayed as 1.9+.
 - Entity pushing: with ViaVersion's `prevent-collision` and `auto-team` (both on by default) nobody pushes a 1.9+ client: each
   team it is in has the collision rule "never", and it is in one of ViaVersion's own while the server has it in none

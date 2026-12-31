@@ -37,6 +37,7 @@ import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
@@ -133,6 +134,7 @@ class CorpusTest {
             CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B,
             CheckType.NUKER_A, CheckType.NUKER_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
+            CheckType.BLOCKHIT_B,
             CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_B,
             CheckType.AUTOPOT_C, CheckType.FASTBOW_B, CheckType.REFILL_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
@@ -149,15 +151,12 @@ class CorpusTest {
 
     @TestFactory
     List<DynamicTest> corpus() throws IOException {
-        CheckConfig defaults = withDisplace(CheckConfig.defaults());
+        CheckConfig defaults = switchedOff(CheckConfig.defaults());
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplaceB is off by default (until it works live) but still measured on the corpus. */
-    static CheckConfig withDisplace(CheckConfig c) {
-        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C}) {
-            c = c.with(t, c.get(t).withEnabled(true));
-        }
+    /** Without the checks {@code -Dchecks.off} names: what the others see alone. */
+    static CheckConfig switchedOff(CheckConfig c) {
         for (String id : System.getProperty("checks.off", "").split(",")) {
             if (!id.isEmpty()) {
                 CheckType t = CheckType.byId(id);
@@ -170,7 +169,7 @@ class CorpusTest {
     /** The same corpus under the ClaudeConfig preset: still 0 legit failures, every cheat still raised. */
     @TestFactory
     List<DynamicTest> corpusClaudeConfig() throws IOException {
-        CheckConfig claude = withDisplace(ClaudeConfig.checks());
+        CheckConfig claude = switchedOff(ClaudeConfig.checks());
         return corpus("ClaudeConfig ", () -> claude);
     }
 
@@ -440,6 +439,7 @@ class CorpusTest {
         ModernRefillChecks modernRefill = new ModernRefillChecks(cfg, rate);
         InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
+        BlockTimingChecks blockTiming = new BlockTimingChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
         // WallA/WallC and the hit gate, on traces with blocks only (from 2026-11-17).
@@ -600,6 +600,7 @@ class CorpusTest {
             ctx.addListeners(hitSelect);
             ctx.addListeners(velocityHit);
             ctx.addListeners(blockHit);
+            ctx.addListeners(blockTiming);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
@@ -687,7 +688,7 @@ class CorpusTest {
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
                 autoBlock, stealer, chestPattern, autoPot, refill, refillPace, refillPattern, refillFill, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
-                modernRefill, inventory, blockHit, entityWalls, walls}) {
+                modernRefill, inventory, blockHit, blockTiming, entityWalls, walls}) {
             check.rules(rule -> {
                 failed[rule.type.ordinal()] += rule.failures();
                 raised[rule.type.ordinal()] += rule.violations();
