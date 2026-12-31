@@ -347,7 +347,7 @@ checks:
     ban-weight: 0
   # AimJ: reaction time. Over 400 combat ticks the yaw's correlation with the attacked player's own movement 0-1
   # ticks earlier beats its correlation 3-5 ticks earlier by more than 0.30 minus `margin` (aim assist that turns on
-  # the rendered position at once; a hand needs 2-6 ticks). Legit at most 0.27, Vape AimAssist 0.38.
+  # the rendered position at once; a hand needs 2-6 ticks). Legit at most 0.27, AimAssist 0.38.
   AimJ:  # aim reacted to the target's moves without a human reaction time (aim assist)
     enabled: true
     alerts: true
@@ -430,7 +430,7 @@ checks:
     ban-vl: 20
     ban-weight: 15
   BacktrackB:   # incoming packets held back 1250 ms (+ margin) of the last 10 s in 3+ holds of 150 ms+, ticks smooth,
-    enabled: true   # fighting or not (Slinky Blink In, Backtrack, Knockback Delay); not tied to the 3-holds rule above
+    enabled: true   # fighting or not (Blink In, Backtrack, Knockback Delay); not tied to the 3-holds rule above
     alerts: true
     threshold: 2.5
     decay: 0.002
@@ -493,7 +493,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
-  FakeLagC:     # a keep-alive answered while a transaction sent before it is held back and 3+ ticks keep coming (Vape
+  FakeLagC:     # a keep-alive answered while a transaction sent before it is held back and 3+ ticks keep coming (
     enabled: true   # FakeLag/Blink let keep-alives through). `margin` is extra ticks. New: alerts, no ban yet
     alerts: true
     threshold: 2.5
@@ -613,7 +613,7 @@ checks:
     mitigate: false
     ban-vl: 0
     ban-weight: 0
-  # VelocityE: jump reset modules (Drip Legit, JumpReset). A jump in the exact tick the client applies a knockback is
+  # VelocityE: jump reset modules (JumpReset). A jump in the exact tick the client applies a knockback is
   # vanilla, but a human only hits that tick by anticipating the hit, so it also jumps 1-3 ticks early now and then; a
   # module that answers the S12 never does. Among the last 50 knockbacks on the ground, 18+ exact jump resets with at
   # most `margin` early jumps per reset fail (weight 1); every other knockback takes `decay` off. `margin` 0: not one
@@ -693,8 +693,8 @@ checks:
     ban-vl: 20
     ban-weight: 15
   # AutoClickerD judges the last 100 click intervals every 10 intervals. Above `margin` of them exactly 1 tick apart
-  # (a click in every tick, 18-20 clicks/s with no jitter) fails that step. Legit traces reach 0.80; Drip/Vape
-  # clickers and Vape KillAura 0.84-1.00. New check: log and alert only (ban-vl 0).
+  # (a click in every tick, 18-20 clicks/s with no jitter) fails that step. Legit traces reach 0.80; recorded
+  # clickers and KillAura 0.84-1.00. New check: log and alert only (ban-vl 0).
   AutoClickerD:  # clicked in (nearly) every tick: too even for a hand
     enabled: true
     alerts: true
@@ -706,7 +706,7 @@ checks:
     ban-weight: 0
   # AutoClickerE judges the last 100 click intervals every 10 intervals. At 12.5+ clicks/s with at most `margin` of
   # them outside the two whole ticks around the mean (no double click, no long gap) the step is tight; 5 tight steps
-  # in a row (140 intervals) fail. Catches randomised clickers below AutoClickerD (Slinky jitter 14, Drip). Legit
+  # in a row (140 intervals) fail. Catches randomised clickers below AutoClickerD . Legit
   # traces at most 4 in a row. New check: log and alert only (ban-vl 0).
   AutoClickerE:  # fast clicks with no human outlier gaps
     enabled: true
@@ -719,7 +719,7 @@ checks:
     ban-weight: 0
   # AutoClickerF is AutoClickerE over all the player's sessions (profiles.dat): of every 100-interval window at 12.5+
   # clicks/s, the share with at most 2 outlier gaps. Above `margin` once 600 windows are known (all sessions) fails,
-  # judged every 50 new windows. True hands 0.02-0.03; Vape Extra at ~15 clicks/s 0.16-0.41. New check: alerts only.
+  # judged every 50 new windows. True hands 0.02-0.03; a randomised clicker at ~15 clicks/s 0.16-0.41. New check: alerts only.
   AutoClickerF:  # fast clicks too regular over many sessions
     enabled: true
     alerts: true
@@ -743,7 +743,7 @@ checks:
     ban-weight: 0
   # AutoClickerH: per block of 50 click intervals the shortest and longest gap (at least 2 ticks apart); `margin`
   # blocks in a row with the same pair fail (a random delay between fixed bounds reaches both in every block). Catches
-  # Vape Extra+ and Slinky jitter/butterfly; legit traces at most 4 in a row. New check: log and alert only (ban-vl 0).
+  # Randomised clickers; legit traces at most 4 in a row. New check: log and alert only (ban-vl 0).
   AutoClickerH:  # click gaps always between the same bounds
     enabled: true
     alerts: true
@@ -814,7 +814,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 25
-  CriticalsC:  # client ticks slower on the way down after a jump while fighting (Slinky timer criticals)
+  CriticalsC:  # client ticks slower on the way down after a jump while fighting (timer criticals)
     enabled: true
     alerts: true
     threshold: 2.5
@@ -823,7 +823,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
-  CriticalsD:  # attack let through while its own movement was held back, mostly in the air (Slinky Packets criticals)
+  CriticalsD:  # attack let through while its own movement was held back, mostly in the air (packet criticals)
     enabled: true
     alerts: true
     threshold: 2.5
@@ -849,7 +849,7 @@ checks:
   # KeepSprintA: a 1.8.9 client that hits a player while sprinting loses 40 % of its horizontal motion in that tick
   # (x0.6). Judged per sprinting hit in open air on a plain floor (not ice or slime); hits right after the server may
   # have echoed a stopped sprint back to the client are skipped, and so are hits after a move that did not follow from
-  # the one before. `margin` is the blocks of kept motion beyond the vanilla slowdown that still pass (0 catches Vape
+  # the one before. `margin` is the blocks of kept motion beyond the vanilla slowdown that still pass (0 catches
   # x0.65; 0.02 hides retained factors below about x0.75). A failed hit adds 1-2, a passed one removes `decay`. See
   # docs/checks/keepsprint.md.
   KeepSprintA:  # kept its speed after a sprinting hit
@@ -861,7 +861,7 @@ checks:
     mitigate: true
     ban-vl: 20
     ban-weight: 15
-  # KeepSprintB: the mirror of KeepSprintA for clients that lose more than 40 % (Slinky "Retained speed" below 60 %).
+  # KeepSprintB: the mirror of KeepSprintA for clients that lose more than 40 % (a retained speed below 60 %).
   # A hit fails when the move fits a factor from x0 to x0.58 but not x0.6, the previous move was free (no block or
   # push cut it) and no kept factor fits either. `margin` 0.02 hides factors above about x0.4. See
   # docs/checks/keepsprint.md.
@@ -984,7 +984,7 @@ checks:
     ban-vl: 0
     ban-weight: 0
   # KnockbackDisplaceB: as KnockbackDisplaceA, but the turned yaw was held 2-5 ticks before the hit (within 20 deg of
-  # the hit's yaw) and returned in the hit's tick, as Vape HitFlick does. Same `margin` in degrees.
+  # the hit's yaw) and returned in the hit's tick, as HitFlick does. Same `margin` in degrees.
   KnockbackDisplaceB:  # held its yaw turned away until the hit (log only by default, as KnockbackDisplaceA)
     enabled: false
     alerts: false

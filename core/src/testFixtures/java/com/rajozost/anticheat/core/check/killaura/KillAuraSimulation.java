@@ -177,7 +177,7 @@ public final class KillAuraSimulation {
         public double cps = 9;
         /**
          * An autoclicker in place of the hand's clicks: every delay drawn uniformly from [{@code clickMinMs},
-         * {@code clickMaxMs}] (a bounded random delay, Vape style; a fixed delay when they are equal). Off at 0.
+         * {@code clickMaxMs}] (a bounded random delay; a fixed delay when they are equal). Off at 0.
          */
         public double clickMinMs;
         public double clickMaxMs;
@@ -312,7 +312,7 @@ public final class KillAuraSimulation {
         /** Fights to play instead of the standing opponents and the strafing player ({@link Track}); null: those. */
         public Track track;
         /**
-         * An aim assist on top of {@link #humanHand} (Vape's and Slinky's AimAssist): in fights it turns this share of
+         * An aim assist on top of {@link #humanHand} (an AimAssist module): in fights it turns this share of
          * the angle left per 50 ms, frame by frame in whole mouse counts, on top of what the hand turns. 0: none.
          */
         public double assistShare;

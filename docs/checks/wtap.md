@@ -54,7 +54,7 @@ of the STOP, the reset is the block's (from 2026-12-22; before, any `C08` until 
 kept in use (a block, a rod, `USE_NONE`) slows nobody and excuses nothing, and a `C08` after the STOP did not cause it: a
 START the tick after is judged, a later one is not (the use may have kept the sprint off). `EntityPlayerSP.onLivingUpdate` multiplies input by 0.2 while an item is used, so the
 sprint stops in the blocking tick, and START comes when the block is released. That is fast and regular for any
-blockhitter (Vape BlockHit 100 % gave many WTapA flags in test replay 24/25), but it is not a W-tap. The reset is
+blockhitter (BlockHit 100 % gave many WTapA flags in test replay 24/25), but it is not a W-tap. The reset is
 counted neither as fast nor as slow. A vanilla client cannot hit while blocking, so the block always comes after the
 hit.
 
@@ -63,8 +63,8 @@ session a hand that W-taps after every hit reaches it (the 30-minute rhythmic st
 corpus hand in 10 of 20 seeds). Measured on every bundled and project trace:
 - Hands (33 traces with 20+ resets): fast under the old definition up to 21 % of a trace (`legit-pvp-b-01`, 12 of 57);
   5 of those 12 stopped the tick after the click. In the hit tick: 12.3 % at most (7 of 57), next 12 % and 9.5 %.
-- Vape's sprint reset (6 traces, Reset sprint ON): every fast reset stops in the hit tick, none the tick after; 39-77 %
-  of its resets. So the narrower definition halves the hands and keeps all of Vape.
+- The recorded sprint reset module (6 traces): every fast reset stops in the hit tick, none the tick after; 39-77 %
+  of its resets. So the narrower definition halves the hands and keeps all of the module's.
 - Model (as WTapD's): each reset repeats the last with chance rho, else is drawn fresh. Monte Carlo, 40,000 sessions,
   share of sessions with any WTapA failure (no echo excuse counted, so as at low ping):
 
@@ -75,10 +75,10 @@ corpus hand in 10 of 20 seeds). Measured on every bundled and project trace:
 | stress: 27 % in the click tick, half W up one tick (13.5 %), rho 0.2 | 1,000 / 3,000 | 83 % / 99.6 % | 11 % / 30 % | 1.0 % / 3.1 % | 0.71 % / 2.0 % | 0.12 % / 0.33 % |
 | old definition, 21 % fast, rho 0.15 | 1,000 / 3,000 | 99.6 % / 100 % | 34 % / 72 % | 5.3 % / 15 % | 4.3 % / 13 % | 0.88 % / 2.7 % |
 
-  13 of 16 loses Vape retain 0.7 (one failure, never confirmed); 12 of 16 keeps all four Vape detections. The stress
+  13 of 16 loses keepsprint-cheat-08 (one failure, never confirmed); 12 of 16 keeps all four detections. The stress
   row is above every measured hand (27 % comes from 8 of 30 resets, rho 0.2 above the 0.15 measured at most).
-- Bundled Vape traces: retain 0.6 8 failures, 0.65-live2 7, 0.7 3, 0.8 14 (all confirmed; before: 15, 19, 13, 20);
-  retain 0.65's 2 unconfirmed failures are gone.
+- Bundled cheat traces: keepsprint-cheat-10 8 failures, -13 7, -08 3, -07 14 (all confirmed; before: 15, 19, 13, 20);
+  keepsprint-cheat-09's 2 unconfirmed failures are gone.
 - Simulator, 20 seeds each, 30 minutes: the rhythmic stress hand best 11 of 16 (without any echo excuse; the hands prove
   the key), the steady-delay hand 7, the corpus hand 6: 0 failures. A perfect module (W up one tick after every hit, 9
   CPS, 40 ms, echo reported): caught on 20 of 20 seeds. The echo may explain 60 % of its starts there; counting those
@@ -124,7 +124,7 @@ the busiest bundled hands judge 2,900-3,400 resets an hour):
   resets are locked; the highest trace 27 % (8 of 30; 16 % on the longest ones). Lag-1: a locked reset is followed by
   a locked one 8.1 % of the time, an unlocked one 7.6 %; a delay repeats 12.7 % against 12.1 % for independent draws
   (pooled), 2x at most in one trace (lag-1 correlation about 0.15). The most regular delay: 46 % at 2 ticks (19 of 41,
-  `backtrack-india`; upper bound 62 %).
+  `backtrack-cheat-07`; upper bound 62 %).
 - Model: each reset repeats the last one with chance rho, else is drawn fresh. Counted without the echo and double-tap
   excuses (so above what the check sees). Monte Carlo, 20,000 sessions each, for WTapD; exact for WTapE's run:
 
@@ -148,11 +148,11 @@ the busiest bundled hands judge 2,900-3,400 resets an hour):
 
 | Traces | WTapD most locked of 20 | WTapE longest run at one delay |
 |---|---|---|
-| Legit and humans with other cheats (all but the rows below, 163) | ≤ 7 (`velocity-drip-h0-alfa`; next 6, then ≤ 4) | ≤ 5 (legit-labelled ≤ 3) |
-| Vape KeepSprint, Reset sprint ON: retain 0.6 / 0.65-live2 / 0.8 / 0.65 / 0.7 | 18 / 17 / 17 / 14 / 13 (WTapD fails 3 on 0.6; WTapA confirms all but 0.65) | ≤ 3 |
-| Vape KeepSprint retain 1.0 (Reset sprint ON, slow resets) / Reset sprint OFF | 8 / 0 | ≤ 1 |
+| Legit and humans with other cheats (all but the rows below, 163) | ≤ 7 (`velocity-cheat-02`; next 6, then ≤ 4) | ≤ 5 (legit-labelled ≤ 3) |
+| keepsprint-cheat-10 / -13 / -07 / -09 / -08 | 18 / 17 / 17 / 14 / 13 (WTapD fails 3 on -10; WTapA confirms all but -09) | ≤ 3 |
+| keepsprint-cheat-06 (slow resets) / no sprint resets | 8 / 0 | ≤ 1 |
 
-These traces predate the echo reports: their echoes are guessed, which excuses some of Vape's starts.
+These traces predate the echo reports: their echoes are guessed, which excuses some of the module's starts.
 
 Simulator (`KillAuraSimulation.SprintReset`, the server's echo reported as live, 5 min each unless noted): a hand
 W-tapping after half its hits (9 and 12 CPS), a double-tap sprinter (exact toggle timer), a blockhitting hand and the
@@ -165,10 +165,10 @@ A module with a fixed 2-tick delay on every hit: WTapE 495 (20 of 20 seeds).
 
 | Trace | Fast of 10 (max) | WTapA | SpeedC | BadPacketsF |
 |---|---|---|---|---|
-| Legit (pvp-a/b, player-*, highping, vel-legit, noslow-legit, keepsprint-slinky-trace6) | ≤ 4 | 0 | 0 | 0 |
-| Cheat traces played by humans (backtrack/fakelag/reach, Drip/Vape) | ≤ 5 | 0 | 0 | 0 |
-| Vape KeepSprint, Reset sprint ON (retain 0.6 / 0.65-live2 / 0.7 / 0.8) | 9-10 | 9/7, 14/10, 10/6, 17/14 (from 2026-11-29: 14/12, 14/10, 10/6, 19/17) | 0 | 0 |
-| Vape KeepSprint retain 0.65 / 1.0 | 7 / 5 | 1/0, 0 | 0 | 0 |
+| Legit (pvp-a/b, player-*, highping, vel-legit, noslow-legit, legit-sprint-held-01) | ≤ 4 | 0 | 0 | 0 |
+| Cheat traces played by humans (backtrack/fakelag/reach) | ≤ 5 | 0 | 0 | 0 |
+| keepsprint-cheat-10 / -13 / -08 / -07 | 9-10 | 9/7, 14/10, 10/6, 17/14 (from 2026-11-29: 14/12, 14/10, 10/6, 19/17) | 0 | 0 |
+| keepsprint-cheat-09 / -06 | 7 / 5 | 1/0, 0 | 0 | 0 |
 | Velocity cheat traces test3, test8.1 (alfa/Charli) | - | 0 | 2/1 each | 0 |
 
 No legit trace has two sprint packets in one tick. SpeedC: simulator (`SpeedChecksTest`) 160 legit runs with random
@@ -226,7 +226,7 @@ caught. A real Paper: `LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).
 - A legit player who lets go of W in the click tick and presses it the next tick after 12 of 16 hits would flag; the
   most measured is 12 % of a trace's resets (3 of 16 at most in a window).
 
-**Tightened 2026-12-04 (7 -> 6 of 10).** 0 new flags on any trace. Vape Reset sprint first confirmation: retain 0.7
+**Tightened 2026-12-04 (7 -> 6 of 10).** 0 new flags on any trace. First confirmation of the sprint reset traces: keepsprint-cheat-08
 44.6 -> 28.2 s, 0.65-live2 29.3 -> 11.7 s, 0.6 17.0 -> 16.0 s, 0.8 12.4 -> 11.9 s.
 - SpeedC: none known. Plugins that raise walk speed are not known to the model (like SpeedA).
 - WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF.

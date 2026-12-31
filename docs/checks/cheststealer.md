@@ -239,4 +239,4 @@ fails A, B and C. ChestStealerB: 0 failures on 135 clicks
 in the own inventory in traces. Alerts only (ban-vl 0).
 
 **Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and
-ChestStealer traces (delay 0 and e.g. 50-100 ms).
+ChestStealer traces (at several delays).

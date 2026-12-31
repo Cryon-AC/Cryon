@@ -74,8 +74,8 @@ fifth of the way to zero, and it recovers a fifth of the way back per second. Ea
 earlier ones left counts for at most twice what their dip can still lose) that absorbs positive balance, but only on
 ticks less than 500 ms apart (a client ticking every half second or slower is a slow timer, not a dip), and per tick at
 most twice what a client slowed by that modelled dip loses (up to 20% after one freeze, fading by a fifth per second).
-So a slow timer switched on right after a freeze is no longer hidden by the whole second. Found on a real trace (Vape
-Backtrack test, 5.5 s freeze, then 6 TimerB failures); the simulator models it.
+So a slow timer switched on right after a freeze is no longer hidden by the whole second. Found on a real trace (a
+Backtrack trace, 5.5 s freeze, then 6 TimerB failures); the simulator models it.
 
 The margin applies in full only while a freeze allowance is alive (30 s after a freeze). Otherwise a tenth of it
 (30 ms by default, a third until 2026-12-04) is used: without a recent freeze, legitimate balances stay far below that (largest on the
@@ -130,7 +130,7 @@ the small default.
 | decay (per passed tick) | 0.002 | 0.002 |
 | margin (ms) | 50, minus half the lowest recent RTT | 300 (30 without a freeze in the last 30 s; for a 1.12.2+ client that skips idle ticks 0, and a third of what the setting has above 300) |
 
-## Measured (2026-10-20)
+## Measured on recordings
 
 **Real corpus** (8 traces, 2 legit and 6 cheat traces without timer, ~10,200 ticks, 8–16 ms ping): **0 failed ticks**
 for TimerA and TimerB on every trace. Largest TimerA lead over arrival time +0.2 ms (legit A; the margin is 50 ms), largest TimerB balance
@@ -143,24 +143,24 @@ for TimerA and TimerB on every trace. Largest TimerA lead over arrival time +0.2
 |---|---|---|---|---|---|
 | legit PvP, player A | 15.0 / 39.0 | 7.4 / 10.0 | 5.0 / 6.6 | 3.0 / 4.0 | 1.4 / 2.0 |
 | legit PvP, player B | 20.2 / 69.6 | 7.5 / 10.0 | 3.5 / 6.7 | 3.0 / 4.0 | 1.5 / 2.0 |
-| Vape Reach 3.25 | 25.8 / 31.0 | 9.0 / 23.4 | 5.2 / 16.4 | 2.8 / 6.4 | 1.7 / 2.2 |
-| Vape KillAura | 15.0 / 20.0 | 10.0 / 12.5 | 6.7 / 8.4 | 4.0 / 5.0 | 6.5 / 7.0 |
+| reach-cheat-01 | 25.8 / 31.0 | 9.0 / 23.4 | 5.2 / 16.4 | 2.8 / 6.4 | 1.7 / 2.2 |
+| KillAura | 15.0 / 20.0 | 10.0 / 12.5 | 6.7 / 8.4 | 4.0 / 5.0 | 6.5 / 7.0 |
 
-**Real timer clients** (Vape v4 and Drip Lite, recorded 2026-10-20, in the corpus as `timer-*.actrace`). Each tick
+**Real timer clients** (in the corpus as `timer-*.actrace`). Each tick
 above 20 per second of the client's clock failed TimerA once, so the alert rate follows the timer setting (a 2x timer
 gives about 20 alerts per second). In 2-second windows:
 
 | Setting seen in the trace | Ping | TimerA |
 |---|---|---|
-| 1.5x - 10x (Vape, Drip) | 15 / 190 ms | every extra tick fails and is confirmed |
+| 1.5x - 10x | 15 / 190 ms | every extra tick fails and is confirmed |
 | ~1.04 - 1.1 | 15 / 190 ms | 1-3 confirmed alerts per 2 s |
-| ~1.01 - 1.02 for ~15 s (Drip, `timer-drip-mixed-pulses`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
-| ~1.01 for ~8 s (Vape, `timer-vape-slow-to-10`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
+| ~1.01 - 1.02 for ~15 s (`timer-cheat-03`) | 15 ms | 2 alerts, not confirmed until the setting rose to ~1.04 |
+| ~1.01 for ~8 s (`timer-cheat-04`) | 15 ms | no alert yet (a 1% timer gains one extra tick per ~6 s) |
 | 0.95 | 15 ms | TimerB: 1-2 alerts per 2 s |
 | 0.3 - 0.9 | 15 / 190 ms | TimerB confirmed |
-| ~0.1 (Drip, `timer-drip-5.0-steps-200ms`) | 190 ms | TimerB confirmed |
+| ~0.1 (`timer-cheat-05`) | 190 ms | TimerB confirmed |
 
-No alert fired while a timer was off. A 25-minute recording at ~200 ms ping that was meant to contain a Drip timer
+No alert fired while a timer was off. A 25-minute recording at ~200 ms ping that was meant to contain a timer
 (not in the corpus) ran at exactly 20.00 ticks per second throughout and produced no timer alerts; the timer was
 apparently not active in it. Traces started mid-session at high ping begin with answers to transactions written before
 the recording; `CorpusTest` allows that many transaction anomalies.
@@ -199,19 +199,19 @@ TimerB (slow timer), same setup, measured 2026-10-29 before / after the sharpeni
 | downlink stalls 0.2–3 s | 26.6 → 18.8 | 17.4 → 7.5 | 6.9 → 2.1 | 1.3 → 1.0 | 5.2 → 2.1 |
 | everything + death screens | – → 149.3 | 152.7 → 36.2 | 55.0 → 11.7 | 7.5 → 4.0 | 22.1 → 4.5 |
 
-Real traces: Vape going from ~1.0 to ~0.9 (`timer-vape-2.0-to-slow`) is now flagged about 3 s after the slow-down
-instead of 12 s; the Drip step-down to ~0.9 at 200 ms (`timer-drip-5.0-to-slow-200ms`) after ~3 s instead of ~5 s.
+Real traces: a timer going from ~1.0 to ~0.9 (`timer-cheat-01`) is now flagged about 3 s after the slow-down
+instead of 12 s; the step-down to ~0.9 at 200 ms (`timer-cheat-02`) after ~3 s instead of ~5 s.
 
 The simulator is written from the same reading of the client as the check, so it proves internal consistency and
 robustness to the network effects it models, not real-world accuracy.
 
 **Sharpened 2026-10-21** (drift 0.2% to 0.1%, margin minus half the lowest RTT). Same legit results: 0 failed ticks on
-the corpus and all simulator profiles. Vape at a constant 1.01 and ~190 ms ping (73 s): 10 alerts / 8 confirmed,
+the corpus and all simulator profiles. A constant 1.01 and ~190 ms ping (73 s): 10 alerts / 8 confirmed,
 first alert after 18 s (before: 6 / 4, first after 32 s). 1.1x for 1 s every 15 s injected into real traces: legit PvP
 A at 15 ms 5 of 7 bursts alerted and confirmed (before 3, none confirmed); 25 minutes at ~200 ms 99 of 101 bursts
 (before 94). The tables above were measured before this change.
 
-**Fixed 2026-11-28 (join on a slow server).** On mc-test (10 TPS) the first transaction RTTs after join were 2-3.7 s
+**Fixed 2026-11-28 (join on a slow server).** On a test server (10 TPS) the first transaction RTTs after join were 2-3.7 s
 for several seconds (downlink backlog, the uplink was fast): the lowest RTT was taken from the first sample, the
 margin became 50 - 1006 ms, and 8 legit ticks about 920 ms behind real time failed TimerA. The lowest RTT now starts
 at 0. Only the RTT credit changed: catch-up allowance and the clock floor are untouched, so held-then-burst ticks
@@ -239,8 +239,8 @@ Simulator, TimerA, worst of 5 seeds, first alert before -> after (`TimerChecksTe
 | death screens, everything | 117.6 -> 129.6 | 112.3 -> 112.3 | 17.1 -> 54.8 | 6.5 -> 9.8 | 3.7 -> 3.7 |
 
 The last profile (everything at once, death screens) got slower at 5%: its long pauses now grant allowance that
-outlives the old 1 s settlement. Real traces sped up (`TimerTraceTest`): KillAura 360 at 10% 6.5 -> 1.5 s, 1% 15.0 ->
-10.0 s; legit PvP A at 1% 15.0 -> 10.0 s. Real timer traces: unchanged within one tick (Vape 1.01 at 200 ms first
+outlives the old 1 s settlement. Real traces sped up (`TimerTraceTest`): killaura-cheat-01 at 10% 6.5 -> 1.5 s, 1% 15.0 ->
+10.0 s; legit PvP A at 1% 15.0 -> 10.0 s. Real timer traces: unchanged within one tick (timer-cheat-06 first
 confirmed 37.8 -> 41.8 s). TimerB on the real slow-timer traces: 1-2 more failures each. Legit: 0 failures in the
 simulator (all profiles, ±0.05% clocks) and on all corpus and project traces; no check fires on any trace where it
 did not fire before. A TimerA margin below 50 ms was also measured (15 ms gives 0 legit failures on all traces) but
@@ -270,10 +270,10 @@ Simulator, TimerA, worst of 5 seeds, first alert before -> after (`TimerChecksTe
 | death screens, everything | 129.6 -> 73.5 | 112.3 -> 53.3 | 54.8 -> 9.6 | 9.8 -> 5.2 | 4.5 -> 3.4 | 3.7 -> 3.1 |
 
 Real traces sped up (`TimerTraceTest`, first alert / first confirmed): legit PvP A 1% 10.0/15.0 -> 5.1/15.3, 3%
-5.0/6.6 -> 2.2/5.1, 10% 1.4/2.0 -> 0.4/1.5; legit PvP B 1% confirmed 39.9 -> 20.2 s; Vape Reach 3% confirmed 14.3 ->
-9.0 s; KillAura 360 5% 3.0/4.0 -> 2.0/3.0. Real timer traces: 2-8 more failed ticks each (Vape 1.01 at 200 ms: 9 ->
+5.0/6.6 -> 2.2/5.1, 10% 1.4/2.0 -> 0.4/1.5; legit PvP B 1% confirmed 39.9 -> 20.2 s; Reach 3% confirmed 14.3 ->
+9.0 s; killaura-cheat-01 5% 3.0/4.0 -> 2.0/3.0. Real timer traces: 2-8 more failed ticks each (timer-cheat-06: 9 ->
 11). Legit: 0 failures in the simulator (all profiles, ±0.05% clocks) and on all 298 corpus and project traces at the
-default margin. Headroom shrank: at margin 30 two lag-cheat traces (Drip FakeLag flush, KnockbackDelay 200-250) fail
+default margin. Headroom shrank: at margin 30 two lag-cheat traces (fakelag-cheat-04, KnockbackDelay 200-250) fail
 once, at margin 5 two legit traces fail (`legit-drop4-delta002` 14, oracle micro-lag 2); the default stays 50.
 Regression: `catchUpEndsWithItsFrame` (a freeze, one tick, the next transaction answered, then 10 ticks: 0 failures
 before, at least 7 now).

@@ -127,6 +127,9 @@ class WatchOnlyGuardTest {
         known("Setbacks.predictionSetback", 1, "Setbacks.guard");
         known("TotemBait.rewrite", 1, "TotemBait.allowed");
         known("TotemBait.write", 1, "TotemBait.allowed");
+        known("ArrowPathBlocker.hide", 1, "Pinger.run");
+        known("ArrowPathBlocker.show", 1, "Pinger.run");
+        known("ArrowPathBlocker.takes", 1, "Pinger.run");
         known("TriggerBait.takes", 1, "Pinger.run");
         known("UnseenPlayer.hide", 2, "Pinger.run");
         known("UnseenPlayer.show", 6, "Pinger.run");

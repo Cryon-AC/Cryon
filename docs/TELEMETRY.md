@@ -77,7 +77,7 @@ settings change; a rate limit waits 15 minutes; any other error is retried at th
 state, `/ac upload now` scans at once. Settings changes apply within a minute of `/ac reload`.
 
 Labels: an uploaded trace keeps its server name (`012_Bravo1-20261216-183000.actrace.gz`). Write in the project chat
-what it was (legit/cheat, client, module, settings); Claude finds it in the repository.
+what it was. In the public repository it gets a neutral name ([TRACING.md](TRACING.md), "Names").
 
 ## Thresholds (F6)
 

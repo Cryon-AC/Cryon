@@ -619,7 +619,7 @@ allocation when no move is listed). `BlockSyncTest.pistonMovesAreListedWithTheir
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |
 | `legit-water-fall-alfa-01` (2026-11-22, blocks): falling and swimming into a stepped column of water sources over a pool, climbing out onto blocks | 957 | 925 | 0 (5 before the fix) | within loose slack (4.0E-3) |
-| Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (Vape retain 0.65: 6 → 21) | |
+| Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (keepsprint-cheat-09: 6 → 21) | |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
 Simulated cheats (10 seeds each): Speed x1.15 on the ground 5,629 failed ticks, Fly (no fall) 5,817, Step +1 block 505,
@@ -697,18 +697,18 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   touched it uncertain; another input that stopped short of it could still be the closest, miss and be judged. Fixed
   2026-11-29: a miss is not judged when any input tried touched an unknown block, and the motion is followed with full
   slack (`MovementPredictorTest.wallNotKnownIsNoProof`; before: 4 of 24 walks into an unknown wall failed, now 0).
-  Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
+  Found in test-mode auto-replay on a test server (alfa sprinting into a birch log while placing dirt against it, ping
   23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
   way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
 - Hits on entities only this client has (the bait and guard clone deleted 2026-12-23, still in old traces) were
   cancelled before the checks, but the client slows its sprint for them (x0.6) as for any hit. Before 2026-11-29 the
-  prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
+  prediction never tried that slowdown: test-mode replays (KillAura + AimAssist on the probe, ping
   23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as
   `clientHiddenAttack` (trace record 61), which PredictionA, SpeedA/B and NoSlow count as hits
   (`Clicks.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
   as recorded, 0 with the hidden attacks (11: 10 to 0, 13: 2 to 0).
 - Two setbacks to the same place with a transaction between, the client lagging (join with 3.5 s ping, test-mode
-  replay #26 on mc-test, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
+  replay, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
   same rotation (the S08 zeroed the motion, so that tick does not move), which `PlayerContext` took as the second
   answer; the real one came 45 ticks later and was judged as a 2.4-block move (PredictionA 4 fails, with SpeedA/B and
   FlyA). A C06 at the last answered teleport's position and rotation after the client moved away, before the
@@ -1514,6 +1514,12 @@ blocks of slack and no setback within 0.2 blocks of any chest or anvil.
 `SharedBoundsTest`: a client with another chest's bounds walking into a single chest, and with each of the three anvil
 bounds walking into an anvil: 0 failures, every tick against the block judged (2 failures each before); walking
 through either still fails. Corpus, `SimulatorTest` and the movement tests unchanged.
+
+From 2026-12-31 the rules for a position left out allow every variant too (`BlockStates.ANY_BOUNDS`). `OpenWay` knew only
+the block's own shape: a client that pressed on into an anvil with the other axis' bounds, and left out a position
+there, was a miss at its next one ("Speed", "Slow"). `OpenHang` takes no such block for a certain wall, and
+`TickFollower` does not take a move beside one as free. Chests and anvils strewn among steps, keys tapped, 160,000 ticks
+per variant: 0 failures (74 to 425 per 120,000 before); a push of 0.1 there still fails.
 
 **Red team on the branches.** `MovementSimulation.branch`/`branchSpeed` scales the move only where one branch applies
 (in water, up a ladder, in a cobweb, on soul sand, ice or slime), as `RedTeam` attacks `<branch>-speed` and, with every

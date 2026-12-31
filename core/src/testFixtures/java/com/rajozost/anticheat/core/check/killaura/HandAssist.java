@@ -1,7 +1,7 @@
 package com.rajozost.anticheat.core.check.killaura;
 
 /**
- * An aim assist on top of the player's own hand (Vape's, Slinky's and Raven's AimAssist): in fights it adds its own
+ * An aim assist on top of the player's own hand (the AimAssist of Raven and others): in fights it adds its own
  * whole mouse counts to every frame's. Not thread-safe.
  */
 final class HandAssist {

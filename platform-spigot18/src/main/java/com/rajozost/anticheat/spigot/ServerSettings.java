@@ -56,6 +56,7 @@ public final class ServerSettings {
     private volatile SetbackRules setbackRules = SetbackRules.DEFAULT;
     private volatile boolean timerDrop = true;
     private volatile boolean stopNewer = true;
+    private volatile boolean arrowPathBlocker;
     private volatile boolean velocityProbe;
     private volatile long velocityProbeIntervalSeconds = 60L;
     private volatile double velocityProbeVertical = 0.15D;
@@ -109,6 +110,7 @@ public final class ServerSettings {
         setbackRules = SetbackRules.read(values);
         timerDrop = values.getBoolean("mitigation.timer-drop", true);
         stopNewer = values.getBoolean("mitigation.newer-clients", true);
+        arrowPathBlocker = values.getBoolean("arrow-path-blocker.enabled", false);
         velocityProbe = values.getBoolean("velocity-probe.enabled", false);
         velocityProbeIntervalSeconds = Math.max(10L, values.getLong("velocity-probe.interval-seconds", 60L));
         // Below 0.1 blocks/tick it is lost in a step; above 0.42 it would be a full jump.
@@ -297,6 +299,11 @@ public final class ServerSettings {
     public void setTimerDrop(boolean value, String actor) {
         file.change("mitigation.timer-drop", value, actor, "set timer-drop " + onOff(value));
         timerDrop = value;
+    }
+
+    /** {@link ArrowPathBlocker}, default off. */
+    public boolean arrowPathBlocker() {
+        return arrowPathBlocker;
     }
 
     /** Velocity probe (VelocityProbe), default off. */
