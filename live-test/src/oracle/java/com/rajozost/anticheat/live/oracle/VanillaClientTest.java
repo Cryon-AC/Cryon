@@ -13,6 +13,8 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import net.minecraft.server.AttributeModifier;
 import net.minecraft.server.AxisAlignedBB;
+import net.minecraft.server.Block;
+import net.minecraft.server.BlockPosition;
 import net.minecraft.server.DispenserRegistry;
 import net.minecraft.server.MobEffect;
 import org.junit.jupiter.api.AfterAll;
@@ -197,6 +199,17 @@ class VanillaClientTest {
      * join's packets, attributes and teleport, one transaction, answered with the teleport's C06 half a tick later.
      */
     static final class Judge {
+        /** The block a PhaseC or PhaseD detail names. */
+        private static String at(World world, String detail) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("block (-?\\d+),(-?\\d+),(-?\\d+)").matcher(detail);
+            if (!m.find()) {
+                return "";
+            }
+            int state = world.states.state(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)));
+            return " (" + (state >>> 4) + ":" + (state & 15) + ")";
+        }
+
         final int[] tick = new int[1];
         final StringBuilder recent = new StringBuilder();
         final PredictionChecks prediction;
@@ -207,7 +220,7 @@ class VanillaClientTest {
             ViolationSink sink = viol -> {
                 result.flags.merge(viol.check, 1, Integer::sum);
                 if (result.details.size() < 6) {
-                    result.details.add("seed " + seed + " tick " + tick[0] + " " + viol.check + " " + viol.detail
+                    result.details.add("seed " + seed + " tick " + tick[0] + " " + viol.check + " " + viol.detail + at(world, viol.detail)
                             + (DEBUG ? "\n" + recent : ""));
                 }
             };
@@ -381,7 +394,7 @@ class VanillaClientTest {
     }
 
     static Scenario scenario(String name) {
-        return Scenario.all().stream().filter(x -> x.name.equals(name)).findFirst()
+        return Stream.concat(Scenario.all().stream(), Scenario.sticky().stream()).filter(x -> x.name.equals(name)).findFirst()
                 .orElseThrow(IllegalStateException::new);
     }
 
@@ -428,11 +441,14 @@ class VanillaClientTest {
     static final int KNOCKBACK_ITEM = 4096;
     /** Not the server's: hits with a Knockback item slow the client only while it sprints. */
     static final int KEEPS_SPEED = 8192;
+    /** Ender pearls: an absolute S08 to anywhere near, often into blocks. */
+    static final int PEARL = 16384;
     private static final Map<Integer, List<Result>> EVENTS = new LinkedHashMap<>();
 
-    private static String eventNames(int events) {
+    static String eventNames(int events) {
         String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative",
-            "items", "noslow", "ignores", "blind", "knockbackitem", "keepsspeed"};
+            "items", "noslow", "ignores", "blind", "knockbackitem", "keepsspeed",
+            "pearl"};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < names.length; i++) {
             if ((events & 1 << i) != 0) {
@@ -691,6 +707,7 @@ class VanillaClientTest {
         int[] due = {0};
         Random blind = new Random(seed * 6997L + s.name.hashCode());
         int blindLeft = 0;
+        Random looks = new Random(seed * 5381L + s.name.hashCode());
 
         long start = 1_000_000_000L;
         Judge judge = new Judge(s, seed, result, v, world, start);
@@ -875,6 +892,9 @@ class VanillaClientTest {
                 v.sprintKey = sprintUp == 0;
                 if (sprintUp > 0) {
                     sprintUp--;
+                }
+                if (s.shared) {
+                    look(vw, v, looks);
                 }
                 v.tick();
                 if (teleported && t < TICKS && !vw.getCubes(v, v.getBoundingBox()).isEmpty()) {
@@ -1075,6 +1095,26 @@ class VanillaClientTest {
         judge.count(result);
     }
 
+    /**
+     * The crosshair passes over a chest or anvil near the client ({@code World.rayTraceBlocks}, every frame): all of its
+     * kind collide with that one's shape from now on.
+     */
+    static void look(VanillaWorld w, VanillaPlayer v, Random r) {
+        if (r.nextInt(3) != 0) {
+            return;
+        }
+        for (int tries = 0; tries < 12; tries++) {
+            BlockPosition p = new BlockPosition(Math.floor(v.locX) + r.nextInt(7) - 3, Math.floor(v.locY) + r.nextInt(4) - 1,
+                    Math.floor(v.locZ) + r.nextInt(7) - 3);
+            Block b = w.getType(p).getBlock();
+            int id = Block.getId(b);
+            if (id == 54 || id == 146 || id == 145) {
+                b.updateShape(w, p);
+                return;
+            }
+        }
+    }
+
     /** The movement speed modifiers of an S20: Speed (0), Slowness (1) by amplifier, the sprint's (2). */
     private static AttributeModifier modifier(int kind, int amplifier) {
         return kind == 0 ? new AttributeModifier(new UUID(SPEED_MOST, SPEED_LEAST), "speed",
@@ -1136,6 +1176,14 @@ class VanillaClientTest {
                 ctx.serverHealth(n, 20.0F, food);
                 back.add(new double[] {S06, food});
             }
+        }
+        if ((events & PEARL) != 0 && !srv.awaiting && r.nextInt(30) == 0) {
+            srv.tx = srv.ax + (r.nextDouble() - 0.5D) * 5.0D;
+            srv.ty = 64.0D + (r.nextInt(3) == 0 ? r.nextInt(3) : r.nextDouble() * 2.5D);
+            srv.tz = srv.az + (r.nextDouble() - 0.5D) * 5.0D;
+            srv.awaiting = true;
+            ctx.serverPlayerPosLook(n, srv.tx, srv.ty, srv.tz, srv.yaw % 360.0F, srv.pitch % 360.0F, 0);
+            back.add(new double[] {S08, srv.tx, srv.ty, srv.tz, srv.yaw % 360.0F, srv.pitch % 360.0F});
         }
         if ((events & RELATIVE) != 0 && r.nextInt(40) == 0) {
             int rel = r.nextInt(3) == 0 ? 1 + r.nextInt(7) : 7;

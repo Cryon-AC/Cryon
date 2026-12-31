@@ -96,10 +96,10 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `alerts.cooldown-ms` | `0` | Minimum interval for the same player/check staff alert; nonnegative milliseconds; log retains failures. | `ServerSettings` |
+| `alerts.cooldown-ms` | `0` | Minimum interval for the same player/check staff alert; nonnegative milliseconds. Also at 0 the same rule of one player alerts 10 times at once and then every 3 seconds at most (`xN` counts them all); `violations.log` gets 100 lines at once and then one a second, and says how many it left out. | `ServerSettings` |
 | `alerts.technical` | `false` | `false`: alerts in plain words, technical details on hover. `true`: one technical line in chat; boolean. The console always has the technical line. | `ServerSettings` |
 | `alerts.discord-webhook` | `""` | Discord webhook that gets the flags (player names included), except for checks with `alerts: false`; `alerts.cooldown-ms` does not apply. Empty sends nothing. Secret: never logged. | `DiscordFlags` |
-| `alerts.discord-group-seconds` | `10` | A player's flags within this time become one Discord message; 2–300 seconds. | `DiscordFlags` |
+| `alerts.discord-group-seconds` | `10` | A player's flags within this time become one Discord message; 2–300 seconds. The same flags again wait twice as long each time (up to 32 times); a new kind of flag does not. | `DiscordFlags` |
 
 ## `rating`
 
@@ -182,7 +182,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | `replay.before-seconds` | `20` | Pre-event buffer target; 2–120 seconds. | `ReplaySettings` |
 | `replay.after-seconds` | `10` | Post-event capture; 0–60 seconds. | `ReplaySettings` |
 | `replay.cooldown-seconds` | `60` | Per-player replay cooldown; 0–3600 seconds. | `ReplaySettings` |
-| `replay.max-files` | `200` | Maximum ordinary replay files; 1–100000. | `ReplaySettings` |
+| `replay.max-files` | `200` | Maximum ordinary replay files; 1–100000. Beyond it the player with the most loses their oldest. | `ReplaySettings` |
 | `replay.max-age-days` | `14` | Maximum replay age; 0 disables age pruning, maximum 3650. | `ReplaySettings` |
 | `replay.max-kb-per-player` | `512` | Per-player replay memory bound; 64–16384 KiB. | `ReplaySettings` |
 | `replay.test-mode` | `false` | Record test-mode replays; boolean. | `ReplaySettings` |

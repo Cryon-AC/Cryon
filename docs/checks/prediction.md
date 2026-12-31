@@ -1515,6 +1515,10 @@ blocks of slack and no setback within 0.2 blocks of any chest or anvil.
 bounds walking into an anvil: 0 failures, every tick against the block judged (2 failures each before); walking
 through either still fails. Corpus, `SimulatorTest` and the movement tests unchanged.
 
+From 2026-12-31 each variant is also tried with a block that is changing there and gone, and all of them for a client that
+sneaked and went nowhere: over the edge of one variant it is held and keeps its motion ("Speed" a tick later;
+`StuckTest`).
+
 From 2026-12-31 the rules for a position left out allow every variant too (`BlockStates.ANY_BOUNDS`). `OpenWay` knew only
 the block's own shape: a client that pressed on into an anvil with the other axis' bounds, and left out a position
 there, was a miss at its next one ("Speed", "Slow"). `OpenHang` takes no such block for a certain wall, and

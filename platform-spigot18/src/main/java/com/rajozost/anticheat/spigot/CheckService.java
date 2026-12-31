@@ -16,6 +16,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -75,7 +76,7 @@ public final class CheckService implements ViolationSink {
         this.rules = new RuleSettings(plugin, file, this::clearBanCounts);
         this.settings = new ServerSettings(plugin, file, this::replaySettingsChanged);
         this.watch = new WatchOnly(settings::watchOnly);
-        this.log = new ViolationLog(plugin);
+        this.log = new ViolationLog(new File(plugin.getDataFolder(), "violations.log"), plugin.getLogger());
         this.watchFile = new WatchFile(plugin, log, watch.report());
         FlagTexts texts = FlagTexts.load();
         this.discord = new DiscordFlags(plugin, texts, plugin.getLogger()::warning);
@@ -339,7 +340,7 @@ public final class CheckService implements ViolationSink {
         String note = severity.label + (timer ? String.format(Locale.ROOT, " %.2fx", speed) : "")
                 + (link == null ? "" : ", net " + link.label) + (test ? ", test check" : "")
                 + (session != null && session.missed.holdsBans(now) ? ", after a packet Cryon failed to read" : "");
-        log.write(v, note);
+        log.write(v, note, now);
         history.record(v, note, percent);
         ReplayService r = replays;
         if (session != null) {
@@ -425,6 +426,7 @@ public final class CheckService implements ViolationSink {
     void forget(UUID player) {
         if (player != null) {
             alerts.forget(player);
+            log.forget(player);
         }
         // Bounded: the states of players who stopped flagging are dropped as anyone leaves (O(recently flagged)).
         long now = System.nanoTime();

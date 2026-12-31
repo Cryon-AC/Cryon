@@ -184,6 +184,29 @@ class DiscordFlagsTest {
         assertNull(groups.next(SECOND, 0L));
     }
 
+    /** Stuck in a block: the same flags for ten minutes come ever more rarely, another kind as soon as ever. */
+    @Test
+    void theSameFlagsAgainAndAgainComeMoreRarely() {
+        FlagTexts texts = FlagTexts.load();
+        DiscordGroups groups = new DiscordGroups();
+        int messages = 0;
+        for (long s = 0; s < 600L; s++) {
+            Violation v = violation(1, "alfa", CheckType.PHASE_C, "moved 0.1 into the shape of block 1,2,3", 0.1D);
+            groups.add(v, flag(false), texts.of(v), s * SECOND, 0L);
+            DiscordGroups.Message m = groups.next(s * SECOND, 10L * SECOND);
+            if (m != null) {
+                groups.sent(m);
+                messages++;
+            }
+        }
+        assertEquals(5, messages);
+        Violation news = violation(1, "alfa", CheckType.REACH_A, REACH, 0.1D);
+        groups.add(news, flag(false), texts.of(news), 600L * SECOND, 0L);
+        DiscordGroups.Message m = groups.next(600L * SECOND, 10L * SECOND);
+        assertTrue(m.json.contains("**Reach**"), m.json);
+        assertTrue(m.json.contains(" x"), "those that waited are counted: " + m.json);
+    }
+
     private static int embeds(String json) {
         return json.split("\"author\"", -1).length - 1;
     }

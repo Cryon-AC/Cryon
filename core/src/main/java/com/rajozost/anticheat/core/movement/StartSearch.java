@@ -288,7 +288,7 @@ final class StartSearch {
         if (search.bestScore > Margins.LANDED) {
             pastFaces(w, t);
         }
-        if (dig.shared != 0 && search.bestScore > Margins.LANDED) {
+        if (dig.shared != 0 && (search.bestScore > Margins.LANDED || heldAtEdge(t))) {
             sharedBounds(w, t);
         }
     }
@@ -373,19 +373,28 @@ final class StartSearch {
 
     /**
      * 1.8 chests and anvils collide with the bounds of the last one the client ray-traced or rendered ({@link
-     * BlockStates#sharedBounds}): the other variants, one block kind at a time, while nothing landed exactly.
+     * BlockStates#sharedBounds}): the other variants, one block kind at a time, while nothing landed exactly. Each
+     * with a block that is changing there and gone, as the client may have either. All of them for a client that may be
+     * held at the edge of one ({@link #heldAtEdge}).
      */
     private void sharedBounds(BlockStates w, ClientTick t) {
         int touched = dig.shared;
-        for (int g = 0; g < DigView.KINDS && search.bestScore > Margins.LANDED; g++) {
+        double enough = heldAtEdge(t) ? -1.0D : Margins.LANDED;
+        for (int g = 0; g < DigView.KINDS && search.bestScore > enough; g++) {
             if ((touched & 1 << g) == 0) {
                 continue;
             }
             int keep = dig.bounds[g];
-            for (int v = 0; v < DigView.VARIANTS[g] && search.bestScore > Margins.LANDED; v++) {
+            boolean air = dig.air;
+            for (int v = 0; v < DigView.VARIANTS[g] && search.bestScore > enough; v++) {
                 if (v != keep) {
                     dig.bounds[g] = v;
                     searchFlights(w, t);
+                    if (dig.touched > 0 && search.bestScore > enough) {
+                        dig.air = !air;
+                        searchFlights(w, t);
+                        dig.air = air;
+                    }
                 }
             }
             dig.bounds[g] = keep;
@@ -395,6 +404,16 @@ final class StartSearch {
             mixedShared = search.bestScore > Margins.LANDED;
         }
         dig.unpack(chosen.shared);
+        dig.air = chosen.air;
+    }
+
+    /**
+     * True if it sneaked on the ground and went nowhere along an axis: over the edge of one variant any key ends there
+     * and keeps its motion, over that of another none does.
+     */
+    private boolean heldAtEdge(ClientTick t) {
+        return t.exact && t.sneaking && search.start.onGround
+                && (Math.abs(t.x - search.start.x) <= Margins.LANDED || Math.abs(t.z - search.start.z) <= Margins.LANDED);
     }
 
     /** The tick after idle ticks the client may have run since its last packet ({@link ClientTick#ghosts}). */
