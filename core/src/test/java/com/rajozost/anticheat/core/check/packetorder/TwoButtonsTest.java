@@ -254,6 +254,22 @@ class TwoButtonsTest {
         assertEquals(0, c.fails(), c.raised.toString());
     }
 
+    /** A key takes the client to another slot, which ends the use, and an {@code S09} back before it reports that. */
+    @Test
+    void theServersSlotMayHideASwitch() {
+        for (int protocol : new int[]{Protocols.V1_8, Protocols.V1_17, 774}) {
+            Client c = new Client(protocol);
+            c.ctx.clientHeldItemChange(c.t, 0);
+            c.use(ConnectionEvents.USE_CONSUME);
+            c.tick();
+            c.tick();
+            c.ctx.serverHeldItemChange(c.t, 0);
+            c.start(1);
+            c.tick();
+            assertEquals(0, c.fails(), "protocol " + protocol);
+        }
+    }
+
     /** 1.7.10 has neither guard: it places while it breaks and breaks while it eats. */
     @Test
     void aLegacyClientMayUseBothButtons() {

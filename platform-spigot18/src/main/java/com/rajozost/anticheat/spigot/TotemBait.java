@@ -179,7 +179,12 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
         return session.engine().plain(player, ServerEngine.SLOT_OFFHAND, ConnectionEvents.ITEM_TOTEM) == 1;
     }
 
+    /** A module that misses one finds another in the hotbar. */
     private boolean more() {
+        SpareTotems spares = session.check(SpareTotems.class);
+        if (spares != null && spares.hidden()) {
+            return false;
+        }
         for (int slot = 0; slot < HOTBAR; slot++) {
             if (session.engine().heldItemId(player, slot) == ConnectionEvents.ITEM_TOTEM) {
                 return true;

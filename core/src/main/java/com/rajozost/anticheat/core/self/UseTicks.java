@@ -48,6 +48,11 @@ public final class UseTicks {
         use.end(player, fromServer);
     }
 
+    /** An {@code S09}: {@link SureUse#slotSet}. */
+    public void onServerSlot() {
+        use.slotSet();
+    }
+
     public void onServerFlag(PlayerContext player, boolean using) {
         use.flag(player, using);
     }

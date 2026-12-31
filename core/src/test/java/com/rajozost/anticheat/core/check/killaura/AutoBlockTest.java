@@ -390,4 +390,23 @@ class AutoBlockTest {
         tick();
         assertEquals(1, failures(), raised.toString());
     }
+
+    /** An {@code S09} to the slot in hand may take back a switch of the client's own, which ended the block. */
+    @Test
+    void theServersSlotMayHideASwitch() {
+        ctx.clientHeldItemChange(t++, 0);
+        block();
+        tick();
+        ctx.serverHeldItemChange(t++, 0);
+        ctx.serverTransaction(t++, 0, nextTransaction, false);
+        ctx.clientTransaction(t++, 0, nextTransaction--, true);
+        attack();
+        tick();
+        assertEquals(0, failures(), raised.toString());
+        block();
+        tick();
+        attack();
+        tick();
+        assertEquals(1, failures(), raised.toString());
+    }
 }

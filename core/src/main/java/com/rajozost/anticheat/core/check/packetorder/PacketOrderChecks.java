@@ -92,6 +92,11 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     }
 
     @Override
+    public void onServerSlot(PlayerContext player) {
+        buttons.onServerSlot();
+    }
+
+    @Override
     public void onServerUseFlag(PlayerContext player, boolean using) {
         buttons.onServerFlag(player, using);
     }

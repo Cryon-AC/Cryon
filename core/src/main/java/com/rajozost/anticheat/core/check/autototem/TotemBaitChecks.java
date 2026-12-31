@@ -162,6 +162,11 @@ public final class TotemBaitChecks extends CheckFamily
         }
     }
 
+    /** It wants more windows: for those a module needs real totems to refill from. */
+    boolean asking() {
+        return asking;
+    }
+
     // ---- for /ac info and tests ------------------------------------------------------------------------------------
 
     /** Windows that ended with a result. */

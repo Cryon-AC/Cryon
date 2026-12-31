@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
@@ -215,8 +216,10 @@ final class CheckRegistry {
             }
 
             @Override
-            public void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals, AnchorBaitChecks anchors) {
+            public void addBaits(TotemBaitChecks totems, SpareTotemChecks spares, CrystalBaitChecks crystals,
+                                 AnchorBaitChecks anchors) {
                 session.register(totems).setTable(session.register(new TotemBait(session, cfg, watch)));
+                session.register(spares).setTable(session.register(new SpareTotems(session, cfg, watch)));
                 session.register(crystals).setTable(session.register(new CrystalBait(session, cfg, watch)));
                 session.register(anchors).setTable(session.register(new AnchorBait(session, cfg, watch)));
             }
@@ -238,6 +241,7 @@ final class CheckRegistry {
     static void dropModern(Session session) {
         ModernGates gates = gates(session, true);
         session.dropChecks(type -> gates.judges(type == TotemBait.class ? TotemBaitChecks.class
+                : type == SpareTotems.class ? SpareTotemChecks.class
                 : type == CrystalBait.class ? CrystalBaitChecks.class
                 : type == AnchorBait.class ? AnchorBaitChecks.class : type));
         BadPacketsChecks packets = session.check(BadPacketsChecks.class);

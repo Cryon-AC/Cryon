@@ -56,6 +56,10 @@ final class TwoButtonsRule {
         use.onUseEnd(player, fromServer);
     }
 
+    void onServerSlot() {
+        use.onServerSlot();
+    }
+
     void onServerFlag(PlayerContext player, boolean usesItem) {
         use.onServerFlag(player, usesItem);
     }

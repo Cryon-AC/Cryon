@@ -116,7 +116,6 @@ from the sight.
   AnchorAuraA, AutoTotemA, ScaffoldD and I, BadPacketsC, K and U, RefillA and B or InventoryWalkC.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*crystal*` (`docs/SIMULATOR.md`), unit tests `CrystalAuraChecksTest`.
-- Requires more testing.
 
 ## Known false positives
 
@@ -184,7 +183,6 @@ each click.
   free, with a crystal on it, somebody on it or a block above (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `CrystalBaitChecksTest`, `CrystalBaitTest`, `LookalikesTest`.
-- Requires more testing.
 
 ## Known false positives
 
