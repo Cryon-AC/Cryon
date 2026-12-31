@@ -30,6 +30,7 @@ public final class BaitWindows {
     public static final long REST_NANOS = 300_000_000_000L;
 
     private final int fight;
+    private final long fightNanos;
     private final RecentTimes used = new RecentTimes(8);
     private volatile Table table;
 
@@ -48,7 +49,12 @@ public final class BaitWindows {
 
     /** {@code fight}: so many items used within {@link #FIGHT_NANOS} are one. */
     public BaitWindows(int fight) {
+        this(fight, FIGHT_NANOS);
+    }
+
+    public BaitWindows(int fight, long fightNanos) {
         this.fight = fight;
+        this.fightNanos = fightNanos;
     }
 
     /** Without a table (a replay) only the windows it is told of are judged. */
@@ -69,6 +75,11 @@ public final class BaitWindows {
         if (seen == 0L && given != 0 && sequence > after) {
             seen = nanos;
         }
+    }
+
+    /** The items of a window that is not over were written: the client has them before whatever is written next. */
+    public boolean waiting() {
+        return open;
     }
 
     /** The client has the items of a window that is not over. */
@@ -100,7 +111,7 @@ public final class BaitWindows {
         if (table == null) {
             return;
         }
-        boolean fights = used.size() >= fight && nanos - used.get(fight) < FIGHT_NANOS;
+        boolean fights = used.size() >= fight && nanos - used.get(fight) < fightNanos;
         if (rests && nanos - restsUntil >= 0L) {
             rests = false;
         }
@@ -112,9 +123,17 @@ public final class BaitWindows {
             rests = true;
             restsUntil = nanos + REST_NANOS;
         } else {
-            asking = fights || windows > 0 && nanos - used.get(1) < 3L * FIGHT_NANOS;
+            asking = fights || windows > 0 && nanos - used.get(1) < 3L * fightNanos;
         }
         if (asking ? !open : given != 0) {
+            change(nanos);
+        }
+    }
+
+    /** The server's own back, for as long as something else needs them. */
+    public void pause(long nanos) {
+        asking = false;
+        if (given != 0 && table != null) {
             change(nanos);
         }
     }
