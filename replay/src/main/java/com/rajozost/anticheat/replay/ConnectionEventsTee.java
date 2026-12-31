@@ -168,6 +168,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityShield(long nanos, int entityId, boolean up) {
+        first.serverEntityShield(nanos, entityId, up);
+        second.serverEntityShield(nanos, entityId, up);
+    }
+
+    @Override
     public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
         first.serverEntityAttribute(nanos, entityId, attribute, value);
         second.serverEntityAttribute(nanos, entityId, attribute, value);

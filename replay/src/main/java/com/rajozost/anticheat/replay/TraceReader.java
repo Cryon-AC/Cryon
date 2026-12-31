@@ -188,6 +188,9 @@ public final class TraceReader {
             case TraceFormat.SERVER_ENTITY_POSE:
                 sink.serverEntityPose(nanos, in.readInt(), in.readByte());
                 break;
+            case TraceFormat.SERVER_ENTITY_SHIELD:
+                sink.serverEntityShield(nanos, in.readInt(), in.readBoolean());
+                break;
             case TraceFormat.SERVER_ENTITY_ATTRIBUTE:
                 sink.serverEntityAttribute(nanos, in.readInt(), in.readByte(), in.readDouble());
                 break;

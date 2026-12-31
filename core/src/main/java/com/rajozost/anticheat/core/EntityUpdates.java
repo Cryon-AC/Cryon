@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.ObjectTypes;
 import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
+import com.rajozost.anticheat.core.tracking.Shields;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -51,6 +52,8 @@ final class EntityUpdates {
     private final Bodies bodies = new Bodies();
     /** Paintings and item frames. */
     private final Hangings hangings = new Hangings();
+    /** A modern server's: who has a shield up. */
+    private final Shields shields = new Shields();
     private final RidingTracker riding = new RidingTracker();
     private final RemovedEntities removed = new RemovedEntities();
     /** Clicks of a 1.9+ client on entities it was never sent (crystal auras that guess the next entity id). */
@@ -273,6 +276,7 @@ final class EntityUpdates {
         if (gone != null) {
             removed.add(entityId, seq);
             gone.onDestroy(seq);
+            shields.set(entityId, false, seq);
         }
         if (!listeners.crystal.isEmpty()) {
             crystalDestroyed(entityId, seq);
@@ -305,6 +309,7 @@ final class EntityUpdates {
         boats.clear();
         hangings.clear();
         others.clear();
+        shields.clear();
         entities.destroyAll(latency.sentSequence());
         mobs.destroyAll(latency.sentSequence());
         decoys.destroyAll(latency.sentSequence());
@@ -383,6 +388,7 @@ final class EntityUpdates {
     }
 
     private void tickOthers() {
+        shields.tick(latency.ackedSequence());
         bodies.tick(latency.ackedSequence());
         if (decoys.size() > 0) {
             decoys.tick(latency.ackedSequence(), viewerX(), viewerZ());
@@ -488,6 +494,10 @@ final class EntityUpdates {
 
     Hangings hangings() {
         return hangings;
+    }
+
+    Shields shields() {
+        return shields;
     }
 
     RidingTracker riding() {

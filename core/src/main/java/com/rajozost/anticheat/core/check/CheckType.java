@@ -989,6 +989,16 @@ public enum CheckType {
             "Stabbed with a spear sooner after its last attack than the spear takes to charge. The game does not send "
                     + "such a click. Catches auras and macros that click for the player.",
             Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * Takes out another item the same number of ticks after its crosshair is on a raised shield, more often than a hand
+     * does (shield breaker). 1.9+ clients on a modern server.
+     *
+     * <p>KillAuraR: a failure is already evidence of a million to one; the second confirms.
+     */
+    KILLAURA_R("KillAura", "R", "took out another item the same number of ticks after a shield (shield breaker)",
+            "Takes out its axe always the same number of ticks after an opponent raised a shield, more often than a hand "
+                    + "does (shield breaker, modern servers).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",

@@ -27,6 +27,8 @@ final class Crosshair implements Consumer<TrackedPlayer> {
     static final int OFF = 0;
     static final int UNSURE = 1;
     static final int ON = 2;
+    /** {@link #met}: nobody, or one of several. */
+    static final int SEVERAL = Integer.MIN_VALUE;
 
     static final double NEAR = 3.0D;
     /** Players farther away than the reach and this (their width, a branch's radius) are not looked at. */
@@ -44,6 +46,10 @@ final class Crosshair implements Consumer<TrackedPlayer> {
     private final boolean[] boxExact = new boolean[MAX_BOXES];
     /** Per scanned box: the only place that player may have. */
     private final boolean[] boxSure = new boolean[MAX_BOXES];
+    /** Per scanned box: whose it is. */
+    private final int[] boxOf = new int[MAX_BOXES];
+    /** Who the last {@link #at} met for sure, or {@link #SEVERAL}. */
+    private int met = SEVERAL;
     private int boxCount;
     private boolean boxOverflow;
     private final double[] eyes = new double[3];
@@ -161,6 +167,7 @@ final class Crosshair implements Consumer<TrackedPlayer> {
 
     /** Whether this look met a player: {@link #ON} and {@link #OFF} for sure, from the eye of the client's own pose. */
     int at(float yaw, float pitch) {
+        met = SEVERAL;
         if (eye < 0 || boxOverflow || !nearSure) {
             return UNSURE;
         }
@@ -168,13 +175,18 @@ final class Crosshair implements Consumer<TrackedPlayer> {
         int at = OFF;
         for (int i = 0; i < boxCount; i++) {
             if (meets(boxes[i], near)) {
-                if (boxSure[i] && (unsaid == 0.0D || meets(grown.copyFrom(boxes[i]).expand(-2.0D * unsaid), near - unsaid))) {
-                    return ON;
-                }
-                at = UNSURE;
+                met = at == OFF || met == boxOf[i] ? boxOf[i] : SEVERAL;
+                boolean sure = boxSure[i]
+                        && (unsaid == 0.0D || meets(grown.copyFrom(boxes[i]).expand(-2.0D * unsaid), near - unsaid));
+                at = sure || at == ON ? ON : UNSURE;
             }
         }
         return at;
+    }
+
+    /** The only player the last {@link #at} met, or {@link #SEVERAL}. */
+    int met() {
+        return met;
     }
 
     private boolean meets(Aabb box, double reach) {
@@ -236,6 +248,7 @@ final class Crosshair implements Consumer<TrackedPlayer> {
             if (full) {
                 boxOverflow = true;
             } else {
+                boxOf[boxCount] = target.entityId();
                 boxSure[boxCount] = target.branchCount() == 1 && target.branchRadius(b) <= TrackedPlayer.MERGE_DISTANCE;
                 boxExact[boxCount++] = unsaid == 0.0D && target.branchRadius(b) == 0.0D;
             }

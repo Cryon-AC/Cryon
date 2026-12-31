@@ -273,6 +273,13 @@ public interface ConnectionEvents {
     default void serverEntityPose(long nanos, int entityId, int pose) {
     }
 
+    /**
+     * A modern server shows this client that another player lifts a shield, or has it up no more: a transaction follows.
+     * From 2026-12-31.
+     */
+    default void serverEntityShield(long nanos, int entityId, boolean up) {
+    }
+
     /** {@link #serverEntityAttribute}: {@code entity_interaction_range}, how far this client may hit an entity. */
     int ATTRIBUTE_ENTITY_RANGE = 0;
     /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
