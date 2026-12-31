@@ -285,6 +285,25 @@ class ChestStealerChecksTest {
         assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
     }
 
+    /** A lost segment held the answer back: the click 130 ms after the window seems to come 65 ms after it. */
+    @Test
+    void aLateAnswerDoesNotMakeTheHandFaster() {
+        for (int i = 0; i < 5; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            t += 65 * MS;
+            answer();
+            tick();
+            t += 15 * MS;
+            shift(0);
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_A), raised.toString());
+    }
+
     private void shift(int slot, int item) {
         ctx.clientClickedItem(t, item);
         shift(slot);
