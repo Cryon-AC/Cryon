@@ -40,7 +40,7 @@ import java.util.UUID;
  *
  * <p>A player without a drawn bow costs a volatile read a tick.
  */
-final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
+final class ArrowPathBlocker implements PlayerContext.ItemUseListener, PlayerContext.TickListener {
 
     private static final double TICK_NANOS = 50_000_000D;
     /** Blocks a tick a player may come to run at within a round trip: more than sprint-jumping. */
@@ -49,6 +49,8 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
     private static final double FARTHEST = 14D;
     private static final byte ARROW = 60;
     private static final int LONGEST_PAUSE = 60;
+    /** The cube goes this many ticks before an arrow comes, and a round trip more. */
+    private static final int AHEAD = 12;
     /** 1.8's metadata: the invisible flag, silent, and a slime's size. */
     private static final List<EntityData<?>> UNSEEN = Arrays.asList(
             new EntityData<>(0, EntityDataTypes.BYTE, (byte) 0x20), new EntityData<>(4, EntityDataTypes.BYTE, (byte) 1),
@@ -66,6 +68,7 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
     private boolean on;
     private boolean shown;
     private int pause;
+    private long acked;
     private boolean moved;
     private double lastX;
     private double lastY;
@@ -93,6 +96,13 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
         // It most likely goes on, and a cube too many is in nobody's way.
     }
 
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        if (!player.skipsTicks()) {
+            arrows.tick(player.latency().ackedSequence());
+        }
+    }
+
     /** Main thread, once a tick, before {@link #begin}. {@link Pinger} asks {@link WatchOnly} first. */
     void check() {
         if (!drawing) {
@@ -108,15 +118,23 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
 
     /** Network thread, right before the transaction that begins a server tick; {@code on}: the setting. */
     void begin(boolean on) {
+        if (on && !this.on) {
+            pause = LONGEST_PAUSE; // the arrows already in the air were not followed
+            arrows.clear();
+        }
         this.on = on;
         if (pause > 0) {
             pause--;
         }
-        arrows.tick();
+        PlayerContext player = session.context();
+        long answered = player.latency().ackedSequence();
+        if (player.skipsTicks() && answered != acked) {
+            arrows.tick(answered); // it does not tell of every tick, but it runs
+        }
+        acked = answered;
         if (!drawing) {
             return;
         }
-        PlayerContext player = session.context();
         SelfState self = player.self();
         double speed = moved ? length(self.x() - lastX, self.y() - lastY, self.z() - lastZ) : FARTHEST;
         moved = self.hasPosition() && self.hasLook();
@@ -131,7 +149,7 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
         }
         double eye = self.y() + (self.sneaking() ? Protocols.sneakEyeHeight(player.protocol()) : SelfState.EYE_HEIGHT);
         if (shown && cube.holds(self.x(), eye, self.z(), self.yaw(), self.pitch(), need)) {
-            if (arrows.meet(cube)) {
+            if (inAnArrowsWay()) {
                 hide();
             }
             return;
@@ -139,7 +157,7 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
         // Anew instead of a teleport, which the client would slide through the blocks between.
         hide();
         cube.place(self.x(), eye, self.z(), self.yaw(), self.pitch(), need);
-        if (!arrows.meet(cube)) {
+        if (!inAnArrowsWay()) {
             show();
         }
     }
@@ -176,12 +194,16 @@ final class ArrowPathBlocker implements PlayerContext.ItemUseListener {
             return;
         }
         boolean speed = buf.getInt(at + 15) > 0;
-        arrows.add(buf.getInt(at + 1) / 32D, buf.getInt(at + 5) / 32D, buf.getInt(at + 9) / 32D,
+        arrows.add(session.context().latency().sentSequence(), buf.getInt(at + 1) / 32D, buf.getInt(at + 5) / 32D, buf.getInt(at + 9) / 32D,
                 speed ? buf.getShort(at + 19) / 8000D : 0D, speed ? buf.getShort(at + 21) / 8000D : 0D,
                 speed ? buf.getShort(at + 23) / 8000D : 0D);
-        if (shown && arrows.meet(cube)) {
+        if (shown && inAnArrowsWay()) {
             hide();
         }
+    }
+
+    private boolean inAnArrowsWay() {
+        return arrows.meet(cube, AHEAD + (int) Math.min(LONGEST_PAUSE, later(System.nanoTime())));
     }
 
     private static double length(double x, double y, double z) {

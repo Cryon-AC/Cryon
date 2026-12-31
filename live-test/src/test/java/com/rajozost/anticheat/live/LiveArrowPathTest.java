@@ -24,6 +24,8 @@ class LiveArrowPathTest {
 
     private static final int WATCH_SECONDS = 8;
     private static final int SECONDS = 40;
+    /** It lets the arrows that were in the air before it was on land first. */
+    private static final int START_SECONDS = 4;
     private static final int ARROW = 60;
     private static final int MAGMA_CUBE = 62;
 
@@ -134,6 +136,9 @@ class LiveArrowPathTest {
         Path java = Paths.get(System.getProperty("live.java",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         List<Watcher> bots = Arrays.asList(new Watcher("ArcherOne", 1L), new Watcher("ArcherTwo", 2L));
+        // Its game stands still now and then: arrow and cube reach it at once, the arrow not yet flown.
+        bots.get(1).hitchPerSecond = 1.0D;
+        bots.get(1).hitchMaxMs = 500;
         Bot bystander = new Bot("Bystander", 3L, new Dummy());
         try (TestServer server = new TestServer(dir.resolve("server-arrowpath"), cache, java,
                 Paths.get(System.getProperty("live.plugin")))) {
@@ -146,7 +151,8 @@ class LiveArrowPathTest {
                 bot.connect("127.0.0.1", server.port);
                 await(bot.name + " joins", () -> bot.spawned);
                 server.command("effect " + bot.name + " resistance 1000000 255 true");
-                server.command("give " + bot.name + " bow 1 0 {ench:[{id:51,lvl:1},{id:34,lvl:3}]}");
+                // No shot wears the bow: its new stack, read late, would end the next draw.
+                server.command("give " + bot.name + " bow 1 0 {Unbreakable:1b,ench:[{id:51,lvl:1}]}");
                 server.command("give " + bot.name + " arrow 64");
                 server.command("cryon trace " + bot.name); // for whoever reads why the test failed
             }
@@ -158,9 +164,13 @@ class LiveArrowPathTest {
             for (Watcher bot : bots) {
                 assertTrue(bot.ownArrows > 0, bot + " in watch-only mode");
                 assertEquals(0, bot.cubes, bot + " in watch-only mode");
-                bot.drawnTicks = 0;
             }
             server.command("cryon watch off");
+            Thread.sleep(START_SECONDS * 1000L);
+            for (Watcher bot : bots) {
+                bot.drawnTicks = 0;
+                bot.coveredTicks = 0;
+            }
             Thread.sleep(SECONDS * 1000L);
             bots.forEach(b -> b.go = false);
             Thread.sleep(1_500);
@@ -171,7 +181,7 @@ class LiveArrowPathTest {
             bots.forEach(System.out::println);
             Violations log = Violations.read(server.dataFolder().resolve("violations.log"));
             for (Watcher bot : bots) {
-                assertTrue(bot.coveredTicks > bot.drawnTicks * 0.4D, bot.toString());
+                assertTrue(bot.coveredTicks > bot.drawnTicks * (bot.hitchPerSecond > 0.0D ? 0.25D : 0.4D), bot.toString());
                 assertEquals(0, bot.bounced, bot.toString());
                 assertTrue(bot.nearest > 4.6D, bot.toString());
                 assertTrue(bot.ownArrows >= bot.archer.shots - 2, bot.toString());

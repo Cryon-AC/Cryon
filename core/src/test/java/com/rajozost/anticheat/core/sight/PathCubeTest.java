@@ -35,24 +35,28 @@ class PathCubeTest {
         PathCube cube = new PathCube();
         cube.place(0D, 65.6D, 0D, 0D, 0D, 7D); // 8 to 12 blocks ahead
         ArrowFlights arrows = new ArrowFlights();
-        assertFalse(arrows.meet(cube));
-        arrows.add(0D, 65.5D, 0D, 0D, 0D, 3D);
-        assertTrue(arrows.meet(cube));
+        assertFalse(arrows.meet(cube, 12));
+        arrows.add(5L, 0D, 65.5D, 0D, 0D, 0D, 3D);
+        assertTrue(arrows.meet(cube, 12));
+        for (int i = 0; i < 30; i++) {
+            arrows.tick(5L);
+        }
+        assertTrue(arrows.meet(cube, 12), "the client may not have read it yet");
         int ticks = 0;
-        while (arrows.meet(cube)) {
-            arrows.tick();
+        while (arrows.meet(cube, 12)) {
+            arrows.tick(6L);
             ticks++;
         }
-        assertTrue(ticks >= 5 && ticks <= 9, "past after " + ticks);
-        arrows.add(20D, 65.5D, 0D, 0D, 0D, 3D);
-        assertFalse(arrows.meet(cube), "beside it");
+        assertTrue(ticks >= 4 && ticks <= 6, "past after " + ticks);
+        arrows.add(5L, 20D, 65.5D, 0D, 0D, 0D, 3D);
+        assertFalse(arrows.meet(cube, 12), "beside it");
         for (int i = 0; i < 100; i++) {
-            arrows.add(0D, 65.5D, 30D, 0D, 0.2D, -3D);
+            arrows.add(5L, 0D, 65.5D, 30D, 0D, 0.2D, -3D);
         }
-        assertTrue(arrows.meet(cube));
+        assertTrue(arrows.meet(cube, 12));
         for (int i = 0; i < 60; i++) {
-            arrows.tick();
+            arrows.tick(6L);
         }
-        assertFalse(arrows.meet(cube));
+        assertFalse(arrows.meet(cube, 12));
     }
 }
