@@ -62,7 +62,10 @@ public interface ConnectionEvents {
     int USE_BOW = 2;
     /** Food the player can eat, a drinkable potion or milk: used for 32 ticks, until the server says it finished. */
     int USE_CONSUME = 3;
-    /** Food at a hunger level where client and server may disagree whether it can be eaten. */
+    /**
+     * Food at a hunger level where client and server may disagree whether it can be eaten, and a brush, whose use the
+     * client may end without a word.
+     */
     int USE_UNCLEAR = 4;
     /**
      * Modern servers (from 2026-12-30): used until released or done, with the slowdown of any use, if the client starts

@@ -33,6 +33,8 @@ final class ModernItems {
      * loaded crossbow, a shield on cooldown, a riptide trident out of the water).
      */
     private static final byte HELD = 4;
+    /** Its client ends the use by itself, and tells nobody, when it no longer looks at a block ({@code onUseTick}). */
+    private static final byte BRUSH = 5;
 
     /** {@code FoodData.needsFood} is true below 20; at 19 the client may not yet know the server's level. */
     private static final int SURELY_HUNGRY = 18;
@@ -86,8 +88,9 @@ final class ModernItems {
             case "shield":
             case "spyglass":
             case "goat_horn":
-            case "brush":
                 return HELD;
+            case "brush":
+                return BRUSH;
             default:
                 return name.endsWith("_spear") || name.endsWith("bundle") ? HELD : type.isEdible() ? FOOD : NONE;
         }
@@ -202,7 +205,8 @@ final class ModernItems {
             if (pace != UseComponents.NOT_OWN) {
                 return pace;
             }
-            switch (UseComponents.ownUse(own) ? HELD : USES[item.getType().ordinal()]) {
+            byte use = USES[item.getType().ordinal()];
+            switch (use != BRUSH && UseComponents.ownUse(own) ? HELD : use) {
                 case BOW:
                     return player.getGameMode() == GameMode.CREATIVE || hasArrow(inventory)
                             ? ConnectionEvents.USE_BOW : ConnectionEvents.USE_NONE;
@@ -216,6 +220,8 @@ final class ModernItems {
                             : ConnectionEvents.USE_NONE;
                 case HELD:
                     return ConnectionEvents.USE_HELD;
+                case BRUSH:
+                    return ConnectionEvents.USE_UNCLEAR;
                 default:
                     return ConnectionEvents.USE_NONE;
             }
