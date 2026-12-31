@@ -559,6 +559,10 @@ final class ContextListeners {
         each(dig, l -> l.onBlockBait(player, action, x, y, z, nanos));
     }
 
+    void onOreBait(int action, int place, int x, int y, int z, long nanos) {
+        each(dig, l -> l.onOreBait(player, action, place, x, y, z, nanos));
+    }
+
     void onDecoy(int action, int decoyId, int realId, int value, long nanos) {
         each(decoy, l -> l.onDecoy(player, action, decoyId, realId, value, nanos));
     }

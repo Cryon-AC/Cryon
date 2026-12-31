@@ -46,6 +46,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
     private MineBaitService mineBaits;
+    private OreBaitService oreBaits;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
     private ServerEngine engine;
     private String refusal;
@@ -314,6 +315,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
+        oreBaits = new OreBaitService(this, sessions, checks);
+        oreBaits.start();
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
         listenOnEveryServer(fishBaits);
         tcpProbe = new TcpQueueProbe(this, sessions);
@@ -483,6 +486,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (mineBaits != null) {
             mineBaits.stop();
+        }
+        if (oreBaits != null) {
+            oreBaits.stop();
         }
         if (walls != null) {
             walls.stop();

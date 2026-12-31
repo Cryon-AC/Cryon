@@ -48,7 +48,8 @@ public enum Check {
     SCAFFOLD("Scaffold", "Places blocks it cannot see, reach or place that fast (Scaffold, Tower,"
             + " FastPlace).", "Scaffold", "FastPlace"),
     BLOCKBREAK("BlockBreak", "Digs or uses blocks too fast, too many at once, through walls or as a bot (FastBreak,"
-            + " Nuker, AutoTool, AutoMine).", "FastBreak", "Nuker", "Interact", "AutoTool", "AutoMine"),
+            + " Nuker, AutoTool, AutoMine), or finds ores nobody can see (XRay).", "FastBreak", "Nuker", "Interact",
+            "AutoTool", "AutoMine", "XRay"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
             + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoTotem"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",

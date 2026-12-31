@@ -444,6 +444,9 @@ public final class TraceReader {
                 sink.serverBlockBait(nanos, in.readByte(), in.readInt(), in.readShort(), in.readInt(),
                         in.readUnsignedShort());
                 break;
+            case TraceFormat.SERVER_ORE_BAIT:
+                sink.serverOreBait(nanos, in.readByte(), in.readByte(), in.readInt(), in.readShort(), in.readInt());
+                break;
             case TraceFormat.SERVER_SLOT_KNOCKBACK:
                 sink.serverSlotKnockback(nanos, in.readByte());
                 break;

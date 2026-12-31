@@ -507,6 +507,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         listeners.onBlockBait(action, x, y, z, nanos);
     }
 
+    @Override
+    public void serverOreBait(long nanos, int action, int place, int x, int y, int z) {
+        listeners.onOreBait(action, place, x, y, z, nanos);
+    }
+
     /**
      * The client's packets may come without the movement packets that end their ticks (a 1.9+ player that the server
      * killed a while ago), so nothing that counts per tick can judge them. They do nothing on the server.
