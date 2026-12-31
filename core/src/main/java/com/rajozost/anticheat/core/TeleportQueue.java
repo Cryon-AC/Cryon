@@ -531,7 +531,7 @@ final class TeleportQueue {
      * rotation its last tick reported (a tick sends one only when it turned since), before the transaction written
      * after that teleport: the real answer to it, late. The C06 matched before was the client's
      * first tick after the answer to an earlier teleport to the same place (the S08 zeroed the motion, so that tick
-     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; replay #26 on mc-test). An axis
+     * does not move, and the handler's C06 left lastReportedPos behind, so it is sent; seen on a test server). An axis
      * the S08 leaves alone (a setback) keeps what the client last reported, however it turned since that tick. One that
      * moved nobody ({@code /tp ~ ~ ~}) is answered from where the client is by then: no tick sends the place and the
      * rotation it sent before.

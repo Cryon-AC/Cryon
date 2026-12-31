@@ -106,7 +106,7 @@ final class TimingScenarios {
 
     /**
      * A minute of jumping and hitting on a 40 ms line with 15 ms of jitter: ticks run at {@code airSpeed} on the way
-     * down, and at double speed on the ground until the client has caught up, for at most 250 ms (Slinky's Timer mode).
+     * down, and at double speed on the ground until the client has caught up, for at most 250 ms (Timer mode).
      */
     static void slowFalls(ConnectionEvents out, long seed, double airSpeed) {
         Random random = new Random(seed);

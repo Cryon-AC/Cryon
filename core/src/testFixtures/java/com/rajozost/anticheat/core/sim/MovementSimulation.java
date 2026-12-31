@@ -73,7 +73,7 @@ public final class MovementSimulation {
         SPIDER,
         /** Keeps sprinting with 6 or less food after a double jump took the flight away (a hub's NoHunger/Sprint). */
         HUNGRY_SPRINT,
-        /** Turns the sprint off for 1-3 ticks now and then with W held, then on again (Slinky's Sprint Reset NoStop). */
+        /** Turns the sprint off for 1-3 ticks now and then with W held, then on again (Sprint Reset NoStop). */
         NO_STOP
     }
 
@@ -117,7 +117,7 @@ public final class MovementSimulation {
     /** Knockbacks the client cut. */
     public int knockbacksCut;
     /**
-     * Velocity cheat, delayed (Vape "Ticks", Drip "Delay", hurt-time modes): the knockback tick takes the whole
+     * Velocity cheat, delayed (tick, delay and hurt-time modes): the knockback tick takes the whole
      * knockback, and the share above is taken off the motion at the start of the tick this many ticks after it (0: in
      * the knockback tick, as the packet arrives), for {@link #velocityCutTicks} ticks in a row; the vertical share only
      * while the motion still rises.

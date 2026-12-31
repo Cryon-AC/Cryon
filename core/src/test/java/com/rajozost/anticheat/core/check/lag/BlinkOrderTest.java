@@ -107,7 +107,7 @@ class BlinkOrderTest {
         }
     }
 
-    /** Vape: the keep-alives pass, and the transactions wait with the ticks. */
+    /** The keep-alives pass, and the transactions wait with the ticks. */
     @Test
     void aBlinkOfFourTicksIsProvenByAKeepAlive() {
         for (int pingMs : new int[]{20, 70}) {

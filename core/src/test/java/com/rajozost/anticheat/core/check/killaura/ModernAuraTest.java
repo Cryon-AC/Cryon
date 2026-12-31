@@ -413,7 +413,7 @@ class ModernAuraTest {
     }
 
     /**
-     * A bounded random delay of 1-3 ticks (the shape of a Vape-style clicker) from a 1.12.2 client that stands still
+     * A bounded random delay of 1-3 ticks (the shape of a common clicker) from a 1.12.2 client that stands still
      * for a tick every 10 s: after each skipped tick the next second's spans may each hold it, but all together they
      * hold one, so the intervals there are known to a tick and AutoClickerH judges the blocks they fit in.
      */

@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TimerTraceTest {
 
     private static final String[] TRACES = {"legit-pvp-a-01.actrace", "legit-pvp-b-01.actrace",
-            "reach-vape-3.25.actrace", "killaura-vape-360.actrace"};
+            "reach-cheat-01.actrace", "killaura-cheat-01.actrace"};
     private static final double CHEAT_FROM_SECONDS = 10;
 
     @Test
@@ -49,7 +49,7 @@ class TimerTraceTest {
     }
 
     /**
-     * Join on a 10 TPS server (mc-test, 2026-11-28): the first transaction round trips are 2-4 s for seconds while the
+     * Join on a 10 TPS server (2026-11-28): the first transaction round trips are 2-4 s for seconds while the
      * ticks arrive in bursts. Half of that first round trip is no proof of uplink delay.
      */
     @Test

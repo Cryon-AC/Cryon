@@ -59,7 +59,7 @@ class AutoToolChecksTest {
 
     @Test
     void humanSwitchesBeforeTheClick() {
-        // The owner's fastbreak-legit-slotswitch: the switch 0, 1, 0, 1 ticks before the click, never twice in a row at 0.
+        // fastbreak-legit-slotswitch: the switch 0, 1, 0, 1 ticks before the click, never twice in a row at 0.
         int[] gaps = {0, 1, 0, 1, 0, 2, 0, 1, 3, 0, 1, 0, 2, 0, 1};
         for (int g : gaps) {
             dig(g, PICKAXE);

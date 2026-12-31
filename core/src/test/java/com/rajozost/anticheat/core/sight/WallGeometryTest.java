@@ -318,7 +318,7 @@ class WallGeometryTest {
 
     @Test
     void lineOfSightPastAWallCornerIsProvenWithADeepPlane() {
-        // The owner's test wall (2026-10-26): stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. The
+        // A test wall: stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. The
         // attacker looks past the wall's west corner; the lines that pass just outside the corner enter it through
         // its west face, and the target's grown box reaches 0.09 into the wall's layer.
         fill(-26, 60, -1, -24, 62, -1);

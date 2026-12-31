@@ -35,7 +35,7 @@ Press times in ms; the client sends them at its next tick.
 | Bounce | a second press 15-40 ms after the first (two presses in one tick) | `doubleShare` |
 | Fatigue | the mean grows by `fatiguePer10s` per 10 s of clicking, recovers with 8 s while not clicking, and stops at `fatigueMax`: the most it grew while the fitted model clicked through the trace's own series, so longer sessions are not extrapolated | `fatiguePer10s`, `fatigueMax` |
 
-Nobody knows whether an autoclicker was on in `keepsprint-slinky-trace6` (2026-12-26): its clicks still fill the fights of
+Nobody knows whether an autoclicker was on in `legit-sprint-held-01` (2026-12-26): its clicks still fill the fights of
 the simulator, but prove nothing for or against an AutoClicker check (`HumanClicks.UNKNOWN`).
 
 `legit-drop4-alfa` is left out: its slow clicks come in fast pairs (a third of its intervals 0-2 ticks, the rest
@@ -74,7 +74,7 @@ finite fit over at least half the player's ticks, or the comparison fails rather
 | AimM's fit, share minus momentum (mean of 8 replays / player; 100+ ticks) | -0.65 to -0.04 / -0.53 to 0.00, within 0.15 plus twice the replays' spread | |
 
 Limits per trace: KS at most 0.25 plus `1.2 sqrt(2/n)`, mean of the four at most 0.13 plus the same. The loosest:
-`keepsprint-slinky-trace6` (yaw error KS 0.26 on 293 ticks; its replays reach 71 of the player's 142 AimM ticks,
+`legit-sprint-held-01` (yaw error KS 0.26 on 293 ticks; its replays reach 71 of the player's 142 AimM ticks,
 just the half required), the rest share of the lag-test players (model 0.01-0.03
 against 0.08-0.10) and `legit-drop4-alfa`'s AimM fit (-0.35 against 0.00: this player closes more of the error per
 tick than any hand the model makes while keeping its distributions).
@@ -135,7 +135,7 @@ A hand keeps its crosshair on the opponent 40 % of the fight time here (it hits 
   strafe: slower than in the fights the hands were fitted on.
 - Against an opponent who strafes hard the hands lose momentum that players keep (`docs/checks/aim.md`, AimM): a failure
   of AimM there is no evidence against its limit.
-- Short traces fit loosest: `keepsprint-slinky-trace6` (293 fight ticks) and `legit-highping-200ms-25min` (69 ticks
+- Short traces fit loosest: `legit-sprint-held-01` (293 fight ticks) and `legit-highping-200ms-25min` (69 ticks
   for AimM's fit).
 - Seven clickers and fourteen hands from a handful of players; more legit traces (`/cryon trace`, any skill) widen it.
   Refit: `./gradlew :replay:test --tests '*HumanFitTool*' -Dhumanfit=all` (or trace names; `-Dhumanfit.refine=true`

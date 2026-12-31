@@ -170,7 +170,7 @@ bound.
 
 ## Traces
 
-Bravo1, 2026-10-25, ~15 ms, FastMine (corpus, `fastbreak-*`):
+~15 ms, FastMine (corpus, `fastbreak-cheat-*`):
 
 | Trace | Setting | Tool / block | Breaks judged | Failed | Ticks (vanilla) |
 |---|---|---|---|---|---|

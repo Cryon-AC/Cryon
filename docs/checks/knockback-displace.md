@@ -15,7 +15,7 @@ and `TickListener`.
 
 `EntityHuman.attack` pushes the target along the attacker's yaw for every knockback level (sprinting counts as one):
 `-sin(yaw) * level * 0.5, 0.1, cos(yaw) * level * 0.5`. The server takes that yaw from the last flying packet before
-the `C02`. Knockback Displace (Slinky: Right, Left, Random, Strafe, Strafe inverted; Cooldown 0-1000 ms; Angle
+the `C02`. Knockback Displace (to a side, at random or with the strafe keys; Angle
 45-180) sends a yaw turned by the angle just before the hit and the real yaw after it, so the hit still lands where the
 player looks while the target flies sideways.
 
@@ -37,7 +37,7 @@ tick here). Every other evaluated hit on a player passes.
 
 ## KnockbackDisplaceB: a held flick
 
-Vape v4 HitFlick (Angle 0-360, Flick delay 0-2000 ms, Randomize offset, Strafe invert, Blink) does not flick in the
+HitFlick does not flick in the
 hit's tick: it turns the yaw 2-3 ticks before the hit (with a sprint reset in between), holds it and returns in the
 hit's tick. KnockbackDisplaceA compares with the tick before, which already has the turned yaw, so it never fired.
 
@@ -59,7 +59,7 @@ margin 38 degrees. With cooldown 1000 ms and 10 hits/s about every 10th hit is d
 |--------|-------------|------------------------|----------------------------------|
 | 13 legit corpus traces (16-340 ms, Clumsy) | 4,459 | 37.7 deg | 37.7 deg (Clumsy Lag 150) |
 | all corpus traces | 14,066 | 56.2 deg (ray hit) | 37.7 deg |
-| velocity traces 2026-10-22 | 7,879 | 3.8 deg | 1.8 deg |
+| velocity traces | 7,879 | 3.8 deg | 1.8 deg |
 
 The one legit flick of 37.7 deg away and 44.6 deg back (net 6.9) is why `margin` is 38 (strict default, 2026-10-25;
 was 40). The same day the return share went from 1/2 to 3/4 and the longest hold from 10 to 5 ticks (see below): the legit
@@ -69,14 +69,14 @@ Synthetic (`KnockbackDisplaceChecksTest`, target 2 blocks ahead): angles 45, 60,
 hit; 70 deg on every 4th hit is confirmed; vanilla aiming jitter, a fast 60 deg/tick turn onto the target and a 35 deg
 flick pass.
 
-Vape v4 HitFlick (Bravo1, 2026-10-25, corpus), failures / confirmed:
+HitFlick (corpus), failures / confirmed:
 
 | Trace | Hits | Largest flick | KnockbackDisplaceA | KnockbackDisplaceB |
 |-------|-----:|--------------:|-------------------:|-------------------:|
-| hitflick-vape-angle90 | 39 | 86.1 deg | 0 / 0 | 34 / 33 |
-| hitflick-vape-angle90-delay200 | 38 | 88.0 deg | 0 / 0 | 37 / 36 |
-| hitflick-vape-angle90-blink | 65 | 86.3 deg | 0 / 0 | 50 / 49 |
-| hitflick-vape-angle180 | 43 | 177.2 deg | 0 / 0 | 28 / 27 |
+| hitflick-cheat-01 | 39 | 86.1 deg | 0 / 0 | 34 / 33 |
+| hitflick-cheat-02 | 38 | 88.0 deg | 0 / 0 | 37 / 36 |
+| hitflick-cheat-03 | 65 | 86.3 deg | 0 / 0 | 50 / 49 |
+| hitflick-cheat-04 | 43 | 177.2 deg | 0 / 0 | 28 / 27 |
 
 KnockbackDisplaceB has 0 failures on every legit trace in the corpus and in `/mnt/project-files/traces`.
 
@@ -85,8 +85,8 @@ KnockbackDisplaceB has 0 failures on every legit trace in the corpus and in `/mn
 A legit player can do the same by hand: look away, then snap onto the target and click within one tick. The 1.8.9
 client picks the target from the crosshair of the current frame, while the server knocks back along the yaw of the last
 flying packet. delta002 doing this on purpose (`legit-hitflick-delta002`, 15 judged hits) failed KnockbackDisplaceB 4
-times with the yaw held away 6, 8, 6 and 6 ticks (55-89 deg). Vape holds 2-5 ticks (2-3 almost always, 5 at most in
-159 failed hits), so the longest hold is now 5 ticks: 0 failures on that trace, the Vape traces unchanged.
+times with the yaw held away 6, 8, 6 and 6 ticks (55-89 deg). HitFlick holds 2-5 ticks (2-3 almost always, 5 at most in
+159 failed hits), so the longest hold is now 5 ticks: 0 failures on that trace, the cheat traces unchanged.
 
 ## Log only by default (2026-10-30)
 
@@ -113,7 +113,7 @@ to the real yaw, so the jump away and/or the jump back are not whole steps:
 | Traces | Turns of 20+ deg in one tick | Off the steps (residual > 0.0015 deg) | Largest residual |
 |--------|----------------------------:|--------------------------------------:|-----------------:|
 | 14 legit traces (corpus `legit/`, suspects, velocity legit, keepsprint legit) | 1,300+ | 0 | 0.0015 deg at yaw 4,600 (float rounding, 3 ulps) |
-| Vape HitFlick angle 90 / delay200 / blink / 180 | 527 | 363 | 0.021 deg (half a step) |
+| hitflick-cheat-01 to -04 | 527 | 363 | 0.021 deg (half a step) |
 
 Bypass: a client that rounds its angle to the player's mouse step ("GCD fix") passes C. Then only A/B's statistics
 are left.
@@ -136,10 +136,10 @@ defaults threshold 2.5, decay 0.05, margin 15. Alerts on, mitigate on, ban-vl 0 
 
 | Trace | Hits | KnockbackDisplaceB | KnockbackDisplaceC |
 |-------|-----:|-------------------:|-------------------:|
-| hitflick-vape-angle90 | 39 | 34 / 33 | 29 / 28 |
-| hitflick-vape-angle90-delay200 | 38 | 37 / 36 | 36 / 35 |
-| hitflick-vape-angle90-blink | 65 | 51 / 50 | 16 / 15 |
-| hitflick-vape-angle180 | 43 | 29 / 28 | 25 / 24 |
+| hitflick-cheat-01 | 39 | 34 / 33 | 29 / 28 |
+| hitflick-cheat-02 | 38 | 37 / 36 | 36 / 35 |
+| hitflick-cheat-03 | 65 | 51 / 50 | 16 / 15 |
+| hitflick-cheat-04 | 43 | 29 / 28 | 25 / 24 |
 
 0 failures on every other trace in the corpus and `/mnt/project-files/traces` (132 traces, legit hitflick delta002
 and 200-340 ms Clumsy lag included). Synthetic (`KnockbackDisplaceChecksTest`, 50 % sensitivity): 88 deg added and
@@ -150,7 +150,7 @@ held 2 ticks fails all 30 hits; the same flick made with the mouse fails B but p
 The false flags on the server came from legit hitflicks, which only A and B judge. A hand turns by whole mouse steps:
 on all 178 traces (corpus + archive, ping up to 340 ms, loss) the float of every turn lies within 14 ulps of one
 frame of whole steps, under C's tolerance (16 ulps plus the fit error, at least 0.001 deg).
-The simulator (251 traces and patterns, 62 legit) has C flags only on the four Vape HitFlick traces. Alerts on,
+The simulator (251 traces and patterns, 62 legit) has C flags only on the four HitFlick traces. Alerts on,
 mitigate on, ban-vl 0.
 
 ### The learnt step's own rounding (2026-12-22)
@@ -159,7 +159,7 @@ Simulated hands at a sensitivity under about 50 % failed C on 1.8.9, 1.12.2 and 
 frame per tick, 405 at seven). Slow calm turns of the same few counts all round the same way, so the learnt step was off
 by more than its scatter showed, and a flick there is a thousand counts and more. The step's error now includes the most
 the calm turns' rounding can have moved it (half an ulp per count, up to 50 frames a tick). 15 runs of 6,000 hands (five
-releases at 1, 7 and 30 frames per tick, any sensitivity, yaws up to 5,400): 0 failures. The four Vape HitFlick traces
+releases at 1, 7 and 30 frames per tick, any sensitivity, yaws up to 5,400): 0 failures. The four HitFlick traces
 keep their flags.
 
 ### Known false-positive risks
@@ -174,7 +174,7 @@ keep their flags.
 
 ## Still needed
 
-Slinky Knockback Displace traces per direction and angle; Vape HitFlick with Randomize offset, Strafe invert and
+Knockback Displace traces per direction and angle; HitFlick with a random offset, the strafe turned and
 Angle 270.
 
 ## 1.9+ clients (2026-12-22)

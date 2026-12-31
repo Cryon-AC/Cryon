@@ -24,7 +24,7 @@ switch in a row). No mitigation, ban-vl 0: alerts and log only. O(1) per packet.
 
 The strict margin (2) is what the corpus allows, but it rests on only 33 switched digs. **Known false-positive risk:**
 a player who presses the number key and clicks within the same 50 ms twice in a row (fast switching between stone,
-dirt and wood). Wanted: a legit mining trace with quick tool switches, and AutoTool cheat traces (Vape/Raven, with
+dirt and wood). Wanted: a legit mining trace with quick tool switches, and AutoTool cheat traces (with
 and without "switch back"). Raise `margin` if a legit trace fails.
 
 ## One tick late (2026-12-22, #225)
