@@ -183,8 +183,11 @@ public final class AutomationSimulation {
         AUTOBLOCK_TICK,
         /** Packet miner: a dig START and FINISH in one tick, without the arm swing. */
         DIG_NO_SWING,
-        /** BedNuker: breaks a block on its own while the player's right button places two others. */
-        BREAKER_AND_PLACE,
+        /**
+         * No cheat: a 1.8.9 player with an old animations mod, which lifts the guard in {@code rightClickMouse}. It places
+         * two blocks, or blocks with its sword, while it breaks one; during the block the mod only shows the arm.
+         */
+        OLD_ANIMATIONS,
         /** MultiTask: breaks a block during a sword block. */
         BREAKER_AND_BLOCK,
         /** KillAura and Scaffold together: an attack and a block click in the same tick. */
@@ -999,7 +1002,7 @@ public final class AutomationSimulation {
             case UP_BLOCK_DIG:
                 sink.clientRawFields(nanos, ConnectionEvents.RAW_DIG, (int) p.a, 2, 63, 0, 1);
                 sink.clientDigging(nanos, (int) p.a);
-                if (cfg.module == Module.AUTOTOOL || cfg.module == Module.BREAKER_AND_PLACE
+                if (cfg.module == Module.AUTOTOOL || cfg.module == Module.OLD_ANIMATIONS
                         || cfg.module == Module.BREAKER_AND_BLOCK) {
                     sink.digTarget(nanos, 2, 63, 0, 1, 257, 0); // stone, iron pickaxe
                 }
@@ -2117,28 +2120,44 @@ public final class AutomationSimulation {
         }
     }
 
-    /** The Disabler modes: their packets at the start of every tick (the module's pre-motion event). */
-    /** Eight ticks of digging in every 20, with the right button used in the middle of it or held down from before. */
-    private void breakerAndRightClick(long t) {
-        boolean places = cfg.module == Module.BREAKER_AND_PLACE;
+    /** Eight ticks of digging in every 20, during a sword block held from before. */
+    private void breakerAndBlock(long t) {
         int at = (int) (tick % 20);
-        if (at == 0 && !places) {
+        if (at == 0) {
             out(t, UP_SWORD_BLOCK, 0, 0, 0);
         }
-        if (at >= 4 && at <= 12) {
+        breaks(t, at, false);
+        if (at == 14) {
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+        }
+    }
+
+    /** The same block, with two others placed in the middle of it, or a sword block that makes it wait. */
+    private void rightClickWhileBreaking(long t) {
+        int at = (int) (tick % 20);
+        boolean blocks = tick % 40 < 20;
+        if (blocks && at == 10) {
+            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
+        }
+        breaks(t, at, blocks && at > 7 && at < 10);
+        if (blocks && at == 7) {
+            out(t, UP_SWORD_BLOCK, 0, 0, 0);
+        } else if (!blocks && (at == 7 || at == 11)) {
+            out(t, UP_BLOCK_CLICK, 0, 0, 0);
+            out(t, UP_SWING, 0, 0, 0);
+        }
+    }
+
+    private void breaks(long t, int at, boolean waits) {
+        if (at >= 4 && at <= 12 && !waits) {
             out(t, UP_SWING, 0, 0, 0);
         }
         if (at == 4 || at == 12) {
             out(t, UP_BLOCK_DIG, at == 4 ? ConnectionEvents.DIG_START : ConnectionEvents.DIG_FINISH, 0, 0);
         }
-        if (places && (at == 7 || at == 11)) {
-            out(t, UP_BLOCK_CLICK, 0, 0, 0);
-            out(t, UP_SWING, 0, 0, 0);
-        } else if (at == 14 && !places) {
-            out(t, UP_DIG, ConnectionEvents.DIG_RELEASE_USE_ITEM, 0, 0);
-        }
     }
 
+    /** The Disabler modes: their packets at the start of every tick (the module's pre-motion event). */
     private void disabler(long t) {
         switch (cfg.module) {
             case DISABLER_SPRINT:
@@ -2206,9 +2225,11 @@ public final class AutomationSimulation {
                     out(t, UP_BLOCK_DIG, ConnectionEvents.DIG_FINISH, 0, 0);
                 }
                 break;
-            case BREAKER_AND_PLACE:
+            case OLD_ANIMATIONS:
+                rightClickWhileBreaking(t);
+                break;
             case BREAKER_AND_BLOCK:
-                breakerAndRightClick(t);
+                breakerAndBlock(t);
                 break;
             case AURA_AND_PLACE:
                 if (tick % 10 == 0) {

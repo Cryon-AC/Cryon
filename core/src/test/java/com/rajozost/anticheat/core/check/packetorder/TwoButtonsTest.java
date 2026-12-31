@@ -19,7 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TwoButtonsTest {
 
     private static final long MS = 1_000_000L;
-    private static final int[] GUARDED = {Protocols.V1_8, 340, 498, 774};
+    /** Clients whose use button waits for a dig, whatever mods they have. */
+    private static final int[] GUARDED = {Protocols.V1_17, 763, 774};
+    /** Clients of which common mods let both buttons work, or one of them. */
+    private static final int[] MODDED = {340, 498, 754};
 
     /** One connection. */
     private static final class Client {
@@ -162,9 +165,26 @@ class TwoButtonsTest {
         }
     }
 
+    /** As an old animations mod for 1.8.9 lets it, and those for 1.12 to 1.16. */
+    @Test
+    void placingWhileBreakingPassesWhereModsAllowIt() {
+        for (int protocol : new int[]{Protocols.V1_8, 340, 498, 754}) {
+            Client c = new Client(protocol);
+            for (int i = 0; i < 20; i++) {
+                c.start(i);
+                c.tick();
+                c.place();
+                c.tick();
+                c.dig(ConnectionEvents.DIG_FINISH, i);
+                c.tick();
+            }
+            assertEquals(0, c.fails(), "protocol " + protocol + " " + c.raised);
+        }
+    }
+
     @Test
     void rightClickingAPlayerWhileBreakingFails() {
-        Client c = new Client(Protocols.V1_8);
+        Client c = new Client(774);
         c.start(1);
         c.tick();
         c.ctx.clientInteractEntity(c.t, 9, false, 0F, 0F, 0F);
@@ -174,40 +194,46 @@ class TwoButtonsTest {
         assertEquals(1, c.fails());
     }
 
-    /** From 1.14 a client keeps the block it broke, so a FINISH after a second START for it proves nothing. */
+    /** A client keeps the block it broke, so a FINISH after a second START for it proves nothing. */
     @Test
-    void aSecondStartForTheSameBlockProvesNothingOnNewClients() {
-        for (int protocol : new int[]{340, 498}) {
-            Client c = new Client(protocol);
-            c.start(1);
+    void aSecondStartForTheSameBlockProvesNothing() {
+        Client c = new Client(774);
+        c.start(1);
+        c.tick();
+        c.dig(ConnectionEvents.DIG_ABORT, 1);
+        c.start(1);
+        c.tick();
+        c.place();
+        c.tick();
+        c.dig(ConnectionEvents.DIG_FINISH, 1);
+        c.tick();
+        assertEquals(0, c.fails());
+    }
+
+    private static long digsDuringUses(int protocol, int kind) {
+        Client c = new Client(protocol);
+        for (int i = 0; i < 3; i++) {
+            c.use(kind);
             c.tick();
-            c.dig(ConnectionEvents.DIG_ABORT, 1);
-            c.start(1);
             c.tick();
-            c.place();
+            c.start(1);
             c.tick();
             c.dig(ConnectionEvents.DIG_FINISH, 1);
+            c.release();
             c.tick();
-            assertEquals(protocol == 340 ? 1 : 0, c.fails(), "protocol " + protocol);
+            c.tick();
         }
+        return c.fails();
     }
 
     @Test
     void diggingWhileUsingAnItemFails() {
-        for (int kind : new int[]{ConnectionEvents.USE_BLOCK, ConnectionEvents.USE_CONSUME}) {
-            Client c = new Client(Protocols.V1_8);
-            for (int i = 0; i < 3; i++) {
-                c.use(kind);
-                c.tick();
-                c.tick();
-                c.start(1);
-                c.tick();
-                c.dig(ConnectionEvents.DIG_FINISH, 1);
-                c.release();
-                c.tick();
-                c.tick();
-            }
-            assertEquals(3, c.fails(), "kind " + kind + " " + c.raised);
+        assertEquals(3, digsDuringUses(Protocols.V1_8, ConnectionEvents.USE_BLOCK));
+        for (int protocol : new int[]{Protocols.V1_8, Protocols.V1_17, 763, 774}) {
+            assertEquals(3, digsDuringUses(protocol, ConnectionEvents.USE_CONSUME), "protocol " + protocol);
+        }
+        for (int protocol : MODDED) {
+            assertEquals(0, digsDuringUses(protocol, ConnectionEvents.USE_CONSUME), "protocol " + protocol);
         }
     }
 

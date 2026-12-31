@@ -9,7 +9,8 @@ import com.rajozost.anticheat.core.version.Protocols;
 /**
  * PacketOrderH: digging and right-clicking at once. {@code rightClickMouse} returns while {@code isHittingBlock}, and
  * {@code clickMouse} and {@code sendClickBlockToController} do nothing while the player uses an item. 1.7.10 has
- * neither guard.
+ * neither guard. Common mods lift them for older clients, so each half judges only the releases of {@link #dropsDigs}
+ * and {@link #dropsRightClicks}.
  *
  * <p>Whether a START broke its block at once, and so left the client not hitting it, is the client's to know. Its own
  * next dig packet tells: only a block it was still hitting gets an ABORT or a FINISH. So the right clicks since a START
@@ -72,7 +73,7 @@ final class TwoButtonsRule {
         wasKnown = known;
         open = false;
         known = false;
-        if (action == ConnectionEvents.DIG_START && !player.legacyClient() && use.surely(player) && digs++ == 0) {
+        if (action == ConnectionEvents.DIG_START && dropsDigs(player) && use.surely(player) && digs++ == 0) {
             using = use.using();
         }
     }
@@ -81,12 +82,12 @@ final class TwoButtonsRule {
     void onTarget(PlayerContext player, int action, int bx, int by, int bz) {
         if (action == ConnectionEvents.DIG_START) {
             again = wasKnown && at(lastX, lastY, lastZ, bx, by, bz);
-            open = !player.legacyClient();
+            open = dropsRightClicks(player);
             clicks = 0;
             x = bx;
             y = by;
             z = bz;
-        } else if (wasOpen && at(x, y, z, bx, by, bz) && proves(player, action)) {
+        } else if (wasOpen && at(x, y, z, bx, by, bz) && proves(action)) {
             judge(player, action);
         }
         known = true;
@@ -97,11 +98,25 @@ final class TwoButtonsRule {
 
     /**
      * Whether the client was hitting the block all the time since its START. ABORT is only sent then. FINISH asks for the
-     * last block it hit instead, which 1.14+ clients keep when it breaks: one they hit before and now broke at once, but
-     * that the server put back, could get one too.
+     * last block it hit instead, which a client keeps when it breaks: one it hit before and now broke at once, but that
+     * the server put back, could get one too.
      */
-    private boolean proves(PlayerContext player, int action) {
-        return action == ConnectionEvents.DIG_ABORT || !again || !Protocols.keepsBrokenBlock(player.protocol());
+    private boolean proves(int action) {
+        return action == ConnectionEvents.DIG_ABORT || !again;
+    }
+
+    /**
+     * Whether an honest client starts no dig while it uses an item. Mods for 1.12 to 1.16 let it; those for 1.8.9 only
+     * show the arm, and those for newer ones ask the server first.
+     */
+    private static boolean dropsDigs(PlayerContext player) {
+        int protocol = player.protocol();
+        return protocol == Protocols.V1_8 || protocol >= Protocols.V1_17;
+    }
+
+    /** Whether an honest client ignores the use button while it breaks a block. Common 1.8.9 mods let it work, too. */
+    private static boolean dropsRightClicks(PlayerContext player) {
+        return player.protocol() >= Protocols.V1_17;
     }
 
     private void judge(PlayerContext player, int action) {
