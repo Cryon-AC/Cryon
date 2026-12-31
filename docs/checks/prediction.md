@@ -939,7 +939,8 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
   From a start not exactly known that motion is not known either, and the client's fall distance, which decides whether
   the edge holds, is only known within what the ticks it left out may have risen and fallen: where that decides, the
-  tick is not judged.
+  tick is not judged. The client's own on-ground ends its fall (2026-12-31, `FallCount.sent`): before, one that landed on a
+  block another player had just dug kept its fall here, and failed when the next edge held it (`FallEndsAtLandingTest`).
 
 Legit knockbacks that still failed, from simulated players (seeds in
 `ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak
