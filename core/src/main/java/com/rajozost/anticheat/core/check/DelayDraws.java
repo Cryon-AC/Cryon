@@ -72,11 +72,15 @@ public final class DelayDraws {
         return knows.value() > 0D && evidence() < Evidence.FIRST + 2D * Evidence.NEXT;
     }
 
-    /** The weaker of the two: reported from {@link Evidence#FIRST} on. */
+    /** The weaker of the two at the best limit: reported from {@link Evidence#FIRST} on. */
     public double evidence() {
-        int at = 2 * KINDS * best();
+        return knows.value() == 0D ? 0D : Math.max(0D, evidence(best()));
+    }
+
+    private double evidence(int bet) {
+        int at = 2 * KINDS * bet;
         double goes = seen[at + 1] * SOONER + (seen[at + 3] + seen[at + 5]) * LATER;
-        return Math.max(0D, Math.min(knows.value(), FEW + goes));
+        return Math.min(Math.log(wealth[bet] / SOON.length), FEW + goes);
     }
 
     /** Windows that ended with a result. */
@@ -114,7 +118,7 @@ public final class DelayDraws {
     private int best() {
         int best = 0;
         for (int i = 1; i < wealth.length; i++) {
-            best = wealth[i] > wealth[best] ? i : best;
+            best = evidence(i) > evidence(best) ? i : best;
         }
         return best;
     }
