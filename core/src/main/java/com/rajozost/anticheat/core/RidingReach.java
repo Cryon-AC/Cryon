@@ -162,7 +162,7 @@ final class RidingReach {
         eyes[o + 3] = self.baseX();
         eyes[o + 4] = self.baseY() + eyeRange[1];
         eyes[o + 5] = self.baseZ();
-        eyeSlack[slot] = geometry.omissionSlack(self.positionExact());
+        eyeSlack[slot] = geometry.eyeSlack().of(self.positionExact());
     }
 
     /**

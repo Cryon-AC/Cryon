@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.EyeSlack;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
@@ -71,19 +72,19 @@ final class Attacker {
 
     /**
      * A tick to judge ends with the rotation {@code yaw}, {@code pitch}. {@code oneTick}: the span since the previous
-     * flying packet was certainly one tick ({@link AttackGeometry#setSpan}). {@link #endSpan} afterwards.
+     * flying packet was certainly one tick ({@link EyeSlack#setSpan}). {@link #endSpan} afterwards.
      */
     void startSpan(float yaw, float pitch, boolean oneTick) {
         this.yaw = yaw;
         this.pitch = pitch;
-        geometry.setSpan(oneTick);
+        geometry.eyeSlack().setSpan(oneTick);
         if (!oneTick && owner.answersHideTicks()) {
-            geometry.setHiddenTick();
+            geometry.eyeSlack().setHiddenTick();
         }
     }
 
     void endSpan() {
-        geometry.setSpan(false);
+        geometry.eyeSlack().setSpan(false);
     }
 
     /** {@code S24} of a piston. */
@@ -117,7 +118,7 @@ final class Attacker {
         } else if (pistons.row(self.x(), self.y(), self.z(), Double.NaN, Double.NaN, Double.NaN, pickNanos)) {
             push = Math.min(PISTON_STEP, moved + PISTON_GAP);
         }
-        geometry.setPush(push);
+        geometry.eyeSlack().setPush(push);
         return push;
     }
 
@@ -239,7 +240,7 @@ final class Attacker {
         eyeBox[3] = self.baseX();
         eyeBox[4] = self.baseY() + eyeHeights[1];
         eyeBox[5] = self.baseZ();
-        return geometry.boxPointDistance(eyeBox, geometry.omissionSlack(self.positionExact()), hullBox[0] - w,
+        return geometry.boxPointDistance(eyeBox, geometry.eyeSlack().of(self.positionExact()), hullBox[0] - w,
                 hullBox[1], hullBox[2] - w, hullBox[3] + w, hullBox[4] + MobSizes.height(hull.type, protocol),
                 hullBox[5] + w);
     }

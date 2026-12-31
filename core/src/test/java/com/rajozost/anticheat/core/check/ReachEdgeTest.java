@@ -94,7 +94,7 @@ class ReachEdgeTest {
             this.trig = trig;
             this.source = source;
             geometry.setVersion(protocol, true);
-            geometry.setSpan(true);
+            geometry.eyeSlack().setSpan(true);
             geometry.nativeItems();
             border = Protocols.pickBorder(protocol);
         }

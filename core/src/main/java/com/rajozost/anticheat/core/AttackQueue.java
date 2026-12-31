@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.AttackResult.Status;
+import com.rajozost.anticheat.core.combat.EyeSlack;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -174,7 +175,7 @@ final class AttackQueue {
 
     /**
      * Resolves every pending attack and hit point with the rotation of the flying packet that ended their tick. {@code
-     * oneTick}: the span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
+     * oneTick}: the span since the previous flying packet was certainly one tick ({@link EyeSlack#setSpan}).
      */
     void resolve(float yaw, float pitch, boolean oneTick) {
         if (waiting()) {

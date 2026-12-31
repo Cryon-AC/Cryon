@@ -113,7 +113,7 @@ final class PickBounds {
         }
         attacker.startSpan(yaw, pitch, oneTick);
         attacker.pose();
-        boolean picked = geometry.exact(self.positionExact()) && attacker.against(target) == 0.0D
+        boolean picked = geometry.eyeSlack().exact(self.positionExact()) && attacker.against(target) == 0.0D
                 && geometry.certainlyPicked(attacker.look(attacker.eye()), target, AttackResult.SURVIVAL_REACH);
         attacker.endSpan();
         return picked;

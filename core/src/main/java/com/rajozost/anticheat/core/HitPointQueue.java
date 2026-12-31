@@ -103,7 +103,7 @@ final class HitPointQueue {
     private void judge(HitPointResult r, TrackedPlayer target, long tickAcked) {
         AttackGeometry geometry = attacker.geometry;
         r.attackerPositionApproximate = attacker.against(target) > 0.0D
-                || !geometry.exact(owner.self().positionExact());
+                || !geometry.eyeSlack().exact(owner.self().positionExact());
         r.border = geometry.border();
         r.halfWidth = target.halfWidth();
         r.height = target.height();

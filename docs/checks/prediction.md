@@ -868,8 +868,8 @@ client without the slowdown is flagged by NoSlowA and PredictionA on stone, ice 
 when it goes on 0.2 blocks or more from the target (over 9 of 10 in every scenario, all but one or two; nearer it may have
 walked there; in a cobweb the moves are too short to tell).
 
-Known and left: the arrows a bow needs are the server's count (an arrow on its way changes the kind); a plugin that takes
-a meal back in the tick the client starts it, without an `S06`.
+Known and left: a plugin that takes a meal back in the tick the client starts it, without an `S06`. The arrows a bow needs
+were the server's count until 2026-12-31 ([AutoBlock](autoblock.md#the-clients-inventory-is-ahead-2026-12-31)).
 
 ### Round 5: exact through left-out positions (2026-12-26)
 

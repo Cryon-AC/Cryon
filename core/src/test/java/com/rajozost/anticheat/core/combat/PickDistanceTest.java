@@ -56,7 +56,7 @@ class PickDistanceTest {
     /** Hits 3.0 -+ 0.0001 from the eye, in blocks or in {@code looks}: within reach and beyond it, by the own table. */
     private void edgeHits(int protocol, boolean looks) {
         geometry.setVersion(protocol, true);
-        geometry.setSpan(true);
+        geometry.eyeSlack().setSpan(true);
         geometry.nativeItems();
         Random random = new Random(protocol);
         Aabb target = new Aabb().setPlayer(0.0D, 64.0D, 0.0D);
