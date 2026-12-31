@@ -43,12 +43,16 @@ final class RealClient {
         "world/attribute/EnvironmentAttributeSystem",
         // 26.x reads a block's sounds from data packs.
         "world/entity/player/Player.playStepSound", "world/entity/Entity.playMuffledStepSound",
-        "world/entity/LivingEntity.playBlockFallSound", "world/level/block/HoneyBlock.fallOn",
+        "world/entity/animal/equine/AbstractHorse.playStepSound", "world/entity/LivingEntity.playStepSound",
+        "world/entity/LivingEntity.playBlockFallSound", "world/level/block/TurtleEggBlock.destroyEgg", "world/level/block/HoneyBlock.fallOn",
         // 26.x first asks the chunks if there is any water or lava near.
         "world/level/block/PowderSnowBlock.canEntityWalkOnPowderSnow",
         "world/entity/EntityFluidInteraction.hasFluidAndLoaded", "world/level/blockscan/BlockScanUtils.sectionBasedScan",
         "client/multiplayer/prediction/BlockStatePredictionHandler", "network/Connection.send",
         "client/multiplayer/ProfileKeyPairManager",
+        // What a server says of a mount.
+        "world/entity/Mob.isSaddled", "world/entity/animal/horse/AbstractHorse.isSaddled",
+        "world/entity/Entity.isInvulnerableTo", "world/entity/animal/Pig.isSaddled", "world/entity/monster/Strider.isSaddled",
         "network/protocol/PacketUtils.ensureRunningOnSameThread", "world/entity/LivingEntity.canGlideUsing",
         "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
         "world/item/enchantment/EnchantmentHelper.getTridentSpinAttackStrength",
@@ -59,8 +63,10 @@ final class RealClient {
         "world/item/enchantment/EnchantmentHelper.pickHighestLevel"};
     /** How it handles the server's packets that move it. */
     private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
-        "client/multiplayer/ClientPacketListener.setValuesFromPositionPacket",
-        "client/multiplayer/ClientPacketListener.handleRotatePlayer"};
+        "client/multiplayer/ClientPacketListener.handleRotatePlayer",
+        "client/multiplayer/ClientPacketListener.handleMoveVehicle",
+        "client/multiplayer/ClientPacketListener.handleTeleportEntity",
+        "client/multiplayer/ClientPacketListener.setValuesFromPositionPacket"};
 
     final Reach reach;
     final SharedBlocks blocks;
@@ -73,7 +79,7 @@ final class RealClient {
 
     private final Object game;
     final Object level;
-    private final Object connection;
+    final Object connection;
     private final Object options;
     private final Map<Object, String> keys = new IdentityHashMap<>();
     private final Set<String> down = new HashSet<>();
@@ -153,6 +159,7 @@ final class RealClient {
         Reach.set(game, "gameMode", hollow("client.multiplayer.MultiPlayerGameMode"));
         Reach.set(game, "level", level);
         Reach.set(connection, "minecraft", game);
+        Reach.set(connection, "level", level);
         Reach.set(connection, "connection", hollow("network.Connection"));
         Reach.set(level, "random", random);
         if (Reach.field(level.getClass(), "isClientSide") != null) {
@@ -186,7 +193,9 @@ final class RealClient {
             answers.put("Level.enabledFeatures", features);
             answers.put("ClientLevel.enabledFeatures", features);
         }
+        answers.put("Entity.isInvulnerableTo", true); // up to 1.21.1 a fall hurts a mount on the client too
         answers.put("Level.setBlock", true);
+        answers.put("ClientLevel.getRelativeTickSpeed", 1.0F); // 26.4+: how fast an entity glides to where the server has it
         answers.put("ClientLevel.setBlock", true);
         answers.put("Level.setBlockAndUpdate", true);
         answers.put("Level.getRandom", random);
@@ -456,7 +465,7 @@ final class RealClient {
                 reach.type("network.protocol.game.ClientboundPlayerRotationPacket"), "yRot", yaw, "xRot", pitch));
     }
 
-    private Object vector(double[] numbers) throws ReflectiveOperationException {
+    Object vector(double[] numbers) throws ReflectiveOperationException {
         return reach.type("world.phys.Vec3").getConstructor(double.class, double.class, double.class)
                 .newInstance(numbers[0], numbers[1], numbers[2]);
     }

@@ -46,6 +46,7 @@ import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -185,6 +186,9 @@ public final class ModernCheckSet {
                 digs.setEyes(prediction.eyes(), prediction::ticksReceived);
             }
             host.add(prediction);
+        }
+        if (gates.judges(VehicleChecks.class)) {
+            host.add(new VehicleChecks(config, sink)); // the boats and mounts these clients move themselves
         }
         if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.

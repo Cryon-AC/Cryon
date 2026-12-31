@@ -82,7 +82,8 @@ final class Riders {
         return changed;
     }
 
-    private static boolean follows(PlayerContext context, int entity) {
+    /** Whether the client surely shows it. */
+    static boolean follows(PlayerContext context, int entity) {
         return entity == context.selfEntityId() || context.entities().get(entity) != null || context.bodies().has(entity);
     }
 

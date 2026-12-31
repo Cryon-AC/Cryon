@@ -289,6 +289,8 @@ Players keep their tracking (#280), in 1/4096 units. Mobs, boats and what others
 the client may show them at (`Bodies`), with the server's own size for the type, including `scale` (1.20.5+): enough for
 their pushes and for hits on them, at one look-up an update. A boat that rests is also a box the player cannot walk
 through and can stand on (`serverEntityBoat`); one on its way leaves the ticks it may touch unjudged. End crystals are tracked as mobs.
+What a client sits on and steers it moves itself: the plugin's `Vehicles` tells the core what it is (`serverVehicle`), and
+VehicleA-C judge its moves ([vehicle.md](../checks/vehicle.md)).
 
 ### 3.7 Items, effects, enchantments, attributes
 

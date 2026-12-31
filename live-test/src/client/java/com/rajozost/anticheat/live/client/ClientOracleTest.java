@@ -48,6 +48,8 @@ class ClientOracleTest {
     private static final double CLICKS_JUDGED = 0.6D;
     /** Of the blocks it broke; the last of a run may still be on the line. */
     private static final double BREAKS_JUDGED = 0.95D;
+    /** Of the moves of its boats and mounts, all scenes together: some hold them among blocks that are not judged. */
+    private static final double RIDES_JUDGED = 0.6D;
 
     private static final Path WORK = Paths.get(System.getProperty("oracle.work", "build/oracle/client"));
     private static final Map<String, String> ROWS = new TreeMap<>();
@@ -93,7 +95,7 @@ class ClientOracleTest {
                 "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote",
                 "-cp", System.getProperty("java.class.path")));
         for (String key : new String[] {"oracle.only", "oracle.seed", "oracle.first", "oracle.seeds", "oracle.ticks",
-                "oracle.lateSneaks"}) {
+                "oracle.lateSneaks", "oracle.ridesOnly"}) {
             if (System.getProperty(key) != null) {
                 command.add("-D" + key + "=" + System.getProperty(key));
             }
@@ -122,6 +124,8 @@ class ClientOracleTest {
         long clicksJudged;
         long broken;
         long timed;
+        long ridden;
+        long riddenJudged;
         /** {@link #JUDGED}. */
         private final double least;
         /** {@link #UNCERTAIN}. */
@@ -165,6 +169,16 @@ class ClientOracleTest {
             }
         }
 
+        /** {@link ClientOracle#RIDDEN}: VehicleA-C on what it sent of its boat or mount. */
+        void ride(List<String> lines, int at) {
+            String[] r = lines.get(at).split(" ", 11);
+            ridden += Long.parseLong(r[4]);
+            riddenJudged += Long.parseLong(r[6]);
+            if (!r[10].equals("{}")) {
+                wrong(lines, at);
+            }
+        }
+
         /** {@link ClientOracle#LOOKALIKE}: the plugin's items that are others than they look. */
         void lookalike(String line) {
             compared = true;
@@ -203,15 +217,20 @@ class ClientOracleTest {
                 p.engine(lines, i);
             } else if (line.startsWith(ClientOracle.JUDGED)) {
                 p.check(lines, i);
+            } else if (line.startsWith(ClientOracle.RIDDEN)) {
+                p.ride(lines, i);
             }
+        }
+        if (p.riddenJudged < RIDES_JUDGED * p.ridden && System.getProperty("oracle.only") == null) {
+            p.wrong.add("only " + p.riddenJudged + " of " + p.ridden + " moves of boats and mounts judged");
         }
         if (p.timed < BREAKS_JUDGED * p.broken) {
             p.wrong.add("FastBreakA timed " + p.timed + " of " + p.broken + " broken blocks");
         }
-        ROWS.put(release.id(), String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f %% | %.1f %% | %d of %d | %s |",
+        ROWS.put(release.id(), String.format(Locale.ROOT, "| %s | %d | %d | %d | %.1f %% | %.1f %% | %d of %d | %d of %d | %s |",
                 release.id(),
                 p.scenes, p.ticks, p.uncertain, p.sent == 0 ? 0.0D : 100.0D * p.judged / p.sent,
-                p.clicks == 0 ? 0.0D : 100.0D * p.clicksJudged / p.clicks, p.timed, p.broken,
+                p.clicks == 0 ? 0.0D : 100.0D * p.clicksJudged / p.clicks, p.timed, p.broken, p.riddenJudged, p.ridden,
                 p.wrong.isEmpty() ? "0" : "**see the log**"));
         Assertions.assertTrue(p.scenes > 0 || p.compared, release.id() + " played no scene");
         Assertions.assertTrue(p.wrong.isEmpty(), () -> release.id() + ":\n" + String.join("\n", p.wrong));
@@ -221,7 +240,7 @@ class ClientOracleTest {
     static void report() throws IOException {
         List<String> lines = new ArrayList<>(List.of("### Real clients against the movement engine", "",
                 "| Client | Scenes | Ticks | Not vouched for | Judged by PredictionA | Clicks judged | Breaks timed"
-                + " | Different or flagged |", "|---|---|---|---|---|---|---|---|"));
+                + " | Rides judged | Different or flagged |", "|---|---|---|---|---|---|---|---|---|"));
         lines.addAll(ROWS.values());
         Path report = Paths.get(System.getProperty("oracle.report", "build/oracle/client-oracle-report.md"));
         Files.createDirectories(report.toAbsolutePath().getParent());

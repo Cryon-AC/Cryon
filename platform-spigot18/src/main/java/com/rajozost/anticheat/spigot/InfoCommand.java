@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.strictness.AdaptiveStrictness;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import org.bukkit.ChatColor;
@@ -175,11 +176,13 @@ final class InfoCommand {
         InteractChecks interact = session.check(InteractChecks.class);
         PhaseChecks phase = session.check(PhaseChecks.class);
         PredictionChecks prediction = session.check(PredictionChecks.class);
+        VehicleChecks vehicle = session.check(VehicleChecks.class);
         CombatChecks combat = session.check(CombatChecks.class);
         sender.sendMessage(ChatColor.WHITE + " hits judged " + (combat == null ? 0 : combat.evaluatedAttacks()));
         sender.sendMessage(ChatColor.WHITE + " judged against blocks: InteractA " + (interact == null ? 0
-                : interact.wallJudged()) + ", PhaseA " + (phase == null ? 0 : phase.judged()) + ", PredictionA "
-                + (prediction == null ? 0 : prediction.judged())
+                : interact.wallJudged()) + ", PhaseA " + (phase == null ? 0 : phase.judged())
+                + (vehicle == null ? "" : ", VehicleA " + vehicle.judged() + " (" + vehicle.ridden() + " ticks in a seat)")
+                + ", PredictionA " + (prediction == null ? 0 : prediction.judged())
                 + (prediction == null || prediction.ticksLost() == 0L ? ""
                 : " (" + prediction.ticksLost() + " ticks lost while the server hung)"));
     }

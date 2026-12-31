@@ -378,6 +378,18 @@ public final class Bodies {
         return true;
     }
 
+    /** Whether nothing but {@code vehicle} and those who ride it can have been shown in the box, not even one that rests. */
+    public boolean freeBut(int vehicle, double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                           long sent) {
+        for (int i = 0; i < size; i++) {
+            ShownBody b = list[i];
+            if (b.id != vehicle && b.vehicle != vehicle && in(b, minX, minY, minZ, maxX, maxY, maxZ, sent)) {
+                return false;
+            }
+        }
+        return !full;
+    }
+
     /**
      * How many that only push, or boats at rest can have been shown there, in {@code ids}; -1 if there is
      * no room.

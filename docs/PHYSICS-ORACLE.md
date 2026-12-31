@@ -415,4 +415,9 @@ player pushes it.
 2026-12-29, the 11 scenes of flight (50 seeds) and three with wind charges (14) on 1.21.1, 1.21.4, 1.21.11 and 26.4.1: 0 failures, every cheat
 caught.
 
+`RideRun` puts the same client on a boat, a horse, a strider and up to 1.21.4 a pig of the game's own (`Ride`) in every scene
+of blocks and water, and VehicleA-C hear what it sends. The server throws the vehicle, puts it back, teleports it (1.21.2+)
+and lets the rider's stick make it faster. No rule may fail once, and 70 % of the moves have to be judged. `RideCheats` have to
+be caught on every release. `-Doracle.ridesOnly=true` plays only these ([vehicle.md](checks/vehicle.md)).
+
 What differs between the releases is in [CLIENT-1.9.md](CLIENT-1.9.md).

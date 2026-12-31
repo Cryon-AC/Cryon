@@ -151,6 +151,11 @@ public interface PredictionWorld extends BlockStates {
         return 0;
     }
 
+    /** True if the block in a cell that is {@link #UNKNOWN} may move who is at it: a piston's, an opening shulker box. */
+    default boolean mayMove(int x, int y, int z) {
+        return false;
+    }
+
     /** Listed move {@code i} ({@link #pistonMoves}); the same instance for as long as it is listed. */
     default PistonMove pistonMove(int i) {
         throw new IndexOutOfBoundsException("no piston moves");

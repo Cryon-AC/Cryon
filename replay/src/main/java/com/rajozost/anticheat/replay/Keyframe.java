@@ -31,6 +31,12 @@ final class Keyframe {
     private double[] speedAmounts;
     private int[] speedOperations;
     /** The client's world border since the last INITIALIZE after a join (written again as one at a keyframe). */
+    /** The vehicle the client moves itself, as {@code serverVehicle} last told it. */
+    private int vehicle = -1;
+    private int vehicleKind;
+    private final float[] vehicleFacts = new float[5];
+    private double vehicleGravity;
+
     private boolean borderSeen;
     private double borderCenterX;
     private double borderCenterZ;
@@ -58,6 +64,17 @@ final class Keyframe {
         if (entityId == ctx.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
             effects[effectId] = level;
         }
+    }
+
+    void onVehicle(int entityId, int kind, float width, float height, float speed, float step, float jump, double gravity) {
+        vehicle = entityId;
+        vehicleKind = kind;
+        vehicleFacts[0] = width;
+        vehicleFacts[1] = height;
+        vehicleFacts[2] = speed;
+        vehicleFacts[3] = step;
+        vehicleFacts[4] = jump;
+        vehicleGravity = gravity;
     }
 
     void onAbilities(int flags, float flySpeed, float walkSpeed) {
@@ -114,6 +131,10 @@ final class Keyframe {
         }
         if (borderSeen) {
             writeBorder(w, now);
+        }
+        if (vehicle != -1) {
+            w.serverVehicle(now, vehicle, vehicleKind, vehicleFacts[0], vehicleFacts[1], vehicleFacts[2], vehicleFacts[3],
+                    vehicleFacts[4], vehicleGravity);
         }
         if (hasAbilities) {
             w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);

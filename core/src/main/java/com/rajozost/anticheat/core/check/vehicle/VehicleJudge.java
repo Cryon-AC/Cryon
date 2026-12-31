@@ -1,0 +1,299 @@
+package com.rajozost.anticheat.core.check.vehicle;
+
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.CheckSettings;
+import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
+
+import java.util.Locale;
+
+/**
+ * VehicleA and VehicleB: each move of the steered vehicle against the one before it and the blocks around it. Main
+ * thread. See {@code docs/checks/vehicle.md}.
+ */
+final class VehicleJudge {
+
+    static final double WEIGHT = 2.0D;
+    /** Per axis the client may stop a motion of a mount below 0.003 before or after its drag, by release. */
+    private static final double MOUNT_SLACK = 0.0045D;
+    /** A mount's move this far from its free fall was stopped. */
+    private static final double HELD = 1.0E-3D;
+    /** Around the box: what touches it; and below: a fence's box reaches half a block out of its cell. */
+    private static final double SIDE = 0.1D;
+    private static final double BELOW = 0.55D;
+    /** A block beside the vehicle ends where its box begins, or this little inside: vanilla stops at 1.0E-7. */
+    private static final double TOUCH = 1.0E-6D;
+    /** Blocks per tick: more than a motion that is not known may be. */
+    private static final double ANY = 4.0D;
+    private static final int WET = VehicleWorld.WATER | VehicleWorld.LAVA;
+
+    private final SubCheck a;
+    private final SubCheck b;
+    private final ViolationSink sink;
+
+    /** The boat may have been in free air when the last move began. */
+    private boolean aloftBefore = true;
+    /** Moves in a row with nothing but air around, up to this one, and with nothing that holds it up below. */
+    private int airMoves;
+    private int openMoves;
+    private int flagsBefore;
+    private double slipBefore;
+    /** Of the move before that: the block a mount stands on is remembered a tick after it left it. */
+    private double slipOnce;
+    private int jumpsUsed;
+    /** This move needs the jump that waits. */
+    private boolean leapt;
+    /** The mount certainly stood on a block after the last move, and after the one before it. */
+    private boolean stood;
+    private boolean stoodBefore;
+    /** Rises put down to the last jump: the landing it waited for may step up first. */
+    private int rises;
+    private int risesOf;
+    /** The water lifted the boat to its surface ({@code Boat.floatBoat}): it moved, and has no motion upwards. */
+    private boolean lifted;
+    /** {@link VehicleMove#corners}: the most of its motion along x that a corner may have left it. */
+    private double kept;
+    /** The longest this move could be, if not in free air. */
+    private double farthest;
+    private long judged;
+    private long judgedAir;
+
+    VehicleJudge(SubCheck a, SubCheck b, ViolationSink sink) {
+        this.a = a;
+        this.b = b;
+        this.sink = sink;
+    }
+
+    void judge(VehicleMove m, VehicleWorld world, CheckSettings fall, CheckSettings speed) {
+        double half = m.width / 2.0D;
+        int flags = ladders(m, look(m, world, half + SIDE, m.height + SIDE));
+        double slip = world.slip();
+        // What it could stand on: nothing beside it.
+        boolean open = flags == 0 || (look(m, world, half - TOUCH, 0.0D) & VehicleWorld.SOLID) == 0;
+        int around = flags | flagsBefore;
+        double slippery = Math.max(slip, Math.max(slipBefore, slipOnce));
+        airMoves = flags == 0 && !m.putBack ? airMoves + 1 : 0;
+        openMoves = open && (flags & ~VehicleWorld.SOLID) == 0 && !m.putBack ? openMoves + 1 : 0;
+        flagsBefore = flags;
+        slipOnce = slipBefore;
+        slipBefore = slip;
+        boolean stoodThen = stoodBefore;
+        stoodBefore = stood;
+        stood = false;
+        boolean aloft = aloftBefore;
+        aloftBefore = true;
+        if (lifted) {
+            lifted = false;
+            m.motions[1] = Math.min(0.0D, m.motions[1]);
+        }
+        if (!m.judged || m.crowded || (around & VehicleWorld.ODD) != 0) {
+            // What it did is not known, nor what the next motion begins with.
+            airMoves = 0;
+            openMoves = 0;
+            kept = m.corners ? ANY : 0.0D;
+            return;
+        }
+        // A strider stands on lava as on a block, and is still then; what floats it up in lava is no ground.
+        int soft = m.kind == ConnectionEvents.VEHICLE_STRIDER ? VehicleWorld.WATER : WET;
+        boolean certain = (around & (soft | VehicleWorld.UNKNOWN)) == 0;
+        boolean grounded;
+        if (m.boat()) {
+            // A boat takes its drag where the tick starts: held up at once, it lay on a block there.
+            aloftBefore = (flags & VehicleWorld.PAD) != 0 || aloft(m, (flags & VehicleWorld.SOLID) != 0);
+            grounded = certain && m.count == 1 && m.y == m.fromY && m.motions[1] <= 0.0D;
+        } else {
+            stood = (around & soft) == 0
+                    && ((around & VehicleWorld.LAVA) == 0 || m.y == m.fromY && m.motions[1] == 0.0D) && heldUp(m, world, half);
+            grounded = certain && stoodThen;
+        }
+        // A mount's drag is of what it stood on when the move before began, which it knows from the one before that.
+        int past = m.boat() ? 1 : 2;
+        boolean air = airMoves > past;
+        judged++;
+        if (air) {
+            judgedAir++;
+        }
+        // Beside a wall it falls as in free air, unless a ceiling may have stopped it.
+        boolean leaps = m.jumps > jumpsUsed && leaps(m, world, half);
+        leapt = false;
+        judgeFall(m, fall, air || openMoves > past && m.upward() == 0.0D, around, aloft, leaps);
+        judgeSpeed(m, speed, air, around, slippery, grounded, aloft, leaps);
+        kept = m.corners && faces(m.x, half) && faces(m.z, half) ? farthest : 0.0D;
+        if (leapt) {
+            jumpsUsed = m.jumps; // one waits until the mount stands, and a new one replaces it
+        }
+    }
+
+    /** Whether a side of it touches a block's, which lie on sixteenths: one stopped it there, or none did on this axis. */
+    private static boolean faces(double at, double half) {
+        return sixteenth(at - half) || sixteenth(at + half);
+    }
+
+    private static boolean sixteenth(double side) {
+        double parts = side * 16.0D;
+        return Math.abs(parts - Math.rint(parts)) <= TOUCH * 16.0D;
+    }
+
+    /** Only a pig and a strider climb: to the others a ladder is what its box makes it. */
+    private static int ladders(VehicleMove m, int flags) {
+        boolean climbs = m.kind == ConnectionEvents.VEHICLE_PIG || m.kind == ConnectionEvents.VEHICLE_STRIDER;
+        return climbs && (flags & VehicleWorld.CLIMB) != 0 ? flags | VehicleWorld.ODD : flags & ~VehicleWorld.CLIMB;
+    }
+
+    /** Whether the move goes up as a jump does, or below a ceiling that may have stopped it. */
+    private static boolean leaps(VehicleMove m, VehicleWorld world, double half) {
+        return m.dy() >= m.leap() - HELD || ceiling(m, world, half, m.leap());
+    }
+
+    private static boolean ceiling(VehicleMove m, VehicleWorld world, double half, double up) {
+        double top = m.fromY + m.height;
+        return (world.look(Math.min(m.fromX, m.x) - half, top, Math.min(m.fromZ, m.z) - half, Math.max(m.fromX, m.x) + half,
+                top + up, Math.max(m.fromZ, m.z) + half) & VehicleWorld.SOLID) != 0;
+    }
+
+    /** What is in the space the move went through, {@code half} to each side and {@code up} above its feet. */
+    private static int look(VehicleMove m, VehicleWorld world, double half, double up) {
+        return world.look(Math.min(m.fromX, m.x) - half, Math.min(m.fromY, m.y) - BELOW, Math.min(m.fromZ, m.z) - half,
+                Math.max(m.fromX, m.x) + half, Math.max(m.fromY, m.y) + up, Math.max(m.fromZ, m.z) + half);
+    }
+
+    /** True if something certainly stopped the mount's fall in this move: then it stands ({@code Entity.onGround}). */
+    private boolean heldUp(VehicleMove m, VehicleWorld world, double half) {
+        double dy = m.dy();
+        double fall = VehiclePhysics.mountFall(m.motions[1], m.gravity, false, m.dragged);
+        // On its way up only a ceiling stops it. From rest too: a step or a ceiling took the motion.
+        if (m.count > 1 || !m.falls() || fall >= 0.0D || Math.abs(dy - fall) <= HELD
+                || VehiclePhysics.mountFallMiss(0.0D, m.gravity, false, m.dragged, dy) <= HELD) {
+            return false;
+        }
+        if (m.jumps != risesOf) {
+            risesOf = m.jumps;
+            rises = 0;
+        }
+        // A jump right below a ceiling does not even rise, and ends in the air too.
+        if (m.jumps > 0 && rises < 2 && (dy > 0.0D || dy == 0.0D && ceiling(m, world, half, HELD))) {
+            rises++;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * False if the boat certainly was in no free air when the move began: then it would have fallen freely, or onto a
+     * block. {@code floatBoat} takes no drag in the tick a boat comes from free air into water.
+     */
+    private static boolean aloft(VehicleMove m, boolean solid) {
+        double dy = m.dy();
+        return m.count > 1 || !m.falls() || Math.abs(dy - m.motions[1] + m.gravity) <= HELD
+                || Math.abs(dy + m.gravity) <= HELD || solid && dy < 0.0D;
+    }
+
+    private void judgeFall(VehicleMove m, CheckSettings s, boolean exact, int around, boolean aloft, boolean leaps) {
+        if (!s.enabled || !m.falls() || !exact && (around & VehicleWorld.UNKNOWN) != 0) {
+            return;
+        }
+        double dy = m.dy();
+        boolean wet = m.boat() && (around & WET) != 0;
+        double miss = Double.MAX_VALUE;
+        for (int i = 0; i < m.count; i++) {
+            double from = m.motions[i * 3 + 1];
+            double off;
+            if (!m.boat()) {
+                // Over land a mount steps and jumps.
+                off = exact ? VehiclePhysics.mountFallMiss(from, m.gravity, i > 0, m.dragged, dy)
+                        : dy - Math.max(m.step, from);
+            } else if (wet && !exact) {
+                off = dy - VehiclePhysics.boatRise(Math.max(0.0D, from), m.gravity,
+                        (around & VehicleWorld.FLOWING) != 0);
+            } else {
+                double fall = VehiclePhysics.boatFall(from, m.gravity);
+                // On land it may be held up, never lifted, and never falls faster (a ceiling takes the motion up).
+                off = exact ? Math.abs(dy - fall) : dy > 0.0D ? dy - Math.max(0.0D, fall)
+                        : VehiclePhysics.boatFall(Math.min(0.0D, from), m.gravity) - dy;
+            }
+            miss = Math.min(miss, off);
+        }
+        if (!exact && miss > s.margin && leaps) {
+            leapt = true;
+            miss = dy - m.jump * m.jumpScale;
+        }
+        if (wet && !exact && miss > s.margin && aloft) {
+            lifted = true;
+            miss = dy - VehiclePhysics.boatLift(m.motions[1]);
+        }
+        if (miss > s.margin) {
+            report(a, m, s, miss, String.format(Locale.ROOT, "%s moved %+.4f up or down %s, %.4f from vanilla", name(m),
+                    dy, exact ? "in free air" : wet ? "in water" : "over land", miss));
+        } else if (exact || m.boat() && !wet) {
+            a.pass(s);
+        }
+    }
+
+    private void judgeSpeed(VehicleMove m, CheckSettings s, boolean air, int around, double slip, boolean grounded,
+                            boolean aloft, boolean leaps) {
+        if (!s.enabled) {
+            return;
+        }
+        boolean boat = m.boat();
+        boolean unknown = (around & VehicleWorld.UNKNOWN) != 0;
+        boolean solid = unknown || (around & VehicleWorld.SOLID) != 0;
+        boolean fluid = unknown || (around & WET) != 0;
+        // Only water keeps more of a motion than air, and no lava lets a mount swim faster than it walks.
+        boolean water = unknown || (around & VehicleWorld.WATER) != 0;
+        boolean splash = boat && water && aloft;
+        boolean cold = m.kind == ConnectionEvents.VEHICLE_STRIDER && !unknown && (around & VehicleWorld.LAVA) == 0;
+        double pace = m.airSpeed > 0.0D && !solid && !fluid ? m.airSpeed : cold ? m.speed * VehiclePhysics.COLD : m.speed;
+        double dx = m.x - m.fromX;
+        double dz = m.z - m.fromZ;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        double over = Double.MAX_VALUE;
+        farthest = 0.0D;
+        for (int i = 0; i < m.count; i++) {
+            double mx = m.motions[i * 3];
+            double mz = m.motions[i * 3 + 2];
+            double miss;
+            if (air) {
+                miss = boat ? VehiclePhysics.boatMiss(mx, mz, dx, dz, m.yaw)
+                        : VehiclePhysics.mountMiss(mx, mz, dx, dz, pace, i > 0, m.dragged);
+            } else {
+                mx = Math.max(Math.abs(mx), kept);
+                double most = VehiclePhysics.reach(boat, Math.sqrt(mx * mx + mz * mz), pace, solid,
+                        unknown ? VehiclePhysics.MAX_SLIP : slip, fluid, water, boat ? splash : i > 0, grounded,
+                        m.dragged);
+                farthest = Math.max(farthest, most);
+                miss = length - most;
+            }
+            over = Math.min(over, miss);
+        }
+        double margin = s.margin + (boat ? 0.0D : MOUNT_SLACK);
+        if (over > margin && !air && leaps) {
+            leapt = true;
+            over -= VehiclePhysics.JUMP_PUSH * m.jumpScale;
+        }
+        if (over <= margin) {
+            b.pass(s);
+            return;
+        }
+        report(b, m, s, over, String.format(Locale.ROOT, "%s moved %.4f, %.4f more than vanilla %s", name(m), length,
+                over, air ? "in free air" : unknown ? "on any block" : "there"));
+    }
+
+    private static String name(VehicleMove m) {
+        return m.boat() ? "boat" : "mount";
+    }
+
+    private void report(SubCheck check, VehicleMove m, CheckSettings s, double magnitude, String detail) {
+        check.failWeighted(m.player.uuid(), m.player.name(), m.pingNanos, s, sink, WEIGHT, magnitude, detail);
+    }
+
+    /** Moves judged. */
+    long judged() {
+        return judged;
+    }
+
+    /** Those of them in free air, judged exactly. */
+    long judgedAir() {
+        return judgedAir;
+    }
+}

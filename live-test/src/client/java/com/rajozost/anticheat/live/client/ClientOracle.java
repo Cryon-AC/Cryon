@@ -5,8 +5,10 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -19,6 +21,8 @@ public final class ClientOracle {
     static final String EXAMPLE = "EXAMPLE ";
     /** A scene against PredictionA. */
     static final String JUDGED = "JUDGED ";
+    /** {@link RideRun}: the scene, what it rides, its moves, those judged, those of them in free air, the flags. */
+    static final String RIDDEN = "RIDDEN ";
     /** A model made wrong on purpose, or a cheat, passed. */
     static final String MISSED = "MISSED ";
     /** AutoTotemB's, CrystalAuraB's and AnchorAuraB's look-alikes against the real items. */
@@ -37,7 +41,7 @@ public final class ClientOracle {
 
     /**
      * {@code <release> <directory of its files>}; {@code -Doracle.only} (a regex, {@link #CHEATS} or {@link #LOOKALIKES}), {@code .seed},
-     * {@code .seeds}, {@code .ticks}.
+     * {@code .seeds}, {@code .ticks}; {@code .physicsOnly}, {@code .judgeOnly} and {@code .ridesOnly} leave out the rest.
      */
     public static void main(String[] args) throws Exception {
         PrintStream err = System.err; // the game puts its own in place, which says nothing without a log
@@ -63,10 +67,16 @@ public final class ClientOracle {
             if (!only.isEmpty() && !scene.name.matches(only) || !client.canWear(scene)) {
                 continue;
             }
+            boolean ridesOnly = Boolean.getBoolean("oracle.ridesOnly");
             if (!Boolean.getBoolean("oracle.physicsOnly")) {
-                judge(client, scene, first, seeds, ticks, out);
+                if (!ridesOnly) {
+                    judge(client, scene, first, seeds, ticks, out);
+                }
+                if (RideRun.rides(scene)) {
+                    ride(client, scene, first, seeds, ticks, out);
+                }
             }
-            if (Boolean.getBoolean("oracle.judgeOnly")) {
+            if (ridesOnly || Boolean.getBoolean("oracle.judgeOnly")) {
                 continue;
             }
             PhysicsRun run = new PhysicsRun(client, scene, p -> { });
@@ -80,12 +90,7 @@ public final class ClientOracle {
             }
         }
         if (only.isEmpty() || only.equals(CHEATS)) {
-            wrongModels(client, out);
-            for (Cheats cheat : Cheats.values()) {
-                if (cheat.shows(client)) {
-                    out.println((cheat.caught(client, Scenes.all()) ? "caught " : MISSED) + cheat.text);
-                }
-            }
+            cheats(client, out);
         }
         if (only.isEmpty() || only.equals(LOOKALIKES)) {
             for (String line : Lookalikes.compare(client)) {
@@ -96,6 +101,24 @@ public final class ClientOracle {
             }
         }
         out.println("unanswered " + client.unanswered);
+    }
+
+    /** Every cheat has to be caught. */
+    private static void cheats(RealClient client, PrintStream out) throws ReflectiveOperationException {
+        List<Scene> scenes = Scenes.all();
+        for (RideCheats cheat : RideCheats.values()) {
+            Set<Ride.Mount> missed = cheat.missed(client, scenes);
+            out.println(missed.isEmpty() ? "caught a ride that " + cheat.text : MISSED + missed + " that " + cheat.text);
+        }
+        if (Boolean.getBoolean("oracle.ridesOnly")) {
+            return;
+        }
+        wrongModels(client, out);
+        for (Cheats cheat : Cheats.values()) {
+            if (cheat.shows(client)) {
+                out.println((cheat.caught(client, scenes) ? "caught " : MISSED) + cheat.text);
+            }
+        }
     }
 
     /** The same client against PredictionA. */
@@ -117,6 +140,25 @@ public final class ClientOracle {
         out.println("PROOFS " + scene.name + " " + run.proofs + " of " + run.ticks);
         for (String example : run.examples) {
             out.println(EXAMPLE + example.replace(System.lineSeparator(), " // "));
+        }
+    }
+
+    /** The same client on boats and mounts against VehicleA-C. */
+    private static void ride(RealClient client, Scene scene, int first, int seeds, int ticks, PrintStream out)
+            throws ReflectiveOperationException {
+        for (Ride.Mount mount : Ride.Mount.values()) {
+            if (!Ride.exists(client, mount)) {
+                continue;
+            }
+            RideRun run = new RideRun(client, scene, mount, (ride, t) -> { });
+            for (int seed = first; seed < first + seeds; seed++) {
+                run.run(seed, ticks);
+            }
+            out.println(String.format(Locale.ROOT, "%s%s %s moves %d judged %d air %d flags %s", RIDDEN, scene.name, mount,
+                    run.moves, run.judged, run.judgedAir, run.flags));
+            for (String example : run.examples) {
+                out.println(EXAMPLE + example);
+            }
         }
     }
 

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.PoseClicks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.perf.ParallelDrain;
@@ -247,6 +248,7 @@ final class BlockService implements Listener {
         feed.whole = whole;
         lane.world.enter(player, feed.shown());
         PredictionChecks prediction = session.drained.prediction;
+        VehicleChecks vehicle = session.drained.vehicle;
         BlockClickChecks clicks = session.drained.clicks;
         PhaseChecks phase = session.drained.phase;
         feed.client().settle(lane.world, session.context().latency().ackedSequence(), whole,
@@ -262,6 +264,9 @@ final class BlockService implements Listener {
         }
         if (prediction != null && prediction.hasQueued()) {
             prediction.drain(lane.client, now);
+        }
+        if (vehicle != null && vehicle.hasQueued()) {
+            vehicle.drain(lane.client);
         }
         if (clicks != null && clicks.hasQueued()) {
             clicks.drain(lane.client);

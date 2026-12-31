@@ -46,6 +46,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -364,7 +365,14 @@ final class ModernWire {
 
         @Override
         public Map<String, double[]> entitySizes() {
-            return Collections.singletonMap("minecraft:zombie", new double[]{0.6D, 1.95D});
+            Map<String, double[]> sizes = new HashMap<>();
+            sizes.put("minecraft:zombie", new double[]{0.6D, 1.95D});
+            sizes.put("minecraft:horse", new double[]{1.4D, 1.6D});
+            sizes.put("minecraft:strider", new double[]{0.9D, 1.7D});
+            sizes.put("minecraft:pig", new double[]{0.9D, 0.9D});
+            sizes.put("minecraft:boat", new double[]{1.375D, 0.5625D});
+            sizes.put("minecraft:oak_boat", new double[]{1.375D, 0.5625D});
+            return sizes;
         }
 
         @Override
