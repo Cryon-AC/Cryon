@@ -1074,14 +1074,14 @@ class LagChecksTest {
     private static long busyFrames(long work, boolean chunk) {
         Wire w = probed(8, 8);
         w.protocol = Protocols.V1_17_1;
-        for (long t = 5_000; t < 25_000; t += 4_000) {
+        for (long t = 12_000; t < 32_000; t += 4_000) { // any packet may be long work before (LatencyTracker.warmUpSequence)
             w.busyFrames.add(new long[]{t, t + 330, t + 330 + work, t + 298});
             w.tickBlinks.add(new long[]{t, t + 331 + work});
             if (chunk) {
                 w.chunks.add(t + 290);
             }
         }
-        return w.run(30_000).failures(CheckType.BLINK_B);
+        return w.run(36_000).failures(CheckType.BLINK_B);
     }
 
     @Test

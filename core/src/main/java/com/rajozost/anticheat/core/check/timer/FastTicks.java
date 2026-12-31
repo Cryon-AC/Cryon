@@ -22,9 +22,6 @@ final class FastTicks {
 
     /** Ten catch-up ticks plus the fraction the vanilla timer carries over. */
     static final long CATCH_UP_NANOS = 550_000_000L;
-    /** For so long after a join any packet can take the client {@link #WARM_UP_TICKS}: its code runs for the first time. */
-    private static final long WARM_UP_NANOS = 10_000_000_000L;
-    private static final int WARM_UP_TICKS = 2;
     /** {@code Minecraft.Timer} runs at most this many ticks in a frame. */
     static final int CATCH_UP_TICKS = 10;
     /** Share of each tick forgiven for client clock drift. */
@@ -56,7 +53,6 @@ final class FastTicks {
     /** For how long the frame may have worked on its packets after it counted its ticks, and how long those took. */
     private long worked;
     private long ticking;
-    private long warmUntil;
     /** 1.7: the frames, which its answers do not show; null for any other. */
     private TurnedFrames turned;
     /** The last tick failed; see {@link TimerChecks#takeExcessTick}. */
@@ -73,7 +69,6 @@ final class FastTicks {
     /** Joining is a stall like any other: the first frame may catch up. */
     void start(int protocol, long clock, long answer) {
         turned = null;
-        warmUntil = clock + WARM_UP_NANOS;
         if (Protocols.legacy(protocol)) {
             turned = new TurnedFrames();
             tickTime = TurnedFrames.UNKNOWN;
@@ -143,7 +138,7 @@ final class FastTicks {
             // above the client's clock: down to the one that frame proved; the current tick is not one of its ticks.
             next -= Math.min(catchUp, Math.max(0L, next - frameClock - cost));
             catchUp = 0L;
-            frameBegins(clock, answer, work(player, clock, gap, pause));
+            frameBegins(clock, answer, work(player, gap, pause));
         } else {
             ticking += gap;
         }
@@ -160,18 +155,15 @@ final class FastTicks {
     /**
      * The longest the frame can have worked on its packets before this tick, its first: the tick came that much later
      * than due. If the last one was late as well (a frame with much to do), this one was due up to a tick sooner. A
-     * 1.14+ frame only handles packets there, and only a chunk, a new world or a window is much work, but for the first
-     * seconds of a game.
+     * 1.14+ frame only handles packets there, and only some are much work.
      */
-    private long work(PlayerContext player, long clock, long gap, long pause) {
-        boolean loads = player.hadToLoad(frame);
-        if (!Protocols.handlesPacketsAsTheyCome(player.protocol()) || !loads && clock > warmUntil) {
+    private long work(PlayerContext player, long gap, long pause) {
+        if (!Protocols.handlesPacketsAsTheyCome(player.protocol()) || !player.hadToLoad(frame)) {
             return 0L;
         }
         long late = Math.min(gap, pause) > length.scaled(FrameLengths.BUSY_NANOS)
                 ? Math.min(length.shortest, worked + ticking) : 0L;
-        long work = Math.min(pause, Math.max(0L, gap - length.shortest + late));
-        return loads ? work : Math.min(work, WARM_UP_TICKS * length.shortest);
+        return Math.min(pause, Math.max(0L, gap - length.shortest + late));
     }
 
     void fail(PlayerContext player, double magnitudeMs, String detail) {

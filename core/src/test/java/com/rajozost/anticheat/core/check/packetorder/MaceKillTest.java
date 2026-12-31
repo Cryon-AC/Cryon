@@ -95,7 +95,7 @@ class MaceKillTest {
             c.fakeFall = 5;
             c.still = true;
         });
-        // Six, but the first hits here are in the first ten seconds of the game (FastTicks.WARM_UP_NANOS).
+        // Six, but the first hits here are in the first ten seconds of the game (LatencyTracker.warmUpSequence).
         assertTrue(still <= 7, "hit " + still);
     }
 

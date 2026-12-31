@@ -1167,7 +1167,7 @@ ticks it owes. So when the ticks come back after 150 ms or more, BlinkB fails if
    may have stood still and then frozen, so its burst must bring more ticks than were due since that frame. A 1.14+ or 1.7
    client also handles what comes while a frame works, so both answers may be of one frame: within 50 ms of each other,
    for what piled up in the freeze, or at any distance with a chunk, a new world or a window to work on
-   (`PlayerContext.hadToLoad`). The real game failed BlinkB both ways on a machine with too much to do (`LiveGameTest`):
+   or in the first ten seconds of its game (`PlayerContext.hadToLoad`). The real game failed BlinkB both ways on a machine with too much to do (`LiveGameTest`):
    1.21.11 three seconds after its join (2026-12-30), and 26.4.1 after half a second without a frame, when it answered 17
    transactions in 4 ms and the server, on the same machine, wrote the last of them in between (2026-12-31).
 3. **More ticks than a game can catch up**, "Proof of an oversized movement release" below.
