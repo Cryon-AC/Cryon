@@ -20,6 +20,8 @@ public final class LineModule implements Connection.Gate {
         BLINK(500, 700, 900),
         /** Everything the server sends, for as long after a hit. */
         BACKTRACK(220, 320, 300),
+        /** Everything the server sends, from each push of the player's own on. */
+        KNOCKBACK(200, 300, 0),
         /** The answers alone, always, by the same time. */
         PINGSPOOF(300, 300, 0),
         /** The moves of a fall, but neither the hits nor the answers. */
@@ -53,6 +55,8 @@ public final class LineModule implements Connection.Gate {
     private long from;
     private long to;
     private boolean hit;
+    /** The push at hand has been held. */
+    private boolean pushed;
     /** Of the last move, for {@link Way#CRITICALS}. */
     private double height;
     private int saved;
@@ -149,12 +153,26 @@ public final class LineModule implements Connection.Gate {
             held.poll();
             connection.pass((Integer) p[1], (Buf) p[2]);
         }
-        boolean starts = way != Way.PINGSPOOF && way != Way.CRITICALS && (way != Way.BACKTRACK || hit);
+        boolean starts = way != Way.PINGSPOOF && way != Way.CRITICALS && way != Way.KNOCKBACK
+                && (way != Way.BACKTRACK || hit);
         hit = false;
         if (on && starts && now >= to + way.apart * 1_000_000L) {
             hold(now);
         }
-        return way != Way.BACKTRACK || now >= to;
+        return way != Way.BACKTRACK && way != Way.KNOCKBACK || now >= to;
+    }
+
+    /** Whether the game may read this packet now: else it and those after it wait. */
+    synchronized boolean reads(int id, Buf in, int self) {
+        if (way != Way.KNOCKBACK || !on || id != ModernRunner.S_SET_ENTITY_MOTION
+                || Buf.wrap(in.array(), in.readerIndex(), in.readable()).readVarInt() != self) {
+            return true;
+        }
+        pushed = !pushed;
+        if (pushed) {
+            hold(System.nanoTime());
+        }
+        return !pushed;
     }
 
     /** The ticks to run of the {@code due} ones. */

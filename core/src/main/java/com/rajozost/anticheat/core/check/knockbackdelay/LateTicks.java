@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.knockbackdelay;
 
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.latency.TickRate;
 import com.rajozost.anticheat.core.util.Chance;
 import com.rajozost.anticheat.core.util.RecentFlags;
 import com.rajozost.anticheat.core.version.TickGaps;
@@ -61,8 +62,8 @@ final class LateTicks {
     private final TickGaps gaps = new TickGaps();
     private long gapAnswers = -1;
     private int gapRespawns;
-    /** Last tick the player may have been dead at (the death screen stops or slows the ticks). */
-    private long deadTick = -1;
+    /** Last tick the player may have been dead at (the death screen stops or slows the ticks), or ran at another rate. */
+    private long offTick = -1;
     private long lastKnockback = -1;
     private long judged;
 
@@ -79,14 +80,14 @@ final class LateTicks {
         offsets[slot(tick)] = nanos - tick * KnockbackDelayChecks.TICK_NANOS;
         answered[slot(tick)] = false;
         proven[slot(tick)] = !player.skipsTicks() || movedOneTick(player);
-        if (player.possiblyDead(player.latency().ackedSequence())) {
-            deadTick = tick;
+        if (player.possiblyDead(player.latency().ackedSequence()) || !TickRate.normal(player.tickRate())) {
+            offTick = tick;
         }
         int due = slot(tick - TICKS);
         byte window = windows[due];
         windows[due] = NONE;
-        // A death or respawn in the window stops the ticks for a reason of the server's.
-        if (window != NONE && deadTick < tick - TICKS && respawns[due] == player.respawns()) {
+        // A death, a respawn or /tick rate in the window stops or slows the ticks for a reason of the server's.
+        if (window != NONE && offTick < tick - TICKS && respawns[due] == player.respawns()) {
             finish(player, tick - TICKS, window == KNOCKBACK, nanos);
         }
     }

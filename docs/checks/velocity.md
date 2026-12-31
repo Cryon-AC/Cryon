@@ -370,6 +370,16 @@ failures, confirmed, "took 100% horizontal / 100% vertical"). Cause and fix are 
 `prediction.md`); VelocityD's share search runs with the table from before the miss. `LunarFastMathReplayTest`: replay
 #14, 6 VelocityD failures to 0, 0 PredictionA failures after the start (ping ~18 ms).
 
+## Modern servers (2026-12-31)
+
+VelocityE, G and I judge 1.17+ clients on servers from 1.20 on as above: the knockback is placed in a tick by the
+transactions `ModernOwnPlayer` writes around it, and 1.21.2+ clients send their keys to the server itself. E and I count
+placed knockbacks, so with an attack charge between the hits they need longer fights than on 1.8.8.
+
+Measured: `ModernServerKnockbackTest`, ten pairs of a server and a client from 1.18.2 to 26.4: honest fights 0 flags, a jump in
+every knockback tick confirmed on each release that sends its keys. A real Paper: `LiveModernDuelTest` in
+[LIVE-TEST.md](../LIVE-TEST.md).
+
 ## The probe (`velocity-probe`, default off, 2026-11-19)
 
 `VelocityProbe` (platform): every `interval-seconds` (60, randomised ±50 %) a player standing on the ground in open
