@@ -392,6 +392,10 @@ drain-threads: auto
 # flags. Read at startup.
 client-blocks: true
 
+# ChestStealer leaves out the windows plugins make: NPC menus, shops, crates, kit selectors. true: it judges them like a
+# chest, for servers whose loot chests are a plugin's own windows.
+chest-stealer-in-menus: false
+
 # Test servers only (e.g. one person on a local/WSL server): true judges every connection as the player's own, so
 # BacktrackH, BlinkG/H, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
 # (10/8, 172.16/12, 192.168/16, localhost) and do not wait for two players online from different IPs. Never on a

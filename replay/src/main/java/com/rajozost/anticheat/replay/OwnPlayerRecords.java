@@ -74,6 +74,9 @@ final class OwnPlayerRecords {
             case TraceFormat.SERVER_VEHICLE_MOTION:
                 sink.serverVehicleMotion(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble());
                 break;
+            case TraceFormat.SERVER_WINDOW_KIND:
+                sink.serverWindowKind(nanos, in.readBoolean());
+                break;
             case TraceFormat.SERVER_VEHICLE_TELEPORT:
                 sink.serverVehicleTeleport(nanos, in.readInt());
                 break;

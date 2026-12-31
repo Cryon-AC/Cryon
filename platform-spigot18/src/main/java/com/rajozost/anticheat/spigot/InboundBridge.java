@@ -116,9 +116,9 @@ final class InboundBridge implements PacketListener {
             }
         }
         Session session = sessions.create(event.getUser(), entityId);
-        Object player = event.getPlayer();
-        if (player instanceof org.bukkit.entity.Player) {
-            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) player);
+        if (joined instanceof org.bukkit.entity.Player) {
+            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) joined);
+            JoinedPlayer.keep(event.getUser().getChannel(), joined);
         }
     }
 

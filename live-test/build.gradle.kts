@@ -14,7 +14,7 @@ val helper = sourceSets.create("helper")
 dependencies {
     "implementation"(project(":core"))
     "implementation"(testFixtures(project(":core"))) // HumanHand, and the modern client's view of other players
-    "testImplementation"(project(":replay")) // reads the traces the modern server records
+    "implementation"(project(":replay")) // reads the traces the server records
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     "helperCompileOnly"(files(pluginJar)) // Cryon's API as another plugin gets it (docs/API.md)
 }
@@ -94,6 +94,7 @@ dependencies {
     "clientImplementation"(project(":core"))
     "clientImplementation"(testFixtures(project(":core"))) // the packets of AutoTotemB's look-alike totem
     "clientImplementation"(sourceSets["main"].output)
+    "clientImplementation"(project(":replay"))
     "clientImplementation"("org.ow2.asm:asm-commons:9.8")
     "clientImplementation"(platform("org.junit:junit-bom:5.10.3"))
     "clientImplementation"("org.junit.jupiter:junit-jupiter")

@@ -265,7 +265,9 @@ final class ReleaseBlocks {
             boolean across = served.length > 3
                     && clients >= Integer.parseInt(served[3]) != servers >= Integer.parseInt(served[3]);
             // Bamboo stands off the middle, up to 1.16.5 without saying so.
-            String is = (unsure(served[1]) ? own[1] : served[across ? 4 : 1]) + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
+            boolean unsure = !block.startsWith(TOOL) && unsure(served[1]);
+            String is = (unsure ? own[1] : served[across ? 4 : 1])
+                    + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
             String has = own[1] + (own.length < 3 ? "" : " " + own[2]);
             if (!has.equals(is)) {
                 wrong.putIfAbsent(block, "to protocol " + clients + " " + own[0] + " is " + has + ", on a server of "
