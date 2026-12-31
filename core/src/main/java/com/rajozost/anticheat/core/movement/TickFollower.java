@@ -283,11 +283,11 @@ final class TickFollower {
             // A flight only along a floor it did not touch (no vertical motion): else its corrected one is learned.
             retry(w, t);
         }
-        // Slime turns a fall around with its whole speed, of which the floor took some, and slows the walk by it: not known
+        // Slime turns a fall around with its whole speed, of which the floor took some, and slows the walk: not known
         // unless the tick before was followed, and hid no jump. Or a tick left out before it made some of the move.
-        boolean hides = search.trial.bounced && !pinned
-                && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK)
-                || t.ghosts != 0 && client.settle < Margins.SETTLED && verdict.offset > Margins.LANDED;
+        boolean hides = client.settle < Margins.SETTLED && t.ghosts != 0 && verdict.offset > Margins.LANDED
+                && verdict.offset <= verdict.tolerance || search.trial.bounced && !pinned
+                && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK);
         client.state.copyFrom(search.trial);
         client.state.box.stayed(search.start, t);
         if (!verdict.strict && !pinned && client.stood(w, t)) {
