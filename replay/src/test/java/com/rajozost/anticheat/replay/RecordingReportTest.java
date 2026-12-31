@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The report on a folder of recordings: the right answers, none it has no facts for, and nobody's name. */
 class RecordingReportTest {
 
-    private static final String CHEAT = "reach-vape-4.0.actrace";
+    private static final String CHEAT = "reach-cheat-03.actrace";
     private static final String LEGIT = "legit-pvp-b-01.actrace";
     private static final String SPRINTS = "legit-bow-taps-echo-foxtrot-01.actrace";
     private static final String BLOCKS = "nojumpdelay-ceiling-01.actrace";
@@ -156,7 +156,7 @@ class RecordingReportTest {
         writer.serverVersion(1L, server);
         writer.clientVersion(1L, server);
         long now = 50_000_000L;
-        for (int i = 0; i < 200; i++) {
+        for (int i = 0; i < 600; i++) { // TimerA starts ten seconds after the join
             now += apart;
             writer.serverTransaction(now - 2_000_000L, 0, (short) (-1 - i), false);
             writer.clientTransaction(now - 1_000_000L, 0, (short) (-1 - i), true);

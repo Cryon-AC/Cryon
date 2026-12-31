@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
  * The world with every two-state block ({@link BlockStates#OR_AIR}, {@link BlockStates#OR_STATE}) as its first
  * state or as its other one ({@link #air}); counts the distinct such blocks a search touched (up to 2).
@@ -18,7 +20,7 @@ final class DigView implements BlockStates {
     boolean air;
     /**
      * Such a block is {@link #UNKNOWN} instead, for a rule that plays no state: also where only the shape of a block
-     * next to it is asked for (a pane joined to it).
+     * next to it is asked for (a pane joined to it). A 1.8 chest or anvil has every shape it may have.
      */
     boolean either;
     int touched;
@@ -55,8 +57,11 @@ final class DigView implements BlockStates {
     @Override
     public int sharedBounds(int id) {
         int g = id == 54 ? 0 : id == 146 ? 1 : id == 145 ? 2 : -1;
-        if (g < 0 || either) {
+        if (g < 0) {
             return OWN_BOUNDS;
+        }
+        if (either) {
+            return Protocols.newerThan18(protocol()) ? OWN_BOUNDS : ANY_BOUNDS;
         }
         shared |= 1 << g;
         return bounds[g];

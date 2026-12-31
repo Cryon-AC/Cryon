@@ -1456,7 +1456,7 @@ final class RedTeam {
                     c.cheatMs = (long) x[0];
                     c.blinkEveryMs = Math.max((long) x[1], (long) x[0] + 50);
                 }));
-        list.add(network("blink-slinky", "Blink (alle egne pakker holdt, keep-alive-svar med)", "ms", 20,
+        list.add(network("blink-all", "Blink (alle egne pakker holdt, keep-alive-svar med)", "ms", 20,
                 new Param[]{new Param("holdMs", 0, 3000, true), new Param("everyMs", 2000, 20000, true)},
                 new double[]{0, 4000}, new double[]{10, 250}, x -> x[0] + 1e-6 / x[1], (c, x) -> {
                     c.cheat = x[0] == 0 ? NetworkSimulation.Cheat.NONE : NetworkSimulation.Cheat.BLINK;
@@ -1465,7 +1465,7 @@ final class RedTeam {
                     c.blinkHoldsKeepAlives = true;
                 }));
         // Lengths drawn per blink give BlinkD no equal ones, two shorter ones between the long ones hide those
-        // among them (BlinkF), a line held both ways (Slinky Both, a lag switch) gives no answers on time, and one blink
+        // among them (BlinkF), a line held both ways (a Blink both ways, a lag switch) gives no answers on time, and one blink
         // per 20 s no second one soon after. Blinks to move, without a hit in them (BacktrackE judges those); the lag
         // switch fights on. Each at a low ping and at 150 ms, where a lost packet stalls a legit player longer (a delay
         // held from login on gives a cheat the same room).
@@ -1892,7 +1892,7 @@ final class RedTeam {
                     hcf(sim);
                     sim.velocityHorizontal = x[0];
                 }));
-        // Delayed cuts (Vape "Ticks", Drip "Delay", hurt-time modes, 2026-12-21): the knockback tick in full, the motion
+        // Delayed cuts (tick, delay and hurt-time modes, 2026-12-21): the knockback tick in full, the motion
         // cut at the start of the next tick.
         list.add(velocity("velocity-delay", "Velocity: vandret skåret i ticket efter knockback-ticket (Delay 1)",
                 "% af bevægelsen fjernet", new Param[]{new Param("kept", 0.0, 1.0, false)}, new double[]{1.0},

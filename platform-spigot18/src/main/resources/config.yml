@@ -48,7 +48,7 @@ client:
     - aristois
     - novoline
     - vape
-  # Forge mod ids (ClientB). Example: "xray" matches "XRay" and "advancedxray".
+  # Mod ids (ClientB), from Forge's mod list and the one a 26.4.1 client sends by itself. Example: "xray" matches "XRay" and "advancedxray".
   forbidden-mods:
     - xray
     - freecam
@@ -61,6 +61,11 @@ client:
     - liquidbounce
     - vape
     - cheat
+    - meteor-client
+    - thunderhack
+    - autoaim
+    - autototem
+    - cheststealer
   # Plugin channels (ClientC). "wdl|" is World Downloader, "wdl:" the same from 1.13 on.
   forbidden-channels:
     - "wdl|"
@@ -75,7 +80,39 @@ client:
   # side within 100 ticks. Lunar Client registers lunar:apollo at every join.
   brand-channels:
     - "lunarclient=lunar"
-  # ClientI: points per tell (ClientA/B/C/F 3, ClientH 2, each ClientD/ClientG reason 1). At this sum one confirmed
+  # ClientJ: "name=key", a mod and the key of a text in its own language file (assets/<mod>/lang/en_us.json). A 1.19.4+
+  # client on a modern server is asked once whether it knows them; the player sees nothing. "name=bind:key" is the name
+  # of a key binding instead, for a mod without texts (which key it is on is not stored). [] asks nobody.
+  mod-texts:
+    - "Meteor Client=key.meteor-client.open-gui"
+    - "ThunderHack=descriptions.combat.aura"
+    - "AutoAim=key.autoaim.toggle"
+    - "Midnight Assist=key.midnight-assist.toggle"
+    - "Motor Assistance=key.motorassistancemod.toggle"
+    - "AutoTotem=key.autototem.toggle"
+    - "AutoTotem=key.auto_totem.toggle"
+    - "AutoTotem=key.auto-totem.toggle"
+    - "ChestStealer=key.cheststealer.toggle"
+    - "AutoClicker=key.simpleautoclicker.toggle"
+    - "AutoClicker=key.autoclicker-rinf.toggleacf"
+    - "AutoClicker=auto_clicker.key.toggle-functionality"
+    - "AutoAttack=key.auto_attack.toggleAttack"
+    - "AutoAttack=key.autoattack.auto_attack_toggle"
+    - "FastPlace=key.fastplace_extras.toggle_fastplace"
+    - "FastPlace=key.fastplace.cycle_delay"
+    - "XRay=xray.config.toggle"
+    - "XRay=key.xtoxray.toggle"
+    - "XRay=key.xray-orevision.toggle"
+    - "Freecam=key.freecam.toggle"
+    - "Freecam=key.easy-freecam.toggle_freecam"
+    - "UI Utils=bind:Restore Screen"
+    - "AutoClicker=bind:key.autoclick.toggle"
+    - "AutoClicker=bind:key.blokmacro.toggle"
+    - "AutoClicker=bind:key.afkautoclicker.toggle"
+    - "AutoAttack=bind:key.autoattack.toggle"
+    - "AutoTotem=bind:key.autototem.toggle"
+    - "FastPlace=bind:Fast Block Placement"
+  # ClientI: points per tell (ClientA/B/C/F/J 3, ClientH 2, each ClientD/ClientG reason 1). At this sum one confirmed
   # alert with every reason; 0 turns ClientI off.
   score-threshold: 3
 
@@ -95,8 +132,9 @@ client-version:
   kick-message: "&cThis server does not allow your Minecraft version.\n&7You joined with %version%. Switch to 1.8.9 and join again."
 
 alerts:
-  # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
-  # Every failed attack is always written to violations.log.
+  # Minimum time between two chat alerts for the same player and check; 0 = none. Someone who fails the same rule all
+  # the time (stuck in a block, say) still gives 10 alerts at once and then one every 3 seconds at most; the xN counts
+  # them all. violations.log gets 100 lines at once and then one a second, and says how many it left out.
   cooldown-ms: 0
   # false: plain words, with the technical details when you hold the mouse over the alert.
   # true: the technical details as one line in chat. The console and violations.log always have them.
@@ -105,7 +143,8 @@ alerts:
   # URL, put it between the quotes and run /cryon reload. Empty: nothing is sent. The messages have player names. Checks
   # with alerts: false are left out. Keep the URL secret (anyone who has it can post in the channel); it is never logged.
   discord-webhook: ""
-  # A player's flags within this many seconds become one message, 2-300.
+  # A player's flags within this many seconds become one message, 2-300. The same flags again and again come more and
+  # more rarely (up to 32 times as long between them); a new kind of flag does not wait.
   discord-group-seconds: 10
 
 # Cheat rating: how much a player's flags say together, 0-100 %. Not shown anywhere: only adaptive strictness and
@@ -231,6 +270,13 @@ velocity-probe:
   interval-seconds: 60
   vertical: 0.15
 
+# Arrow path blocker (experimental, off by default): some mods draw a line to where a drawn bow will hit. While a player
+# draws a bow, only its own client is told of an invisible magma cube 7-15 blocks ahead, so that such a line ends there.
+# It is too far away to be hit or to block a click, and is gone before the arrow comes. Nobody is flagged. 1.8 clients and
+# newer.
+arrow-path-blocker:
+  enabled: false
+
 # The last-hit trap (KillAuraL, experimental): a tested player who fights a guard is shown a copy of the guard that nobody
 # else sees. It waits below the ground, and stands hidden straight behind the guard when the next hit may kill the guard.
 # A normal player always hits the guard; a KillAura that goes for the weakest player hits the copy. When the guard is
@@ -261,7 +307,7 @@ replay:
   after-seconds: 10
   # No new replay for the same player this long after one was saved.
   cooldown-seconds: 60
-  # Oldest replays beyond max-files, or older than max-age-days (0 = never), are deleted.
+  # Replays beyond max-files (the oldest of the player with the most), or older than max-age-days (0 = never), are deleted.
   max-files: 200
   max-age-days: 14
   # Memory bound of one player's rolling buffer; when full, the window before a flag gets shorter instead.
@@ -353,6 +399,10 @@ drain-threads: auto
 # false: they read the server's blocks and leave out what changed lately. Turn it off if building or lag gives false
 # flags. Read at startup.
 client-blocks: true
+
+# ChestStealer leaves out the windows plugins make: NPC menus, shops, crates, kit selectors. true: it judges them like a
+# chest, for servers whose loot chests are a plugin's own windows.
+chest-stealer-in-menus: false
 
 # Test servers only (e.g. one person on a local/WSL server): true judges every connection as the player's own, so
 # BacktrackH, BlinkG/H, PingSpoofC/D (kernel data) and PingSpoofE/F (server-list and login ping) also measure private addresses
@@ -463,7 +513,6 @@ upload:
   interval-minutes: 5
 # One-time config migrations already applied (set by the plugin; leave as is).
 migrations:
-  knockback-displace-off: true
   short-config: true
   client-version-let-in: true
   prediction-a-setback: true

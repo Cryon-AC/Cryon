@@ -336,6 +336,12 @@ public final class BlockShapes {
                 return;
             case 145: { // anvil: facing getHorizontal(meta & 3), 1 west / 3 east are the x axis
                 int v = w.sharedBounds(id);
+                if (v == BlockStates.ANY_BOUNDS) {
+                    for (int any = 0; any < ANVIL_VARIANTS; any++) {
+                        anvilBox(any, a);
+                    }
+                    return;
+                }
                 anvilBox(v == BlockStates.OWN_BOUNDS ? anvilVariant(meta) : v, a);
                 return;
             }
@@ -1018,8 +1024,20 @@ public final class BlockShapes {
     /** Anvil bounds: 0 the full cube {@code Block} starts with (none ray-traced yet), 1 the x axis, 2 the z axis. */
     public static final int ANVIL_VARIANTS = 3;
 
+    /** Whether the client's chests or anvils at {@code state} may have another shape than their own there. */
+    static boolean anyBounds(BlockStates w, int state) {
+        int id = state >>> 4;
+        return (id == 54 || id == 146 || id == 145) && w.sharedBounds(id) == BlockStates.ANY_BOUNDS;
+    }
+
     private static void chest(BlockStates w, int x, int y, int z, int id, Adder a) {
         int v = w.sharedBounds(id);
+        if (v == BlockStates.ANY_BOUNDS) {
+            for (int any = 0; any < CHEST_VARIANTS; any++) {
+                chestBox(any, a);
+            }
+            return;
+        }
         chestBox(v == BlockStates.OWN_BOUNDS ? chestVariant(w, x, y, z, id, a) : v, a);
     }
 

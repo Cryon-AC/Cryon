@@ -14,8 +14,7 @@ import com.rajozost.anticheat.core.punish.BanRules;
  *       (decay 0.01 instead of 0.05), so small reach (3.03-3.1) that only now and then measures beyond 3.0 still
  *       confirms.</li>
  *   <li>Every other check: threshold 2.1 (two failures in a row) and decay at 40 % of its default, except checks
- *       whose default threshold differs from 2.5 for a reason (FastBreakA 2.05), which keep it.
- *       Log-only checks (KnockbackDisplaceB) keep their defaults.</li>
+ *       whose default threshold differs from 2.5 for a reason (FastBreakA 2.05), which keep it.</li>
  *   <li>Auto-ban: advanced mode (score 100, half-life 15 min, unconfirmed flags count 10 %, combo bonus 25 %),
  *       escalation 1 h, 1 day, 7 days, permanent; Reach/Hitbox ban-vl 10 for simple mode.</li>
  * </ul>
@@ -41,16 +40,6 @@ public final class ClaudeConfig {
     private ClaudeConfig() {
     }
 
-    /** Log only by default (no alert, mitigation or ban): left as they are. */
-    public static boolean logOnly(CheckType type) {
-        switch (type) {
-            case KNOCKBACK_DISPLACE_B:
-                return true;
-            default:
-                return false;
-        }
-    }
-
     private static boolean reachOrHitbox(CheckType type) {
         return type == CheckType.REACH_A || type == CheckType.REACH_B || type == CheckType.HITBOX_A
                 || type == CheckType.HITBOX_B;
@@ -58,9 +47,6 @@ public final class ClaudeConfig {
 
     public static CheckSettings settings(CheckType type) {
         CheckSettings d = CheckConfig.defaultSettings(type);
-        if (logOnly(type)) {
-            return d;
-        }
         if (reachOrHitbox(type)) {
             return new CheckSettings(true, d.alerts, REACH_THRESHOLD, REACH_DECAY, d.margin);
         }

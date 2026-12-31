@@ -98,7 +98,7 @@ class ConsolidationTest {
 
     @Test
     void measure() throws Exception {
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         List<String> out = new ArrayList<>();
         for (String dir : new String[]{"corpus", "archive"}) {
             try (BufferedReader m = new BufferedReader(new InputStreamReader(
@@ -168,7 +168,7 @@ class ConsolidationTest {
 
     @Test
     void attacks() throws Exception {
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         ExecutorService pool = Executors.newFixedThreadPool(4);
         List<Future<List<String>>> jobs = new ArrayList<>();
         for (RedTeam.Attack a : RedTeam.all()) {

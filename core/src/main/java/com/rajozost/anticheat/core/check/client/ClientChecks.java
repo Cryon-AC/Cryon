@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * ClientA-I: what the client says about itself in plugin messages ({@code C17 CustomPayload}). See
+ * ClientA-J: what the client says about itself in plugin messages ({@code C17 CustomPayload}) and when asked. See
  * {@code docs/checks/client.md}.
  */
 public final class ClientChecks extends CheckFamily implements PlayerContext.TickListener {
@@ -66,6 +66,9 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     private final SubCheck versionSpoofCheck = sub(CheckType.CLIENT_F);
     private final SubCheck settingsCheck = sub(CheckType.CLIENT_G);
     private final SubCheck borrowedCheck = sub(CheckType.CLIENT_H);
+    private final SubCheck textCheck = sub(CheckType.CLIENT_J);
+    private final ModQuestions questions = new ModQuestions();
+    private boolean questionDue;
     /** The client must send a brand and its settings: a 1.8 one, or a 1.20.2+ one that joined under this instance. */
     private boolean expectBrand;
     /** On a modern server: another version is no news, Forge has no mod list here, and the options have other values. */
@@ -106,7 +109,8 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     public ClientChecks(Supplier<CheckConfig> config, Supplier<ClientRules> rules, ViolationSink sink,
                         int protocol, String versionName) {
         super(config, sink, CheckType.CLIENT_A, CheckType.CLIENT_B, CheckType.CLIENT_C, CheckType.CLIENT_D,
-                CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I);
+                CheckType.CLIENT_E, CheckType.CLIENT_F, CheckType.CLIENT_G, CheckType.CLIENT_H, CheckType.CLIENT_I,
+                CheckType.CLIENT_J);
         this.rules = rules;
         this.score = new ClientScore(sub(CheckType.CLIENT_I), rules);
         this.expectBrand = protocol == PROTOCOL_1_8;
@@ -161,6 +165,10 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         }
         if (channel.equals(FML_HANDSHAKE) && data != null && data.length > 0 && data[0] == 2) {
             onModList(player, data);
+        }
+        if (channel.equals(ModList.CHANNEL)) {
+            onOwnModList(player, data);
+            return;
         }
         // A message on a channel it never registered counts like a registration (the channel is in use).
         channel(player, channel);
@@ -270,6 +278,32 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         }
     }
 
+    /** The list a 26.4.1 client sends unasked. */
+    private void onOwnModList(PlayerContext player, byte[] data) {
+        List<String> ids = ModList.read(data);
+        if (ids == null) {
+            spoof(player, D_MODLIST, "malformed mod list");
+            return;
+        }
+        if (ids.isEmpty() || client.mods() != null) {
+            return;
+        }
+        List<String> shown = new ArrayList<>(ids.size());
+        for (String id : ids) {
+            shown.add(PayloadText.cut(PayloadText.clean(id)));
+        }
+        client.mods(Collections.unmodifiableList(shown));
+        for (int i = 0; i < shown.size(); i++) {
+            String hit = rules.get().forbiddenMod(ids.get(i));
+            if (hit != null) {
+                report(player, modCheck, "mod " + shown.get(i) + " (matches '" + hit + "')");
+            }
+        }
+        if ("vanilla".equals(client.brand())) {
+            spoof(player, D_VANILLA_FORGE, "brand 'vanilla' but a list of " + shown.size() + " mods");
+        }
+    }
+
     private void onModList(PlayerContext player, byte[] data) {
         if (client.mods() != null) {
             return;
@@ -314,8 +348,43 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         }
     }
 
+    /**
+     * The questions for forbidden mods (ClientJ) the platform sends now, together and in this order; empty: none. After
+     * each tick, on the network thread. Not for a client that takes no such name (before 1.19.4), nor a Bedrock one, which
+     * would show the window.
+     */
+    public List<ModQuestion> takeModQuestions() {
+        if (!questionDue) {
+            return Collections.emptyList();
+        }
+        questionDue = false;
+        client.asked("not answered");
+        return questions.ask(rules.get().modTexts);
+    }
+
+    /** The client names an item on an anvil: true if that answers our question, which the server never asked. */
+    public boolean onItemName(PlayerContext player, String name) {
+        if (!questions.answer(name)) {
+            return false;
+        }
+        if (questions.done()) {
+            client.asked(questions.names());
+            for (String[] text : questions.found()) {
+                report(player, textCheck, "has " + text[0] + " (" + ModQuestions.describe(text) + ")");
+            }
+        }
+        return true;
+    }
+
+    private boolean mayBeAsked() {
+        String brand = client.brand();
+        return modern && protocol >= Protocols.V1_19_4 && brand != null && !brand.regionMatches(true, 0, "geyser", 0, 6)
+                && textCheck.settings().enabled && rules.get().modTexts.length > 0;
+    }
+
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        questionDue = questions.moment(player) && mayBeAsked();
         if (!versionReported) {
             versionReported = true;
             if (protocol == Protocols.UNKNOWN) {
@@ -424,7 +493,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         return client.brand();
     }
 
-    /** The Forge mod list ("id version"), or null when none arrived. Network thread. */
+    /** The Forge mod list ("id version") or a 26.4.1 client's own (ids), or null when none arrived. Network thread. */
     public List<String> mods() {
         return client.mods();
     }

@@ -643,7 +643,7 @@ class AutoClickerChecksTest {
     @Test
     void blocksWithClicksOnTheGroundNeedTwiceTheRun() {
         // AutoClickerH: main judged no block with a hidden click in it. Five of them alike prove nothing yet: a legit trace
-        // has them (keepsprint-slinky-trace6), but nobody knows whether a hand clicked there.
+        // has them (legit-sprint-held-01), but nobody knows whether a hand clicked there.
         clickerOnTheGround(new Random(65), 5 * BoundRule.BLOCK + 1);
         assertTrue(checks.bound.longestRun >= 4, "bound " + checks.bound.longestRun);
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
@@ -782,7 +782,7 @@ class AutoClickerChecksTest {
 
     @Test
     void boundedRandomDelayFailsH() {
-        // Uniform 60-170 ms (Vape Extra-like): every block of 50 reaches both 1 and 3 ticks, never 0 or 4+.
+        // Uniform 60-170 ms (bounded random): every block of 50 reaches both 1 and 3 ticks, never 0 or 4+.
         randomDelayClicker(new Random(21), 60, 150, 600);
         assertTrue(checks.bound.longestRun >= 3, "run " + checks.bound.longestRun);
         assertTrue(checks.violations(CheckType.AUTOCLICKER_H) > 0);
@@ -929,7 +929,7 @@ class AutoClickerChecksTest {
         assertEquals(0, checks.failures(CheckType.AUTOCLICKER_H));
     }
 
-    /** A fast random delay with a bounded drop added to some clicks (Vape Extra/Extra+). */
+    /** A fast random delay with a bounded drop added to some clicks. */
     private void dropClicker(Random r, int minMs, int maxMs, double dropChance, int dropMinMs, int dropMaxMs,
                              int clicks) {
         double t = 0;

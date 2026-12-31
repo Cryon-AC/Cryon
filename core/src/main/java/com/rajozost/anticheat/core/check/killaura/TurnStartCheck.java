@@ -34,6 +34,10 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     /** The degrees a move may end beside the hitbox. */
     private static final double LANDING = 2.0D;
     private static final long MIN_GAP_NANOS = MIN_GAP_MILLIS * 1_000_000L;
+    /** A hitflick turns away from the player and is back after so many ticks at most. */
+    static final int FLICK_TICKS = 20;
+    /** ... all but this share of the smaller turn. */
+    private static final double RETURN_SHARE = 0.5D;
 
     private final SubCheck check;
 
@@ -48,6 +52,13 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     private boolean evenTicks;
     /** The player attacked last during the move, or -1. */
     private int attackedInMove = -1;
+    private float startYaw;
+    private long startClock;
+
+    // The last move that ended on nobody: where it began, how far it went, and until when a move back makes it a flick.
+    private float awayFrom;
+    private double awayTurned;
+    private long awayUntil = Long.MIN_VALUE;
 
     /** The judged move that waits for an attack on its player, or -1. */
     private int waitingFor = -1;
@@ -114,6 +125,8 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
             ticks = 1;
             evenTicks = even(t) && even(t.before());
             attackedInMove = -1;
+            startYaw = t.before().yaw;
+            startClock = t.clock;
         }
     }
 
@@ -136,9 +149,7 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
     /** The move ended with the tick before: if it says something and ended on a player, its attack decides. */
     private void end(AimTick t) {
         ticks = 0;
-        boolean full = largestAt == 0 && first * (total - first) >= second * total;
-        boolean hand = largestAt >= 1 && largestAt <= LATE_START;
-        if (!evenTicks || total < MIN_ANGLE || largest < MIN_LARGEST || !full && !hand) {
+        if (total < MIN_ANGLE || largest < MIN_LARGEST) {
             return;
         }
         landedOn = -1;
@@ -146,6 +157,14 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
         scan = t;
         t.player.entities().forEach(this);
         if (landedOn < 0) {
+            awayFrom = startYaw;
+            awayTurned = total;
+            awayUntil = startClock + FLICK_TICKS;
+            return;
+        }
+        boolean full = largestAt == 0 && first * (total - first) >= second * total;
+        boolean hand = largestAt >= 1 && largestAt <= LATE_START;
+        if (!evenTicks || !full && !hand || flickedBack(t)) {
             return;
         }
         waitingFor = landedOn;
@@ -156,6 +175,15 @@ final class TurnStartCheck implements Consumer<TrackedPlayer> {
         if (landedOn == attackedInMove) {
             judge(t);
         }
+    }
+
+    /**
+     * The move brought the look back to where it was before it turned away. A hand knows that way and makes it in a tick or
+     * two, at full speed as often as not; KnockbackDisplaceD weighs its flicks.
+     */
+    private boolean flickedBack(AimTick t) {
+        return startClock <= awayUntil && Math.abs(Angles.wrap((double) t.before().yaw - (double) awayFrom))
+                <= RETURN_SHARE * Math.min(awayTurned, total);
     }
 
     /** Scans one tracked player during {@link #end}; no allocation. */

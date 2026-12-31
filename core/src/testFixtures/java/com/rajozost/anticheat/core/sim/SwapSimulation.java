@@ -31,6 +31,8 @@ public final class SwapSimulation {
         public int sword;
         public int weapon = 1;
         public int first = -1;
+        /** When it plans its first attack, ms. */
+        public double firstAttack = 500D;
         /** Time between two attacks with the weapon, ms: at least, and on average half as much more. */
         public double pause = 350D;
         /** The weapon is an item to use (a rocket, a wind charge, a pearl): its clicks are right clicks, and none misses. */
@@ -170,7 +172,7 @@ public final class SwapSimulation {
         tickDue = 2D + r.nextDouble() * TICK;
         at(2D + r.nextDouble() * TICK, this::serverTick);
         at(tickDue, this::frame);
-        hand(500D, this::attack);
+        hand(cfg.firstAttack, this::attack);
         if (cfg.heldKey > 0D) {
             hand(400D, this::keyRepeats);
         }

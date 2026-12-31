@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernMoveTest {
 
     private static final long SECONDS = Long.getLong("live.move.seconds", 60L);
-    private static final int[] FROM = {-262, -60, -270};
+    private static final int[] FROM = {-262, ModernServer.GROUND, -270};
     private static final int WIDTH = 26;
     private static final long SEEN_NANOS = 120_000_000_000L;
     private static final int COWS = 16;
@@ -117,7 +117,9 @@ class LiveModernMoveTest {
                     problems.add("server log: " + l.trim());
                 }
             }
-            flags(Violations.read(server.dataFolder().resolve("violations.log")), runners, judged, problems, report);
+            Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
+            flags(v, runners, judged, problems, report);
+            FlagWindow.print(server.dataFolder().resolve("traces"), v, "Legit");
             traces(server.dataFolder().resolve("traces"), problems, report);
         }
         report.append(problems.isEmpty() ? "\nResultat: OK\n" : "\nResultat: FEJL\n");

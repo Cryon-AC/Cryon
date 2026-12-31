@@ -53,7 +53,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser få bytes pr. frame, sender alle videre.
   På moderne servere før 1.21.2 også; fra 1.21.6 læser den i stedet, hvornår en ældre klient (til 1.21.1) sniger, og fra
   26.3 en 1.21.2/3-klients svar på teleports. `P/ViaAttributeTap`, lige efter `via-encoder`: de attributter, Via selv
-  laver til en 1.21+-klient på 1.20.5/6. Begge sættes ind af `P/ViaTaps`.
+  laver til en 1.21+-klient på 1.20.5/6. `P/ViaPacketLimit` (1.17+): svar på vores egne pings tæller ikke med i ViaVersions
+  pakkegrænse. Alle tre sættes ind af `P/ViaTaps`.
   Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
@@ -102,7 +103,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
 | `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
-| `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. Den usynlige spiller under sigtet, som kun en triggerbot slår på (KillAuraP): `P/TriggerBait`, `P/UnseenPlayer`. |
+| `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. Den usynlige spiller under sigtet, som kun en triggerbot slår på (KillAuraP): `P/TriggerBait`, `P/UnseenPlayer`. Ikke en vagt: den usynlige magma cube, som ender stregen for mods, der tegner pilens bane (`P/ArrowPathBlocker`, `docs/checks/arrow-path.md`). |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. På moderne servere flytter klienten selv det, den styrer: `P/Vehicles` → `serverVehicle` → VehicleA-C. |
 | `translation()` | `C/version/Translation` | Hvad ViaVersion/ViaBackwards gør ved serverens knockback, eksplosioner og teleports til en klient af en anden version. |
 | `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. Et brug, der viser, at klienten har fået sit nye sværd: `C/self/HandProof`. Flyttede ting og pile, som serveren ikke har endnu: `P/OwnItems`. |

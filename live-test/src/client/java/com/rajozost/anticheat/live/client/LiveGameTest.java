@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.live.FlagWindow;
 import com.rajozost.anticheat.live.ModernServer;
 import com.rajozost.anticheat.live.TestServer;
 import com.rajozost.anticheat.live.Violations;
@@ -40,6 +41,9 @@ class LiveGameTest {
     private static final Pattern SEATED = Pattern.compile("\\((\\d+) ticks in a seat\\)");
     /** Of a client's ticks on foot PredictionA judges at least so many: the rest are pushes by mobs and players. */
     private static final double LEAST_JUDGED = 0.4D;
+    /** The game of the second has a text of a forbidden mod, as if it had the mod: ClientJ must say so, and only that. */
+    private static final String MODDED = "GameFar";
+    private static final Pattern MODS = Pattern.compile("forbidden mods: ([^,;]+)");
     private static final double LEAST_HITS = 5.0D * MINUTES;
     /** After the first of them came, the ground around it loads for a while. */
     private static final long CHUNKS_MS = 4000L;
@@ -80,11 +84,17 @@ class LiveGameTest {
             play(server, old);
             for (String name : SEATS.keySet()) {
                 played(server, name, report);
+                asked(server, name, old, report);
             }
             leave();
             Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
             // ClientE only says that it came through ViaVersion.
-            v.entries.stream().filter(e -> !e.check.equals("ClientE")).forEach(e -> problems.add(e.line));
+            v.entries.stream().filter(e -> !e.check.equals("ClientE") && (old || !e.line.contains(MODDED)
+                    || !e.check.equals("ClientJ") && !e.check.equals("ClientI"))).forEach(e -> problems.add(e.line));
+            if (!old && v.of(MODDED).stream().filter(e -> e.check.equals("ClientJ")).count() != 1L) {
+                problems.add(MODDED + " should be flagged by ClientJ once: " + v.byCheck(MODDED));
+            }
+            FlagWindow.print(server.dataFolder().resolve("traces"), v, "");
         } finally {
             leave();
         }
@@ -140,7 +150,8 @@ class LiveGameTest {
         }
         Path own = dir.resolve("game-" + name);
         Files.createDirectories(own);
-        Files.write(own.resolve("options.txt"), GameArena.OPTIONS.getBytes(StandardCharsets.UTF_8));
+        Files.write(own.resolve("options.txt"), (GameArena.OPTIONS + (name.equals(MODDED) ? modded(own) : ""))
+                .getBytes(StandardCharsets.UTF_8));
         List<String> command = new ArrayList<>(List.of("xvfb-run", "-a", "-s", "-screen 0 480x320x24",
                 System.getProperty("oracle.java" + release.java), "-Xmx1200m", "-XX:+UseSerialGC",
                 // As for the client oracle: the loader renames the game's classes, the verifier would load all of them.
@@ -173,6 +184,32 @@ class LiveGameTest {
         // plugins/Cryon/traces: what it sent and was told, to look a flag up in.
         server.command("cryon trace " + name);
         GameArena.equip(server, name, !old && kit(name).equals("new"));
+    }
+
+    /** Puts the text of a forbidden mod in a resource pack, where the game looks for a mod's too; the options for it. */
+    private static String modded(Path own) throws IOException {
+        Path pack = own.resolve("resourcepacks/mods");
+        Path language = pack.resolve("assets/meteor-client/lang/en_us.json");
+        Files.createDirectories(language.getParent());
+        Files.write(language, "{\"key.meteor-client.open-gui\": \"Open GUI\"}".getBytes(StandardCharsets.UTF_8));
+        Files.write(pack.resolve("pack.mcmeta"), ("{\"pack\":{\"description\":\"\",\"pack_format\":15,"
+                + "\"supported_formats\":[1,9999],\"min_format\":1,\"max_format\":9999}}").getBytes(StandardCharsets.UTF_8));
+        return "resourcePacks:[\"vanilla\",\"file/mods\"]\n";
+    }
+
+    /** ClientJ asked it, it answered, and no frame showed the window that takes. */
+    private void asked(TestServer server, String name, boolean old, StringBuilder report)
+            throws IOException, InterruptedException {
+        if (Files.readString(dir.resolve("game-" + name).resolve("output.txt")).contains(GamePlayer.SAW_ANVIL)) {
+            problems.add(name + " saw the window of ClientJ's question");
+        }
+        String said = said(server, name);
+        Matcher m = MODS.matcher(said == null ? "" : said);
+        String mods = m.find() ? m.group(1) : "not asked";
+        report.append("- ").append(name).append(": forbidden mods: ").append(mods).append('\n');
+        if (!old && !mods.equals(name.equals(MODDED) ? "Meteor Client" : "none")) {
+            problems.add(name + ": forbidden mods: " + mods);
+        }
     }
 
     /** Whether both hit often enough; one that left hits no more. */

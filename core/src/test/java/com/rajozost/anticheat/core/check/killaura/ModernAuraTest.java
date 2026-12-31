@@ -285,6 +285,26 @@ class ModernAuraTest {
         assertEquals(20L, aura.judged(CheckType.KILLAURA_A));
     }
 
+    /** Since 1.19.3 a rider's sprint is its tick's last packet, after the look: the next click is the next tick's. */
+    @Test
+    void aRidersSprintBelongsToTheTickBeforeTheAttack() {
+        start(Protocols.V1_21_11);
+        ctx.clientTickEnd(now);
+        ctx.serverSpawnMob(now, 9, 100, 0, 64 * 32, 0);
+        ctx.serverAttachEntity(now, 1, 9);
+        sync();
+        for (int i = 0; i < 4; i++) {
+            attack(A);
+            tick();
+            ctx.clientEntityAction(now + 1, i % 2 == 0 ? ConnectionEvents.ACTION_STOP_SPRINTING
+                    : ConnectionEvents.ACTION_START_SPRINTING);
+            ctx.clientTickDone(now + 2);
+        }
+        assertTrue(ctx.spans().tickCertain());
+        assertEquals(0, failed(CheckType.KILLAURA_A));
+        assertEquals(4L, aura.judged(CheckType.KILLAURA_A));
+    }
+
     /** The client answers transactions before a frame's ticks, so none comes between an attack and its flying packet. */
     @Test
     void attackAfterItsMovementPacketFailsA() {
@@ -413,7 +433,7 @@ class ModernAuraTest {
     }
 
     /**
-     * A bounded random delay of 1-3 ticks (the shape of a Vape-style clicker) from a 1.12.2 client that stands still
+     * A bounded random delay of 1-3 ticks (the shape of a common clicker) from a 1.12.2 client that stands still
      * for a tick every 10 s: after each skipped tick the next second's spans may each hold it, but all together they
      * hold one, so the intervals there are known to a tick and AutoClickerH judges the blocks they fit in.
      */

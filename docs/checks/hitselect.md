@@ -3,7 +3,7 @@
 ## HitSelectA: silent through the whole damage pause, hits exactly when it ends
 
 **The cheat.** A 1.8 server only deals damage and knockback when the target's `hurtResistantTime` is down to 10
-(half), so for the 9 ticks after a hit that lands, clicks are wasted. A HitSelect module (Slinky Burst, Raven) cancels
+(half), so for the 9 ticks after a hit that lands, clicks are wasted. A HitSelect module (e.g. Raven's) cancels
 every click in that period (the whole click, no swing) and lets the next one through. Result: the client is completely
 silent for 9 ticks after every hit while the target is within reach, and the first click comes in tick 10-12.
 
@@ -25,7 +25,7 @@ branch radius within 3 blocks. `HitSelectChecksTest` `fakeClicksIntoTheSpanDoNot
 of combat). Ticks are counted from flying packets, so ping and jitter do not move them.
 
 **Measured (2026-11-23).** 0 failures on 5,188 samples in all project traces and the corpus. Highest legit: 16 of 20
-(`keepsprint-vape-retain1.0-resetoff`, the owner deliberately hitting once per knockback to measure sprint). Hands that
+(`keepsprint-cheat-11`, a player deliberately hitting once per knockback to measure sprint). Hands that
 click almost always hit the dead time (spam clicking: early in 1-2 ticks); hands that time deliberately hit tick 9 or
 13+ now and then. Simulated HitSelect over a 12 CPS clicker and over a hand at 8 CPS: confirmed. No HitSelect trace yet. 2026-12-20 (margin audit): margin 18 → 17, one above that legit maximum; at 16 that trace fails once, at 17 nothing on any trace fails.
 
@@ -74,6 +74,37 @@ by how often it has waited, and the wait it is reported at; in brackets the old 
 
 **Known false positives (theoretical).** A hand whose clicks fall right after a hit by chance again and again, although
 its own silences seldom end that way (the 1 in 6,960 above). Alerts only (ban-vl 0).
+
+## HitSelectC: swings at a player in the crosshair without hitting it (from 2026-12-31)
+
+**The cheat.** The module takes the hits of the damage pause away but keeps their swings, so that others see an arm that
+never rests, and HitSelectA sees no silence. Auras and triggerbots that swing at nothing on purpose do the same.
+
+**The fact.** `Minecraft.clickMouse` swings and then sends `C02` on the entity the mouse-over holds, whatever its hurt time.
+A click without an attack therefore never comes while the mouse-over held a player.
+
+**The rule.** The tick has a click and no attack on anything, and every look the client may have had in it enters the box
+of the player it hit last (at most 40 ticks ago) within 3.0 (`PlayerContext.probePick`, the test HitSelectA leaves out fake
+early clicks with). It counts when the client hits that player again within 20 ticks: one who died, became a spectator or
+was removed is not hit again. All swings between two hits are one failure (weight 1, threshold 2.5, decay 0.05 per hit
+without one), so three are reported.
+
+**Not judged.** A tick with a dig, a placed block, a dropped or a used item (the rod and, from 1.9, most items swing);
+a target the server has begun to remove, or whose box the eye may stand in; adventure mode, where a click on a block in the
+way sends nothing; modern servers, which do not tell when a dig ended.
+
+**The block's hit delay.** A button held on a block in front of the target swings without a dig packet while the last
+break's `blockHitDelay` lasts. It counts down only in those ticks, so it may be left over from long ago. The first 5 such
+swings after every break (in creative after every START, and at the start of a session) are therefore not counted
+(`swingsOfTheBlockHitDelayPass`; found by the packet fuzzer, 1 of 300 seeds behind a proxy).
+
+**Measured (2026-12-31).** All 380 recordings: 20,736 ticks with a click surely at the player. 37 gaps with such swings, all
+in 5 recordings with a cheat in use (30 in one aura, reported 18 times); 0 in the honest ones. Simulator: 0 in
+every legit scenario, `hitselect-swing-only` reported at 5 and 150 ms. 1.9+ (`ModernHitSelectTest`): every release reported
+at pings of 20, 90 and 210 ms, hands 0.
+
+**Known false positives (theoretical).** A plugin or proxy that swallows attack packets before Cryon sees them. Alerts only
+(ban-vl 0).
 
 ## 1.9+ clients (from 2026-12-22)
 

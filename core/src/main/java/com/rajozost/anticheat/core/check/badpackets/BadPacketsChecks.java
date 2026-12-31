@@ -79,6 +79,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private int selfInteracts;
     /** F: sprint and sneak actions since the last tick-ending flying packet. */
     private int sprintActions;
+    /** A sprint of this span was the last packet of the tick before ({@code ActionOrder.sprintsLast}). */
+    private boolean lastTicksSprint;
     private int sneakActions;
     // H: a failure needs a new proof of the open window before the next.
     private boolean windowArmed = true;
@@ -89,6 +91,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     /** U and C: the entities the client was sent are known from the start. */
     private boolean entitiesKnown = true;
+    private boolean answeredFor;
 
     public BadPacketsChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, TYPES);
@@ -99,12 +102,18 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         entitiesKnown = false;
     }
 
+    /** A ViaVersion on the proxy answers the transactions for this client. */
+    public void answeredFor() {
+        answeredFor = true;
+        entitiesKnown = false;
+    }
+
     /**
-     * On a modern server the client's own packets are not modelled for one before 1.17, which ViaBackwards translates:
+     * On a modern server the client's own packets are not modelled for one before 1.16.2, which ViaBackwards translates:
      * there it is held to its answers (A, B, M), the order of its tick (K), its yaw (V) and the entities it has (C, U).
      */
-    private static boolean translatedUp(PlayerContext player) {
-        return player.serverProtocol() != Protocols.V1_8 && !Protocols.followedOnModern(player.protocol());
+    private boolean translatedUp(PlayerContext player) {
+        return answeredFor || player.serverProtocol() != Protocols.V1_8 && !Protocols.followedOnModern(player.protocol());
     }
 
     private PacketRule rule(CheckType type) {
@@ -133,7 +142,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                 break;
             case START_SPRINTING:
             case STOP_SPRINTING:
-                sprintActions++;
+                if (player.order().sprintsLast() && !lastTicksSprint) {
+                    lastTicksSprint = true;
+                } else {
+                    sprintActions++;
+                }
                 break;
             case SNEAKING:
                 sneakActions++;
@@ -318,6 +331,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         int sprints = sprintActions;
         int sneaks = sneakActions;
         sprintActions = 0;
+        lastTicksSprint = false;
         sneakActions = 0;
         if (!oneTick) {
             return;

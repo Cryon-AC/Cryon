@@ -27,7 +27,8 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
 - **Elsewhere**: the longest move the drag and push of the blocks around allow. When the vehicle certainly stood on a
   block (something stopped its fall), the drag is that block's. A lily pad is no ground to a boat.
 - **Up**: a boat goes up in water only, once to the surface when it comes from the air, then a little a tick. A mount goes
-  up a step (its `step_height`), if there is a block for it, or a jump: `START_RIDING_JUMP` before the move gives its power,
+  up a step (its `step_height`), if there is a block for it (since 1.21 also to the height of a block's underside beside its way,
+  with nothing under it, once until it stands: `Entity.collectCandidateStepUpHeights`), or a jump: `START_RIDING_JUMP` before the move gives its power,
   so its height is known (`jump_strength`, Jump Boost), and it counts once. A camel's and a nautilus' dash do the same,
   and the next one only counts when they have rested.
 - **A happy ghast, and a nautilus in water**: the keys (`PLAYER_INPUT`) and the look give the whole move, exact on every
@@ -48,12 +49,12 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
 ## Results
 
 - **Mojang's own clients** (`./gradlew :live-test:clientOracleTest`, every day): a boat, a horse, a strider, a camel, a happy
-  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.17.1 to 26.4.1, steered over the scenes of
+  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.16.5 to 26.4.1, steered over the scenes of
   [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md), thrown, put back and teleported by a server up to two ticks away.
   On 2026-12-31 no rule failed once in the 1,484,620 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other
   releases.
 - The same with a cheat (`RideCheats`): hover, sink slowly, fly up, climb walls, a boat 2 % faster, a mount 5 % faster, a jump
-  5 % higher, dashes without a rest, ignored corrections. Each has to be caught on every release.
+  5 % higher, a full jump at a tap (HorseJumpA, [horsejump.md](horsejump.md)), dashes without a rest, ignored corrections. Each has to be caught on every release.
 - `VehicleChecksTest`, `MountsTest`, `ModernVehicleTest` (the bridge's packets).
 
 Requires more testing with real players.

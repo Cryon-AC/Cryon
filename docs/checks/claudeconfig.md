@@ -9,7 +9,6 @@ is not touched. Code: `core/.../check/ClaudeConfig.java`.
 | ReachA/B, HitboxA/B | threshold 2.01 (2 failed hits), decay 0.01 (a failure is remembered ~100 hits), margin 0 | same (default from 2026-12-04) |
 | Other checks | threshold 2.1, decay 40 % of default, margin = default | 2.5 / default |
 | FastBreakA | threshold kept (2.05), decay 40 % | |
-| Log-only (KnockbackDisplace) | unchanged | |
 | Auto-ban | advanced: score 100, half-life 15 min, flag factor 0.1, combo 0.25, memory 60 min | simple, ban-vl 20 |
 | Escalation | 1 h, 1 day, 7 days, permanent | 15 min every time |
 | ban-vl (if you switch to simple) | Reach/Hitbox 10, others 20, log-only 0 | 20 |
@@ -22,8 +21,8 @@ against the limit 22).
 ## Test
 
 `CorpusTest.corpusClaudeConfig` replays the whole corpus under ClaudeConfig on every build: 0 failed legit
-attacks/ticks and all cheat traces raised. Examples (confirmed ReachA, default → ClaudeConfig): Vape 3.25 15 → 16,
-Vape 3.25 lag75 20 → 24; HitboxB Vape 0.07 32 → 33.
+attacks/ticks and all cheat traces raised. Examples (confirmed ReachA, default → ClaudeConfig): reach-cheat-01 15 → 16,
+reach-cheat-06 20 → 24; HitboxB hitbox-cheat-03 32 → 33.
 
 ## Reach 3.01 (measured 2026-11-09)
 

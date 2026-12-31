@@ -17,6 +17,8 @@ final class ClientIdentity {
     /** The first channel of a modern mod loader's own. */
     private String loaderChannel;
     private boolean probed;
+    /** What came of {@link ModQuestions}, or null. */
+    private String asked;
     private volatile String summary = "no brand yet";
 
     /** The brand as sent (cleaned), or null. */
@@ -86,6 +88,12 @@ final class ClientIdentity {
         update();
     }
 
+    /** What came of the question for forbidden mods. */
+    void asked(String result) {
+        asked = result;
+        update();
+    }
+
     /** One line about the client: guess, brand, Forge mods, channels. Any thread. */
     String summary() {
         return summary;
@@ -96,9 +104,12 @@ final class ClientIdentity {
         b.append(label());
         b.append(", brand '").append(brand == null ? "-" : brand).append('\'');
         if (mods != null) {
-            b.append(", ").append(mods.size()).append(" Forge mods");
+            b.append(", ").append(mods.size()).append(forgeChannel ? " Forge mods" : " mods");
         } else if (probed) {
             b.append(", Forge mod list not answered");
+        }
+        if (asked != null) {
+            b.append(", forbidden mods: ").append(asked);
         }
         if (!channels.isEmpty()) {
             b.append(", channels ").append(String.join(" ", channels));

@@ -127,7 +127,7 @@ public final class HitPointGeometry {
      * when the sneak state is uncertain. Towards the attacker is one of two lines: horizontally from the target towards
      * the attacker (as Misplace moves the whole target), or back along the ray from the eye through the hit point (the
      * box shown closer along the look). Either may be off by {@link HitPoints#MOVE_DIRECTION_SLACK} plus the view's own
-     * uncertainty per block moved ({@link HitPoints#movedEntry}). A Reach module that moves the box (Drip Lite) leaves
+     * uncertainty per block moved ({@link HitPoints#movedEntry}). A Reach module that moves the box leaves
      * every hit point on such a move; a grown box (Hitboxes) also puts points above, below or behind the vanilla box,
      * where none reaches. Returns the move (0 for a point on the vanilla box), {@link Double#POSITIVE_INFINITY} when no
      * move explains the point or the move is over {@link HitPoints#MAX_MOVE}.

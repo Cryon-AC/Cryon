@@ -77,12 +77,12 @@ the player's next cast (waits 120 s), also when AutoFishB is off. The result com
 ticks), NOT taken or void (real bite, slot switch and the like). At most one per player every 15 seconds. A forced bait
 only gives a flag if AutoFishB is on.
 
-**Which signal does AutoFish use?** Closed clients (Vape, Drip, Slinky) cannot be read; hence the bait sends both
+**Which signal does AutoFish use?** Closed clients cannot be read; hence the bait sends both
 signals. The open 1.8 bases (Wurst style, LiquidBounce legacy) check the hook's velocity: horizontal exactly 0 and
 vertical not 0, which the 1/8000 nudge hits. Forge AutoFish mods typically listen for `random.splash`. A client with a
 threshold on the hook's vertical velocity (e.g. below -0.02) does not bite; a live test with `/ac probe` must show it.
 
-**Variants (from 2026-11-24).** Vape V4's AutoFish did not take the first bait (sound at volume 0 + 1/8000 nudge). The
+**Variants (from 2026-11-24).** AutoFish did not take the first bait (sound at volume 0 + 1/8000 nudge). The
 automatic bait (`silent`) now also sends a dip (velocity -0.12), which is overwritten by the nudge in the same flush: the
 client processes both packets in the same frame, so no tick sees the dip, but an AutoFish reading the `S12` packet
 directly sees it. Staff can test which signal a client reacts to with `/ac probe <player> autofish <variant>`:
@@ -101,11 +101,11 @@ directly sees it. Staff can test which signal a client reacts to with `/ac probe
 the own hook, the hook's `S12` and every bait. With the hook's movements (entity moves) and `C08`, a trace shows which
 packet came right before an AutoFish reeled in.
 
-**Measured 2026-11-24 with Vape V4 AutoFish** (`/ac probe`, live): `silent` TAKEN (0 ticks), `dip` TAKEN (0 ticks),
+**Measured 2026-11-24 with AutoFish** (`/ac probe`, live): `silent` TAKEN (0 ticks), `dip` TAKEN (0 ticks),
 `real` TAKEN (0 ticks), `move` and `particles` NOT taken. The first bait (only sound at volume 0 + 1/8000 nudge) was not
-taken. So Vape V4 reacts to the `S12` dip of the hook itself, not to sound, particles or the hook's position. The dip
-corrected in the same flush (`silent`) is not seen by a human, but Vape reads the packet and bites. The automatic bait is
-`silent`, so AutoFishB catches Vape V4.
+taken. So this AutoFish reacts to the `S12` dip of the hook itself, not to sound, particles or the hook's position. The dip
+corrected in the same flush (`silent`) is not seen by a human, but the module reads the packet and bites. The automatic bait is
+`silent`, so AutoFishB catches it.
 
 **Level test (default).** `/ac probe <player> autofish` (or `... autofish levels`) tries the variants in the order
 `silent`, `move`, `pulse 0.08`, `pulse 0.06 for 2 ticks`, `pulse 0.10`, `splash`, `particles`, `dip`, `real` (from the
@@ -115,16 +115,16 @@ void bait (real bite, slot switch) is retried up to 2 times. A legit player gets
 be seen or heard. Only the invisible levels (`silent`, `move`) count in AutoFishB. `/ac probe <player> autofish silent`
 sends only the invisible bait.
 
-**Silent is a race (measured 2026-11-24).** With Vape V4, `silent` was taken in some attempts and not in others: in one
+**Silent is a race (measured 2026-11-24).** With the same module, `silent` was taken in some attempts and not in others: in one
 level test it got through `silent` and was only caught at `dip`, in the next it was caught at `silent`, and AutoFishB
 showed "1 of 7 baits taken". Dip and nudge are sent in the same flush, but the client's netty thread queues the packets
-one at a time; if the render thread empties the queue between the two, a tick runs with the dip. So Vape checks the
+one at a time; if the render thread empties the queue between the two, a tick runs with the dip. So the module checks the
 hook's velocity per tick (not the packet), and `silent` is only seen when the race goes to the dip.
 
 **Pulse (from 2026-11-24).** `/ac probe <player> autofish pulse 0.03` sets the hook's vertical velocity to -0.03, and
 one server tick later the 1/8000 nudge: about one client tick sees the dip, without a race. `... autofish pulse` without
 a size tries 0.01, 0.02, 0.04, 0.05, 0.06, 0.08 and 0.12 (smallest first) and stops at the first one taken. The smallest
-size Vape bites on decides whether a one-tick dip can go into the automatic bait without being visible. Pulse does not
+size the module bites on decides whether a one-tick dip can go into the automatic bait without being visible. Pulse does not
 count in AutoFishB.
 
 **Other clients.** LiquidBounce legacy and FDPClient (read in the source 2026-11-24) reel in when the hook's horizontal
@@ -132,17 +132,17 @@ velocity is exactly 0 and the vertical not 0, checked every tick (`UpdateEvent`)
 1/8000 nudge (`S12` with x = z = 0), which satisfies that in all following ticks. A future `silent` with pulse keeps the
 nudge, so the open clients keep biting.
 
-**Vape's limit and the new `silent` (measured 2026-11-24).** With Vape V4 and `pulse`: 0.04 and 0.045 NOT taken; 0.05 and
-0.08 TAKEN (0.08 twice, 0 ticks). So Vape reels in when the hook's vertical velocity in a tick is below about -0.05. A dip
+**The module's limit and the new `silent` (measured 2026-11-24).** With the same module and `pulse`: 0.04 and 0.045 NOT taken; 0.05 and
+0.08 TAKEN (0.08 twice, 0 ticks). So it reels in when the hook's vertical velocity in a tick is below about -0.05. A dip
 of 0.05 for one tick was "almost impossible to spot" (the owner, live). `silent` therefore now sends a splash at volume 0
 and a dip of 0.06 (a bit above the limit), held for one server tick, and then the 1/8000 nudge. Without a race every
-client tick sees the dip, so Vape is caught every time; the dip's `S12` and the nudge both have x = z = 0, so
+client tick sees the dip, so the module is caught every time; the dip's `S12` and the nudge both have x = z = 0, so
 LiquidBounce legacy and FDPClient still bite.
 
 **Pulse over several ticks (from 2026-11-24).** `/ac probe <player> autofish pulse 0.08 2` holds the dip for 2 server
 ticks (1-5): the dip is sent again every tick, then the 1/8000 nudge comes. Used to find how big and long a dip can be
 before a player can see it, so the automatic bait can go up in strength within that limit and catch clients with a
-higher limit than Vape.
+higher limit.
 
 **Staff test without values (from 2026-11-24).** One command covers it all:
 - `/ac probe <player> autofish` (level test): nine levels from invisible (`silent`, `move`), via stronger one- and
@@ -152,7 +152,7 @@ The visibility test (`... autofish synlig`) was removed again the same day: the 
 
 ## On a modern server (2026-12-30)
 
-1.17+ clients on servers from 1.20 on, judged by time as every 1.9+ client.
+1.16.2+ clients on servers from 1.20 on, judged by time as every 1.9+ client.
 
 - **A**: the same splash (`entity.fishing_bobber.splash`, volume 0.25) at the hook that `PlayerFishEvent` names. The bite
   itself is a field of the hook there (`FishingHook.DATA_BITING`), but the server sends that a tick after the sound.

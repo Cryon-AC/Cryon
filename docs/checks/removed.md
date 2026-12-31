@@ -18,7 +18,8 @@ config or a violation history that still names one is read without an error. How
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
-| KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
+| KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceC, D |
+| KnockbackDisplaceB (2026-12-31) | the yaw held away for 2-5 ticks before the hit; off by default since 2026-11-17 | KnockbackDisplaceC (the angle), D (how the flicks are made). Honest players flick by hand, and B failed them |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA |
@@ -38,7 +39,7 @@ config or a violation history that still names one is read without an error. How
 | KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | TowerA (2026-12-24) | a tower faster than a jump | PredictionA, which now moves on blocks the client has just placed (24 of 24 red team towers, at most 0.2 s later) |
 | SprintA (2026-12-24) | 1.21.2+: sprint without the forward key, or hungry | PredictionA (OmniSprint, HungrySprint in `input-rules.md`) |
-| KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I, KnockbackDisplaceB |
+| KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I |
 | CriticalsA, B (2026-12-24) | a position too close to the last, or back at ground height, next to a hit | BadPacketsL (it drops the hit now), TimerA |
 | CriticalsE (2026-12-24) | a hit after a hop no key makes | PredictionA, on the hop itself |
 | AutoPotA (2026-12-24) | a slot switch or drop after a use in one tick | PacketOrderC |
@@ -62,7 +63,7 @@ and climbs on every block by itself. On the red team's attacks and the traces th
 them. The 13 recordings only they caught hold no blocks, which PredictionA needs; the corpus lists them as `pending`.
 
 TimerC and KnockbackDelayA followed on the same measurement: no replay is lost. FakeLagC was tried too and stays: no
-replay is lost without it, but Vape's dynamic FakeLag is confirmed much later.
+replay is lost without it, but `fakelag-cheat-02` is confirmed much later.
 
 The seven of 2026-12-24 were measured on 5,135 replays: every one they confirmed is confirmed without them, except
 `sim-tower-motion`, a scenario without blocks, which PredictionA cannot judge (`BridgeSimulationTest.motionTowerIsPredictionA`
@@ -78,10 +79,10 @@ the others had no row in the simulator; they have one now.
 
 | Stays | The attack only it catches | Simulator row |
 |---|---|---|
-| BacktrackB | a Blink that holds just the server's packets for 2 s | `blink-slinky-in-2.0s` (corpus) |
-| FakeLagA | own packets held 200 ms and let go at the hit (Drip, Static) | `fakelag-drip-static200-legit-flush` (corpus, after a calm start) |
+| BacktrackB | a Blink that holds just the server's packets for 2 s | `blink-cheat-04` (corpus) |
+| FakeLagA | own packets held 200 ms and let go at the hit | `fakelag-cheat-04` (corpus, after a calm start) |
 | KillAuraD | smoothed aim without whole mouse steps | `sim-aura-smooth-unrounded` |
-| CriticalsC | the game slowed on the way down and caught up on the ground (Slinky's Timer mode) | `sim-criticals-timer-0.8` |
+| CriticalsC | the game slowed on the way down and caught up on the ground (Timer mode) | `sim-criticals-timer-0.8` |
 | KnockbackDelayB | every knockback held about 15 ms | `sim-kbdelay-15` |
 | KnockbackDelayE | knockbacks held behind a client that stops ticking | `sim-kbdelay-frozen-250` |
 | VelocityG | a hit added in every knockback tick | `sim-velocity-attack-reduce` |

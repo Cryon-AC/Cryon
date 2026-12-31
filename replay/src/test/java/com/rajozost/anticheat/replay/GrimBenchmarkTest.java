@@ -192,7 +192,7 @@ class GrimBenchmarkTest {
     @Test
     void benchmark() throws IOException {
         long t0 = System.nanoTime();
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         List<Run> runs = new ArrayList<>();
         int skipped = 0;
         for (String[] f : manifest("/corpus/corpus.tsv")) {

@@ -1,6 +1,6 @@
-# Client (ClientA-I)
+# Client (ClientA-J)
 
-What the client itself says about itself in plugin messages (`C17 CustomPayload`). Everything can be forged by a cheat,
+What the client itself says about itself in plugin messages (`C17 CustomPayload`), and when it is asked (ClientJ). Everything can be forged by a cheat,
 so a finding is **a hint, not proof**: each finding is reported once (alert + `violations.log`), nothing is confirmed
 alone, no ban (`ban-vl 0`), no mitigation.
 
@@ -15,6 +15,7 @@ alone, no ban (`ban-vl 0`), no mitigation.
 | ClientG | The settings packet is not written by 1.8.9, or never came. | `C15 ClientSettings`, see below. |
 | ClientH | The brand names a client (Lunar) whose own channel never came: a borrowed brand. | `client.brand-channels` against `REGISTER`. |
 | ClientI | Findings A-H together reach `client.score-threshold` points: one alert with every reason. | Sum of points. |
+| ClientJ | The client has a text or a key binding that only a forbidden mod brings (`client.mod-texts`). 1.19.4+ clients on a modern server. | An answer to our question, see "Asking for mods". |
 
 ClientD reasons (each at most once per session):
 - `vanilla` as the brand, but `FML|HS` registered (Forge hiding itself).
@@ -46,7 +47,7 @@ ClientH: the brand contains the left side of a pair in `client.brand-channels` (
 registered channel contains the right side 100 ticks after the brand. Lunar registers `lunar:apollo` (older
 `Lunar-Client`/`lunarclient:pm`) on every join; a cheat borrowing Lunar's brand to look legit does not.
 
-ClientI: points per finding (A/B/C/F 3, H 2, each D and G reason 1, E 0). At `client.score-threshold` (default 3) one
+ClientI: points per finding (A/B/C/F/J 3, H 2, each D and G reason 1, E 0). At `client.score-threshold` (default 3) one
 alert per session with every reason so far (at most 8).  No ban, no mitigation. `score-threshold: 0` turns ClientI off.
 
 Not included: GCD/sensitivity as a fingerprint of specific cheat clients (no measured data to compare with; the Aim
@@ -95,7 +96,7 @@ Until that arrives, at most 2 s after the session's first tick, the session's vi
   Not judged: KeepSprint (the attack speed ViaVersion writes on the proxy is not known here).
 - Unknown: kicked by `kick-unknown`.
 
-On a modern server the client is first taken for one of the server's own release, and any other release from 1.17 on is
+On a modern server the client is first taken for one of the server's own release, and any other release from 1.16.2 on is
 judged by its own rules a second after the naming (`docs/design/multi-server-version.md`, 3.5).
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
@@ -121,10 +122,44 @@ said until it leaves, also for the session after a server configured it again.
   says nothing, and neither does `fabric` without channels: Fabric's loader alone has none.
 - **G**: no settings, or a skin part no release has. Languages come from resource packs and longer views from mods, so they
   are not judged.
-- **I** as on 1.8.8. **B and F** have no mod list to read, **E** is no news there, and **H** waits for what Lunar registers on newer releases.
+- **B**: a 26.4.1 client sends a mod list by itself after its brand (`minecraft:mod_list`, `ModListPayload`: each mod's id with
+  up to 32 properties). The game without mods sends an empty one; what mod loaders write there requires more testing. Ids are
+  matched against `client.forbidden-mods`, and a list with mods beside the brand `vanilla` is ClientD.
+- **I** as on 1.8.8. **F** has no Forge version to read, **E** is no news there, and **H** waits for what Lunar registers on newer releases.
 
 `LiveModernClientTest` on Paper 1.20.6, 1.21.11 and 26.4.1, and behind Velocity: the game without mods and with Fabric
 0 flags, on 1.21.11 also after the server configured them again; the four others are reported.
+
+## Asking for mods (ClientJ)
+A mod brings its texts in a language file of its own (`assets/<mod>/lang/en_us.json`), and a client writes out a text it is
+sent by its key. An anvil's window sends the name of the item in it back to the server as the client reads it
+(`AnvilScreen.slotChanged`). So the server opens an anvil, puts in an item whose name is the keys of the forbidden mods' texts,
+each with an empty fallback, and closes it. A client without any of them answers with nothing after our mark. Only one
+that answers something is asked again, once for each text and once for a text that nobody has.
+
+- **The player sees nothing.** All of it is one bundle, which a client goes through at once, so no frame shows the window.
+  A window would still close another screen, let go of the mouse buttons and lose a click. So the question waits for a player
+  who has done nothing for 10 ticks (no step, click, dig, used item or open window) and then turns the mouse two ticks in a
+  row, which nobody can with a screen open. Asked once per join.
+- **The server and its plugins see nothing.** The window has a number no server uses, and the answers never reach the server.
+- **Not asked:** clients before 1.19.4 (no bundles, no fallback), Bedrock players through Geyser (it would show the window),
+  servers newer than 26.4 (their windows may be counted otherwise), 1.8.8 servers (an item's name there is plain text), and
+  anyone while `watch-only` is on.
+- **A hint, not proof:** a client can hide its texts, and many cheats have none. No answer, the bare key or a text for the one
+  that nobody has is no finding; `/ac info` shows `forbidden mods: not answered`, `none` or their names.
+- **Mods without texts** (`bind:`) are asked for by the name of their key binding. A client writes out the key that a binding
+  is on, or the bare name if it has no such binding. The key itself is not stored or shown.
+- `client.mod-texts` is a list of `name=key` or `name=bind:key`; `[]` asks nobody.
+
+Known false positives: a resource pack that translates other people's mods brings their texts without the mod (the large
+Chinese one has none of the default list's for 1.19.4+). Forks that took a forbidden feature out may keep its texts
+(Freecam's do).
+
+`LiveGameTest` plays the real game with and without such a text: one is told by ClientJ, the other is not, and neither
+shows the window in any frame.
+
+Played with the real game: 1.20.1, 1.20.6, 1.21.4, 1.21.8, 1.21.11 and 26.4.1 on their own servers, 1.20.1 and 26.4.1 on
+1.21.11, and 1.21.11 on 26.4.1. Other releases require more testing.
 
 ## The Forge mod list
 The server never starts the Forge handshake, so the Forge client runs in vanilla mode. After the client's first tick
@@ -145,7 +180,7 @@ connection) and handed to the check with the first packet.
 
 ## Default lists
 Brands and mods are names of known 1.8 cheat clients/mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
-Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
+Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats change neither brand,
 mods nor channels, so they are caught by the other checks, not here. The lists are a start; add what the server wants
 to ban.
 

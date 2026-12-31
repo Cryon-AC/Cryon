@@ -12,8 +12,6 @@ import java.util.function.Consumer;
  */
 final class ConfigMigrations {
 
-    /** Set in config.yml once the one-time switch-off of KnockbackDisplace has run. */
-    static final String DISPLACE_OFF_MIGRATION = "migrations.knockback-displace-off";
 
     /** Set in config.yml once PredictionA's mitigate (setback) has been switched on (it was off until 2026-12-04). */
     static final String PREDICTION_SETBACK_MIGRATION = "migrations.prediction-a-setback";
@@ -59,16 +57,16 @@ final class ConfigMigrations {
             {CheckType.FASTBREAK_A, "decay", 0.25D},
             {CheckType.FASTBREAK_A, "margin", 0.05D},
             {"KnockbackDisplaceA", "margin", 40.0D},
-            {CheckType.KNOCKBACK_DISPLACE_B, "margin", 40.0D},
+            {"KnockbackDisplaceB", "margin", 40.0D},
             // The CriticalsC test jar (PR #22) wrote 0.15.
             {CheckType.CRITICALS_C, "margin", 0.15D},
             {"KnockbackDisplaceA", "alerts", true},
             {"KnockbackDisplaceA", "mitigate", true},
             {"KnockbackDisplaceA", "ban-vl", 20},
-            {CheckType.KNOCKBACK_DISPLACE_B, "alerts", true},
-            {CheckType.KNOCKBACK_DISPLACE_B, "mitigate", true},
-            {CheckType.KNOCKBACK_DISPLACE_B, "ban-vl", 20},
-            // KnockbackDisplaceC was off with A and B from 2026-11-17; a hand only turns by whole mouse steps, so C cannot
+            {"KnockbackDisplaceB", "alerts", true},
+            {"KnockbackDisplaceB", "mitigate", true},
+            {"KnockbackDisplaceB", "ban-vl", 20},
+            // KnockbackDisplaceC was off with A and B (removed) from 2026-11-17; a hand only turns by whole mouse steps, so C cannot
             // fail a legit hitflick (0 on every trace, the floats of hand flicks within 14 ulps of whole steps): on again.
             {CheckType.KNOCKBACK_DISPLACE_C, "enabled", false},
             // BlinkA flagged legit players on lossy connections (uplink TCP retransmission looks the same): log only.
@@ -181,20 +179,6 @@ final class ConfigMigrations {
     /** True if {@code file} was changed and must be saved. */
     static boolean run(FileConfiguration file, Consumer<String> log) {
         boolean migrated = CheckFileValues.moveOldIds(file, log::accept);
-        if (!file.getBoolean(DISPLACE_OFF_MIGRATION, false)) {
-            // Once: KnockbackDisplace is off until it works properly live (the owner, 2026-11-17). Only once, so an owner
-            // who turns one on again keeps it on.
-            for (CheckType type : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B,
-                    CheckType.KNOCKBACK_DISPLACE_C}) {
-                String path = CheckFileValues.path(type, "enabled");
-                if (file.isSet(path) && file.getBoolean(path)) {
-                    file.set(path, false);
-                    log.accept("config.yml: " + path + " set to false (KnockbackDisplace is off for now)");
-                }
-            }
-            file.set(DISPLACE_OFF_MIGRATION, true);
-            migrated = true;
-        }
         // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
         if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION, false)) {
             String path = CheckFileValues.path(CheckType.PREDICTION_A, "mitigate");

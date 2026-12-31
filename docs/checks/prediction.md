@@ -312,7 +312,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20+, 2026-12-28)
 
-Experimental. Registered on servers from 1.20 on for clients from 1.17 on (`Translation.follows`).
+Experimental. Registered on servers from 1.20 on for clients from 1.16.2 on (`Translation.follows`).
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |
@@ -322,9 +322,10 @@ The engine is the same one (`docs/ENGINE.md`), told by the server itself what it
 | Soul Speed, Depth Strider and Swift Sneak of a client before 1.21, and leather boots | the server's armor (`Worn`), which such a client reads its own of; a tick after a change is not judged exactly where it matters until the client surely has it (`WornGear`). Later ones are told attributes |
 | Keys | a 1.21.2+ client's own packet; an older one's are searched, as on 1.8 |
 | Teleports | by their id. `TeleportMotions` has what each release keeps of the motion: up to 1.21.1 a relative axis keeps it and an absolute one clears it, from 1.21.2 the packet says it per axis and may turn it with the head |
-| Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion |
+| Ticks without a movement packet | a 1.21.2+ client ends each tick itself; an older one may have left some out, as with ViaVersion. The server may have changed the speed in between: those ticks are tried with the one before too (`ClientState.idleSpeed`), without which a sneaking 1.17.1 client failed by 0.002 (2026-12-31) |
 | Who pushes or stops the player | `Bodies`: every living entity and boat that the client may show beside it, by the size the server's own registry gives; `Meetings` asks at each tick, and a move that may have met one it can stand against (a boat on its way, a happy ghast, a shulker) is not judged. A boat at rest is a box in its way like a block, exactly where the server has it: the client only moves one towards the place it was last told (`RestingBoats`, `RestingBoatTest`). A boat that comes to a player can hold it in a pose, so the tick after such a one starts in a pose not known. Players on their own feet and mobs only push, by at most 0.05 a tick each. Each does so in its own tick, from where the client then shows it (`LivingEntity.pushEntities`, whose client only pushes its own player): right after the client's player, or before it once a respawn put the player last. `Pushers` works out how much from both, and the tick is judged with a tolerance of what is left open (about 0.03), up to 64 of them at once, and of the larger size while one crouches, swims or grows. A mob in a boat or on another vehicle pushes from its seat, which is always within the vehicle's box (`Entity.positionRider`): it is taken to be anywhere in there (`ShownBody.sits`). A move that may have met a player who rides is not judged. The tick after it is exact again: where the client went shows its motion. Not judged: a pushed tick that also has a knockback, a teleport that may not have arrived, or a trident's throw |
-| Its own sprint, swim and pose | the server tells the client what its player does a round trip after it did it, and that takes the place of what the client has until its next tick (`SelfWord`): such a tick may start as either (`WordStarts`). Without it a swimmer whose sprint had just ended failed by 0.02 to 0.05. A boat over a sprinter in the water may keep it low and so begin a swim, which only a jump or a look down shows: it stays open (`Body.SWIM_UNSEEN`, `HeldSwimTest`) |
+| Its own sprint, swim and pose | the server tells the client what its player does a round trip after it did it, and that takes the place of what the client has until its next tick (`SelfWord`): such a tick may start as either (`WordStarts`). Without it a swimmer whose sprint had just ended failed by 0.02 to 0.05. A word may come between two ticks the client left out, and the next one in the tick after it (`IdleWords`, `SelfWord.passed`, `SwimWordLagTest`: a slow swimmer far from the server; five of 200 on 1.17.1 still fail once in 3,000 ticks, with keys pressed and let go within the ticks left out). A boat over a sprinter in the water may keep it low and so begin a swim, which only a jump or a look down shows: it stays open (`Body.SWIM_UNSEEN`, `HeldSwimTest`). So it does where the motion is not known: a position left out is near where a swim ends and near where a walk does, one too far off is near neither, and a tick without the sprint ends the swim but not what the eyes saw (`LeftOutSwimTest`, 2026-12-31) |
+| A sprint that stops, or an item that goes up or down, in a tick left out | the server's older sprint speed may come after a stop the client made in a tick it left out, and stands from then on: both speeds stay possible (`ClientSpeed.tick`, by what the client had answered when it said that it stopped: `ActionOrder.sprintAcked`). A walker who turns around with an item in use moves less than 0.03 for some ticks: the first of them may have run with the item or without it (`IdleTicks.firstRuns`). `SwimWordLagTest`: 40 walkers on 1.17.1 failed 47 of 100,000 ticks, now 6 (2026-12-31) |
 | Its own hits | a hit on a player slows it only at a charge above 0.9, by the attack speed the server told (`AttackCharge`): 11 ticks with a sword |
 
 A teleport's answer in another order (1.21.2/3) or in one packet (26.x) reaches the checks in the usual one (`EarlyAnswer`).
@@ -367,7 +368,7 @@ decide it, and one that is still on its way makes two starts, never a wider limi
 | A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain where the throw begins: with the throw and without. The spin ends on somebody in its way (`Pushers.passed`), which the server does not tell: turned around with a fifth of its speed, and of a sprinter with a charged weapon 0.6 of that sideways, since the client hits whom it runs into like with any attack. Each is another start |
 | Levitation, slow falling, gravity | they act after the move, so a tick in which one may have come or gone leaves the motion unknown (`OwnTraits.changing`) |
 | A wind charge | its push (`serverOwnMotion`) is added to the motion, as any explosion's is |
-| A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30). An edge stops who sneaks and takes nothing of the motion, so it stays unknown until a tick shows it, eight ticks at the most (`MoveReach.edgeHidesAll`); before, a pull over an edge failed on the lower ground (2026-12-31, `PulledAtEdgeTest`) |
+| A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30). An edge stops who sneaks and takes nothing of the motion, so it stays unknown until a tick shows it, eight ticks at the most (`MoveReach.edgeHidesAll`); before, a pull over an edge failed on the lower ground (2026-12-31, `PulledAtEdgeTest`). To 1.18.1 a corner stops the player and keeps its motion along x the same way (`MoveReach.cornerHides`), and a tick whose position is left out shows neither |
 
 Caught by it: gliding level or a thousandth too fast, a boost without a rocket, a glide without an elytra or after the server
 ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.
@@ -619,7 +620,7 @@ allocation when no move is listed). `BlockSyncTest.pistonMovesAreListedWithTheir
 | Real legit traces with recorded blocks (5, incl. `legit-alfa-wall-corner-04`: walking in a corner between clay walls, RTT 15 ms, no jitter or loss) | 620 | 600 | 0 | 7.1E-15 |
 | `legit-eat-jump-drop-alfa-01/-02` (2026-11-18, blocks): eating, jumping and dropping the food with Q, ~20 ms ping | 231 | 229 | 0 | 2.3E-13 |
 | `legit-water-fall-alfa-01` (2026-11-22, blocks): falling and swimming into a stepped column of water sources over a pool, climbing out onto blocks | 957 | 925 | 0 (5 before the fix) | within loose slack (4.0E-3) |
-| Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (Vape retain 0.65: 6 → 21) | |
+| Close combat and explosions judged (2026-11-19), all 145 project traces | 8,983 (before 7,663) | 8,667 | legit: no new failure on a trace with blocks (`autoclicker-held-alfa-01` 37 → 129 judged, 0 failed; `blink-eat-alfa-03` 1,524 → 1,803, failures unchanged); KeepSprint cheats now fail often (keepsprint-cheat-09: 6 → 21) | |
 | All corpus traces, inferred floor | 3,509 | 3,319 | 56 | (the failures are at walls the inferred world does not have, and cheats) |
 
 Simulated cheats (10 seeds each): Speed x1.15 on the ground 5,629 failed ticks, Fly (no fall) 5,817, Step +1 block 505,
@@ -697,18 +698,18 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   touched it uncertain; another input that stopped short of it could still be the closest, miss and be judged. Fixed
   2026-11-29: a miss is not judged when any input tried touched an unknown block, and the motion is followed with full
   slack (`MovementPredictorTest.wallNotKnownIsNoProof`; before: 4 of 24 walks into an unknown wall failed, now 0).
-  Found in test-mode auto-replay #9 on mc-test (alfa sprinting into a birch log while placing dirt against it, ping
+  Found in test-mode auto-replay on a test server (alfa sprinting into a birch log while placing dirt against it, ping
   23 ms): the forward input hit the log, the strafe that missed by 0.0207 was judged. Offline the trace passes either
   way (the trace's blocks are never unknown); it is not in the corpus (attacks without entity snapshot).
 - Hits on entities only this client has (the bait and guard clone deleted 2026-12-23, still in old traces) were
   cancelled before the checks, but the client slows its sprint for them (x0.6) as for any hit. Before 2026-11-29 the
-  prediction never tried that slowdown: test-mode replays #11-13 on mc-test (KillAura + AimAssist on the probe, ping
+  prediction never tried that slowdown: test-mode replays (KillAura + AimAssist on the probe, ping
   23 ms) failed PredictionA 10, 6 and 2 times ("Slow", 0.035-0.06) and SpeedB with them. The bridge now records them as
   `clientHiddenAttack` (trace record 61), which PredictionA, SpeedA/B and NoSlow count as hits
   (`Clicks.movementAttacksThisTick`); no other check sees them. `HiddenAttackReplayTest`: replay #12 6 fails
   as recorded, 0 with the hidden attacks (11: 10 to 0, 13: 2 to 0).
 - Two setbacks to the same place with a transaction between, the client lagging (join with 3.5 s ping, test-mode
-  replay #26 on mc-test, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
+  replay, 2026-11-29): the client answers the first, then sends its next tick at the same place in the
   same rotation (the S08 zeroed the motion, so that tick does not move), which `PlayerContext` took as the second
   answer; the real one came 45 ticks later and was judged as a 2.4-block move (PredictionA 4 fails, with SpeedA/B and
   FlyA). A C06 at the last answered teleport's position and rotation after the client moved away, before the
@@ -1514,6 +1515,16 @@ blocks of slack and no setback within 0.2 blocks of any chest or anvil.
 `SharedBoundsTest`: a client with another chest's bounds walking into a single chest, and with each of the three anvil
 bounds walking into an anvil: 0 failures, every tick against the block judged (2 failures each before); walking
 through either still fails. Corpus, `SimulatorTest` and the movement tests unchanged.
+
+From 2026-12-31 each variant is also tried with a block that is changing there and gone, and all of them for a client that
+sneaked and went nowhere: over the edge of one variant it is held and keeps its motion ("Speed" a tick later;
+`StuckTest`).
+
+From 2026-12-31 the rules for a position left out allow every variant too (`BlockStates.ANY_BOUNDS`). `OpenWay` knew only
+the block's own shape: a client that pressed on into an anvil with the other axis' bounds, and left out a position
+there, was a miss at its next one ("Speed", "Slow"). `OpenHang` takes no such block for a certain wall, and
+`TickFollower` does not take a move beside one as free. Chests and anvils strewn among steps, keys tapped, 160,000 ticks
+per variant: 0 failures (74 to 425 per 120,000 before); a push of 0.1 there still fails.
 
 **Red team on the branches.** `MovementSimulation.branch`/`branchSpeed` scales the move only where one branch applies
 (in water, up a ladder, in a cobweb, on soul sand, ice or slime), as `RedTeam` attacks `<branch>-speed` and, with every

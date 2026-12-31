@@ -84,7 +84,7 @@ public final class Rule {
     static final CheckSettings VEHICLE = new CheckSettings(true, true, 5.0D, 0.005D, 0.001D);
 
     /**
-     * CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC and D, ChestStealerD, RefillC, AutoPotD: a failure
+     * AimR, CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC-E, ChestStealerD, RefillC-E, AutoPotD: a failure
      * (weight 2) is {@link Evidence} no hand has; two confirm.
      */
     static final CheckSettings EVIDENCE = new CheckSettings(true, true, 3.0D, 1.0D, 0.0D);

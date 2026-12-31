@@ -21,6 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
@@ -387,7 +388,8 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 
 `LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
 holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,
-teleports and block changes.
+teleports and block changes. On modern servers `LiveModernMoveTest` and `LiveGameTest` do the same, from a legit
+player's first flag on, confirmed or not.
 
 ### Bad lines and slow computers (`-Dlive.scenario=rough`)
 
@@ -660,6 +662,9 @@ two sent and was told is in `server-game/plugins/Cryon/traces`. Its first hours 
 still down (NoSlow), a player that sits down in a boat while sprinting (BadPacketsK) and the first chest of a game, whose
 screen takes the client 100 ms (TimerA). On a computer with too much to do it also failed TimerA and BlinkB once each,
 seconds after the join.
+
+The second one's game has a resource pack with a text of a forbidden mod: ClientJ must ask both, name that mod for the second
+and nothing for the first, and no frame of either may show an anvil's window.
 
 ### Hits through others (`LiveModernCrowdTest`)
 

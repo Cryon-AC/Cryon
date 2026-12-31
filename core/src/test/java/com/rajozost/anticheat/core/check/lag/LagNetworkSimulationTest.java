@@ -221,7 +221,7 @@ class LagNetworkSimulationTest {
         c.up.jitterMs = 0.3;
     }
 
-    /** FakeLag that holds everything but the keep-alive answers, flushed every {@code ms} (Vape lets them through). */
+    /** FakeLag that holds everything but the keep-alive answers, flushed every {@code ms} (some clients let them through). */
     static void fakeLagPassingKeepAlives(Config c, long ms) {
         c.cheat = Cheat.BLINK;
         c.cheatMs = ms;
@@ -262,14 +262,14 @@ class LagNetworkSimulationTest {
         }
         list.add(new Scenario("FakeLag 300 ms, keep-alives pass", c -> fakeLagPassingKeepAlives(c, 300)));
         for (long d : new long[]{300, 600, 1500, 3000}) {
-            // Slinky: everything held, keep-alive answers too.
+            // Everything held, keep-alive answers too.
             Scenario b = new Scenario("Blink " + d + " ms, all held", c -> {
                 c.cheat = Cheat.BLINK;
                 c.cheatMs = d;
                 c.blinkHoldsKeepAlives = true;
             });
             list.add(d < 1000 ? b.notCaught() : b);
-            // Vape: keep-alive answers pass, the proof BlinkB needs.
+            // Keep-alive answers pass, the proof BlinkB needs.
             list.add(new Scenario("Blink " + d + " ms, keep-alives pass", c -> {
                 c.cheat = Cheat.BLINK;
                 c.cheatMs = d;

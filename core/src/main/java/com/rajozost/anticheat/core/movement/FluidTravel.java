@@ -60,9 +60,13 @@ final class FluidTravel {
         if (!sprinted || !s.inWater) {
             b &= ~Body.SWIM_UNSEEN;
         }
-        if ((p.body & Body.UNSURE) != 0 && !swims && !eyes && !flewBefore && (sprinted || last) && maySwim(w)) {
-            // In a lower pose its eyes were in the water, which begins a swim.
-            b |= Body.SWIM_UNSEEN;
+        // Its eyes were in the water in a lower pose, which begins a swim: that of a block not known, or of the swim that
+        // ends here and is not known either.
+        boolean ends = !sprinted && (p.body & Body.SWIM_UNSEEN) != 0;
+        boolean lower = (p.body & Body.UNSURE) != 0 && !eyes
+                || ends && (!eyes || (p.body & Body.SWIMS) != 0 && !deep(w));
+        if (lower && !swims && !flewBefore && (sprinted || last) && maySwim(w)) {
+            b = b & ~Body.EYES_WET | Body.SWIM_UNSEEN;
         }
         double room = poses.headroom(w);
         int pose = b & Body.POSE;
@@ -145,6 +149,11 @@ final class FluidTravel {
     /** The eyes of the pose under the water's surface ({@code Entity.isEyeInFluid}, 1.14 {@code isUnderLiquid}). */
     private boolean eyesInWater(BlockStates w, ModernFluid f) {
         return f.covers(w, p.protocol, p.x, p.y + eyeHeight(p.body & Body.POSE), p.z);
+    }
+
+    /** Whether the eyes are in water also of one that does not swim. */
+    private boolean deep(BlockStates w) {
+        return !p.dry && fluid.covers(w, p.protocol, p.x, p.y + eyeHeight(p.crouched ? Body.CROUCHING : Body.STANDING), p.z);
     }
 
     /** Whether a client that sprints with its eyes in the water swims from here. */

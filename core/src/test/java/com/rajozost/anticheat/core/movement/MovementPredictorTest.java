@@ -101,7 +101,7 @@ class MovementPredictorTest {
         KB_SCALE,
         /** Anti-knockback that keeps 80 % horizontal, 0 % vertical. */
         KB_FLAT,
-        /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (Vape Ticks). */
+        /** Keeps the knockback's first ticks, then cuts the horizontal motion in the air (a delayed cut). */
         KB_LATE,
         /** Legit, but every knockback is an explosion (S27, added to the motion: TNT, fireballs). */
         EXPLOSION,
@@ -1170,7 +1170,7 @@ class MovementPredictorTest {
     /**
      * The client walks into a wall the server marks unknown (it resent the block after a click on it): the input
      * that hit the wall touched an unknown cell, while another input that stopped short of it did not. That closer,
-     * certain miss is no proof (replay #9 on mc-test, 2026-11-29: a sprint into a log the player was building on).
+     * certain miss is no proof (2026-11-29: a sprint into a log the player was building on).
      */
     @Test
     void wallNotKnownIsNoProof() {

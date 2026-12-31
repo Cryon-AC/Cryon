@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -257,7 +258,7 @@ final class RealClient {
         if (question.endsWith(".hasEntities")) {
             return !entities.apply(box(arguments[2])).isEmpty();
         }
-        if (question.endsWith("Entities")) {
+        if (question.endsWith("Entities") || question.endsWith("EntitiesOfClass")) {
             return arguments.length > 2 && arguments[2].getClass().getSimpleName().equals("AABB")
                     ? new ArrayList<>(entities.apply(box(arguments[2]))) : new ArrayList<>();
         }
@@ -390,7 +391,7 @@ final class RealClient {
     private List<Object> shapes(List<double[]> boxes) throws ReflectiveOperationException {
         List<Object> shapes = new ArrayList<>();
         for (double[] b : boxes) {
-            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "create", b[0], b[1], b[2], b[3], b[4],
+            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "box", b[0], b[1], b[2], b[3], b[4],
                     b[5]));
         }
         return shapes;
@@ -554,7 +555,12 @@ final class RealClient {
         Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(protocol < Protocols.V1_20_5
                 ? reach.type("world.effect.MobEffect") : reach.type("core.Holder"), int.class, int.class)
                 .newInstance(effect, 1_000_000, amplifier);
-        reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
+        Method add = reach.method(player.getClass(), "forceAddEffect", 2);
+        if (add == null) {
+            call("forceAddEffect", instance); // up to 1.16.5
+        } else {
+            add.invoke(player, instance, null);
+        }
     }
 
     /** An item of that name, before 1.21 with that level of Efficiency; from 1.21 on an attribute has it. */

@@ -117,6 +117,10 @@ one that a block was placed over).
   movement (`Protocol1_21To1_21_2`, servers ≤1.8; its idle task skips 1.21.2+ from then on); older versions drop it. A
   teleport's answer counts as the movement of its tick there (`markMovementReceived`), and from 5.13.1 (#5178) a dead
   player's flying packets stop after 20 ticks.
+- **ViaVersion's packet limit** (from 2026-12-31): it kicks a client whose mean over 5 s is above 200 packets a second, and
+  counts what it makes of a packet as one more: a pong to a transaction of ours counts twice before 1.17, and every tick
+  end without a movement gives a flying packet. `ViaPacketLimit`, right in front of `via-decoder`, switches the limiter
+  off (`PacketTracker.setPacketLimiterEnabled`) while an answer we asked for passes, never for more answers than that.
 - **The tick end as the client sent it** (from 2026-12-28, `TickEnds`): `ViaInputTap` reads the one-byte frame
   (`Protocols.tickEndPacketId`: 0x0B for 1.21.2-1.21.5, 0x0C for 1.21.6-1.21.11, 0x0D for 26.x) and tells the session once
   ViaVersion has handled it; on a 1.21.2+ server the bridge reads it off the wire. `ClientTicks` gives a tick without a
@@ -286,7 +290,7 @@ never assumed: those sessions get no KeepSprint.
 | Blindness stops a running sprint | 1.21.9+ |
 | The sprint runs out after 600 ticks | 1.8 only |
 
-BlockHitA and HitSelectA, B have no rule of the client's to follow, only its packets (skipped ticks) and its pick
+BlockHitA and HitSelectA-C have no rule of the client's to follow, only its packets (skipped ticks) and its pick
 border: `docs/checks/blockhit.md`, `hitselect.md`.
 
 ## Timer and Velocity (from 2026-12-21)
@@ -526,7 +530,7 @@ Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17
 on modern servers (#307).
 The rules of the motion are in `SpecialMotion` (`core/movement`). On a modern server's blocks the engine plays all of
 them tick for tick as the clients themselves do
-([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1206-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
+([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1165-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
 and riptide equal
 Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`SpecialMotionOracleTest`,
 [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md)).
@@ -1254,10 +1258,10 @@ Measured:
 ## KnockbackDisplace (from 2026-12-22)
 
 The server knocks back with the yaw of the last flying packet before the attack. 1.9-1.10 aim with it too (the head
-yaw): A-C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
-displacing client's yaws: A and B do not judge 1.11+, C judges the added angle (turns that are no whole mouse steps)
-where the attack's tick is proven one tick. C up to 1.12.2 (1.8.9's mouse); holds counted in ticks
-(`docs/checks/knockback-displace.md`).
+yaw): C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
+displacing client's yaws: C judges the added angle (turns that are no whole mouse steps) where the attack's tick is
+proven one tick. D weighs how the flicks are made, on every release; not those with a skipped tick in them. Holds are
+counted in ticks (`docs/checks/knockback-displace.md`).
 
 ## Reach, Hitbox, Misplace (from 2026-12-22)
 
@@ -1471,7 +1475,6 @@ Measured: `docs/checks/antifireball.md`.
   deferral looks the same).
 - Wall for a client of the proxy's ViaVersion counts only what every joined state has in common (its settings are
   unknown). WallB and WallE keep the swimming eye for every sprinting 1.13+ client.
-- KnockbackDisplaceA and B cannot judge 1.11+ (the flick is not the aim there); C can.
 - Reach, Hitbox and Misplace on 1.9-1.21.1 in spans that may hold a skipped tick (idle, or heavy jitter without the
   move proof): judged on every view such a tick allows. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
@@ -1496,7 +1499,7 @@ Measured: `docs/checks/antifireball.md`.
   A hit with a Knockback item needs no charge (up to 1.20.6), but like the others a tick no idle one hides before: a sprint
   proves that by its distance, a walk (0.216 a tick, where one after a skipped tick can move 0.237) hardly ever.
 - WTapD, WTapE and HitSelectA need proven ticks: an idle 1.9-1.21.1 client is judged less than a 1.8.9 one. No legit 1.9+
-  trace has confirmed WTapA-E, HitSelectA, B, BlockHitA and ShiftA yet; their numbers come from simulated clients and
+  trace has confirmed WTapA-E, HitSelectA, B, BlockHitA, B and ShiftA yet; their numbers come from simulated clients and
   1.8 traces replayed as 1.9+.
 - Entity pushing: with ViaVersion's `prevent-collision` and `auto-team` (both on by default) nobody pushes a 1.9+ client: each
   team it is in has the collision rule "never", and it is in one of ViaVersion's own while the server has it in none

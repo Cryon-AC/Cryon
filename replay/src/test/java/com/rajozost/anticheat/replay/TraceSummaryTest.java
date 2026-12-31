@@ -77,7 +77,7 @@ class TraceSummaryTest {
         try (InputStream in = TraceFile.open(file)) {
             comment = new TraceReader(in).comment();
         }
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         String[] corpusLine = new String[1];
         TraceWorld world = new TraceWorld();
         PredictionChecks prediction = new PredictionChecks(() -> cfg, line::flag);

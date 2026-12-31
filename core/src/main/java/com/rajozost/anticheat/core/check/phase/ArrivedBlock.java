@@ -60,6 +60,14 @@ final class ArrivedBlock {
         view.readAt(nanos);
     }
 
+    /** True if the block may have turned around the client ({@link TurnedShapes}). */
+    boolean turned(int bx, int by, int bz) {
+        double height = TurnedShapes.height(states, states.state(bx, by, bz));
+        return height > 0.0D && mayHaveEntered(bx, by, bz, bx + 1.0D, by + height, bz + 1.0D)
+                && (from.arrived() || TurnedShapes.putInto(from, states, bx, by, bz, height)
+                || TurnedShapes.anotherNear(states, bx, by, bz));
+    }
+
     /** As {@link #cube} for box {@code i} of the block. */
     boolean shape(int bx, int by, int bz, BoxList boxes, int i) {
         if (!mayHaveEntered(boxes.minX(i), boxes.minY(i), boxes.minZ(i), boxes.maxX(i), boxes.maxY(i), boxes.maxZ(i))) {

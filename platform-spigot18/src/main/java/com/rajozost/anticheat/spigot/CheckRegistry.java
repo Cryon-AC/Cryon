@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -90,6 +91,7 @@ final class CheckRegistry {
             }
             return;
         }
+        session.context().addListeners(session.arrowPath);
         // Every client, Via-translated ones too: what they are told about others does not depend on the version.
         session.setSpoofNames(settings.shieldInUse().names());
         CheckSet checks = new CheckSet(host(session), cfg, sink);
@@ -173,7 +175,7 @@ final class CheckRegistry {
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, F and G, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
-            + " PhaseA-D, BadPackets, JumpA and B, ClientA, C, D, G and I,"
+            + " PhaseA-D, BadPackets, JumpA and B, ClientA-D, G, I and J,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA, B and D-F, ScaffoldD-F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
             + " FastBowB, AutoPot, AutoMine, AutoFish, AntiFireball,"
@@ -238,6 +240,10 @@ final class CheckRegistry {
         session.dropChecks(type -> gates.judges(type == TotemBait.class ? TotemBaitChecks.class
                 : type == CrystalBait.class ? CrystalBaitChecks.class
                 : type == AnchorBait.class ? AnchorBaitChecks.class : type));
+        BadPacketsChecks packets = session.check(BadPacketsChecks.class);
+        if (packets != null && !gates.answers()) {
+            packets.answeredFor();
+        }
     }
 
     /**

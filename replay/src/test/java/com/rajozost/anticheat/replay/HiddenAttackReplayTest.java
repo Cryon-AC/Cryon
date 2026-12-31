@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Test-mode replay #12 from mc-test (2026-11-29, build 489): KillAura and AimAssist on the {@code /ac probe lasthit}
+ * A test-mode replay (2026-11-29): KillAura and AimAssist on the {@code /ac probe lasthit}
  * guard and its clone, entities only this client has. Their {@code C02}s were cancelled before the checks, so
  * PredictionA never tried the sprint-hit slowdown the client applied for them and failed 6 times. The trace predates
  * {@link ConnectionEvents#clientHiddenAttack}; the aura attacks with every swing, so re-writing it with one hidden

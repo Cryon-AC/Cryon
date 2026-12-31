@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
@@ -44,6 +45,9 @@ public final class ModernGates {
     private final boolean blocks;
     private final boolean entities;
     private final boolean proxied;
+    /** Its answers are its own. */
+    private final boolean answers;
+    private final boolean followed;
 
     /**
      * @param blocks its blocks are followed from the start
@@ -56,6 +60,13 @@ public final class ModernGates {
         this.blocks = blocks;
         this.entities = entities;
         this.proxied = proxied;
+        answers = !(proxied && Protocols.viaMayAnswer(client));
+        followed = answers && Protocols.followedOnModern(client);
+    }
+
+    /** False if the ViaVersion on the proxy answers the transactions for it: then nobody knows what it has. */
+    public boolean answers() {
+        return answers;
     }
 
     /** Clicks on an entity not sent to the client yet, or gone from its world: any age of client. */
@@ -66,27 +77,27 @@ public final class ModernGates {
     /** Whether the check judges it; a check not named here judges everybody. */
     public boolean judges(Class<?> check) {
         if (check == CombatChecks.class || check == KillAuraChecks.class || fightsOnTheLine(check)) {
-            return entities && Protocols.followedOnModern(client);
+            return entities && followed;
         }
         if (check == PhaseChecks.class) {
             return blocks;
         }
         if (check == WallChecks.class || check == EntityWallChecks.class || check == ClickCoverChecks.class) {
-            return blocks && entities && Protocols.followedOnModern(client);
+            return blocks && entities && followed;
         }
         if (check == BlockClickChecks.class) {
-            return blocks && Protocols.followedOnModern(client);
+            return blocks && followed;
         }
         if (check == NukerChecks.class || check == AutoMineChecks.class || check == AutoFishChecks.class
                 || check == AntiFireballChecks.class) {
-            return Protocols.followedOnModern(client);
+            return followed;
         }
         if (check == PredictionChecks.class || check == VehicleChecks.class) {
-            return blocks && entities && Translation.follows(client, server)
+            return blocks && entities && followed && Translation.follows(client, server)
                     && !(proxied && (Translation.makesAttributes(client, server) || Protocols.answersApart(client, server)));
         }
         if (check == FastBreakChecks.class) {
-            return blocks && entities && Protocols.followedOnModern(client)
+            return blocks && entities && followed
                     && !(proxied && Translation.makesAttributes(client, server));
         }
         return judgesItems(check);
@@ -115,6 +126,9 @@ public final class ModernGates {
         if (check == ClickPointChecks.class) {
             // It has the blocks it was made with.
             return client >= Protocols.V1_11 && (blocks || !proxied);
+        }
+        if (check == HorseJumpChecks.class) {
+            return Protocols.sendsTickEnd(client) || server < Protocols.V1_21_2; // else its keys come at any time
         }
         if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class
                 || check == TickClickChecks.class) {

@@ -229,9 +229,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
 
         getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
-        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(fishBaits, this);
+        listenOnEveryServer(fishBaits);
         getServer().getPluginManager().registerEvents(versionGate, this);
 
         staff.start(mainTick);
@@ -240,8 +239,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         diagnostics.probes().setDecoys(fishBaits.probes(), velocityProbe, lastHits, mineBaits);
         diagnostics.lastHit().setService(lastHits);
         diagnostics.net().setStatusProbe(statusProbe);
-        startApi();
-        mainTick.start();
+        startApiAndTicks();
         StringBuilder active = new StringBuilder();
         StringBuilder off = new StringBuilder();
         for (Check check : Check.values()) {
@@ -265,10 +263,17 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 + checks.settings().itemUseFix() + ", sword wear waits: " + checks.settings().swordWearWaits() + ".");
     }
 
-    /** What other plugins use ({@code com.rajozost.anticheat.api}). */
-    private void startApi() {
+    /** What other plugins use ({@code com.rajozost.anticheat.api}), and the main thread's ticks: the last to start. */
+    private void startApiAndTicks() {
         mainTick.add(Perf.Part.OTHER, checks.apiEvents()::drain);
         ApiService.register(this, sessions);
+        mainTick.start();
+    }
+
+    private void listenOnEveryServer(FishBaitService fishBaits) {
+        getServer().getPluginManager().registerEvents(fishBaits, this);
+        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
+        getServer().getPluginManager().registerEvents(new WindowKinds(checks, sessions), this);
     }
 
     /**
@@ -309,16 +314,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
-        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(fishBaits, this);
+        listenOnEveryServer(fishBaits);
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         staff.start(mainTick);
         staff.diagnostics().net().setTcpProbe(tcpProbe);
         staff.diagnostics().probes().setDecoys(fishBaits.probes(), null, null, mineBaits);
-        startApi();
-        mainTick.start();
+        startApiAndTicks();
         // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
         sessions.onRemove(s -> {
             LatencyTracker latency = s.context().latency();
@@ -510,6 +513,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         for (Session session : sessions.all()) {
             session.triggerBait.stop();
+            session.arrowPath.stop();
             ViaTaps.remove(session);
         }
         sessions.clear();

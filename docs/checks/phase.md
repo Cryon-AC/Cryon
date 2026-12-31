@@ -111,7 +111,11 @@ so the cells under the box are read too. An iron door a plugin opens on the play
 have the change (2026-12-25, `PluginDoorPhaseTest`): before, walking where the open leaf already was on the server failed
 ("moved 0.1875"). A cell WallA's view counts as a full wall is PhaseA's (no second alert). Chests
 and anvils: a 1.8 client collides with the shape of the last one it ray-traced, so only the box every variant shares
-counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes). PhaseD's step is tried at the lowest lift
+counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes).
+A client that stands in the part only another shape has is inside the block once its shape turns, and vanilla lets it walk
+on: that passes (`TurnedShapes`) if a chest or anvil with another shape is within 6 blocks, if a teleport brought the client from
+farther away than that, or if a teleport put it into the block's own shape. A chest or an anvil alone is still a wall
+(`TurnedShapesPhaseTest`). PhaseD's step is tried at the lowest lift
 and at the top of each box that blocks it at the feet, up to 0.6 (a lift between two of them sweeps the same boxes or
 more). 1.7 clients (ViaRewind) are judged by the blocks and
 shapes 1.7.10 has (`LegacyBlocks`: a carpet is flat, a cake 0.4375 high; `LegacyShapesPhaseTest`). Until 2026-12-28 they
@@ -236,7 +240,7 @@ of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `
   A move that fails from the last position is judged from those places too (`PredictionWorld.returns`).
 - A dig that breaks its block at once on the client is one the server may refuse: it may still have the player in the air or,
   from 2026-12-29, under water (`WorldReader.breaks`). Until the answer the block may then be gone.
-- Not judged: clients before 1.17, blocks whose shape depends on more than their state, and
+- Not judged: clients before 1.16.2, blocks whose shape depends on more than their state, and
   players that were online when the plugin was enabled.
 
 Measured: `ModernPhaseTest` lets a player with the 1.21.11 client's own collision code walk, jump, fall, crawl, dig and
@@ -268,4 +272,4 @@ ceilings, holes, steps), 3,000 ticks each with sprint jumps, knockback up to 1.5
 ender pearls into walls and blocks placed on the player: 0 failures in over 100,000 judged moves. Fails and confirms:
 VClip -3 through a floor (PhaseB), VClip into a floor (PhaseA, also every later tick inside), HClip 1.7 through a wall
 (PhaseB), creeping 0.02 per tick into a wall (PhaseA), and a phase right after a setback. Live play and cheat tests
-(Vape/Drip Phase, VClip, HClip) are still missing.
+(Phase, VClip, HClip) are still missing.

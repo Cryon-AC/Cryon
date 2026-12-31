@@ -46,8 +46,8 @@ box at which the client may have shown the target.
 Deep planes (2026-10-26): each layer is also tried with the plane inside it, as far in as the target allows (0.001
 before the target, 0.001 short of the far face). A line that is inside a solid block at that plane has entered a solid
 block before it. This proves the lines that pass a wall's outer corner just outside its near face and enter through the
-side, and targets whose grown box reaches into the wall's layer (a player standing against the wall). The owner's test
-(Slinky KillAura past the west corner of a 3x3 stone wall, `004_Bravo1-20261026-192805`, wall rebuilt in
+side, and targets whose grown box reaches into the wall's layer (a player standing against the wall). A recorded aura
+(past the west corner of a 3x3 stone wall, wall rebuilt in
 `WallGeometryTest.lineOfSightPastAWallCornerIsProvenWithADeepPlane`): 0 of 53 attacks proven before, 53 of 53 after.
 
 Eye points: the last reported position (plus 0.03 if the flying packet omitted it, M2), at both eye heights while
@@ -152,11 +152,11 @@ Not judged:
 1. Build a wall of stone, dirt, planks or wool, at least 2 blocks high and wide enough to cover the other player. Wait
    3 s after building it and after joining, respawning or changing world (and 3 s after a teleport into chunks the
    client did not have).
-2. Both players in survival, 2-3 blocks apart on each side of the wall. Vape KillAura through the wall: every attack
+2. Both players in survival, 2-3 blocks apart on each side of the wall. KillAura through the wall: every attack
    should fail WallA, and the second confirms it.
 3. Legit control on the same spot: fight around the wall's edges and over its top, peek and strafe around a corner,
    sneak, place and break blocks of the wall during the fight. None of this may give a WallA failure.
-4. Through glass or leaves Vape now fails WallA; through slabs, a fence or tall grass it gives no WallA (by design).
+4. Through glass or leaves an aura now fails WallA; through slabs, a fence or tall grass it gives no WallA (by design).
 5. Send the alert lines and `/ac info <player>` (WallA failures). For a failure in step 3 or 4, also record
    `/ac trace <player>` and note the wall's coordinates.
 
@@ -206,14 +206,14 @@ the hit; the gate decides as the server applies the hit.
   the per-attack block cache. `/ac info` shows `wall` and `aimed through a wall` next to the reach and hitbox refusals.
 
 Measured: corpus replay with recorded blocks (`TraceBlockView`, cells count as walls 3 s after the trace wrote them):
-196 player hits in 3 traces with blocks (`killaura-snap-alfa-01`, `blink-eat-alfa-03`, `blink-slinky-in-alfa-20261118`),
+196 player hits in 3 traces with blocks (`killaura-snap-alfa-01`, `blink-eat-alfa-03`, `blink-cheat-10`),
 0 refused, 0 WallA/WallC failures; `CorpusTest` asserts 0 for every legit trace with blocks. No trace with blocks has
 a fight at a wall yet (needed: legit PvP around walls, corners, slabs and stairs, with `/ac trace`).
 
 # WallC: attack aimed through a solid wall
 
 WallA ignores where the attacker looked: one visible sliver of the target is enough to pass, since some rotation could
-have hit it. The owner's trace `004_Bravo1-20261026-194557` (2026-10-26, Slinky KillAura, standing on top of a 3-high stone
+have hit it. A recorded KillAura (standing on top of a 3-high stone
 wall and hitting a player at its foot on the other side) shows the gap: about 5% of the target's box shows past the
 wall's top edge, so WallA proved only 69 of 341 attacks. The aura aims at the body, through the stone.
 
@@ -403,7 +403,7 @@ Players on one level hide each other from every eye, so this matters only when t
 ## Live test
 
 1. Three players in survival, in a line: attacker, cover 1-2 blocks in front, target 1-2 blocks behind the cover.
-   Vape KillAura (single target, priority on the far player): attacks on the far player should fail WallB, the second
+   KillAura (single target, priority on the far player): attacks on the far player should fail WallB, the second
    confirms it.
 2. Legit control: the same line, the attacker tries to hit the far player around the cover's sides, over its head,
    while the cover strafes and jumps; also kill the cover and hit the target while the cover's body falls. None of this
@@ -535,7 +535,7 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 
 # On a modern server (from 2026-12-28, #307)
 
-WallA, WallC and WallD judge 1.17+ clients on a 1.20+ server too, with the same proofs. Requires more
+WallA, WallC and WallD judge 1.16.2+ clients on a 1.20+ server too, with the same proofs. Requires more
 testing. What differs:
 
 - **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own
@@ -557,7 +557,7 @@ testing. What differs:
 | Three legit 1.21.11 clients in fights on Paper 1.21.11 (`LiveModernWallTest`, 50 and 180 ms, two runs) | 3,128 hits, 0 flags |
 | The fourth, hitting through blocks | 44 of 103 such hits flagged, confirmed in every run |
 
-**WallB and WallE (from 2026-12-30)** judge 1.17+ clients there with the same proof. What differs:
+**WallB and WallE (from 2026-12-30)** judge 1.16.2+ clients there with the same proof. What differs:
 
 - **Boxes.** The server tells every player's pose and scale, so a cover is as low or as large as the client shows it. While
   a new one may not have arrived, its width is not certain and the player is no cover (`TrackedPlayer.sizeChanging`).

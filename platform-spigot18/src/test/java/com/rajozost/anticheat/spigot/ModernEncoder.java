@@ -24,6 +24,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerProjectilePower;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -56,10 +57,10 @@ final class ModernEncoder implements InvocationHandler {
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
             "clientTickEnd", "serverJoinGame", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion",
-            "clientSteerVehicle", "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
+            "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
             "serverSpawnHanging", "serverEntityRelativeMove", "serverEntityTeleport",
             "serverPlayerPosLook", "serverFishSignal", "serverSlotItem", "socketSample", "serverSlimeSize", "serverMobBaby",
-            "serverChestSlots", "serverEntityLook", "serverEntityCue",
+            "serverChestSlots", "serverWindowKind", "serverEntityLook", "serverEntityCue",
             "serverTransactionWaits"));
 
     private static final Set<String> WAITS_FOR_THE_NEXT = new HashSet<>(Arrays.asList("traceUsedItem", "traceItemUse",
@@ -75,6 +76,8 @@ final class ModernEncoder implements InvocationHandler {
     private final ModernWire wire;
     private final Random r;
     private final long offset;
+    /** Whether the client says itself which keys it holds. */
+    private final boolean tellsKeys;
     /** Whether the client ends each tick with a packet the server has. */
     private final boolean tickEnds;
     /** Whether the next use has the rotation of the event before it. */
@@ -119,6 +122,7 @@ final class ModernEncoder implements InvocationHandler {
         // The checks read the system clock when a session begins; the simulation's starts at 0.
         this.offset = System.nanoTime();
         this.tickEnds = clientProtocol >= Protocols.V1_21_2 && wire.serverProtocol >= Protocols.V1_21_2;
+        this.tellsKeys = clientProtocol >= Protocols.V1_21_2;
         this.useNamesRotation = Protocols.useNamesRotation(clientProtocol, wire.serverProtocol);
         if (record) {
             wire.session.recorders.setTraceSink(events((proxy, method, args) -> {
@@ -157,6 +161,7 @@ final class ModernEncoder implements InvocationHandler {
         if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F
                 || name.equals("serverSelfFlags") && (int) a[1] < 0 || name.equals("clientRawFields") && !written(a)
                 || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)
+                || name.equals("clientSteerVehicle") && wire.serverProtocol >= Protocols.V1_21_2
                 || name.startsWith("serverTick") && !wire.has(PacketType.Play.Server.TICKING_STATE)
                 || name.endsWith("EntityEffect") && (int) a[2] > EFFECTS_1_20 && wire.serverProtocol < Protocols.V1_20_5
                 || name.equals("serverFireballMotion") && (boolean) a[2]
@@ -311,6 +316,13 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "clientEntityAction":
                 action(t, (int) a[1]);
+                break;
+            case "clientSteerVehicle":
+                in(PacketType.Play.Client.STEER_VEHICLE, t, b -> {
+                    b.writeFloat((float) a[1]);
+                    b.writeFloat((float) a[2]);
+                    b.writeByte(((boolean) a[3] ? 1 : 0) | ((boolean) a[4] ? 2 : 0));
+                });
                 break;
             case "clientInput":
                 in(PacketType.Play.Client.PLAYER_INPUT, t, b -> b.writeByte((int) a[1]));
@@ -918,7 +930,11 @@ final class ModernEncoder implements InvocationHandler {
     private void action(long t, int action) {
         boolean keysSneak = wire.serverProtocol >= Protocols.V1_21_6;
         if (keysSneak && action < 2) {
-            return; // the keys of PLAYER_INPUT say it
+            if (!tellsKeys) { // ViaBackwards makes the keys of an older client's sneak; the others' said it
+                in(PacketType.Play.Client.PLAYER_INPUT, t,
+                        b -> b.writeByte(action == ConnectionEvents.ACTION_START_SNEAKING ? InputKeys.SHIFT : 0));
+            }
+            return;
         }
         int id = action == ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY ? 7 : action;
         in(PacketType.Play.Client.ENTITY_ACTION, t, b -> {

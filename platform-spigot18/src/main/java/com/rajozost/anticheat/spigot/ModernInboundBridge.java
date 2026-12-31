@@ -28,6 +28,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
@@ -138,11 +139,13 @@ final class ModernInboundBridge implements PacketListener {
                 || type == PacketType.Play.Client.PLAYER_ROTATION
                 || type == PacketType.Play.Client.PLAYER_POSITION_AND_ROTATION) {
             flying(event, session, now);
+            ModProbe.ask(session);
         } else if (type == PacketType.Play.Client.CLIENT_TICK_END) {
             // Minecraft.tick, 1.21.2+: the end of every tick in a world. For an older client ViaBackwards makes them up,
             // on a timer of its own (PlayerPacketsTickTask).
             if (Protocols.sendsTickEnd(session.protocol())) {
                 session.clientTicks.clientTickDone(now);
+                ModProbe.ask(session);
             }
         } else if (type == PacketType.Play.Client.INTERACT_ENTITY) {
             interact(session, new WrapperPlayClientInteractEntity(event), event, now);
@@ -180,6 +183,8 @@ final class ModernInboundBridge implements PacketListener {
             entityAction(sink, new WrapperPlayClientEntityAction(event), now);
         } else if (type == PacketType.Play.Client.PLAYER_INPUT) {
             input(session, new WrapperPlayClientPlayerInput(event), now);
+        } else if (type == PacketType.Play.Client.STEER_VEHICLE) {
+            Vehicles.keys(sink, new WrapperPlayClientSteerVehicle(event), now);
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             heldSlot(session, new WrapperPlayClientHeldItemChange(event).getSlot(), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.SPECTATE || type == PacketType.Play.Client.SPECTATE_ENTITY) {
@@ -190,7 +195,7 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientAbilities(now, new WrapperPlayClientPlayerAbilities(event).isFlying() ? 2 : 0);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
-            if (ownPing(id)) {
+            if (OwnPackets.transactionId(id)) {
                 sink.clientTransaction(now, 0, (short) id, true);
                 event.setCancelled(true);
             }
@@ -489,10 +494,5 @@ final class ModernInboundBridge implements PacketListener {
             session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
         }
-    }
-
-    /** The ids of {@code ServerEngine.transaction}: -1 .. -32767. Other plugins' pings are not ours to answer for. */
-    static boolean ownPing(int id) {
-        return id < 0 && id >= -32767;
     }
 }

@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CursorStart;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -37,11 +38,13 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
      * at every close and {@value #SPAN_TICKS} client ticks after its failure (a module that never opens or closes).
      */
     private int ticksSinceFailure = -1;
-    /** Client ticks since the C16, or -1 once the first click was judged. */
+    /** Client ticks since the C16, or -1 once the opening was judged. */
     private int ticksSinceOpen = -1;
     /** 1.9+: the most ticks without a flying packet since the C16. */
     private int hiddenTicks;
     private long openNanos;
+    /** The first click was at once, on a slot the cursor starts by: a hand, unless a far slot follows as fast. */
+    private boolean underCursor;
     /** Transaction written before the last server close, -1 for a client close. */
     private long serverCloseSeq = -1L;
     private long opensJudged;
@@ -52,6 +55,7 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
 
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
+        endOpening();
         known = true;
         announced = true;
         ticksSinceFailure = -1;
@@ -72,6 +76,7 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
 
     /** A server close counts once the client answered a transaction written after it (a click may cross it). */
     private void closed(PlayerContext player, boolean fromServer) {
+        endOpening();
         known = true;
         announced = false;
         ticksSinceFailure = -1;
@@ -102,27 +107,55 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             return;
         }
         if (ticksSinceOpen >= 0) {
-            int ticks = ticksSinceOpen;
+            judgeReaction(player, slot, mode, nanos);
+        }
+    }
+
+    /**
+     * RefillB: the cursor starts in the middle of the inventory, so a hand may press the inventory key and a click or a
+     * number key right after each other, on the slot there. A slot away from it takes a mouse that has moved.
+     */
+    private void judgeReaction(PlayerContext player, int slot, int mode, long nanos) {
+        CheckSettings s = settings(CheckType.REFILL_B);
+        int ticks = ticksSinceOpen;
+        long elapsed = nanos - openNanos;
+        boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
+        // Ticks may have run without a flying packet: neither fast nor slow for sure.
+        boolean unsure = fast && ticks + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos) > FAST_TICKS;
+        if (!s.enabled || unsure) {
+            underCursor = false;
             ticksSinceOpen = -1;
-            CheckSettings s = settings(CheckType.REFILL_B);
-            if (!s.enabled) {
-                return;
-            }
-            long elapsed = nanos - openNanos;
-            boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
-            if (fast && ticks + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos) > FAST_TICKS) {
-                // Ticks may have run without a flying packet: neither fast nor slow for sure.
-                return;
-            }
-            opensJudged++;
-            if (fast) {
-                reaction.fail(player, s, sink, 0.0D, String.format("%s %d tick%s (%.0f ms) after opening the"
-                        + " inventory", describe(player.window().clickedItem(), slot, mode), ticks,
-                        ticks == 1 ? "" : "s",
-                        elapsed / 1e6));
-            } else {
+            return;
+        }
+        if (!fast) {
+            if (!underCursor) {
+                opensJudged++;
                 reaction.pass(s);
             }
+            endOpening();
+            ticksSinceOpen = -1;
+            return;
+        }
+        // The screen reads its first click in the tick after the one that opened it.
+        double way = ticks == 0 ? CursorStart.FAR : CursorStart.inventory(slot);
+        if (way < CursorStart.NEAR) {
+            underCursor = true;
+            return;
+        }
+        underCursor = false;
+        ticksSinceOpen = -1;
+        opensJudged++;
+        reaction.failWeighted(player, way < CursorStart.FAR ? CursorStart.FLICK : 1.0D, 0.0D, String.format("%s %d tick%s (%.0f ms) after"
+                + " opening the inventory", describe(player.window().clickedItem(), slot, mode), ticks,
+                ticks == 1 ? "" : "s", elapsed / 1e6));
+    }
+
+    /** An opening whose only fast clicks were under the cursor is a hand's. */
+    private void endOpening() {
+        if (underCursor) {
+            underCursor = false;
+            opensJudged++;
+            reaction.pass(settings(CheckType.REFILL_B));
         }
     }
 
@@ -130,7 +163,10 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     public void onClientTick(PlayerContext player, long nanos) {
         if (ticksSinceOpen >= 0) {
             hiddenTicks += player.spans().tickGap();
-            if (++ticksSinceOpen > 200) {
+            if (++ticksSinceOpen > FAST_TICKS && underCursor) {
+                endOpening();
+                ticksSinceOpen = -1;
+            } else if (ticksSinceOpen > 200) {
                 ticksSinceOpen = -1;
             }
         }

@@ -28,7 +28,7 @@ public final class ModernClient {
     private final ConnectionEvents ctx;
     public final Random r;
     private final ArrayDeque<Packet> up = new ArrayDeque<>();
-    /** Transactions on their way down: {delivery, id, knockback}. */
+    /** Transactions on their way down: {delivery, id, knockback before it}. */
     private final ArrayDeque<long[]> down = new ArrayDeque<>();
     private final boolean skips;
     private final double threshold;
@@ -123,12 +123,13 @@ public final class ModernClient {
             Packet p = up.poll();
             p.send.accept(p.at);
         }
+        lastDown = Math.max(lastDown, server + pingMs * MS / 2 + r.nextInt(jitterMs + 1) * MS);
         if (hitNext) {
+            // The plugin writes one before a knockback as well.
+            transaction(server, false);
             ctx.serverEntityVelocity(server, SELF, 0, 3000, 2000);
         }
-        ctx.serverTransaction(server, 0, id, false);
-        lastDown = Math.max(lastDown, server + pingMs * MS / 2 + r.nextInt(jitterMs + 1) * MS);
-        down.add(new long[]{lastDown, id--, hitNext ? 1 : 0});
+        transaction(server, hitNext);
         hitNext = false;
         lastUp = Math.max(lastUp, t + (pingMs / 2 + delayMs) * MS + r.nextInt(jitterMs + 1) * MS);
         while (!down.isEmpty() && down.peek()[0] <= t) {
@@ -140,6 +141,11 @@ public final class ModernClient {
         }
     }
 
+    private void transaction(long server, boolean afterHit) {
+        ctx.serverTransaction(server, 0, id, false);
+        down.add(new long[]{lastDown, id--, afterHit ? 1 : 0});
+    }
+
     public void send(LongConsumer packet) {
         up.add(new Packet(holding ? Long.MAX_VALUE : lastUp, packet));
     }
@@ -149,6 +155,10 @@ public final class ModernClient {
             ctx.clientAttack(at, TARGET);
             ctx.clientSwing(at);
         });
+    }
+
+    public void swing() {
+        send(ctx::clientSwing);
     }
 
     public void release() {

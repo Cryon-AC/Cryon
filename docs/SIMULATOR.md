@@ -32,8 +32,8 @@ flags allowed). Unusable traces (empty, no digging) and byte-identical duplicate
 good enough for the corpus goes here, so every collected trace runs on every PR.
 
 Added 2026-12-09 (58 traces). Held by the baseline, worth a look in a fix thread: legit
-`velocity-LEGITCPS034_Charli` VelocityB 11 / C 3 / F 9; pending `mc-test-join-timer-0002` FlyA 85; AutoRespawnA 1 on
-the five test-server traces named AutoRespawnA; several Vape/Slinky autoclicker traces and two Drip Lite "legit"
+`velocity-LEGITCPS034` VelocityB 11 / C 3 / F 9; pending `timer-join-flagged-01` FlyA 85; AutoRespawnA 1 on
+the five test-server traces named AutoRespawnA; several autoclicker traces and two jump reset ("legit")
 velocity traces raise nothing.
 
 Added 2026-12-22: the four legit traces that only one test replayed (`legit-join-lag-10tps` for Timer,
@@ -124,7 +124,7 @@ pattern of their own yet):
   and reported as the plugin does (`ConnectionEvents.socketSample`): which transactions the client's machine has
   acknowledged, whether a segment of the client's had to wait, and Linux's bound of the round trip. `acksPass` is the
   worst line for BlinkG: every packet acknowledged at once, past anything that waits on the way up.
-- `NetworkSimulation.Config.blinkHoldsIncoming`: a Blink holds the server's packets too (Slinky Both, a lag switch);
+- `NetworkSimulation.Config.blinkHoldsIncoming`: a Blink holds the server's packets too (a Blink both ways, a lag switch);
   `blinkInFights` starts one only while fighting, `cheatMinMs` draws each one's length, and `blinkMixMs` makes two of
   three that much shorter.
 - `respawnEveryTicks` / `teleportEveryTicks` with `eventHoldMs` and `holdReach`: the target is respawned (destroy +
@@ -140,9 +140,9 @@ Findings from the first run (2026-12-08):
   raised no Blink check. 1 s and 2 s are caught (BlinkF, BlinkE). Fixed the same day: BlinkD judges stalls of
   500 ms+ without the back-to-back chain (60 s window), now 23; `sim-blink-600-every-8s` added (6).
 - 2026-12-19: the simulator's Blink sent the keep-alive answers it let through *behind* the held packets, so every
-  `sim-blink-*` was in fact a Slinky blink (all held). `blinkHoldsKeepAlives` now chooses: on (Slinky) the four
-  `sim-blink-600/1000/2000` scenarios keep their meaning and counts; off (Vape) the answers go on the wire ahead of the
-  held packets, `sim-blink-vape-300` (0.3 s every 4 s) is caught by BlinkB 28 (before the fix nothing).
+  `sim-blink-*` was in fact a blink that holds everything. `blinkHoldsKeepAlives` now chooses: on (all held), the four
+  `sim-blink-600/1000/2000` scenarios keep their meaning and counts; off the answers go on the wire ahead of the
+  held packets, `sim-blink-keepalives-300` (0.3 s every 4 s) is caught by BlinkB 28 (before the fix nothing).
 
 ## Bypass modes of open-source clients (2026-12-08)
 
@@ -323,7 +323,9 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `scaffold-airplace`, `-expand` | clicks the empty cell | ScaffoldF 1716 / 2084 |
 | `fastplace-delay-3` | the held button clicks every 3rd tick | FastPlaceC 1978 |
 | `hitselect-first-hit`, `-150ms` | no click until the opponent's hit, 10 minutes | HitSelectB 9 / 9 |
+| `hitselect-swing-only`, `-150ms` | the hits of the damage pause taken away, their swings sent, 3 minutes | HitSelectC 15 / 13 |
 | `blink-block` | holds its packets while it blocks | BlockHitA 22, BlinkD/F |
+| `autoblock-hurt-time-50ms`, `-150ms` | blocks as many ticks after every hit it takes | BlockHitB 15 / 4 |
 | `aura-three-targets-200ms` | switch aura over three players, a hit every 4 ticks | KillAuraM 280 |
 | `nuker-face-down`, `-up` | Nuker that names the bottom or the top of every block | InteractE 449 / 506, AutoMineB 419 |
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |

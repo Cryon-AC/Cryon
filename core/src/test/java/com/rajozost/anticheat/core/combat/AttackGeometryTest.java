@@ -98,7 +98,7 @@ class AttackGeometryTest {
         }
     }
 
-    /** 2026-12-20: a box moved towards the attacker (Drip Lite reach) explains a point outside it on that side only. */
+    /** 2026-12-20: a box moved towards the attacker (box-moving reach) explains a point outside it on that side only. */
     @Test
     void movedEntryFindsTheMoveTowardsTheAttacker() {
         double half = 0.4 + 1e-5;

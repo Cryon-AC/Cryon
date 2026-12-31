@@ -198,12 +198,11 @@ public enum CheckType {
      *
      * <p>VelocityE judges every knockback on the ground (decay per knockback without a failure). Margin is the most
      * early jumps per exact jump reset among the last 50 that still fails: 0, since 0.05 flagged a simulated human who
-     * jump-resets 60 % exactly once in 300 sessions (Drip Legit: 1 early jump in 46 resets). See {@code
+     * jump-resets 60 % exactly once in 300 sessions ({@code velocity-cheat-01}: 1 early jump in 46 resets). See {@code
      * docs/checks/velocity.md}.
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)",
-            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module, "
-                    + "e.g. Drip Legit).",
+            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module).",
             Rule.of(2.5D, 0.1D, 0.0D).noMitigation()),
     /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
@@ -301,10 +300,10 @@ public enum CheckType {
             Rule.of(2.5D, 0.5D, 9.0D).mitigates().bans()),
     /**
      * At 10+ clicks per second, a slow click gap two or more ticks above the usual one is as common as the gap a tick
-     * shorter, and not one gap is 1-3 ticks longer: a random delay with a bounded drop (Vape Extra/Extra+).
+     * shorter, and not one gap is 1-3 ticks longer: a random delay with a bounded drop.
      *
      * <p>AutoClickerJ judges every 10 click intervals (decay per judgement). Margin is the number of shelf-and-cliff
-     * judgements in a row from which each one fails (legit corpus and archive: 0; Vape Extra+ 7-21).
+     * judgements in a row from which each one fails (legit corpus and archive: 0; recorded clickers 7-21).
      */
     AUTOCLICKER_J("AutoClicker", "J", "slow click gaps that stop dead at a fixed longest gap",
             "Slow click gaps that stop dead at one longest gap: a random delay with a fixed drop.",
@@ -389,24 +388,24 @@ public enum CheckType {
                     + "behind stopped ticks).",
             Rule.of(2.5D, 0.25D, 6.0D).lagSensitive().noMitigation()),
     /**
-     * Yaw turned away 2-5 ticks before the hit and back in its tick (Vape HitFlick).
-     *
-     * <p>KnockbackDisplaceB: a turned yaw held 2-5 ticks before the hit.
-     */
-    KNOCKBACK_DISPLACE_B("KnockbackDisplace", "B", "held its yaw turned away until the hit",
-            "Kept yaw turned away until the hit.",
-            Rule.of(2.5D, 0.05D, 38.0D).off().clearAt(45.0D)),
-    /**
      * A returned flick around a hit whose turns away and back were an angle added to the mouse's own yaw.
      *
-     * <p>KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps; margin is
-     * the smallest flick in degrees. Off with A and B from 2026-11-17 until it was shown live-safe; on again since
-     * 2026-12-19: a hand only turns by whole steps (0 failures on every trace). A and B stay off. See {@code
+     * <p>KnockbackDisplaceC: a returned flick (held up to 10 ticks) whose turns are not whole mouse steps, after small
+     * turns that were; margin is the smallest flick in degrees. A hand only turns by whole steps. See {@code
      * docs/checks/knockback-displace.md}.
      */
     KNOCKBACK_DISPLACE_C("KnockbackDisplace", "C", "turned its yaw away for the hit by an angle no mouse made",
             "Yaw turned away for the hit at an angle no mouse made.",
             Rule.of(2.5D, 0.05D, 15.0D).mitigates()),
+    /**
+     * Flicks away and back for the hit, again and again in one jump each way, level and in time as no hand keeps it up.
+     *
+     * <p>KnockbackDisplaceD: every flick is weighed as a module's against a hand's; a failure (weight 2) is {@link
+     * Evidence} no hand has, two confirm. margin is the smallest flick in degrees (at least 30).
+     */
+    KNOCKBACK_DISPLACE_D("KnockbackDisplace", "D", "flicked away and back for its hits as no hand does",
+            "Flicked away and back for the hits more exactly than a hand can, many times.",
+            Rule.of(3.0D, 1.0D, 30.0D).noMitigation()),
     /**
      * A block finished before the ticks since its START could have broken it with the held item (FastMine).
      *
@@ -640,6 +639,10 @@ public enum CheckType {
             "Held packets back so that its sword block stayed up on the server: through a hit, or between "
                     + "its own hits (AutoBlock).",
             Rule.of(2.5D, 0.002D, 0.0D).statistical()),
+    /** A sword block that starts the same number of ticks after every hit the player takes. */
+    BLOCKHIT_B("BlockHit", "B", "blocked exactly as many ticks after every hit it took (AutoBlock)",
+            "Its sword block starts exactly as many ticks after every hit it takes, as no hand can (AutoBlock).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt
      * again.
@@ -662,6 +665,10 @@ public enum CheckType {
             "Stood by a player without clicking, got hit and clicked within 1 tick, far more often than "
                     + "its own pauses end so (waits for the first hit).",
             Rule.of(2.5D, 1.0D, 0.0D).statistical()),
+    /** A swing without its attack at a player the client's mouse-over certainly held. */
+    HITSELECT_C("HitSelect", "C", "swung at a player in its crosshair without hitting",
+            "Clicks at a player in its crosshair swing the arm but send no hit, as if something chose which hits count.",
+            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
      * A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish).
      *
@@ -757,6 +764,10 @@ public enum CheckType {
     CLIENT_I("Client", "I", "several client tells together (hidden or spoofed client)",
             "Several client signs together: hidden or forged client (combined score).",
             Rule.standard().noMitigation()),
+    /** Asked, the client knew a text that only a forbidden mod brings (1.19.4+ clients on a modern server). */
+    CLIENT_J("Client", "J", "forbidden mod (the client has its texts)",
+            "1.19.4+ clients: the client has the texts of a banned mod.",
+            Rule.standard().noMitigation()),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)",
             "Said \"on ground\" mid-air where the position is exactly a fall (NoFall: avoids fall damage).",
@@ -844,16 +855,28 @@ public enum CheckType {
             "Clicked in its inventory without having opened it.",
             Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
-     * First click in the own inventory faster than a human reacts to it opening.
+     * A slot of the own inventory clicked before the mouse could get there from the middle of the screen.
      *
-     * <p>RefillB: as ChestStealerA, the third fast first click in a row is confirmed.
+     * <p>RefillB: three in a row are confirmed, five where a flick may just reach the slot.
      */
-    REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
-            "Clicked in the inventory at most one tick after it opened, three times in a row.",
+    REFILL_B("Refill", "B", "clicked a slot before the mouse could reach it from where the inventory opens",
+            "Clicked a slot away from the cursor at most one tick after the inventory opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
     /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
             "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Chest after chest with the same times: opened to first click, click to click, last click to close. */
+    CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
+            "Took the same time for every step in its chests, chest after chest.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
+    REFILL_D("Refill", "D", "refilled with the same times every time",
+            "Took the same time for every step of its refills, refill after refill.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Potions taken by the mouse passing over them, faster or with fewer wasted clicks than a clicker (inventory fill). */
+    REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
+            "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
@@ -1234,12 +1257,12 @@ public enum CheckType {
             Rule.of(Rule.HIT_POINT).statistical()),
     /**
      * A right click's hit point lies on the target's box moved towards the attacker (a Reach module that moves the box
-     * instead of lengthening the ray, Drip Lite), outside the vanilla box, where only such a move or a grown box puts
+     * instead of lengthening the ray), outside the vanilla box, where only such a move or a grown box puts
      * it.
      */
     REACH_D("Reach", "D", "block-hit point on the target's box moved towards the player (box-moving reach)",
             "A block-hit's hit point lies on the target's hitbox moved closer to the player (reach that "
-                    + "moves the box, Drip Lite).",
+                    + "moves the box).",
             Rule.of(Rule.HIT_POINT).statistical()),
     /**
      * WallA's or WallC's proof holds once blocks the 1.8.9 look ray stops on that are not full cubes count too (slabs,

@@ -116,9 +116,9 @@ final class InboundBridge implements PacketListener {
             }
         }
         Session session = sessions.create(event.getUser(), entityId);
-        Object player = event.getPlayer();
-        if (player instanceof org.bukkit.entity.Player) {
-            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) player);
+        if (joined instanceof org.bukkit.entity.Player) {
+            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) joined);
+            JoinedPlayer.keep(event.getUser().getChannel(), joined);
         }
     }
 
@@ -326,7 +326,8 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             LastHitCopy copy = session.lastHitCopy();
             if (copy != null && (copy.takes(interact, event, now) || onDummy(session, interact, event, now))
-                    || session.triggerBait.takes(interact, event, now) || PlaybackStage.takes(session, interact, event)) {
+                    || session.triggerBait.takes(interact, event, now)
+                    || session.arrowPath.takes(interact, event, now) || PlaybackStage.takes(session, interact, event)) {
                 return;
             }
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {

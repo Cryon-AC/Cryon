@@ -481,6 +481,14 @@ public interface ConnectionEvents {
     default void serverChestSlots(long nanos, int slots) {
     }
 
+    /**
+     * Whose the window is that the {@code S2D} that follows opens (from 2026-12-31): {@code menu}: a plugin made it, as an
+     * NPC's menu; false: a block's or an entity's. Sent for every window the server announces to its plugins. Once a
+     * connection has had one, a window without it came from a plugin's own packet, and is a menu too.
+     */
+    default void serverWindowKind(long nanos, boolean menu) {
+    }
+
     /** {@code S2D OpenWindow}: a container window (chest, furnace, ...) opened by the server. */
     void serverOpenWindow(long nanos, int windowId);
 

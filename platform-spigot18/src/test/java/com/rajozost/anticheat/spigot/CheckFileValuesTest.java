@@ -145,9 +145,8 @@ class CheckFileValuesTest {
     void shippedConfigNeedsNoMigration() throws Exception {
         YamlConfiguration file = read("/config.yml");
         assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
-        for (String key : new String[]{ConfigMigrations.DISPLACE_OFF_MIGRATION, ConfigMigrations.PREDICTION_SETBACK_MIGRATION,
-                ConfigMigrations.CANCEL_HITS_MIGRATION,
-                ConfigMigrations.VERSION_LET_IN_MIGRATION}) {
+        for (String key : new String[]{ConfigMigrations.PREDICTION_SETBACK_MIGRATION,
+                ConfigMigrations.CANCEL_HITS_MIGRATION, ConfigMigrations.VERSION_LET_IN_MIGRATION}) {
             assertTrue(file.getBoolean(key), key);
         }
     }

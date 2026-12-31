@@ -85,6 +85,8 @@ class WatchOnlyGuardTest {
             known("FishBait." + bait[0], Integer.parseInt(bait[1]), "FishBaitService.no");
         }
         known("ForgeProbe.send", 2, "CheckRegistry.clientRules");
+        known("ModProbe.ask", 5, "CheckRegistry.clientRules");
+        known("ModProbe.named", 1, "CheckRegistry.clientRules"); // the answer to it
         known("HitHold.release", 1, "HitHoldBridge.handle");
         known("HitHoldBridge.handle", 1, "HitHoldBridge.handle");
         known("HitMitigation.attack", 1, "HitMitigation.attack");
@@ -127,6 +129,9 @@ class WatchOnlyGuardTest {
         known("Setbacks.predictionSetback", 1, "Setbacks.guard");
         known("TotemBait.rewrite", 1, "TotemBait.allowed");
         known("TotemBait.write", 1, "TotemBait.allowed");
+        known("ArrowPathBlocker.hide", 1, "Pinger.run");
+        known("ArrowPathBlocker.show", 1, "Pinger.run");
+        known("ArrowPathBlocker.takes", 1, "Pinger.run");
         known("TriggerBait.takes", 1, "Pinger.run");
         known("UnseenPlayer.hide", 2, "Pinger.run");
         known("UnseenPlayer.show", 6, "Pinger.run");

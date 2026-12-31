@@ -65,6 +65,8 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public void start(boolean releases) {
+        // Else it answers our transactions itself for every client before 1.17.
+        System.setProperty("com.viaversion.handlePingsAsInvAcknowledgements", "true");
         ModernItems.load();
         try {
             blocks = new ServerPacketBlocks(protocol);
