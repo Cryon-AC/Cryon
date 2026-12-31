@@ -105,7 +105,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. Den usynlige spiller under sigtet, som kun en triggerbot slår på (KillAuraP): `P/TriggerBait`, `P/UnseenPlayer`. |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. På moderne servere flytter klienten selv det, den styrer: `P/Vehicles` → `serverVehicle` → VehicleA-C. |
 | `translation()` | `C/version/Translation` | Hvad ViaVersion/ViaBackwards gør ved serverens knockback, eksplosioner og teleports til en klient af en anden version. |
-| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. Et brug, der viser, at klienten har fået sit nye sværd: `C/self/HandProof`. |
+| `hand` | `C/HeldItem` | Slot og stak i hånden (C09/S09/S2F undervejs), item i brug, `StaleUse`. Sværdets slid, der venter på blokkens slutning: `C/self/SwordWear`, `P/WornSword`. Slag, der sikkert har Knockback: `C/self/KnockbackSlots`. Et brug, der viser, at klienten har fået sit nye sværd: `C/self/HandProof`. Flyttede ting og pile, som serveren ikke har endnu: `P/OwnItems`. |
 | `digs` | `C/DigState` | Blokken der graves (`isHittingBlock`), `ResumedDig`, umulige ABORT/FINISH. |
 | `clicks` | `C/Clicks` | Armsving, klik og angreb pr. tick, angreb uden sving. |
 | `keys` | `C/KeyInput` | Taster fra 1.21.2+ (`clientInput`). |

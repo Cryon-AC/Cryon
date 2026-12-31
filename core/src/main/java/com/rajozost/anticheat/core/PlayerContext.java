@@ -198,6 +198,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         boats().onPiston(x, y, z, latency.sentSequence());
         bodies().piston(x, y, z);
         moveProof.onPiston(x, y, z);
+        attacks.attacker.piston(x, y, z, nanos);
     }
 
     @Override
@@ -229,6 +230,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             // flying packet counts this span again.
             spans.coverSkippedTicksUntil(nanos);
         }
+        attacks.attacker.arriving(nanos);
         lastInteractExcess = attacks.bounds.interactExcess(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
                 && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess, nanos);
@@ -415,6 +417,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         float tickPitch = hasLook ? pitch : self.pitch();
         clicks.countTick(tickYaw, tickPitch);
         spans.onMove(hasPos, x, z);
+        attacks.attacker.ending(nanos, hasPos, x, y, z);
         // A click without a dig: did the tick's mouse-over certainly hold the probed player (HitSelectA)?
         clickPickedProbe = pickProbe >= 0 && clicks.clicksThisTick() > 0 && digs.ticksSinceDig() > 0
                 && attacks.bounds.certainlyPicked(pickProbe, tickYaw, tickPitch, spans.oneTick());

@@ -13,7 +13,7 @@ import com.rajozost.anticheat.geometry.Vec3;
  *
  * <p>From 1.11 the client picks with its current rotation (entry 0); 1.9-1.21.1 add the previous rotation whole, which is
  * the one an attack in a tick without a flying packet (no move, no turn) was aimed with, unless the span was certainly
- * one tick ({@link AttackGeometry#setSpan}). A 1.21.11+ client holding an item picks first with its attack range
+ * one tick ({@link EyeSlack#setSpan}). A 1.21.11+ client holding an item picks first with its attack range
  * ({@link Protocols#picksWithItemRange}): along {@code getHeadLookAngle()}, the yaw of the previous tick's {@code aiStep}
  * ({@code yHeadRot}) and the current pitch, the same candidates as the head yaw up to 1.10, added as item looks.
  */

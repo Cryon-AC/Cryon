@@ -2,12 +2,15 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.EyeSlack;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.PistonEvents;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /** The client as the one who aims: its eye, look, pose, reach and item, for the {@link AttackGeometry} of its picks. */
@@ -15,6 +18,18 @@ final class Attacker {
 
     /** A modern server refuses an attack on a box farther than the reach plus this ({@code handleInteract}). */
     private static final double SERVER_REACH_BUFFER = 3.0D;
+
+    /**
+     * A tick of a piston moves what stands before it this far, after the client has sent the tick's position ({@code
+     * TileEntityPiston.launchWithSlimeBlock}).
+     */
+    private static final double PISTON_STEP = 0.5625D;
+    /** At most this much of it is taken back by the client's own move in the next tick: then the block is in the way. */
+    private static final double PISTON_GAP = 0.0625D;
+    /** Both its ticks and the last quarter: a player the client shows, until the server says where it is. */
+    private static final double PISTON_PUSH = 2.0D * PISTON_STEP + 0.25D;
+    /** Pistons farther away move nobody in a fight. */
+    private static final double PISTONS_WITHIN = 24.0D;
 
     final AttackGeometry geometry = new AttackGeometry();
     private final PlayerContext owner;
@@ -32,6 +47,10 @@ final class Attacker {
      * its hits does not get both heights (0.35 apart from 1.14).
      */
     private boolean sneakAtArrival;
+    private final PistonEvents pistons = new PistonEvents();
+    /** When the tick of the picks being judged ended or, if it has not, now; and how far it moved along one axis. */
+    private long pickNanos;
+    private double moved;
     private final double[] hullBox = new double[6];
     private final double[] eyeHeights = new double[2];
     private final double[] eyeBox = new double[6];
@@ -53,19 +72,54 @@ final class Attacker {
 
     /**
      * A tick to judge ends with the rotation {@code yaw}, {@code pitch}. {@code oneTick}: the span since the previous
-     * flying packet was certainly one tick ({@link AttackGeometry#setSpan}). {@link #endSpan} afterwards.
+     * flying packet was certainly one tick ({@link EyeSlack#setSpan}). {@link #endSpan} afterwards.
      */
     void startSpan(float yaw, float pitch, boolean oneTick) {
         this.yaw = yaw;
         this.pitch = pitch;
-        geometry.setSpan(oneTick);
+        geometry.eyeSlack().setSpan(oneTick);
         if (!oneTick && owner.answersHideTicks()) {
-            geometry.setHiddenTick();
+            geometry.eyeSlack().setHiddenTick();
         }
     }
 
     void endSpan() {
-        geometry.setSpan(false);
+        geometry.eyeSlack().setSpan(false);
+    }
+
+    /** {@code S24} of a piston. */
+    void piston(int x, int y, int z, long nanos) {
+        if (Math.max(Math.abs(self.x() - x), Math.max(Math.abs(self.y() - y), Math.abs(self.z() - z))) <= PISTONS_WITHIN) {
+            pistons.add(x, y, z, nanos);
+        }
+    }
+
+    /** The next picks are judged as they arrive, before their tick's position is known. */
+    void arriving(long nanos) {
+        pickNanos = nanos;
+        moved = PISTON_STEP;
+    }
+
+    /** The next picks are judged at the packet that ends their tick, with this position if it has one. */
+    void ending(long nanos, boolean hasPos, double x, double y, double z) {
+        pickNanos = nanos;
+        moved = hasPos ? Math.max(Math.abs(x - self.x()), Math.max(Math.abs(y - self.y()), Math.abs(z - self.z()))) : 0.0D;
+    }
+
+    /**
+     * Before the geometry of a pick on {@code target} (null: none that a piston moves): how far a piston may have moved
+     * either. The eye no farther than the tick's position shows, as that packet came after the push. Returns that.
+     */
+    double against(TrackedPlayer target) {
+        double push = 0.0D;
+        if (target != null && pistons.row(target.serverX(), target.serverY(), target.serverZ(), self.x(), self.y(),
+                self.z(), pickNanos)) {
+            push = PISTON_PUSH;
+        } else if (pistons.row(self.x(), self.y(), self.z(), Double.NaN, Double.NaN, Double.NaN, pickNanos)) {
+            push = Math.min(PISTON_STEP, moved + PISTON_GAP);
+        }
+        geometry.eyeSlack().setPush(push);
+        return push;
     }
 
     /**
@@ -186,7 +240,7 @@ final class Attacker {
         eyeBox[3] = self.baseX();
         eyeBox[4] = self.baseY() + eyeHeights[1];
         eyeBox[5] = self.baseZ();
-        return geometry.boxPointDistance(eyeBox, geometry.omissionSlack(self.positionExact()), hullBox[0] - w,
+        return geometry.boxPointDistance(eyeBox, geometry.eyeSlack().of(self.positionExact()), hullBox[0] - w,
                 hullBox[1], hullBox[2] - w, hullBox[3] + w, hullBox[4] + MobSizes.height(hull.type, protocol),
                 hullBox[5] + w);
     }

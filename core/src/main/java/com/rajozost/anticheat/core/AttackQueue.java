@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.AttackListener;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.AttackResult.Status;
+import com.rajozost.anticheat.core.combat.EyeSlack;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -97,6 +98,7 @@ final class AttackQueue {
     /** A {@code C02} attack arrived: numbers and dates it. */
     void onArrival(long nanos) {
         attackSerial++;
+        attacker.arriving(nanos);
         held.onArrival(nanos, !owner.skipsTicks());
     }
 
@@ -173,7 +175,7 @@ final class AttackQueue {
 
     /**
      * Resolves every pending attack and hit point with the rotation of the flying packet that ended their tick. {@code
-     * oneTick}: the span since the previous flying packet was certainly one tick ({@link AttackGeometry#setSpan}).
+     * oneTick}: the span since the previous flying packet was certainly one tick ({@link EyeSlack#setSpan}).
      */
     void resolve(float yaw, float pitch, boolean oneTick) {
         if (waiting()) {
@@ -225,6 +227,7 @@ final class AttackQueue {
         double reach = attacker.reach(-1L);
         attacker.startSpan(self.yaw(), self.pitch(), false);
         attacker.pose();
+        attacker.against(tracked(a.target));
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
         geometry.evaluate(look(a), target, geometry.border(), reach, r);
         r.reachLimit = reach;
@@ -247,6 +250,7 @@ final class AttackQueue {
         double reach = held.heldOften() ? freshReach : attacker.reach(-1L);
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
         TrackedPlayer target = tracked(a.target);
+        attacker.against(target);
         // A mob beyond the model's cap: only the box of its server positions is known (ReachB, like DEGRADED).
         MobHulls.Hull hull = target == null ? owner.mobHulls().get(a.target) : null;
         r.mob = hull != null || target != null && entities.get(a.target) == null;

@@ -49,6 +49,22 @@ Better than Grim's `PacketOrderI`: Grim judges only inside one tick (release aft
 release); AutoBlockA also catches a re-block across ticks with no unblock at all, which keeps every hit inside the
 block and so never trips a per-tick rule.
 
+### The client's inventory is ahead (2026-12-31)
+
+What a `C08` starts was read from the server's inventory when it arrived. The client's may be another one, and then the use
+never began on it (AutoBlockA, KillAuraE and the slowdown of NoSlowA and PredictionA). `OwnItems` follows the difference, and
+such a use is unclear, so nothing is judged on it:
+
+| The client | Until |
+|---|---|
+| Moved stacks in its inventory (`C0E`) and names another item than the server has in that slot, or draws a bow | The server's main thread has handled the click (two server ticks) |
+| Has no arrow, as its first one is on its way or not written yet | It answered the transaction after the `S2F`/`S30` with it |
+| Shot its last arrow (`C07`), gone for the client at once | The server's main thread has handled the release |
+
+One more arrow for a client that has some changes nothing, and neither does another item named without a click.
+`OwnItemsTest`: the four legit uses failed AutoBlockA before, and a use the client surely has is still judged. Left: two
+releases with two arrows while the server's main thread stalls.
+
 ## 1.9+ clients (ViaVersion, from 2026-12-22)
 
 A and B judge 1.9+ clients that join through this server's ViaVersion, as version branches. The key

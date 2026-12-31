@@ -80,6 +80,11 @@ public final class LegacyEngine implements ServerEngine {
     }
 
     @Override
+    public boolean lastArrow(Object bukkitPlayer, int heldSlot) {
+        return ItemUseKinds.lastArrow(bukkitPlayer, heldSlot);
+    }
+
+    @Override
     public int digTarget(ConnectionEvents sink, long now, Player player, int client, int wireSlot, Vector3i p,
                          boolean sure) {
         return DigTargets.write(sink, now, player, wireSlot, p, sure);

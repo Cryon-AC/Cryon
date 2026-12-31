@@ -9,7 +9,6 @@ file	core.check.prediction.PredictionChecks	575
 file	core.check.prediction.TargetRun	525
 file	core.check.wall.BlockSync	775
 file	core.check.wtap.WTapChecks	550
-file	core.combat.AttackGeometry	525
 file	core.movement.InputSearch	550
 file	core.movement.PlayerPhysics	675
 file	core.tracking.ClientBlocks	1175
@@ -20,7 +19,7 @@ file	spigot.AntiCheatPlugin	525
 file	spigot.BukkitPredictionWorld	775
 file	spigot.EspShield	925
 file	spigot.InboundBridge	625
-file	spigot.OutboundBridge	725
+file	spigot.OutboundBridge	675
 file	spigot.ReplayService	525
 file	spigot.Session	650
 file	spigot.UploadService	575

@@ -194,6 +194,8 @@ public final class Session {
     /** The fishing hooks it sees on a modern server. */
     final RodHooks hooks = new RodHooks();
     final UsedItem used = new UsedItem();
+    /** 1.8 servers: where the client's inventory is not the server's. */
+    final OwnItems items = new OwnItems();
 
     /** Flying packets that wait for the next one. Network thread. */
     final HeldPackets held = new HeldPackets(this);
