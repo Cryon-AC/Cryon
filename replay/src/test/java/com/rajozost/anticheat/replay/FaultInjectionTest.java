@@ -3,6 +3,7 @@ package com.rajozost.anticheat.replay;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class FaultInjectionTest {
         Set<String> others = new ConcurrentSkipListSet<>();
         AtomicInteger failed = new AtomicInteger();
         for (long length : new long[]{0L, SECOND / 2L, 5L * SECOND}) {
-            legit().parallelStream().forEach(file -> replay(file, moves, length, v -> {
+            legit().parallelStream().forEach(trace -> replay(trace, moves, length, v -> {
                 if (CheckProfile.judgesTargetPosition(v.check)) {
                     failed.incrementAndGet();
                 } else if (CheckProfile.tier(v.check) != CheckProfile.Tier.TEST) {
@@ -62,18 +63,19 @@ class FaultInjectionTest {
         for (String packet : new String[]{"serverSpawnPlayer", "serverPlayerPosLook", "serverEntityVelocity",
                 "clientFlying", "clientEntityAction", "clientSwing",
                 "serverHeldItemChange|serverSetSlot|serverWindowItems|clientHeldItemChange"}) {
-            legit().parallelStream().forEach(file -> {
-                int rating = replay(file, packet, 0L, v -> { });
-                assertTrue(rating <= MAX_RATING, file + " rated " + rating + "% after a lost " + packet);
+            legit().parallelStream().forEach(trace -> {
+                int rating = replay(trace, packet, 0L, v -> { });
+                assertTrue(rating <= MAX_RATING, trace[0] + " rated " + rating + "% after a lost " + packet);
             });
         }
     }
 
-    private static List<String> legit() {
+    /** The rows of the corpus' legit traces: file, label, what may fail. */
+    private static List<String[]> legit() {
         try {
             return Files.readAllLines(CORPUS.resolve("corpus.tsv"), StandardCharsets.UTF_8).stream()
                     .filter(l -> !l.startsWith("#")).map(l -> l.split("\t"))
-                    .filter(f -> f.length > 1 && f[1].equals("legit")).map(f -> f[0]).collect(Collectors.toList());
+                    .filter(f -> f.length > 2 && f[1].equals("legit")).collect(Collectors.toList());
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -83,10 +85,14 @@ class FaultInjectionTest {
         void onViolation(Violation v);
     }
 
-    /** Replays {@code file} without the packets lost; returns the highest cheat rating. */
-    private static int replay(String file, String packets, long length, Sink sink) {
+    /**
+     * Replays a trace without the packets lost; returns the highest cheat rating. A family of which nobody knows whether its
+     * cheat was on does not judge: what it says is no fault of ours.
+     */
+    private static int replay(String[] row, String packets, long length, Sink sink) {
+        String file = row[0];
         int[] rating = {-1};
-        CheckConfig config = CheckConfig.defaults();
+        CheckConfig config = known(row[2]);
         try {
             byte[] trace = lose(Files.readAllBytes(CORPUS.resolve(file)), packets, length);
             CorpusTest.run("", file, () -> new ByteArrayInputStream(trace), "legit", "", () -> config,
@@ -116,6 +122,16 @@ class FaultInjectionTest {
         }
         assertTrue(rating[0] >= 0, "no summary of " + file);
         return rating[0];
+    }
+
+    private static CheckConfig known(String expected) {
+        CheckConfig config = CheckConfig.defaults();
+        for (CheckType t : CheckType.values()) {
+            if (CorpusTest.unknownFamily(expected, t)) {
+                config = config.with(t, config.get(t).withEnabled(false));
+            }
+        }
+        return config;
     }
 
     /** The trace without those {@code packets} (a regex of event names) for {@code length} every 20 s; 0: one packet. */
