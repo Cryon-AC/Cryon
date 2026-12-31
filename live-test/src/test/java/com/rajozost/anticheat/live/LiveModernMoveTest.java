@@ -62,10 +62,10 @@ class LiveModernMoveTest {
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     /**
-     * Clicks through others that give a flag for sure, of a client that does not tell each tick's end: who stands where
-     * is known in one of three, and the server has them a trip later.
+     * Clicks through others that give a flag for sure: among runners who stands where is known well enough in one to
+     * three of ten.
      */
-    private static final int UNTOLD_CLICKS = 50;
+    private static final int CLICKS_THROUGH = 50;
     /**
      * Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way.
      * They have 99 %, one on a server that hung for ten seconds 95 %.
@@ -281,6 +281,7 @@ class LiveModernMoveTest {
                     inside(server, c, random);
                     all = false;
                 }
+                all &= !c.name.equals("CLICK_PLAYERS") || r.cheated() >= CLICKS_THROUGH;
             }
             Thread.sleep(all ? 0L : 2000L);
         }
@@ -485,11 +486,10 @@ class LiveModernMoveTest {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
             }
             boolean middle = e.getKey().equals("MIDDLE"); // ScaffoldE confirms at the second click in a row
+            boolean once = middle || e.getKey().equals("CLICK_PLAYERS");
             int flags = middle ? seen.getOrDefault("ScaffoldE", 0)
                     : seen.values().stream().mapToInt(Integer::intValue).sum();
-            int least = !Protocols.sendsTickEnd(Connection.BOTS) && e.getKey().equals("CLICK_PLAYERS")
-                    ? Math.min(MIN_FLAGS, r.cheated() / UNTOLD_CLICKS) : MIN_FLAGS;
-            if (cheats && flags < (middle ? 1 : least)) {
+            if (cheats && flags < (once ? 1 : MIN_FLAGS)) {
                 problems.add(e.getKey() + " cheated " + r.cheated() + " ticks, flagged " + flags);
             }
             for (Violations.Entry f : v.of(e.getKey())) {

@@ -20,7 +20,10 @@ final class SetbackTarget {
 
     /**
      * Ticks a held target waits for the client's teleport answer before it lets go (the setback was off, cancelled by
-     * another plugin, or the answer is slower than 2 s): then the next failure may set a new one.
+     * another plugin, or the answer is slower than 2 s): then the next failure may set a new one. Once the setback was
+     * sent, they are ticks that came after it: a server that stood still for 2 s drains as many from before it at once,
+     * and the next target went out behind the first. The client had landed on the first by then, and a teleport keeps
+     * its on-ground flag: it jumped from the second, in the air.
      */
     static final int SETBACK_HOLD_TICKS = 40;
     boolean held;
@@ -32,6 +35,8 @@ final class SetbackTarget {
     /** Ticks written when the client last processed a teleport (guarded by {@link TickQueue#lock}). */
     long teleportedAt;
     private int age;
+    /** Ticks written when the held target was taken. */
+    private long takenAt;
     private final ServerBlocks serverBlocks = new ServerBlocks();
     private final double[] serverAt = new double[3];
     long targets;
@@ -144,7 +149,7 @@ final class SetbackTarget {
         if (!held) {
             return;
         }
-        if (state.tick.reset || ++age > SETBACK_HOLD_TICKS) {
+        if (state.tick.reset || (taken ? ring.read - takenAt : ++age) > SETBACK_HOLD_TICKS) {
             held = false;
             run.wanted = false;
         }
@@ -228,6 +233,7 @@ final class SetbackTarget {
             }
         }
         synchronized (ring.lock) {
+            takenAt = ring.written;
             velocities.nextOwn = velocities.pushed;
             for (int k = 0; k < velocities.sentSize; k++) {
                 int i = (velocities.sentHead + k) % VelocityQueue.MAX_VELOCITIES;

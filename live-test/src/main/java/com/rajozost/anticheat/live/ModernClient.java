@@ -50,7 +50,7 @@ public final class ModernClient implements Connection.Listener {
     private static final int S_START_CONFIGURATION = 0x74;
     private static final int S_TICKING_STATE = 0x7D;
     private static final int S_UPDATE_ATTRIBUTES = 0x81;
-    private static final int C_TELEPORT_CONFIRM = 0x00;
+    static final int C_TELEPORT_CONFIRM = 0x00;
     private static final int C_CHUNK_BATCH_RECEIVED = 0x0A;
     static final int C_TICK_END = 0x0C;
     private static final int C_CONFIGURATION_ACKNOWLEDGED = 0x0F;

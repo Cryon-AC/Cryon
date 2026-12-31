@@ -96,7 +96,9 @@ public final class LineModule implements Connection.Gate {
             return answer;
         }
         if (way == Way.CRITICALS) {
-            if (id != ModernClient.C_TICK_END && !moves(id)) {
+            // A teleport is answered by the confirmation and the move after it (ViaVersion makes one of both). Apart, a
+            // move it held came between them, and a 26.3+ server throws out who moves twice in a tick.
+            if (id != ModernClient.C_TICK_END && id != ModernClient.C_TELEPORT_CONFIRM && !moves(id)) {
                 return false;
             }
             if (falls(id, payload) && on && now >= to + way.apart * 1_000_000L) {
