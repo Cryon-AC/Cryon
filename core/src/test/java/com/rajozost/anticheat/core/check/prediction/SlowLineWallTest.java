@@ -101,7 +101,7 @@ class SlowLineWallTest {
         double candZ;
         double lastFail = -1E9D;
         long processedSeen;
-        final double[] target = new double[6];
+        final double[] target = new double[7];
         int setbacks;
 
         Sim(long seed) {

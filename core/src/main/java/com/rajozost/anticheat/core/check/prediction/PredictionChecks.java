@@ -458,8 +458,8 @@ public final class PredictionChecks implements RuleSource, PlayerContext.TickLis
     }
 
     /**
-     * Main thread: the held target, once ({@code out}: x, y, z, then the motion to send after the teleport, components
-     * the client would zero already 0). False if none is held or it was taken: the setback is on its way.
+     * Main thread: the held target, once ({@code out}: x, y, z, the motion to send after the teleport, components the
+     * client would zero already 0, and the fall to it). False if none is held or it was taken: it is on its way.
      */
     public boolean takeSetbackTarget(double[] out) {
         return setback.take(out);

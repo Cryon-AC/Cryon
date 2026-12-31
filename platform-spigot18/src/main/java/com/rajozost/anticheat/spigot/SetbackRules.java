@@ -110,16 +110,14 @@ final class SetbackRules {
     }
 
     /**
-     * After a PredictionA setback with {@code motionY} sent after it: up, the way fallen too far is taken back; down,
-     * the drop of the tick the target ends is added, read from the motion that tick left ({@code (dy - 0.08) * 0.98}).
-     * No more than that one tick: the rest of the way down can be height the cheat gained, not a fall.
+     * After a PredictionA setback: up, the way fallen too far is taken back; down, what a legit client falls to the
+     * target is added ({@code fell}). The rest of the way down can be height the cheat gained, not a fall.
      */
-    static float fallAtTarget(float fallen, double fromY, double toY, double motionY) {
+    static float fallAtTarget(float fallen, double fromY, double toY, double fell) {
         if (toY >= fromY) {
             return (float) Math.max(0.0D, fallen - (toY - fromY));
         }
-        double drop = -(motionY / 0.98D + 0.08D);
-        return (float) (fallen + Math.max(0.0D, Math.min(fromY - toY, drop)));
+        return (float) (fallen + Math.min(fromY - toY, fell));
     }
 
     /** Most cells of the resync area in one chunk column (all 27 when the 3x3 lies inside one). */

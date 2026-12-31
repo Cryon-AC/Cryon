@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.prediction;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 
-/** A setback target after a knockback, run on without keys to the tick the client gets the setback in. */
+/** A setback target in the air or after a knockback, run on without keys to the tick the client gets the setback in. */
 final class TargetRun {
 
     private final PredictionState state;
@@ -20,7 +20,7 @@ final class TargetRun {
     final PlayerPhysics sentExact = new PlayerPhysics();
     long sentExactTick = -1L;
     long sentExactNext;
-    /** #172: the held target follows a refused knockback ({@link #project}). */
+    /** The held target is run on ({@link #project}): it is in the air or (#172) follows a refused knockback. */
     boolean wanted;
     /** The target as a legit client without keys: the failed tick's end, run on to {@link #ghostTick}. */
     final PlayerPhysics ghost = new PlayerPhysics();
@@ -216,10 +216,9 @@ final class TargetRun {
      */
     void project(PredictionWorld world) {
         if (!wanted) {
-            // Another cheat fixed the target: it stays the failed tick's end (running it on would hand a movement
-            // cheat the ticks of a round trip it may have stretched), unless a velocity reaches the client before the
-            // setback. Applied late in the S12 after it, a knockback would start from where the target stopped (on
-            // the way up from the last one, or before a fall), not from where a legit client took it.
+            // On the ground it stays the failed tick's end, unless a velocity reaches the client before the setback.
+            // Applied late in the S12 after it, a knockback would start from where the target stopped, not from where a
+            // legit client took it.
             if (!velocityQueued()) {
                 return;
             }
@@ -259,6 +258,7 @@ final class TargetRun {
             if (ghostStep.uncertain) {
                 break;
             }
+            fell(ghost.y - ghostStep.y);
             ghost.copyFrom(ghostStep);
             ghostTick = j;
             ghostNext = ghostStepNext;
@@ -318,6 +318,7 @@ final class TargetRun {
             if (ghostStep.uncertain) {
                 break;
             }
+            fell(ghost.y - ghostStep.y);
             ghost.copyFrom(ghostStep);
             ghostNanos = at;
             ghostNext = ghostStepNext;
@@ -387,6 +388,11 @@ final class TargetRun {
         ghostExactTick = ghostTick;
         ghostExactNanos = ghostNanos;
         ghostExactNext = ghostNext;
+    }
+
+    /** The ghost went down this far in a tick. */
+    private void fell(double down) {
+        target.fell = down < 0.0D ? 0.0D : target.fell + down;
     }
 
     private void setTargetFromGhost() {
