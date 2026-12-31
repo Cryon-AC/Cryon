@@ -587,7 +587,10 @@ its packets, at most ten ticks, and only if a chunk, a new world or a window was
 chest. In the first ten seconds of a game any packet gets up to two ticks: there the real 1.21.11 and 26.4.1 clients took
 64 ms and more between two packets that are no work, and TimerA failed once each
 (`TimerBusyClientTest.theFirstSecondsOfAGameAreNotAFastTimer`). For the whole game it cost detection (`MaceKillTest`,
-`IdlePacketTest`), and an hour of real clients never needed it later. Nothing changes on 1.8-1.13.
+`IdlePacketTest`), and an hour of real clients never needed it later. The first frame that answers is due ten ticks when
+it begins and more for the time it works on the new world, so the game starts with both: a 1.21.11 client on a slow
+computer worked 137 ms there and failed once, a second after its join (`aLongFirstFrameIsNotAFastTimer`, 2026-12-31).
+Nothing changes on 1.8-1.13.
 On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The

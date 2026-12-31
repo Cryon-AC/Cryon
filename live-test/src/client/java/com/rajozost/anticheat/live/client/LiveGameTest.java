@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,6 +41,9 @@ class LiveGameTest {
     /** After the first of them came, the ground around it loads for a while. */
     private static final long CHUNKS_MS = 4000L;
 
+    /** How often who plays with what is new gets another effect. */
+    private static final long EFFECT_MS = 12_000L;
+
     /** Who plays, and over which line (null: none in between). */
     private static final Map<String, LagProxy.Profile> SEATS = new LinkedHashMap<>();
 
@@ -64,14 +68,13 @@ class LiveGameTest {
         try (TestServer server = old ? old() : ModernServer.chosen().in("server-game")) {
             server.start(null);
             for (Map.Entry<String, LagProxy.Profile> seat : SEATS.entrySet()) {
-                join(server, release, files, seat.getKey(), seat.getValue(),
-                        old ? GameArena.GROUND_18 : GamePlayer.FLAT);
+                join(server, release, files, seat.getKey(), seat.getValue(), old);
                 if (games.size() == 1) {
                     Thread.sleep(CHUNKS_MS);
-                    GameArena.build(server, FLOOR);
+                    GameArena.build(server, FLOOR, !old);
                 }
             }
-            Thread.sleep((long) (MINUTES * 60_000.0D));
+            play(server, old);
             for (String name : SEATS.keySet()) {
                 played(server, name, report);
             }
@@ -89,6 +92,26 @@ class LiveGameTest {
         assertTrue(problems.isEmpty(), () -> problems.size() + " problem(s):\n" + String.join("\n", problems));
     }
 
+    private void play(TestServer server, boolean old) throws IOException, InterruptedException {
+        Random random = new Random(SEED);
+        long end = System.currentTimeMillis() + (long) (MINUTES * 60_000.0D);
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(EFFECT_MS / SEATS.size());
+            for (String name : SEATS.keySet()) {
+                if (!old && kit(name).equals("new") && random.nextInt(SEATS.size()) == 0) {
+                    GameArena.effect(server, name, random);
+                }
+            }
+        }
+    }
+
+    /** One of the two plays with what the new games brought, the other one the next night. */
+    private static String kit(String name) {
+        int seat = new ArrayList<>(SEATS.keySet()).indexOf(name);
+        String chosen = System.getProperty("player.kit." + name, System.getProperty("player.kit"));
+        return chosen != null ? chosen : (SEED + seat) % 2L == 0L ? "new" : "old";
+    }
+
     /** Where most of these clients play: through ViaVersion on a 1.8.8 server. */
     private TestServer old() throws IOException, InterruptedException {
         Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
@@ -100,7 +123,7 @@ class LiveGameTest {
     }
 
     private void join(TestServer server, ClientRelease release, Path files, String name, LagProxy.Profile line,
-            int ground) throws IOException, InterruptedException {
+            boolean old) throws IOException, InterruptedException {
         int port = server.joinPort();
         if (line != null) {
             LagProxy between = new LagProxy(port, line, SEED);
@@ -113,7 +136,8 @@ class LiveGameTest {
         List<String> command = new ArrayList<>(List.of("xvfb-run", "-a", "-s", "-screen 0 480x320x24",
                 System.getProperty("oracle.java" + release.java), "-Xmx1200m", "-XX:+UseSerialGC",
                 // As for the client oracle: the loader renames the game's classes, the verifier would load all of them.
-                "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote", "-Dplayer.ground=" + ground));
+                "-XX:+UnlockDiagnosticVMOptions", "-XX:-BytecodeVerificationRemote", "-Dplayer.ground=" + (old ? GameArena.GROUND_18 : GamePlayer.FLAT),
+                "-Dplayer.kit=" + (old ? "old" : kit(name))));
         if (release.java >= 25) {
             command.addAll(List.of("--enable-native-access=ALL-UNNAMED",
                     "--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED"));
@@ -139,7 +163,7 @@ class LiveGameTest {
         server.waitFor(Pattern.compile(name + "\\[/.*logged in"), 180, from);
         // plugins/Cryon/traces: what it sent and was told, to look a flag up in.
         server.command("cryon trace " + name);
-        GameArena.equip(server, name);
+        GameArena.equip(server, name, !old && kit(name).equals("new"));
     }
 
     /** What the server says of a player that has played: enough of it was judged for its silence to mean something. */

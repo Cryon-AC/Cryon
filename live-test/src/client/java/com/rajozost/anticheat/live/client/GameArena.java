@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.live.TestServer;
 
 import java.io.IOException;
+import java.util.Random;
 import java.util.regex.Pattern;
 
 /** Where {@link GamePlayer} plays: what it finds around its home, and what it holds. */
@@ -20,17 +21,33 @@ final class GameArena {
     private static final String[] GROUND = {
         "gamerule spawn_mobs false", "gamerule keep_inventory true", "time set day", "difficulty easy",
         "fill -196 -60 -196 -190 -60 -190 minecraft:oak_slab", "fill -208 -60 -196 -204 -60 -192 minecraft:oak_stairs",
-        "fill -210 -61 -210 -204 -61 -204 minecraft:water", "fill -196 -61 -210 -190 -61 -206 minecraft:ice",
+        "fill -210 -63 -210 -204 -61 -204 minecraft:water", "fill -196 -61 -210 -190 -61 -206 minecraft:ice",
         "fill -188 -60 -204 -188 -58 -198 minecraft:stone",
         "fill -189 -60 -204 -189 -58 -200 minecraft:ladder[facing=west]",
         "fill -202 -60 -190 -198 -60 -190 minecraft:oak_fence", "fill -212 -60 -200 -210 -60 -198 minecraft:cobweb",
         "fill -200 -61 -212 -198 -61 -208 minecraft:soul_sand",
         "fill -186 -61 -196 -184 -61 -190 minecraft:slime_block",
         "setblock " + GamePlayer.HOME + " -60 " + GamePlayer.HOME + " minecraft:chest"};
+    /** The same of the blocks a 1.8.8 server does not have. Soul sand and magma under water: a column of bubbles. */
+    private static final String[] NEW_GROUND = {
+        "fill -210 -63 -210 -209 -63 -204 minecraft:soul_sand", "fill -205 -63 -210 -204 -63 -204 minecraft:magma_block",
+        "fill -214 -61 -197 -211 -61 -193 minecraft:honey_block", "fill -190 -61 -214 -186 -61 -210 minecraft:mud",
+        "fill -213 -60 -191 -211 -60 -189 minecraft:sweet_berry_bush[age=3]",
+        "fill -208 -62 -189 -205 -61 -187 minecraft:powder_snow",
+        "fill -203 -60 -188 -203 -57 -188 minecraft:scaffolding[distance=0]"};
     private static final int[] FULL = {0, 3, 5, 9, 12, 17, 20, 26};
     /** The hotbar as {@link GamePlayer} knows it: a sword, blocks, a pickaxe, and what it uses. */
     private static final String[] HOTBAR = {"iron_sword", "cobblestone 64", "iron_pickaxe", "cooked_beef 64", "bow",
         "snowball 16", "ender_pearl 16", "shield"};
+    /** What a new game brought (the mace and the wind charge: 1.21), in the names 1.20.5 and later have for it. */
+    static final String[] NEW_HOTBAR = {"mace[enchantments={density:3,wind_burst:1}]", "cobblestone 64", "iron_pickaxe",
+        "firework_rocket 64", "trident[enchantments={riptide:2}]", "wind_charge 64", "crossbow", "shield"};
+    private static final String[] NEW_ARMOR = {"armor.chest with minecraft:elytra[unbreakable={}]",
+        "armor.legs with minecraft:iron_leggings[enchantments={swift_sneak:3}]",
+        "armor.feet with minecraft:iron_boots[enchantments={depth_strider:3,soul_speed:2,feather_falling:4}]",
+        "weapon.offhand with minecraft:totem_of_undying"};
+    private static final String[] EFFECTS = {"speed 8 1", "jump_boost 8 1", "slow_falling 6 0", "levitation 2 1",
+        "dolphins_grace 8 0", "slowness 5 1", "wind_charged 8 0", "weaving 8 0", "haste 8 1", "mining_fatigue 5 0"};
 
     static final int GROUND_18 = 4;
     /** The only coordinates here with two digits. */
@@ -44,13 +61,22 @@ final class GameArena {
     private GameArena() {
     }
 
-    /** Once somebody is there: a server only keeps the chunks around a player. {@code floor}: its block, or empty. */
-    static void build(TestServer server, String floor) throws IOException {
+    /**
+     * Once somebody is there: a server only keeps the chunks around a player. {@code floor}: its block, or empty.
+     * {@code modern}: what 1.8.8 does not have, too, and rain, for a trident only throws its player in rain or water.
+     */
+    static void build(TestServer server, String floor, boolean modern) throws IOException {
         if (!floor.isEmpty()) {
             server.command("fill -214 -61 -214 -186 -61 -186 minecraft:" + floor);
         }
         for (String command : GROUND) {
             server.command(command);
+        }
+        if (modern) {
+            for (String command : NEW_GROUND) {
+                server.command(command);
+            }
+            server.command("weather rain 1000000");
         }
         server.command(OTHER_NAME);
         for (int slot : FULL) {
@@ -75,14 +101,29 @@ final class GameArena {
                 .replaceFirst("^item replace block (.*) (container\\.\\d+) with", "replaceitem block $1 slot.$2");
     }
 
-    /** It does not die, and it gets hungry fast enough to eat now and then. */
-    static void equip(TestServer server, String name) throws IOException {
+    /** One of the effects of a potion or a beacon, for some seconds. */
+    static void effect(TestServer server, String name, Random random) throws IOException {
+        server.command("effect give " + name + " minecraft:" + EFFECTS[random.nextInt(EFFECTS.length)]);
+        strengthen(server, name); // a fall from high up on its enemy's mace may have killed it
+    }
+
+    /** It hardly ever dies, and it gets hungry fast enough to eat now and then. {@code modern}: {@link #NEW_HOTBAR}. */
+    static void equip(TestServer server, String name, boolean modern) throws IOException {
         server.command("tp " + name + " -200 -60 -204");
-        for (int slot = 0; slot < HOTBAR.length; slot++) {
-            server.command("item replace entity " + name + " hotbar." + slot + " with minecraft:" + HOTBAR[slot]);
+        String[] hotbar = modern ? NEW_HOTBAR : HOTBAR;
+        for (int slot = 0; slot < hotbar.length; slot++) {
+            server.command("item replace entity " + name + " hotbar." + slot + " with minecraft:" + hotbar[slot]);
+        }
+        for (String armor : modern ? NEW_ARMOR : new String[0]) {
+            server.command("item replace entity " + name + " " + armor);
         }
         server.command("item replace entity " + name + " inventory.0 with minecraft:arrow 64");
         server.command("item replace entity " + name + " inventory.5 with minecraft:cobblestone 64");
+        server.command("spawnpoint " + name + " -200 -60 -204");
+        strengthen(server, name);
+    }
+
+    private static void strengthen(TestServer server, String name) throws IOException {
         server.command("effect give " + name + " minecraft:resistance infinite 3 true");
         server.command("effect give " + name + " minecraft:regeneration infinite 1 true");
         server.command("effect give " + name + " minecraft:hunger infinite 20 true");

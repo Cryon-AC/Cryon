@@ -227,7 +227,8 @@ tasks.register<Test>("gameTest") {
     inputs.files(window)
     doFirst { systemProperty("game.window", window.asPath) }
     listOf("oracle.java21", "oracle.java25", "live.modernJava", "live.server", "live.client", "live.cache", "game.minutes", "game.seed", "game.floor",
-        "player.only", "player.only.GameNear", "player.only.GameFar", "player.slot")
+        "player.only", "player.only.GameNear", "player.only.GameFar", "player.slot", "player.kit",
+        "player.kit.GameNear", "player.kit.GameFar")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     outputs.upToDateWhen { false }
     testLogging { showStandardStreams = true }

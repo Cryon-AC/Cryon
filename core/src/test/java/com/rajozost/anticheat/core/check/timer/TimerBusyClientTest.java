@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.LongStream;
@@ -124,6 +125,60 @@ class TimerBusyClientTest {
                 assertEquals(0, failed, protocol + " at " + ping + " ms");
             }
         }
+    }
+
+    /**
+     * The real 1.21.11 client on a slow computer: the first frame of a game that answers works on the world for {@code work}
+     * ms before its answers, up to the newest one, and the next frame still runs the ticks that came due meanwhile.
+     */
+    @Test
+    void aLongFirstFrameIsNotAFastTimer() {
+        for (int work = 0; work <= 1_000; work += 50) {
+            assertEquals(0, firstFrame(work, 1.0D), work + " ms");
+        }
+        assertTrue(firstFrame(200, 1.1D) > 0);
+    }
+
+    /** Failures of TimerA in the first 10 s of a game: a frame of {@code work} ms before its ticks, then frames of 16. */
+    private static long firstFrame(int work, double speed) {
+        List<long[]> events = new ArrayList<>(); // {ms, 0 the server's transaction / 1 its answer / 2 a tick, id}
+        for (int id = 1; id <= 220; id++) {
+            events.add(new long[]{id * 50L, 0, -id});
+        }
+        double due = 10;
+        long answered = 0;
+        long last = 1_000;
+        for (long begin = 1_000; begin < 10_000;) {
+            due = Math.min(10, due + (begin - last) / 50.0D * speed);
+            last = begin;
+            long now = begin + (begin == 1_000 ? work : 1);
+            for (; (answered + 1) * 50 < now; answered++) {
+                events.add(new long[]{now, 1, -answered - 1});
+            }
+            for (; due >= 1; due--) {
+                events.add(new long[]{++now, 2, 0});
+            }
+            begin = Math.max(now, begin + 16);
+        }
+        events.sort(Comparator.comparingLong(e -> e[0]));
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "slow");
+        ctx.serverVersion(0, NEWEST);
+        ctx.clientTickEnd(0);
+        ctx.clientVersion(0, NEWEST);
+        TimerChecks timer = new TimerChecks(CheckConfig::defaults, v -> { });
+        ctx.addListeners(timer);
+        for (long[] e : events) {
+            long nanos = e[0] * 1_000_000L;
+            if (e[1] == 0) {
+                ctx.serverTransaction(nanos, 0, (short) e[2], false);
+            } else if (e[1] == 1) {
+                ctx.clientTransaction(nanos, 0, (short) e[2], true);
+            } else {
+                ctx.clientFlying(nanos, false, 0, 0, 0, false, 0, 0, true);
+                ctx.clientTickDone(nanos);
+            }
+        }
+        return timer.failures(CheckType.TIMER_A);
     }
 
     /** The same for 1.14-1.21 clients that say nothing in a tick in which nothing changed. */
