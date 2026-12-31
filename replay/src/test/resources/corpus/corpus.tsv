@@ -9,7 +9,7 @@ reach-cheat-03.actrace	cheat	ReachA,ReachB	reach up to about 4 blocks, only whil
 reach-cheat-04.actrace	cheat	ReachA,ReachB	reach up to about 4.1 blocks
 killaura-cheat-01.actrace	cheat	HitboxA,ReachA,AutoClickerD	KillAura all the way round, one target, hits from up to about 4.2 blocks, ~20 swings/s
 hitbox-cheat-01.actrace	cheat	HitboxA	hitboxes about twice as big, hitting from varied angles
-legit-highping-200ms-25min.actrace	legit	-	~200 ms ping (Clumsy), 25 min, 447 hits; 20.00 ticks/s throughout
+legit-highping-200ms-25min.actrace	legit	?Aim	~200 ms ping (Clumsy), 25 min, 447 hits; 20.00 ticks/s throughout; turned 2,679 degrees in one stretch of a fight without one pitch step, which no player of the public recordings comes near (at most 323)
 timer-cheat-01.actrace	cheat	TimerA,TimerB	about 2x, lowered step by step to ~1.01, then below 1 (~0.4); 15 ms; no attacks
 timer-cheat-02.actrace	cheat	TimerA,TimerB	about 5x, lowered to ~1.04, then below 1 (~0.45); 190 ms (trace starts with 3 transactions in flight)
 timer-cheat-03.actrace	cheat	TimerA,TimerB	15 ms: starts slow (0.3-0.9), ~1.01-1.05, 1.1-1.3, then 2.5-3.5x bursts

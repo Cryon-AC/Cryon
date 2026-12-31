@@ -24,7 +24,8 @@ import java.util.function.Supplier;
  * {@link YawStepCheck} (D),
  * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
  * (M), {@link FirstChanceCheck} (O), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
- * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP).
+ * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP),
+ * {@link BodyPointCheck} (AimQ).
  *
  * <p>1.9+ clients (ViaVersion) take the same way: the rules read the client's release ({@link Protocols}) and how many
  * ticks its span may hold ({@link com.rajozost.anticheat.core.TickSpans#tickGap}).
@@ -60,6 +61,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck(sub(CheckType.AIM_P));
     private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P));
     private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P));
+    private final BodyPointCheck bodyPoint = new BodyPointCheck(sub(CheckType.AIM_Q));
 
     private final CameraWatch camera;
     private AimTick tick = AimTick.first();
@@ -102,7 +104,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.KILLAURA_O);
+                CheckType.KILLAURA_O, CheckType.AIM_Q);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -242,6 +244,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         frozenPitch.onTick(t, rotation.step());
         reflex.onTick(t);
         pitchReflex.onTick(t);
+        bodyPoint.onTick(t);
         turnStart.onTick(t);
         turnSpeed.onTick(t);
     }
@@ -315,6 +318,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return reflex.scoreSum();
     }
 
+    /** AimQ: the most that ever spoke against the hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
+    public double bodyPointEvidence() {
+        return bodyPoint.most();
+    }
+
     FrozenPitchCheck frozenPitch() {
         return frozenPitch;
     }
@@ -322,6 +330,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** AimP: the most ticks the yaw tracked the target in one run with a frozen pitch (research). */
     public int longestFrozenPitchRun() {
         return frozenPitch.longestRun();
+    }
+
+    /** AimP: the most yaw turned in a fight without one pitch count, degrees (research). */
+    public double longestFrozenYaw() {
+        return frozenPitch.longestPath();
     }
 
     /** The estimated mouse step in degrees, or 0 while unknown. */
