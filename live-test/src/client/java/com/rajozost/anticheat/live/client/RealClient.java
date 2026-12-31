@@ -429,6 +429,12 @@ final class RealClient {
         }
     }
 
+    /** The server ended its glide: the flag byte with all else as it is. */
+    void landed() throws ReflectiveOperationException {
+        byte flags = (byte) reach.call(call("getEntityData"), "get", field("DATA_SHARED_FLAGS_ID"));
+        data("DATA_SHARED_FLAGS_ID", flags & 0x7F);
+    }
+
     /** One byte of its {@code SynchedEntityData}. */
     void data(String name, int value) throws ReflectiveOperationException {
         reach.call(call("getEntityData"), "set", field(name), (byte) value);

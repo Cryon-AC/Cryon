@@ -97,11 +97,11 @@ final class GamePlayer implements Runnable {
 
     private void frame(double now) throws ReflectiveOperationException {
         self = Reach.get(game, "player");
-        if (self == null || Reach.get(game, "level") == null || Reach.get(game, "overlay") != null) {
+        if (self == null || Reach.get(game, "level") == null || shown("overlay") != null) {
             return;
         }
         if (input == null) {
-            input = new GameInput(loader, Reach.get(game, "mouseHandler"));
+            input = GameInput.of(loader, reach, game);
             input.focus();
             start = now + 3000.0D;
             last = now;
@@ -112,7 +112,7 @@ final class GamePlayer implements Runnable {
         if (now < start || dt <= 0.0D) {
             return;
         }
-        Object screen = Reach.get(game, "screen");
+        Object screen = shown("screen");
         if (screen != null && screen.getClass().getSimpleName().equals("DeathScreen")) {
             input.letGo();
             reach.call(self, "respawn");
@@ -375,6 +375,11 @@ final class GamePlayer implements Runnable {
     }
 
     // ---- What it sees ----------------------------------------------------------------------------------------------
+
+    /** The screen or the overlay on top: the game's own before 26.x, then its Gui's. */
+    private Object shown(String what) throws ReflectiveOperationException {
+        return Reach.get(Reach.field(game.getClass(), what) != null ? game : Reach.get(game, "gui"), what);
+    }
 
     private double distance(Object e) throws ReflectiveOperationException {
         double dx = x(e) - x(self);

@@ -36,7 +36,7 @@ class LiveModernDuelTest {
         plan.title = "Dueller med sværd på en moderne server";
         plan.item = "diamond_sword";
         plan.seconds = Long.getLong("live.duel.seconds", 120L);
-        plan.hits = (int) plan.seconds / 6;
+        plan.hits = (int) plan.seconds / 8;
         long seed = Long.getLong("live.duel.seed", 1L);
         LagProxy.Profile near = new LagProxy.Profile("near", 25, 8, 0.0D);
         ModernDuels duels = new ModernDuels(plan);

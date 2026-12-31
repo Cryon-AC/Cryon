@@ -125,7 +125,7 @@ final class PhysicsRun {
      */
     private void fly(Random r, PlayerPhysics p, Scene.Input in) throws ReflectiveOperationException {
         if (client.is("isFallFlying") && r.nextInt(client.is("onGround") ? 4 : 200) == 0) {
-            client.told(0, null);
+            client.landed();
         }
         if (scene.rockets && r.nextInt(15) == 0) {
             if (client.gear.rockets() < 3 && client.is("isFallFlying")) {
@@ -164,10 +164,10 @@ final class PhysicsRun {
             }
             shut = 0;
         }
-        if (scene.placed != null && r.nextInt(8) == 0) {
+        if (scene.placed != null && r.nextInt(scene.placedEvery) == 0 && (scene.placedHeight > 1 || client.is("onGround"))) {
             int x = (int) Math.floor(client.number("getX")) + r.nextInt(3) - 1;
-            // Not what holds it up: the client remembers that block, the model looks for it again.
-            int y = (int) Math.ceil(client.number("getY")) + r.nextInt(3);
+            // From what holds it up to over its head.
+            int y = (int) Math.ceil(client.number("getY")) - 1 + r.nextInt(scene.placedHeight);
             int z = (int) Math.floor(client.number("getZ")) + r.nextInt(3) - 1;
             client.blocks.put(x, y, z, Scene.choose(scene.placed[r.nextInt(scene.placed.length)], r));
         }

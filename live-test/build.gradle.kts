@@ -186,14 +186,26 @@ tasks.register<Test>("clientOracleTest") {
 }
 
 // The real game (docs/LIVE-TEST.md): the same clients with their window, on a real server with Cryon. What the window
-// needs beyond the server's libraries, as Mojang's 1.21.11 has it.
+// needs beyond the server's libraries, as Mojang's 1.21.11 has it, and 26.4.1.
 val gameWindow by configurations.creating { isTransitive = false }
+val gameWindow26 by configurations.creating { isTransitive = false }
 
 dependencies {
     listOf("lwjgl", "lwjgl-freetype", "lwjgl-glfw", "lwjgl-jemalloc", "lwjgl-openal", "lwjgl-opengl", "lwjgl-stb", "lwjgl-tinyfd").forEach {
         gameWindow("org.lwjgl:$it:3.3.3")
         gameWindow("org.lwjgl:$it:3.3.3:natives-linux")
     }
+    listOf("lwjgl", "lwjgl-freetype", "lwjgl-jemalloc", "lwjgl-openal", "lwjgl-opengl", "lwjgl-sdl", "lwjgl-shaderc", "lwjgl-spvc", "lwjgl-stb",
+        "lwjgl-vma", "lwjgl-vulkan").forEach {
+        gameWindow26("org.lwjgl:$it:3.4.3")
+        if (it != "lwjgl-vulkan") {
+            gameWindow26("org.lwjgl:$it:3.4.3:natives-linux")
+        }
+    }
+    gameWindow26("com.ibm.icu:icu4j:78.3")
+    gameWindow26("commons-codec:commons-codec:1.19.0")
+    gameWindow26("org.apache.commons:commons-compress:1.28.0")
+    gameWindow26("org.jcraft:jorbis:0.0.17")
     gameWindow("com.ibm.icu:icu4j:77.1")
     gameWindow("commons-codec:commons-codec:1.19.0")
     gameWindow("org.apache.commons:commons-compress:1.28.0")
@@ -211,8 +223,9 @@ tasks.register<Test>("gameTest") {
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
     systemProperty("oracle.jars", "$liveCache/oracle")
-    inputs.files(gameWindow)
-    doFirst { systemProperty("game.window", gameWindow.asPath) }
+    val window = if (System.getProperty("live.client", "").startsWith("26.")) gameWindow26 else gameWindow
+    inputs.files(window)
+    doFirst { systemProperty("game.window", window.asPath) }
     listOf("oracle.java21", "oracle.java25", "live.modernJava", "live.server", "live.client", "live.cache", "game.minutes", "game.seed", "game.floor",
         "player.only", "player.only.GameNear", "player.only.GameFar", "player.slot")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
