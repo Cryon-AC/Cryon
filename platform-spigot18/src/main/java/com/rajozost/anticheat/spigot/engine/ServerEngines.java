@@ -51,8 +51,7 @@ public final class ServerEngines {
         }
         return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
                 + server + "."
-                + (modern(protocol) ? " Start the server with -D" + MODERN_FLAG + "=true to run these checks here: "
-                + modernChecks + "." : "") + " Disabled.";
+                + (modern(protocol) ? " Started with -D" + MODERN_FLAG + "=true it runs " + modernChecks + "." : "") + " Disabled.";
     }
 
     /** True for a server the modern engine is built for: 1.20 and newer. */
