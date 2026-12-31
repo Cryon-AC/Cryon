@@ -135,7 +135,8 @@ final class SprintFacts {
         // echo, which leaves it off (ClientSpeed, SprintEchoes).
         boolean startEcho = !lastSprint && sprint
                 && echoes.possibleStart(player.selfFlagsReported(), acked, prevTickAcked);
-        given.tickSprint(acked, sprint, lastSprint && !sprint && maybeStopEcho(player, acked), startEcho);
+        given.tickSprint(acked, player.order().sprintAcked(), sprint,
+                lastSprint && !sprint && maybeStopEcho(player, acked), startEcho);
         int flags = given.speedFlags(self, acked);
         if (lastSprint && !sprint) {
             stopSeq = player.latency().sentSequence();

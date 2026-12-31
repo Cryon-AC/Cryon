@@ -75,6 +75,17 @@ public final class ActionOrder {
         entityActionThisTick = true;
     }
 
+    /** What the client had answered when it last said that it sprints, or no longer does. */
+    private long sprintAcked = Long.MAX_VALUE;
+
+    void sprintAction() {
+        sprintAcked = latency.ackedSequence();
+    }
+
+    public long sprintAcked() {
+        return sprintAcked;
+    }
+
     boolean entityActionThisTick() {
         return entityActionThisTick;
     }

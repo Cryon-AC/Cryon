@@ -699,6 +699,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         self.onEntityAction(action, ACTION_START_SNEAKING, ACTION_STOP_SNEAKING,
                 ACTION_START_SPRINTING, ACTION_STOP_SPRINTING);
+        if (action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
+            order.sprintAction();
+        }
         boolean late = self.sneakLate() && (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING);
         if (late || ticksMissing(nanos)) {
             return; // the translator tells it late on a timer: no packet of the client's in this tick

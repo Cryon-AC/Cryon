@@ -778,7 +778,7 @@ class LiveHumansTest {
                     Files.copy(trace, corpus.resolve(file), StandardCopyOption.REPLACE_EXISTING);
                     if (confirmed > 0) {
                         windows.append("\n").append(x.name).append(":\n")
-                                .append(String.join("\n", FlagWindow.of(trace))).append('\n');
+                                .append(String.join("\n", FlagWindow.of(trace, true))).append('\n');
                     }
                 } else {
                     problems.add(x.name + ": no trace written");
