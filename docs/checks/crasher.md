@@ -11,7 +11,7 @@ native 1.8 clients (like every other check except Reach/Hitbox).
 Every client packet takes a token from a bucket of 2,000 that refills at 200 a second (`margin` adds packets a second).
 A 1.8.9 client sends at most ~150 a second: 20 flying, the answers to the server's transactions and keep-alives, clicks.
 Measured on all uploaded traces: legit maximum **148** packets in any second; the largest burst at all is 604 in a
-second, Vape FakeLag Dynamic releasing what it held. After a stall of the uplink the client delivers what it held at
+second, fakelag-cheat-02 releasing what it held. After a stall of the uplink the client delivers what it held at
 once; at ~65 packets a second the burst covers a stall of ~30 s, the server's read timeout. A packet with no token
 fails and is dropped (neither the checks nor the server see it).
 

@@ -219,7 +219,7 @@ class PingSpoofChecksTest {
     void constantHoldOverTheKernelPingFailsPingSpoofC() {
         long t = play(0, 10, 20, 0, 20);
         assertEquals(0, checks.failures(CheckType.PINGSPOOF_C));
-        // Drip FakeLag Static 200 from here on: the game's ping is 220, the network's still 20.
+        // fakelag-cheat-03 from here on: the game's ping is 220, the network's still 20.
         play(t, 40, 20, 200, 20);
         assertTrue(checks.failures(CheckType.PINGSPOOF_C) >= 2);
         assertTrue(checks.violations(CheckType.PINGSPOOF_C) > 0);

@@ -23,7 +23,7 @@ only).
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
 only separates 8% of the aura attacks (more than 45 degrees off at 2 blocks or more) from it. Aim that misses the hitbox
-is HitboxA's job (`docs/checks/reach-hitbox.md`); on the Vape traces below it is what catches an aura that does not
+is HitboxA's job (`docs/checks/reach-hitbox.md`); on the cheat traces below it is what catches an aura that does not
 rotate.
 
 Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
@@ -113,8 +113,8 @@ holds two. A hand has to swing the crosshair from one player to the next, stop i
   Amid moving opponents no hand was owed more than 11.1 ticks. Around opponents that stand still (3,000 of the 9,000
   fights) a hand that takes the next one after every hit reached the limit in 101 fights, but never hit three of them
   within 10 ticks.
-- Traces (corpus + project, 2026-12-06): none, legit or cheat, attacked 3 players within 10 ticks; the closest is Drip
-  autoclicker 005 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
+- Traces (corpus + project, 2026-12-06): none, legit or cheat, attacked 3 players within 10 ticks; the closest is
+  autoclicker-cheat-03 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
 - Wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
 ## KillAuraD: rotations a mouse cannot make
@@ -303,7 +303,7 @@ pass). No silent-aura cheat trace yet.
 held one extra tick, silent aim while the camera keeps turning (the return lands on the moved camera), and a swing +
 attack on an unknown entity id first in the tick (the target became unknown, nothing was judged). All three fail now.
 The path of a fast turn is not followed: a hand sweeping 48 and then 97 degrees onto a target and staying there lands
-1.7 degrees from the sweep's extrapolation (`killaura-aimassist-lag75`, twice). With the 10-degree limit and the 20-degree
+1.7 degrees from the sweep's extrapolation (`killaura-cheat-07`, twice). With the 10-degree limit and the 20-degree
 return the closest legit return on all corpus, archive and project traces is again 11.6 degrees, 0 failures.
 
 **Margin 5 (2026-12-20, review).** At 2 an aura that returned 3 degrees off the camera passed; the closest legit
@@ -324,7 +324,7 @@ onto the target is measured in yaw: a camera at the floor with the yaw already w
 
 ## AimAssist: what the traces show (2026-11-18)
 
-Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) moves the camera in whole
+AimAssist (`aimassist-cheat-01`, `killaura-cheat-08`) moves the camera in whole
 mouse steps (KillAuraD cannot see it) and pulls gently. Measured against 90+ traces of human aim (combat ticks only):
 median aim error 1.7-2.3 degrees vs 2.9-12 for humans, and up to 17 rotating ticks within 0.1 degrees of the centre
 per 40 ticks vs at most 7 for humans. Both separations vanish once ticks where the target stands still are left out
@@ -343,12 +343,12 @@ AimAssist traces (other clients, Simple/Center modes, moving targets) are needed
   are its snaps, and one aura trace is too little to set a limit for a client that aims at
   another height.
 - **Exponential approach** (a constant share of the remaining angle per tick): no trace holds an aura that turns
-  smoothly, so nothing can be measured. Needs Slinky KillAura "smooth" traces (wish list S5/S6).
+  smoothly, so nothing can be measured. Needs KillAura "smooth" traces (wish list S5/S6).
 
 ## KillAuraH: Movement fix (2026-11-22)
 
 A silent aura sends rotations the camera does not have. So that the player still walks where the camera points,
-"Movement fix" (MoveFix, LiquidBounce/Vape and others) rotates the WASD input by the difference and takes the closest of the 8
+"Movement fix" (MoveFix, LiquidBounce and others) rotates the WASD input by the difference and takes the closest of the 8
 key directions. The server sees the keys (PredictionA proves them relative to the sent yaw), and in every tick the
 world direction of the walk (`yaw + key angle`) is within 22.5° of one direction I, the camera's, which a mouse only turns
 gradually.
@@ -378,7 +378,7 @@ gradually.
   still gives 199 failures over 10 seeds (up to 14 of 16).
 
 **Known limitations and false positive risks:**
-- No MoveFix trace yet. Wanted: Vape/LiquidBounce/Raven KillAura with "Movement fix"/"Move fix" enabled and
+- No MoveFix trace yet. Wanted: KillAura with "Movement fix"/"Move fix" enabled and
   WASD strafing in a fight (preferably over 2 minutes with blocks in the trace), plus a legit PvP trace with blocks.
 - A legit player who systematically changes keys exactly against their own fast turns would fit. This is not seen in
   data, but is the reason for the 9 of 16.
@@ -458,20 +458,20 @@ aura turns to its target for every hit, so it never clicks beside anyone; KillAu
 
 Measured (all corpus + 146 project traces): humans had 50 hits in a row only on still targets
 (Charli/alfa velocity tests, `legit-highping`): the crosshair left the target at most 2 times, at most 3 ticks off.
-Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: Vape KillAura 360/wall/2 targets/
-low angle, the alfa aura batch and snap aura, KillAura AimAssist lag75, Hitbox Vape lag75, Vape AimAssist adaptive
-(pending trace, nothing else catches it), Vape KeepSprint 0.7 traces and Drip backtrack newkb (clicker set to only
+Every other human window of 50 clicks has a miss (miss share 15-55 %). Fails: killaura-cheat-01/wall/2 targets/
+low angle, the alfa aura batch and snap aura, killaura-cheat-07, hitbox-cheat-02, AimAssist adaptive
+(pending trace, nothing else catches it), KeepSprint 0.7 traces and `backtrack-cheat-06` (clicker set to only
 click on target). 0 legit failures.
 
 **Both yaw interpretations (2026-12-19).** Live false positive: alfa (legit, Lunar, 14 ms) at 15-16 CPS, "50 clicks
 next to a player in 3.2 s all hit, while the crosshair left it 3 times (6 ticks off)". With a mouse delay fix the click
 in the tick after a slip aims with that tick's yaw, which is back on the player; the old estimate judged it with the
 previous tick's yaw, so every one-tick slip at high CPS became an exit with an off-target hit. Measured (corpus +
-archive + project traces, margin lowered to 1 to see every all-hit window): alfa's Drip backtrack newkb trace (3 exits,
-11 ticks off) and Vape KeepSprint 0.7 reset-off (3 exits, 20 ticks off) no longer reach a failure; Vape KillAura 360
-(10 -> 8), 2 targets (5 -> 3), low angle 16/180 ms (2, 4), wall (5), KillAura AimAssist lag75 (8 -> 5), Hitbox Vape
-lag75 (3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the tick of the hit is what a Lunar
-hand's flick looks like; its click runs (AutoClickerI) catch it), Vape AimAssist angle 25 and adaptive (1 -> 0, never
+archive + project traces, margin lowered to 1 to see every all-hit window): `backtrack-cheat-06` (3 exits,
+11 ticks off) and keepsprint-cheat-12 (3 exits, 20 ticks off) no longer reach a failure; killaura-cheat-01
+(10 -> 8), 2 targets (5 -> 3), low angle 16/180 ms (2, 4), wall (5), killaura-cheat-07 (8 -> 5), hitbox-cheat-02
+(3) still fail. Lost: the snap aura (7 -> 0; a snap onto the target in the tick of the hit is what a Lunar
+hand's flick looks like; its click runs (AutoClickerI) catch it), AimAssist angle 25 and adaptive (1 -> 0, never
 confirmed; the assist pulls the live yaw back on before the click). Red team `aim-smoothing-mouse`: hole unchanged
 (0.826, caught at 0.841 by KillAuraI). Legit: 0 failures before and after.
 
@@ -502,7 +502,7 @@ of the ender dragon's parts, which are what the crosshair hits; an attack on an 
 the client was never sent, or no longer has, still counts. In creative the crosshair reaches 6 blocks, not 3.
 `TriggerTest`: five tests, four failed before. No detection moves on the corpus and the simulator baseline.
 
-No real triggerbot trace yet: wanted is Vape/Slinky/Drip "TriggerBot" (or AutoClicker "only on entity") in a 1v1 of at
+No real triggerbot trace yet: wanted is a "TriggerBot" (or AutoClicker "only on entity") in a 1v1 of at
 least 3 minutes where the opponent strafes, plus the same fight by the same player without it.
 
 ## KillAuraJ: right clicks a vanilla client cannot send (2026-11-22)
@@ -556,7 +556,7 @@ a release tick fail. A property test casts 200,000 random rays (eyes outside and
 29 million) through 1.8.9's `calculateIntercept` and every float hit point is on the box. 0 failures on every corpus
 trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the next legit block-hit trace checks it on
 real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
-traces (Vape, Slinky, Drip, Raven/LiquidBounce-style clients) with the "interact" or "packet" modes.
+traces with the "interact" or "packet" modes.
 
 ## KillAuraL: the last-hit trap (2026-12-27, experimental)
 
@@ -688,10 +688,10 @@ confirmed. D's weight grows with how far off the run's rotations were. `/ac info
 | decay (per pass) | 0.05 | 0.05 | 0.005 |
 | margin | not used | 0.0 (fraction of a step a rotation may be off) | not used |
 
-## Measured (2026-10-20)
+## Measured on recordings
 
-**Real traces** (PaperSpigot 1.8.8 test server, Vape v4, default settings). `failed / confirmed`; in brackets the events
-judged (attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these Vape settings. "Step not
+**Real traces** (PaperSpigot 1.8.8, 1.8.9 client). `failed / confirmed`; in brackets the events
+judged (attacks, combat rotations). HitboxA (geometry) is listed because it is what catches these auras. "Step not
 learned": fewer than 24 calm pitch changes in the trace (these recordings start in the fight).
 
 | Trace | Attacks | KillAuraA | KillAuraD | HitboxA | First confirmed attack |
@@ -701,7 +701,7 @@ learned": fewer than 24 calm pitch changes in the trace (these recordings start 
 | legit ~200 ms (Clumsy), 25 min | 447 | 0 / 0 (447) | 0 / 0 (11) | 0 / 0 | none |
 | legit vs a player, ~340 ms (Clumsy) | 230 | 0 / 0 (230) | 0 / 0 (128) | 0 / 0 | none |
 | legit vs a player, ~18 ms | 256 | 0 / 0 (256) | step not learned | 0 / 0 | none |
-| 5 reach traces (Vape, Drip) | 685 | 0 / 0 | 0 / 0 (666) | see reach-hitbox.md | |
+| 5 reach traces | 685 | 0 / 0 | 0 / 0 (666) | see reach-hitbox.md | |
 | KillAura 360 degrees, range 4.2 | 708 | 0 / 0 (708) | step not learned | 513 / 512 | 2 |
 | Hitboxes 2x | 335 | 0 / 0 (335) | step not learned | 247 / 246 | 2 |
 | test 1: KillAura through a wall | 117 | 0 / 0 (117) | step not learned | 32 / 31 | 33 |
@@ -710,14 +710,14 @@ learned": fewer than 24 calm pitch changes in the trace (these recordings start 
 | test 4: low angle (90 down to ~20 degrees), ~180 ms | 425 | 0 / 0 (425) | 0 / 0 (472) | 245 / 244 | 10 |
 | test 5: as test 4, 16 ms | 227 | 0 / 0 (227) | 0 / 0 (129) | 118 / 116 | 3 |
 
-Vape v4 as configured here sends attacks in vanilla order (swing first, inside the tick) and sends no aim rotation of
+The aura recorded here sends attacks in vanilla order (swing first, inside the tick) and sends no aim rotation of
 its own: the rotations judged in tests 4 and 5 are the player's mouse (all whole steps). So A and D see nothing in these
 traces; HitboxA catches the attacks whose look ray misses the target, those on a
 second player in the same tick among them.
 
 **How small an aura angle is caught** (tests 4 and 5, 652 attacks, by the horizontal angle between the sent look and
 the target's centre). The hitbox is 0.8 wide with the collision border, so the look ray misses it horizontally beyond
-about 7.6 degrees at 3 blocks and 11 degrees at 2 blocks (median distance 2.89). Vape does not correct the pitch
+about 7.6 degrees at 3 blocks and 11 degrees at 2 blocks (median distance 2.89). It does not correct the pitch
 either, so some attacks inside that width still miss above or below the box.
 
 | Horizontal angle off | Attacks | Caught by HitboxA | Of those, missed only in height |
@@ -727,7 +727,7 @@ either, so some attacks inside that width still miss above or below the box.
 | 9-12 degrees | 175 | 66 (38%) | 31 |
 | under 9 degrees | 333 | 179 (54%) | 179 |
 
-In the last part of both traces (the owner at his lowest setting, 20-25 degrees) the attacks were at most 5.6-11 degrees
+In the last part of both traces (the smallest angle) the attacks were at most 5.6-11 degrees
 off and 31-72% were still caught. An aura that only attacks targets whose hitbox is under the crosshair is
 geometrically a legit hit; it can only be caught by its rotations (the aim checks, if it rotates) or by its clicking (not built).
 

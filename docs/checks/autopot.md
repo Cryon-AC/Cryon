@@ -58,7 +58,7 @@ None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter a
 traces): AutoPotB 0 failures on 1,111 item uses
 (no excursion with an exact return). Unit tests: `AutoPotChecksTest`. Alerts only (ban-vl 0).
 
-**Missing:** cheat traces with AutoPot/AutoSoup (Vape, Drip, Slinky) with and without "silent rotation", and a legit
+**Missing:** cheat traces with AutoPot/AutoSoup with and without "silent rotation", and a legit
 trace with fast manual pot PvP (scroll + right-click as fast as possible).
 
 ## AutoPotC: heals faster than a human reacts, over all sessions (2026-12-19)

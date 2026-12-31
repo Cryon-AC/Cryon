@@ -47,7 +47,7 @@ class ReplayRecorderTest {
                 assertTrue(recorder.trigger(a.arrivalNanos, "ReachA"));
             }
         });
-        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-cheat-03.actrace")) {
             assertNotNull(in);
             new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
         }
@@ -200,7 +200,7 @@ class ReplayRecorderTest {
                 recorder.trigger(nanos, "TimerA");
             }
         });
-        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-cheat-03.actrace")) {
             new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
         }
         // The cooldown allows only one capture, and it is at most SEGMENTS segments plus what the capture adds.
@@ -233,7 +233,7 @@ class ReplayRecorderTest {
                 recorder.trigger(nanos, "TimerA");
             }
         });
-        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+        try (InputStream in = getClass().getResourceAsStream("/corpus/reach-cheat-03.actrace")) {
             new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
         }
         assertTrue(switched[0]);

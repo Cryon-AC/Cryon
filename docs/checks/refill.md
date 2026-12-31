@@ -125,7 +125,7 @@ before the click (`clientClickedItem`, trace record 56). The alert for RefillA a
 | Other item | `InvManager` |
 | No item known (traces before 2026-11-23) | `Refill/AutoArmor` |
 
-The judgement is unchanged; only the text is new. AutoArmor modules (Vape, Drip, Slinky) shift-click the armour from
+The judgement is unchanged; only the text is new. AutoArmor modules shift-click the armour from
 the inventory without opening it or lightning fast after `C16`, exactly like Refill.
 
 ## False positives and traces
@@ -137,5 +137,5 @@ tick. That looks like a Refill/InvManager and is exactly what RefillB should cat
 buffer did not reach the threshold. The corpus demands 0 RefillB failures on all traces that are not cheats.
 Unit tests: `RefillChecksTest`. Alerts only (ban-vl 0).
 
-**Missing:** cheat traces with Refill/InventoryFill (Vape "Refill", Drip "AutoRefill") and a legit trace with fast
+**Missing:** cheat traces with Refill/InventoryFill and a legit trace with fast
 manual refill (E + shift click as fast as possible).

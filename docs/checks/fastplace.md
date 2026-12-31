@@ -70,7 +70,7 @@ Several big anticheats have place-timing and multi-place checks; this is our own
 code, no code copied.
 
 Measured 2026-11-18 (FastPlaceA/C click ticks): all corpus traces 0 FastPlaceA/B/C failures; longest runs 1/1/4
-(1/2/3 ticks, `fastbreak-fastmine-2.0-0ms`). Right-click (C08) runs over all 130 traces: 1-tick max 1, 2-tick max 2,
+(1/2/3 ticks, `fastbreak-cheat-01`). Right-click (C08) runs over all 130 traces: 1-tick max 1, 2-tick max 2,
 3-tick max 4; held button gives 34 four-tick intervals in a row (Charli velocity test3), as the model says.
 
 ## Buffer and cost

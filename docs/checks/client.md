@@ -145,7 +145,7 @@ connection) and handed to the check with the first packet.
 
 ## Default lists
 Brands and mods are names of known 1.8 cheat clients/mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
-Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
+Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats change neither brand,
 mods nor channels, so they are caught by the other checks, not here. The lists are a start; add what the server wants
 to ban.
 

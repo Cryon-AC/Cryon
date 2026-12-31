@@ -17,7 +17,7 @@ with fitted hands and clicks instead of a few traces.
 | AutoClickerD | 0.8300 | smaller | 0.8170 | 2% | 557/18 | 585/18 | 0.8041 | 1 on `legit-sneak-ceiling-02` |
 | AutoClickerF | 0.1200 | none | - | - | 0/0 | - | - | no effect between 0.5x and 2x |
 | AutoClickerG | 0.1500 | larger | 0.1570 | 5% | 52/2 | 52/2 | 0.1641 | 4, 2 of them on human `pvp-a-01` |
-| AutoClickerH | 3.000 | smaller | 2.016 | (3 blocks either way) | 69/22 | 69/22 | 1.969 | 30, 5 of them on `fakelag-drip-static200` |
+| AutoClickerH | 3.000 | smaller | 2.016 | (3 blocks either way) | 69/22 | 69/22 | 1.969 | 30, 5 of them on `fakelag-cheat-03` |
 | AutoClickerI | 9.000 | smaller | 9.000 | 0% | 341/19 | 341/19 | 8.859 | 15, 3 of them on human `highping-200ms-25min` (network) |
 | AutoClickerJ | 4.000 | smaller | 0.000 | 100% | 71/6 | 98/6 | - | clean at the extreme |
 | KillAuraG | 5.000 | none | - | - | 0/0 | - | - | no effect between 0.5x and 2x |
@@ -42,13 +42,13 @@ so hours are an extrapolation.
 |---|---|---|---|---|---|
 | velocity-LEGITCPS029 | 68 ms | 5.3 | 0.83 | 9 | AutoClickerG 1105/838, AutoClickerH 20/0 |
 | velocity-LEGITCPS034 | 150 ms | 8.7 | - | 4 | AutoClickerG 44/20, AutoClickerH 4/0 |
-| keepsprint-slinky-trace6 | 65 ms | 5.3 | 0.68 | 9 | AutoClickerG 16/10, AutoClickerH 9/0 |
+| legit-sprint-held-01 | 65 ms | 5.3 | 0.68 | 9 | AutoClickerG 16/10, AutoClickerH 9/0 |
 | legit-drop4-delta002 | 100 ms | 6.0 | 0.96 | 6 | 0 |
 | legit-highping-200ms-25min | 55 ms | 3.9 | 0.16 | 11 | AutoClickerE 3/1, AutoClickerH 19/0, AutoClickerI 11/11 |
 | legit-lag75-alfa-02 | 80 ms | 5.0 | 0.53 | 11 | 0 |
 | legit-lag75-delta002-02 | 105 ms | 6.2 | 0.97 | 6 | 0 |
 
-(2026-12-26: nobody knows whether an autoclicker was on in `keepsprint-slinky-trace6`; its row proves nothing.)
+(2026-12-26: nobody knows whether an autoclicker was on in `legit-sprint-held-01`; its row proves nothing.)
 
 AutoClickerG confirms the steadiest hand about 160 times an hour, I the fastest about three times. Both checks are log and
 alert only; whether real hands do it needs the long traces below. No margin was loosened for it: no legit trace fails.

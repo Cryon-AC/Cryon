@@ -52,7 +52,7 @@ transactions behind chunk data (teleport, join, flying into new chunks) for seco
 TCP retransmission timeouts (200 ms doubling), while the uplink and the ticks stay smooth. Neither shows in our
 traces, which were recorded with Clumsy on a fast line. Grim does not flag a late transaction at all; it only kicks
 after 60 s without an answer. The limit is now 10 s: a client that stops answering (a disabler) still fails, holds of
-a few seconds are left to BacktrackB (Slinky Blink In 2.0 s: BacktrackB 9/8; BadPacketsB 0, was 11/10).
+a few seconds are left to BacktrackB (blink-cheat-04: BacktrackB 9/8; BadPacketsB 0, was 11/10).
 
 ## BadPacketsB: overtaken by a keep-alive (2026-12-22)
 
@@ -99,7 +99,7 @@ key 0 flags; a release every tick is BadPacketsI's, the same slot every tick Bad
 
 - None measured. In theory: a proxy that reorders one connection, or a client mod that answers transactions off the
   game thread out of order (none known).
-- No cheat trace that drops transaction answers yet; Vape/Drip/Slinky Velocity or Disabler modes in a "transaction"
+- No cheat trace that drops transaction answers yet; Velocity or Disabler modes in a "transaction"
   mode are wanted.
 
 ## BadPacketsC, D and E: packets the client never sends (2026-11-17)
@@ -170,7 +170,7 @@ InvManager, ChestStealer while fighting), Inventory Move cheats that keep clicki
 Measured: all 191 uploaded traces (incl. 250 sword/bow uses with item records and 1,738 ticks with a proven open
 window) and all corpus traces: **0 failures** for G and H. `BadPacketsChecksTest` covers block stops sprint, the
 silent slot change, kept sprint (once per block), the attack after `C16`, re-proof, and a click in flight after `S2E`.
-No cheat trace has either yet: wanted are Vape/Slinky NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
+No cheat trace has either yet: wanted are NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
 
 Cost: O(1) per tick, no allocation unless a failure is reported. Alerts and `violations.log`, ban-vl 0.
 
@@ -215,8 +215,8 @@ answers with its own yaw and pitch, so the answer differs from the server's to t
   Alerts only, ban-vl 0.
 
 Corpus: 50 teleports in all 144 traces (all absolute), 50 answers with the server's rotation, 0 failures. The two
-`S08`s the Drip timer trace got 0.2 ms apart at one position, with different yaws, are answered in order with each
-yaw. No NoRotate trace yet: wanted is Vape/Drip/Slinky "NoRotate"/"No rotate set" on, then get set back (fly up or run
+`S08`s a timer trace got 0.2 ms apart at one position, with different yaws, are answered in order with each
+yaw. No NoRotate trace yet: wanted is "NoRotate"/"No rotate set" on, then get set back (fly up or run
 into a setback) a few times.
 
 ## BadPacketsK: post (2026-11-22)
@@ -245,7 +245,7 @@ flying packet; the next frame's answer then lands between the action and the nex
 
 Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 client.
 
-Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: Vape, Drip and Slinky send
+Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: the recorded clients send
 their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/AutoBlock/AutoPot set to "Post", e.g.
 Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
 answer falls between them.
@@ -385,14 +385,14 @@ entity right click (`C02` INTERACT) sent while the client is certainly dead
 - it answered a transaction written after the death packet, so it processed the death; and
 - it has not answered the transaction written just before the respawn, so it has not processed the respawn.
 
-KillAura and other modules that keep acting on the death screen (reported for Vape V4 KillAura) send exactly that.
+KillAura and other modules that keep acting on the death screen (reported for KillAura) send exactly that.
 
 - Sprint/sneak (`C0B`), slot changes (`C09`) and item releases are not judged: releasing keys when the screen opens
   can legitimately send them.
 - Exact; one failure per tick, each adds 2 (threshold 2.5). Alerts only, ban-vl 0.
 
 Measured: 0 failures on all corpus traces. Few traces hold a death, so a `legit-death` trace (die 5 times while
-fighting, clicking fast as you die) and the Vape KillAura case are wanted.
+fighting, clicking fast as you die) and the KillAura case are wanted.
 
 ## BadPacketsO: flying abilities without flight (2026-11-22)
 
@@ -469,7 +469,7 @@ window 0, a negative id and `accepted = true` itself would be counted as bait. N
 **Measured.** 258 traces (corpus and all project traces, incl. Clumsy, backtrack, fakelag and blink): 0 failures. The
 legit clients ignored all 671 of the server's accepted click confirmations and answered all 4 rejected clicks
 correctly. Unit tests in `BadPacketsChecksTest`. The decoy transactions do not exist in older traces, so a live test is
-missing (e.g. Vape Disabler or a ping spoof that answers itself).
+missing (e.g. a Disabler or a ping spoof that answers itself).
 
 ## BadPacketsR: riding packets without riding (2026-11-23)
 
@@ -605,7 +605,7 @@ and exactly to a whole turn. With hung frames the simulated legit fighters did (
 twice within 7 s; 0 since 2026-12-22, when turns after a gap were left out).
 
 **Measured (2026-11-28).** 266 traces (121 corpus, 145 project traces, legit and cheat): 0 failures. The largest turn in
-one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces (Vape, Drip, alfa) wrap
+one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces wrap
 yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
 
@@ -685,7 +685,7 @@ before the naming had started the count (packet fuzzer, `proxied`: 17 of 300 see
 after about 1.2 s. Alerts only, ban-vl 0.
 
 **Measured.** 187 corpus and archive traces: the longest such stretch of a living player is 282 ms on legit traces and 390 ms
-on a timer trace. One failure, unconfirmed, on `archive/velocity-test3022`: the player died (20 empty ticks after the killing
+on a timer trace. One failure, unconfirmed, on `archive/velocity-test-04`: the player died (20 empty ticks after the killing
 hit, then silence until the respawn), and the trace predates the death record that excuses it. Caught:
 `sim-potionsaver`, `sim-freecam-cancel`.
 

@@ -319,8 +319,8 @@ class SimulatorTest {
                 out.add((worse ? "⚠️ " : "") + "`" + r.name + "` (" + r.label + "): " + change);
             }
         }
-        for (String gone : main.keySet()) {
-            out.add("➖ `" + gone + "`: ikke længere afspillet");
+        if (!main.isEmpty()) {
+            out.add("➖ " + main.size() + " traces fra main afspilles ikke længere under samme navn");
         }
         return out;
     }

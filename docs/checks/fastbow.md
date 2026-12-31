@@ -4,7 +4,7 @@
 
 **Why it is exact.** In 1.8.9, `Minecraft.runTick` sends `C07 RELEASE_USE_ITEM` before the tick's flying packet. The
 server therefore shoots the arrow with the rotation from the previous flying packet. A silent bow aimbot (BowAimbot/
-Silent in Vape, Drip, Raven etc.) sends one tick with the aim on the target and releases the bow while the camera stays
+Silent in Raven etc.) sends one tick with the aim on the target and releases the bow while the camera stays
 where it was: the next tick's rotation is back where it was the tick before.
 
 **Rule.** A bow release (`USE_BOW`) fails when the rotation in the tick before the release jumped at least 20° (the
@@ -19,7 +19,7 @@ failure gives −0.5. Ban-vl 0.
 **Measured.** 49 different bow releases in all project traces and the corpus (alfa water/fall, bow switch, blink eat,
 legit bow switch): none of them had a 20° jump in the tick before, so 0 failures. Over the whole trace collection (146
 traces) there are 5,099 ticks with a jump ≥20°; two human ones came back within 2° the tick after (0.33° in
-`legit-highping-200ms-25min`, 1.30° in `backtrack-drip-delay100`), four were a 180°/tick spin in
+`legit-highping-200ms-25min`, 1.30° in `backtrack-cheat-02`), four were a 180°/tick spin in
 `autoclicker-held-alfa-01`, which raw yaw rules out. A legit flick-and-back must therefore land exactly on the tick
 before a release, and twice, before it is confirmed.
 

@@ -60,7 +60,7 @@ class ContinuousRecorderTest {
         PlayerContext live = new PlayerContext(REAL, "RealName");
         live.addAttackListener((p, a) -> attacks.put(a.arrivalNanos, a.toString()));
         ContinuousRecorder recorder = new ContinuousRecorder(live, memory, "player-00000000", PSEUDONYM, traceNanos);
-        try (InputStream in = ContinuousRecorderTest.class.getResourceAsStream("/corpus/reach-vape-4.0.actrace")) {
+        try (InputStream in = ContinuousRecorderTest.class.getResourceAsStream("/corpus/reach-cheat-03.actrace")) {
             new TraceReader(in).replay(new ConnectionEventsTee(recorder, live));
         }
         recorder.traceFlag(1L, "ReachA", true, 1, 1F, 20, "hit OtherPlayer");

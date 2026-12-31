@@ -10,8 +10,8 @@ from the attacker's own movement packets. Criticals cheats fake that state.
 
 | Check | Fails | Targets |
 |---|---|---|
-| CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (Slinky slows the game on the way down after a jump, optional boost on the ground) |
-| CriticalsD | on the way down, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, far more often than in the other ticks of the same half minute (4.5 deviations) | Packets mode as Slinky documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
+| CriticalsC | while fighting, the median of the last 10 falls (way down after a jump) runs `margin` slower than real time and than the ground | Timer mode (slows the game on the way down after a jump, optional boost on the ground) |
+| CriticalsD | on the way down, next to an attack: an attack and its tick's movement arrive apart, or the client answered without ticking, far more often than in the other ticks of the same half minute (4.5 deviations) | Packets mode as one client documents it: "entirely lag based", holds the packets while falling so hits count as criticals |
 
 Packet criticals (0.0625, NCP 0.11, 1E-5 offsets) send a second position in one tick, or one a client keeps to itself:
 BadPacketsL (which drops the hit) and TimerA. A mini jump, LowHop or packet hop is PredictionA's, and a changed ground
@@ -27,7 +27,7 @@ Each failure adds 2, so the second critical confirms (threshold 2.5). An attack 
 
 ## CriticalsC: slower ticks on the way down while fighting
 
-Slinky slows the client's timer (the whole game, movement included) on the way down after a jump, so the player is
+The Timer mode slows the client's timer (the whole game, movement included) on the way down after a jump, so the player is
 longer in the falling state that gives critical hits. Only the fall is measured: from the top of the jump (the last
 tick before the first one going down) to the landing tick, divided by 50 ms per tick (1.0 = real time). The way up is
 normal and would dilute it.
@@ -149,19 +149,19 @@ fall are confirmed in 240 of 240 simulated fights.
 **Reported from the second time on (2026-12-30).** One such excess is what chance makes: a legit client at 62 fps with
 some jitter had a median of ten falls at 4 % (packet fuzzer, `/tick` seed 8000231), and a report costs rating points. From an
 empty buffer the first one now counts without a report, and the next is reported with both in the buffer. What confirms,
-and when, is the same as before. The corpus loses one report: the single unconfirmed one on a Drip FakeLag trace whose
+and when, is the same as before. The corpus loses one report: the single unconfirmed one on a FakeLag trace whose
 holds move a fall by 15 % and more either way, which is no timer (below).
 
 **What stays open.** On bad lines a slow timer is confirmed less often within one fight than before #490: 1,797 of 1,963
 at 0.8x (before 1,963), and 1,328 with a fast fourth fall (before 1,816). These are simulated lines; real traces of
 fights over bad lines decide whether the rule stays or both changes (#490, #495) are reverted.
 
-Drip FakeLag Static 200 with Flush has no CriticalsC flag instead of 4, and Drip LagRange 302 has 4 instead of 8: their
+fakelag-cheat-04 has no CriticalsC flag instead of 4, and lagrange-cheat-02 has 4 instead of 8: their
 holds make falls shorter as well as longer, which is no timer.
 
 ## CriticalsD: attacks let through while the movement is held
 
-Slinky's own documentation (docs.slinky.gg, Criticals) says the Packets mode does not change movement and is "entirely
+One client's public documentation says the Packets mode does not change movement and is "entirely
 lag based": it delays the client's packets at the right moment so hits register as criticals; "Maximum delay" is the
 longest hold. The server takes the critical state from the last movement packet, so holding the movement while falling
 (and after landing) and letting the attacks through makes every hit in the hold a critical.
@@ -201,7 +201,7 @@ Measured, before and after:
 | 93 legit bots of the live test, most on such lines, and the corpus's legit traces, failed | 0 | 0, highest 4.0 deviations |
 | Movement held on every fall, 1.8.9 to 1.21.4, confirmed | all | all |
 
-Vape's FakeLag Dynamic trace held as much on the ground as in its falls and no longer fails here; the lag checks and
+FakeLag Dynamic trace held as much on the ground as in its falls and no longer fails here; the lag checks and
 CriticalsC name it as before. Requires more testing against a real lag criticals client.
 
 Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
@@ -261,13 +261,13 @@ So a line that loses packets costs a skipping client no more than one that sends
 ## Measured (2026-10-24)
 
 - **Strict default (2026-10-25):** margin 0.04. Largest judged excess on legit traces: 0.029 (legit-highping-200ms,
-  25 min at ~200 ms), then 0.017 (Clumsy Lag 150). Other cheat traces without criticals: Vape KeepSprint 0.032 (no
-  failure); the lag cheats Vape FakeLag Dynamic 300, Drip LagRange 302 and Drip FakeLag Static 200 with Flush also
+  25 min at ~200 ms), then 0.017 (Clumsy Lag 150). Other cheat traces without criticals: KeepSprint 0.032 (no
+  failure); the lag cheats fakelag-cheat-02, lagrange-cheat-02 and fakelag-cheat-04 also
   stretch falls and fail CriticalsC a few times (8, 7 and 2 flags; 7, 3 and 0 since the line's noise counts).
 - **Packet criticals added to real legit traces** (`CriticalsTraceTest`, before a ground attack, at most every 50 or
   300 ms): BadPacketsL or TimerA confirms every mode on every trace (2026-12-24, 14 traces, 13 modes: 364 of 364).
 - **Simulated timer criticals** (`CriticalsChecksTest`, slow only on the way down): 0.95x and slower are caught with
   and without boost. A vanilla timer with jitter never fails (largest fall median 1.011).
 
-Needs traces: Slinky Packets (delay 50 and 300, to confirm CriticalsD) and Timer (0.5x, 0.8x, 0.9x; boost 0 and 250), and legit fights with a
+Needs traces: the Packets mode (to confirm CriticalsD) and the Timer mode at several speeds, and legit fights with a
 lot of jumping, on slabs/stairs, in water and with setbacks.

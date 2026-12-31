@@ -466,7 +466,7 @@ class CriticalsChecksTest {
             }
             double speed = 1.0D;
             if (!onGround && motion < 0 && (slowed || fast != 1.0D)) {
-                // Slinky slows the timer only on the way down.
+                // The Timer mode slows the timer only on the way down.
                 speed = slowed ? airSpeed : fast;
                 debtMs += frame / 1e6 * (1.0D - speed);
             } else if (debtMs > 0 && boostLeft > 0) {

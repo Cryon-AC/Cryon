@@ -59,7 +59,7 @@ after more than 8 different STARTs
 without one the block is unknown and nothing is judged. Exact. A packet miner / "instant break" module that sends FINISH
 for blocks it never started fails.
 
-**Found in traces.** Two archive traces (`autoclicker-vape-blockhit-wtapa-0024`, `mc-test-prediction-0015`) hold an
+**Found in traces.** Two archive traces (`autoclicker-blockhit-02`, `prediction-flagged-07`) hold an
 ABORT at y -1 right after an instant START elsewhere: that is the `onPlayerDestroyBlock` quirk above (Grim exempts the
 same packet in `WrongBreak`), so it passes.
 

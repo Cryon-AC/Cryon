@@ -154,7 +154,7 @@ the first confirmed flag:
 An aura that also misses and starts anew with each opponent breaks the blocks: with 70-130 ms between its clicks on 1.21.11
 three of four runs are confirmed within five minutes, before within two (`ModernServerAuraTest`).
 
-Recordings: every clicker that was confirmed still is, but for Slinky jitter 14 (one of two) and Drip 011, whose gaps are
+Recordings: every clicker that was confirmed still is, but for autoclicker-cheat-15 and -12, whose gaps are
 those of a beat for as long as they last: one failure each. `legit-npc-before-spawn-fix` no longer fails (B, twice confirmed).
 
 **Wanted:** a butterfly at 14-18 clicks a second by a known hand, two minutes of fights. Requires more testing.
@@ -173,7 +173,7 @@ The clicks of a freeze land in one tick, so their rate is over the time they wer
 |--------|-------------------------|
 | Human references (hotel, delta002, Charli) | 12 |
 | Legit corpus (alfa, incl. light autoclicker) | 16 |
-| Vape KillAura, two targets | 16 |
+| killaura-cheat-04 | 16 |
 | Human model, 30+ hours of seven fitted clickers (`docs/HUMAN-MODEL.md`) | 11 (14 sped up to 60 ms) |
 
 The margin was 40 until 2026-12-22 (`docs/research/margin-audit-2026-12-22.md`). Hand drag clicking can pass 34
@@ -195,16 +195,16 @@ misses these clickers because they stay at 16-19/s.
 |--------|---------------------|--------------|
 | Legit corpus (14 traces, alfa's incl. light autoclicker) | 80 (`legit-pvp-a-01`) | 0 |
 | Human references (`velocity/(LEGITCPS)*`, `autoclicker-human/019`, `vel-legit*`) | 59 | 0 |
-| Slinky jitter / butterfly 14 | 37-66 | 0 |
-| Drip autoclicker (11 traces) | 79-99 | 9 fail, 7 confirmed (first confirmed after 6-8 s) |
-| Vape autoclicker (7 traces) | 18-98 | Normal 001 and Extra 002 confirmed after 6-7 s; slower Extra settings pass |
-| Vape KillAura 360 / angle 25 + AimAssist / AimAssist lag75 / through a player | 91-100 | confirmed after 9-18 s |
+| autoclicker-cheat-13 to -15 | 37-66 | 0 |
+| autoclicker-cheat-01, -03 to -12 | 79-99 | 9 fail, 7 confirmed (first confirmed after 6-8 s) |
+| autoclicker-cheat-02, -16 to -21 | 18-98 | -02 and -16 confirmed after 6-7 s; the slower ones pass |
+| killaura-cheat-01 / -08 / -07 / through a player | 91-100 | confirmed after 9-18 s |
 | alfa's other cheat traces (reach, backtrack, fakelag; same light clicker as the legit traces) | 80-82 | 0 |
 
 **Stale intervals (2026-11-17).** B and D count click intervals, not time, so an autoclicker turned off kept its
 intervals in the window until enough new clicks pushed them out: alfa turned a clicker off, clicked by hand and still
 flagged. Now a pause of 3 s (60 ticks) clears both windows, and D only fails when the newest 10 intervals are as even
-as the margin on their own (9 or 10 of 10 one tick). Cheat traces still fail (Drip 9/11, Vape Normal/Extra 002, Vape
+as the margin on their own (9 or 10 of 10 one tick). Cheat traces still fail (9 of 11 of one kind, autoclicker-cheat-02 and -16,
 KillAura traces; a few failures fewer each), legit 0. Trace: `legit-alfa-after-autoclicker-off`.
 
 **Pauses and attacks (2026-12-06, external review).** The 3 s clear let a clicker that is only on in fights of fewer
@@ -217,7 +217,7 @@ every swing no longer hides the clicks from A-F. AutoClickerF judges every 50 fa
 sessions shorter than 50 windows are judged too. Corpus 0 legit failures; tests `shortFightsWithPausesAreJudgedTogether`,
 `attacksCountWhileADigNeverEnds`, `longTermJudgesSessionsShorterThanTheStep`.
 
-Vape KillAura angle 25 with AimAssist hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
+killaura-cheat-08 hits inside the hitbox, so before AutoClickerD only 4 of 517 hits failed
 (HitboxA, confirmed at 34 s); AutoClickerD confirms it at 10 s.
 
 Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
@@ -250,11 +250,11 @@ few milliseconds around its delay never does.
 |--------|-------------------------------|--------------|
 | Human references (Charli, delta002, `legit-player-*`, `velocity/*` legit) | 0 | 0 |
 | `legit-highping-200ms-25min` / `legit-pvp-a-01` (light autoclicker) / `legit-npc-before-spawn-fix` | 4 / 1 / 1 | 0 |
-| Slinky jitter 14 / jitter 14 ren | 8 / 15 | fail (both new: A-D 0) |
-| Drip 007 / 011 | 8 / 17 | fail (new: D passes them) |
-| Drip 001-006, 008-010, Vape Normal 001/005, Vape KillAura 360 | 10-67 | fail (also caught by B or D) |
-| Vape Extra 002 (alfa's clicker), 003, 004, 006, 007; Slinky butterfly 14 | 0-3 | 0 |
-| alfa's backtrack/fakelag Vape traces (same light clicker) | up to 8 | some fail |
+| autoclicker-cheat-15 / -14 | 8 / 15 | fail (both new: A-D 0) |
+| autoclicker-cheat-09 and -12 | 8 / 17 | fail (new: D passes them) |
+| autoclicker-cheat-01, -03 to -08, -10, -11, autoclicker-cheat-02 and -19, killaura-cheat-01 | 10-67 | fail (also caught by B or D) |
+| autoclicker-cheat-16, -17, -18, -20, -21, -13 | 0-3 | 0 |
+| alfa's backtrack/fakelag cheat traces (same light clicker) | up to 8 | some fail |
 
 **Known false-positive risk:** a human clicking 12.5+/s for 7 s without one double
 click or pause; the closest legit trace has 4 in a row. Raise `TIGHT_RUN` or `margin` (1) if one shows up.
@@ -279,7 +279,7 @@ Read before AutoClickerG and H (licences checked; see `CREDITS.md`): Karhu (MIT,
 | Max minus min of 50 delays too stable | Karhu P | **AutoClickerH** |
 | Only two adjacent delays in 27 | Karhu G | AutoClickerE (12.5+ CPS) |
 | Few outliers / kurtosis < 0 / skewness / entropy / semivariance | Karhu B-F, H, K, M, O, U, W; Nemesis D; MX | Reduce to E's outlier count at tick resolution (measured 2026-11-22) |
-| Window statistics (std, skewness, kurtosis, entropy) that barely change between windows | Medusa B, Karhu D/E, MX | Not added: an iid clicker and an iid hand have the same window-to-window noise; only drift separates, and Vape Extra+ adds drift on purpose |
+| Window statistics (std, skewness, kurtosis, entropy) that barely change between windows | Medusa B, Karhu D/E, MX | Not added: an iid clicker and an iid hand have the same window-to-window noise; only drift separates, and some clickers add drift on purpose |
 | CPS over 50 clicks a whole number; many duplicate delays | Medusa C/D | Covered by D/E/G (constant delay) |
 | Hits per swing near a moving target | Karhu Q | Aim/KillAura domain |
 
@@ -300,7 +300,7 @@ Why only up to 10.5 CPS: at 11-12.5 CPS a hand's gaps fall on 1 and 2 ticks just
 | Traces | Lowest excess at 5-10.5 CPS (one window / worst of 5 in a row) | AutoClickerG |
 |---|---|---|
 | Legit corpus and archive (delta002, Charli, alfa, Bravo1 hand) | 0.34 / 0.60 (delta002 at 8-9 CPS) | 0 |
-| Vape Extra 007, Slinky butterfly 14 (randomised) | 0.48 / 0.52-0.60 | 0 |
+| autoclicker-cheat-21, autoclicker-cheat-13 (randomised) | 0.48 / 0.52-0.60 | 0 |
 | Simulated fixed delay: 10 CPS ± 10 ms, 7 CPS ± 15 ms | 0-0.1 | fail (8 / 2 flags) |
 
 Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median excess of 0.28, sd 10 ms 0.14.
@@ -314,7 +314,7 @@ long trace of such a clicker decides it.
 
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 
-Vape Extra/Extra+ and Slinky butterfly randomise each delay independently between a fixed shortest and longest delay,
+Randomising clickers draw each delay independently between a fixed shortest and longest delay,
 so at tick level they look like a hand in every per-window statistic (see "Signals that separate nothing"). What they do
 not have is a hand's tail: their longest gap is the same in every block. Per block of 50 click intervals (within
 series, gaps up to 20 ticks, 0 for several clicks in one tick) H keeps the shortest and longest interval. A block with
@@ -328,10 +328,10 @@ blocks and run outlast pauses, and a longest gap above 4 ticks counts only when 
 | Traces | Most equal-bound blocks in a row | AutoClickerH |
 |---|---|---|
 | Legit corpus and archive | 4 (`legit-player-02`, 1-3 ticks at 11.6 CPS), others 0-3 | 0 |
-| Vape Extra+ 004 (1-4 ticks) / 006 (1-4) | 8 / 6 | fail (4 / 2 flags), **new** |
-| Slinky butterfly 14 (1-3) / jitter 14 (1-3) | 5 / 6 | fail (1 / 2 flags), butterfly **new** |
-| `velocity-drip-legit-alfa` (Drip, cheat) | 5 | fail (1 flag) |
-| Vape Extra 003, 007; Drip 001-011; Vape Normal | 0-4 | 0 (caught by B/D/E or not at all) |
+| autoclicker-cheat-18 / -20 (1-4 ticks) | 8 / 6 | fail (4 / 2 flags), **new** |
+| autoclicker-cheat-13 / -15 (1-3) | 5 / 6 | fail (1 / 2 flags), -13 **new** |
+| `velocity-cheat-01` (cheat) | 5 | fail (1 flag) |
+| autoclicker-cheat-17, -21; autoclicker-cheat-01, -03 to -12, -02, -19 | 0-4 | 0 (caught by B/D/E or not at all) |
 | Simulated uniform 60-150 ms clicker (fights of 60 and 35 s) | - | fail (2 flags) |
 
 **Known false-positive risk:** a hand at 11-13 CPS that for 250 clicks never double-clicks, never pauses 4+ ticks and
@@ -347,26 +347,26 @@ so 3 (150 intervals) is the strictest margin with 0 legit failures. Simulator, m
 |---|---|
 | Legit corpus/archive (not clicker-recorded), simulated hands | 0 → 0 |
 | The seven clicker-recorded legit traces (`~AutoClicker`) | 0 → 1-2 on four of them |
-| Vape Extra+ 003 / 004 / 006 | 0 / 4 / 2 → 2 / 6 / 4 (003 **new**) |
-| Slinky butterfly 14 / jitter 14 | 1 / 2 → 3 / 4 |
+| autoclicker-cheat-17 / -18 / -20 | 0 / 4 / 2 → 2 / 6 / 4 (-17 **new**) |
+| autoclicker-cheat-13 / -15 | 1 / 2 → 3 / 4 |
 | Simulated LiquidBounce log-normal (`sim-bypass-autoclicker-lognormal`) | 0 → 1, **new** |
-| Simulated bounded 60-150 ms / Vape Extra+ drop / fixed 7 and 10 CPS | 2 / 0 / 0 / 0 → 7 / 3 / 1 / 2 |
-| alfa's Drip traces (`backtrack-drip-delay100`, `lagrange-drip-delay300-crashed`, `velocity-drip-legit-alfa`) | 0 / 0 / 1 → 1 / 1 / 4 |
-| hotel's Vape traces (`backtrack-vape-latency100`, `fakelag-vape-dynamic300`, `fakelag-vape-latency300`) | 0 → 4 / 3 / 1 |
-| Vape KillAura (`killaura-vape-lowangle-180ms`, `-2targets`) | 0 → 2 / 1 |
-| Pending: alfa's `fakelag-drip-static200`, Charli `velocity-test1` ("legit, autoclicker used") | 0 → 1 / 1 |
+| Simulated bounded 60-150 ms / a bounded drop / fixed 7 and 10 CPS | 2 / 0 / 0 / 0 → 7 / 3 / 1 / 2 |
+| alfa's cheat traces (`backtrack-cheat-02`, `lagrange-cheat-01`, `velocity-cheat-01`) | 0 / 0 / 1 → 1 / 1 / 4 |
+| hotel's cheat traces (`backtrack-cheat-01`, `fakelag-cheat-02`, `fakelag-cheat-01`) | 0 → 4 / 3 / 1 |
+| KillAura (`killaura-cheat-05`, `-04`) | 0 → 2 / 1 |
+| Pending: alfa's `fakelag-cheat-03`, Charli `velocity-test-02` ("legit, autoclicker used") | 0 → 1 / 1 |
 
-hotel's Vape traces were read as a fast human reference for B (2026-10-22), but E (4 / 3) and I (2 on
-`fakelag-vape-dynamic300`: 11 single clicks in 11 ticks, twice in 20 s) already flagged them, and no hand trace shows
-I's pattern, so Vape's clicker was probably on. **If hotel clicked by hand there, these are false positives**: raise
-`margin` to 5 (margin 4 still flags `backtrack-vape-latency100` and `fakelag-vape-dynamic300` once each).
+hotel's cheat traces were read as a fast human reference for B (2026-10-22), but E (4 / 3) and I (2 on
+`fakelag-cheat-02`: 11 single clicks in 11 ticks, twice in 20 s) already flagged them, and no hand trace shows
+I's pattern, so a clicker was probably on. **If the player clicked by hand there, these are false positives**: raise
+`margin` to 5 (margin 4 still flags `backtrack-cheat-01` and `fakelag-cheat-02` once each).
 
 **Server pauses (2026-12-19).** The red team (`docs/REDTEAM.md`) found H failing a legit player when the server's main
 thread stood still for 1.24 s every 10 s (0.30 s when Paper catches the missed ticks up): the target freezes and jumps
 on the client, and the clicks around it can line up the bounds of a few blocks. A block during which the server itself
 paused (own transactions 150+ ms apart, `LatencyTracker.serverPausedNanos`, the same measure BlinkB and PingSpoof use)
 is not judged and starts the run over. Red team: no flag up to 5 s stalls every 10 s, with and without catch-up, every
-other hole unchanged. Simulator: `killaura-vape-2targets` loses its one H flag (A, Hitbox and KillAura still flag it).
+other hole unchanged. Simulator: `killaura-cheat-04` loses its one H flag (A, Hitbox and KillAura still flag it).
 
 **Swallowed clicks and slow ones (2026-12-26, #469).** Two bounds were none of the clicker's own:
 
@@ -403,11 +403,11 @@ margin with 0 legit failures.
 | Traces (corpus + archive, 2026-12-16) | AutoClickerI |
 |---|---|
 | Every legit trace | 0 (longest pair of runs within 20 s: 10 clicks) |
-| Vape 003 (Bravo1) | 2 flags, **new**: no other check flags it |
-| Drip 001/002/005/006/008/009/010, Vape Normal 001, Vape 002 | 2-36 flags; confirmed after 2.0-3.5 s (D: 6-8 s) |
-| Vape KillAura 360, angle 25 + AimAssist, AimAssist lag75, through a player, snap; Drip LagRange; Vape FakeLag | 2-42 flags |
-| `timer-vape-slow-to-10` (cheat) | 1 flag |
-| 7 unlabelled alfa `mc-test-prediction-*` traces (pending) | 1-2 flags each; 0021 also has AutoClickerD=3, so alfa's light clicker was probably on |
+| autoclicker-cheat-17 | 2 flags, **new**: no other check flags it |
+| autoclicker-cheat-01, -03 to -05, -08, -10, -11, autoclicker-cheat-02, autoclicker-cheat-16 | 2-36 flags; confirmed after 2.0-3.5 s (D: 6-8 s) |
+| killaura-cheat-01, -08, -07, through a player, snap; LagRange; FakeLag | 2-42 flags |
+| `timer-cheat-04` (cheat) | 1 flag |
+| 7 unlabelled `prediction-flagged-*` traces (pending) | 1-2 flags each; -13 also has AutoClickerD=3, so a light clicker was probably on |
 
 **Known false-positive risk:** a hand that twice within 20 s clicks once in each of 11 ticks in a row without a double
 click (jitter clicking at a steady 20/s). No legit trace does; label the pending alfa traces before trusting the
@@ -416,8 +416,8 @@ check. Log and alert only (ban-vl 0). The human model's fastest hand (18 CPS, `l
 
 ## AutoClickerJ (a fast delay with a bounded drop; 2026-12-19)
 
-Vape Extra/Extra+ draw a fast delay and add a "drop" to some clicks. At tick resolution that is one or two common
-gaps (1-2 ticks at 12-20 CPS) plus a shelf at 3-4 ticks that stops dead: Vape Extra+ 004 has 26 gaps of 3 ticks, 20
+Some clickers draw a fast delay and add a "drop" to some clicks. At tick resolution that is one or two common
+gaps (1-2 ticks at 12-20 CPS) plus a shelf at 3-4 ticks that stops dead: autoclicker-cheat-18 has 26 gaps of 3 ticks, 20
 of 4 and none of 5-20 in 415. A hand's slow gaps are hesitations that thin out tick by tick (delta002: 71, 38, 12, 17,
 8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for D) are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
 least half the count of `g - 1` (the shelf), and not one interval of `g + 1` to `g + 3` ticks (the cliff). `margin` (4)
@@ -432,11 +432,11 @@ component.
 | Traces (Java replay, 2026-12-19) | Most judgements in a row | AutoClickerJ |
 |---|---|---|
 | Every legit corpus and archive trace, incl. the ones recorded with a light autoclicker (`legit-player-*`, `legit-pvp-*`) | 0 | 0 |
-| Human references (delta002, Charli `LEGITCPS`, Bravo1 `autoclicker-human-019`); hotel's Vape `backtrack-vape-latency100` (clicking not known) | 0 | 0 |
-| Vape Extra+ 003 (18-20 CPS) / 004 (15-20) / 006 (12-16) | 7 / 21 / 14 | 4 / 18 / 11 flags; confirmed after 360 / 250 / 280 intervals (23-31 s) |
-| alfa's `backtrack-drip-delay100` / `-delay250` (his light clicker, shelf at 4) | 5 / 10 | 2 / 7 flags |
+| Human references (delta002, Charli `LEGITCPS`, Bravo1 `autoclicker-human-01`); `backtrack-cheat-01` (clicking not known) | 0 | 0 |
+| autoclicker-cheat-17 / -18 / -20 | 7 / 21 / 14 | 4 / 18 / 11 flags; confirmed after 360 / 250 / 280 intervals (23-31 s) |
+| `backtrack-cheat-02` / `-03` (a light clicker, shelf at 4) | 5 / 10 | 2 / 7 flags |
 | Synthetic `sim-autoclicker-drop-15-20cps` (50-67 ms, 12 % drops of 75-130 ms) | - | 29 flags |
-| Vape Extra+ 007 (8-12 CPS), Slinky butterfly/jitter, Drip, Vape Normal, LiquidBounce log-normal (simulated) | 0 | 0 (no shelf above the mode, or below 10 CPS) |
+| autoclicker-cheat-21 (8-12 CPS), autoclicker-cheat-01 to -15 and -19, LiquidBounce log-normal (simulated) | 0 | 0 (no shelf above the mode, or below 10 CPS) |
 
 Simulated hands (50-100 ms mean, Gaussian or log-normal, 0-10 % hesitations, 2 x 5,000 clicks per cell): no failure up
 to a coefficient of variation of 0.4. **Known false-positive risk:** a hand whose click gaps vary by 40 %+ of the mean
@@ -450,9 +450,9 @@ Seven legit corpus traces were recorded with an autoclicker on (their notes say 
 `legit-player-lag75-drop3`, `legit-player-lag150-330ms`), and their gap histograms stop dead at 3 ticks like a clicker
 (`legit-player-02`: 34 gaps of 3 ticks, 0 of 4-5). They are legit for every other family, but D's margin (0.83,
 `legit-pvp-a-01` 80 of 100) and H's (5 blocks, `legit-player-02` 4) were set so that they pass; E's run of 5 and I's
-9 come from `legit-highping-200ms-25min` (recorded as a Drip timer test) and `legit-sneak-ceiling-02` (16.7 CPS in a
+9 come from `legit-highping-200ms-25min` and `legit-sneak-ceiling-02` (16.7 CPS in a
 parkour trace), whose clicking is not known either. The only sure hand references are delta002, Charli `LEGITCPS` and
-The owner's `autoclicker-human-019`, all below 11 CPS (hotel's Vape traces, see H's margin 3, probably had Vape's clicker on).
+`autoclicker-human-01`, all below 11 CPS (`backtrack-cheat-01`, `fakelag-cheat-01` and `-02`, see H's margin 3, probably had a clicker on).
 
 Since 2026-12-19 the seven traces list `~AutoClicker` in `corpus.tsv` (a legit trace recorded with that family's cheat
 on): CorpusTest lets the AutoClicker family fail them and no other, and SimulatorTest counts their AutoClicker flags as
@@ -460,7 +460,7 @@ detections, not false flags. That freed H (margin 3). D (`legit-sneak-ceiling-02
 stay until its clicking is known; with it marked too, D could go to about 0.74 (`legit-alfa-standing-downlink-lag`, 73)
 and I to 7. Hand traces at 11-16 CPS are still the missing reference for all of them.
 
-**Unknown clicks (2026-12-26).** Nobody knows whether an autoclicker was on in `keepsprint-slinky-trace1` to `trace6` and
+**Unknown clicks (2026-12-26).** Nobody knows whether an autoclicker was on in `keepsprint-cheat-01` to `-05`, `legit-sprint-held-01` and
 `legit-staircase-stack-1`/`-2`. They list `?AutoClicker`: what the AutoClicker family does there counts neither as a false
 flag nor as a detection (CorpusTest, SimulatorTest, the Grim benchmark, the margin audit), nor do the simulated fights with
 the clicks fitted to `trace6` (`HumanClicks.UNKNOWN`). Do not use them to tune an AutoClicker check. For every other
@@ -480,7 +480,7 @@ What the clicker attacks in `RedTeam.java` changed here:
 - **Clicks around a dig (2026-12-22, #326).** Every swing within 6 ticks of any `C07` was left out, so a click on the
   ground or a sword block hid the clicks around it. A-H and J now count every left click (see "What counts as a click").
   H asks for twice the blocks where a block has such a click, I does not count them (a button held on a block swings in
-  every tick), and G counts one as a gap twice as long. H's rule came from `keepsprint-slinky-trace6`, whose clicks are
+  every tick), and G counts one as a gap twice as long. H's rule came from `legit-sprint-held-01`, whose clicks are
   unknown now (below): it stays until a trace of a known hand at that speed settles it.
 - **Short fights with long breaks (2026-12-22, #326).** Windows outlast a break of 30 s+, but a failure over a break needs
   a longer run, because a hand is rested in every fight. A shorter run neither fails nor passes:

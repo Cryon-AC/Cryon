@@ -113,7 +113,7 @@ final class CombatAttribution {
     /**
      * Reach keeps the ambiguous hits while a hit only it explains is recent, or while it is catching the cheat, makes
      * such hits often ({@link #REACH_ONLY_SHARE} of its long ones) and no miss says otherwise. A reach cheat's
-     * reach-only hits come in bursts at the edge of its range (Vape 3.25: more than its ambiguous ones); a grown box
+     * reach-only hits come in bursts at the edge of its range (reach-cheat-01: more than its ambiguous ones); a grown box
      * makes them only on its corners, a few of its long hits.
      */
     boolean reachShown() {
