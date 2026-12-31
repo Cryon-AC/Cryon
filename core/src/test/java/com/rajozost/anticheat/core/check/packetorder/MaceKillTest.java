@@ -27,6 +27,9 @@ class MaceKillTest {
     private final List<String> raised = new ArrayList<>();
 
     /** Five minutes; returns the hit with the mace that confirmed {@code check}, or {@link #NEVER}. */
+    /** Behind the first seconds of a game, in which TimerA does not judge a 1.14+ client. */
+    private static final double WARM = 11_000D;
+
     private int fight(CheckType check, int protocol, long seed, Consumer<SwapSimulation.Config> tweak) {
         SwapSimulation.Config c = new SwapSimulation.Config();
         c.seed = seed;
@@ -78,10 +81,12 @@ class MaceKillTest {
     @Test
     void tickEndsOfItsOwnRunAheadOfTime() {
         assertEquals(1, latest(CheckType.TIMER_A, TICK_ENDS, c -> {
+            c.firstAttack = WARM;
             c.fakeFall = 5;
             c.fakeTickEnds = true;
         }));
-        assertEquals(2, latest(CheckType.TIMER_A, TICK_ENDS, c -> {
+        assertEquals(3, latest(CheckType.TIMER_A, TICK_ENDS, c -> {
+            c.firstAttack = WARM;
             c.fakeFall = 0;
             c.fakeTickEnds = true;
         }));
@@ -90,12 +95,15 @@ class MaceKillTest {
     /** Before 1.21.2 the client does not send its tick ends; one that stands still leaves ticks out. */
     @Test
     void olderClientsRunAheadOfTime() {
-        assertEquals(2, latest(CheckType.TIMER_A, NO_TICK_ENDS, c -> c.fakeFall = 5));
+        assertEquals(2, latest(CheckType.TIMER_A, NO_TICK_ENDS, c -> {
+            c.firstAttack = WARM;
+            c.fakeFall = 5;
+        }));
         int still = latest(CheckType.TIMER_A, NO_TICK_ENDS, c -> {
+            c.firstAttack = WARM;
             c.fakeFall = 5;
             c.still = true;
         });
-        // Six, but the first hits here are in the first ten seconds of the game (LatencyTracker.warmUpSequence).
         assertTrue(still <= 7, "hit " + still);
     }
 

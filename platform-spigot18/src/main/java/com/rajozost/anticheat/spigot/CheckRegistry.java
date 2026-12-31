@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
@@ -239,6 +240,10 @@ final class CheckRegistry {
         session.dropChecks(type -> gates.judges(type == TotemBait.class ? TotemBaitChecks.class
                 : type == CrystalBait.class ? CrystalBaitChecks.class
                 : type == AnchorBait.class ? AnchorBaitChecks.class : type));
+        BadPacketsChecks packets = session.check(BadPacketsChecks.class);
+        if (packets != null && !gates.answers()) {
+            packets.answeredFor();
+        }
     }
 
     /**

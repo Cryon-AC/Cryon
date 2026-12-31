@@ -124,8 +124,13 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
         }
         evaluatedTicks++;
         long room = fast.frames.floor(nanos);
-        fast.onTick(player, nanos, gap, Protocols.newerThan18(protocol) ? longestFrame : gap, clock,
-                certainRtt(nanos, room), room);
+        if (protocol >= Protocols.V1_14 && latency.warmsUp(nanos)) {
+            // Its frames take long at anything, and their answers do not show at what: it starts after that.
+            fast.start(protocol, clock, latency.ackedSequence());
+        } else {
+            fast.onTick(player, nanos, gap, Protocols.newerThan18(protocol) ? longestFrame : gap, clock,
+                    certainRtt(nanos, room), room);
+        }
         slow.onTick(player, nanos, gap, frozen(player, nanos, ack), clock, room, proven);
         longestFrame = 0L;
     }

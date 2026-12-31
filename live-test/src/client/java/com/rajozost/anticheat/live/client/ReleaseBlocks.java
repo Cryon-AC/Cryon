@@ -37,10 +37,12 @@ final class ReleaseBlocks {
      * had in an experiment alone.
      */
     private static final List<String> NOWHERE = List.of("{minecraft:pitcher_crop}", "{minecraft:resin_brick_wall}",
-            "{minecraft:pale_hanging_moss}");
+            "{minecraft:pale_hanging_moss}",
+            "Block{minecraft:vine}[east=false,north=false,south=false,up=false,west=false]");
 
     /** The tag or the blocks of a tool's rule. */
     private static final Pattern NAME = Pattern.compile("(?:block / |Block\\{)minecraft:([a-z_/]+)");
+    private static final Pattern HARDNESS = Pattern.compile("hardness [0-9.]+");
     private static final String TOOL = "Tool ";
     private static final String NEEDS_TOOL = " with its tool";
     /** Up to 1.21.4 bamboo itself broke at once for a sword; up to 26.1 the shears named what they cut. */
@@ -50,7 +52,7 @@ final class ReleaseBlocks {
     /** Up to 1.19.4 their material gave way to other blocks, though no click did that to them. */
     private static final Pattern FLOWERS = Pattern.compile(".*minecraft:(sunflower|lilac|rose_bush|peony)}.*");
     /** New names of blocks that were there before. */
-    private static final Set<String> RENAMED = Set.of("short_grass", "iron_chain");
+    private static final Set<String> RENAMED = Set.of("dirt_path", "short_grass", "iron_chain");
 
     private ReleaseBlocks() {
     }
@@ -256,13 +258,14 @@ final class ReleaseBlocks {
             String[] served = there.get(clients < Protocols.V1_19 && own[0].contains("_leaves}")
                     ? own[0].replace("]", ",waterlogged=true]") : own[0]);
             String block = own[0].startsWith(TOOL) ? own[0] : own[0].substring(5, own[0].indexOf('}') + 1);
-            if (served == null || NOWHERE.contains(block)) {
+            if (served == null || NOWHERE.contains(block) || NOWHERE.contains(own[0])) {
                 continue;
             }
             // As ClientView has it, and ServerDigs.
             boolean across = served.length > 3
                     && clients >= Integer.parseInt(served[3]) != servers >= Integer.parseInt(served[3]);
-            String is = served[across ? 4 : 1] + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
+            // Bamboo stands off the middle, up to 1.16.5 without saying so.
+            String is = (unsure(served[1]) ? own[1] : served[across ? 4 : 1]) + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
             String has = own[1] + (own.length < 3 ? "" : " " + own[2]);
             if (!has.equals(is)) {
                 wrong.putIfAbsent(block, "to protocol " + clients + " " + own[0] + " is " + has + ", on a server of "
@@ -271,8 +274,17 @@ final class ReleaseBlocks {
         }
     }
 
+    /** Nothing is judged by what it is. */
+    private static boolean unsure(String physics) {
+        return (Integer.parseInt(physics.substring(physics.lastIndexOf(' ') + 1), 16) & BlockTable.UNSURE) != 0;
+    }
+
     private static String digs(String served, String block, int client) {
-        int since = ToolBlocks.freeSince(block.substring(block.indexOf(':') + 1, block.length() - 1));
+        String name = block.substring(block.indexOf(':') + 1, block.length() - 1);
+        if (client < ToolBlocks.hardSince(name)) {
+            return HARDNESS.matcher(served).replaceFirst("hardness 0.0");
+        }
+        int since = ToolBlocks.freeSince(name);
         return since == 0 ? served : served.replace(NEEDS_TOOL, "") + (client < since ? NEEDS_TOOL : "");
     }
 }

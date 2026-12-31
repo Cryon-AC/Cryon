@@ -18,7 +18,7 @@ import com.rajozost.anticheat.core.util.Stamps;
 public final class LatencyTracker {
 
     private static final int PENDING_CAPACITY = 1024;
-    /** How long after its first answer a client's code still runs for the first time ({@link #warmUpSequence}). */
+    /** How long after its first answer a client's code still runs for the first time ({@link #warmsUp}). */
     private static final long WARM_UP_NANOS = 10_000_000_000L;
     /** {@link #onTransactionAck} result for an answer that matches no pending transaction. */
     public static final int UNKNOWN_ANSWER = -1;
@@ -55,7 +55,7 @@ public final class LatencyTracker {
     /** Records an own transaction written to the client. Returns its sequence number. */
     public long onTransactionSent(short actionId, long nanos) {
         long seq = ++sentSequence;
-        if (ackedSequence == 0 || nanos - firstAckNanos < WARM_UP_NANOS) {
+        if (warmsUp(nanos)) {
             warmUpSequence = seq;
         }
         pauses.onSent(nanos);
@@ -211,7 +211,12 @@ public final class LatencyTracker {
         return sentSequence;
     }
 
-    /** The last own transaction written in the first seconds of the client's game, in which any packet can be long work. */
+    /** The first seconds of the client's game, in which anything can take it long. */
+    public boolean warmsUp(long nanos) {
+        return ackedSequence == 0 || nanos - firstAckNanos < WARM_UP_NANOS;
+    }
+
+    /** The last own transaction written while the client {@link #warmsUp}. */
     public long warmUpSequence() {
         return warmUpSequence;
     }

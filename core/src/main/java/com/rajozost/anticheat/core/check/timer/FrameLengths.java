@@ -61,8 +61,10 @@ final class FrameLengths {
     private long answers;
     private long answerNanos;
     private long answerRtt;
-    /** The time since the last tick in which every answer came {@link #BUSY_NANOS} after the one before it. */
+    /** The time of the current frame in which every answer came {@link #BUSY_NANOS} after the one before it. */
     private long busy;
+    /** The first tick since the last answer, whose frame ends before the next answer; 0 none. */
+    private long tickNanos;
     /** When the first answer of the newest place in {@link #bounds} came. */
     private long placeNanos;
     /** The latest bound over {@link #LONG_FRAME_TICKS}, and the answer after it. */
@@ -85,7 +87,7 @@ final class FrameLengths {
      * network arrive together with the answers) says nothing about the frames.
      */
     void onFirstTick(long nanos, long gap, long tickGap) {
-        busy = 0L;
+        tickNanos = nanos;
         if (gap > SAME_FRAME_NANOS) {
             gaps[gapsSeen++ % GAPS] = gap;
             tickFrameSince = nanos;
@@ -130,7 +132,12 @@ final class FrameLengths {
                 : gap + Math.max(0L, answerRtt - lowestRtt);
         if (gap > SAME_ANSWERS_NANOS) {
             bound += busy;
-            busy = loading && answers > 0 && gap > length.scaled(BUSY_NANOS) ? busy + gap : 0L;
+        }
+        if (tickNanos != 0L || gap > SAME_ANSWERS_NANOS) {
+            busy = tickNanos != 0L ? 0L : busy;
+            long worked = tickNanos != 0L ? nanos - tickNanos : gap;
+            busy = loading && answers > 0 && worked > length.scaled(BUSY_NANOS) ? busy + worked : 0L;
+            tickNanos = 0L;
         }
         if (answers == 0 || nanos - placeNanos > SAME_ANSWERS_NANOS) {
             placeNanos = nanos;

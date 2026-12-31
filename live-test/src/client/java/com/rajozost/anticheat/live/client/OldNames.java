@@ -52,7 +52,42 @@ final class OldNames {
             });
         } else if (node.name.equals("net/minecraft/world/entity/Entity") && has(node, "isOnGround")) {
             is(node, "onGround", code -> code.invokeVirtual(own, asks("isOnGround", Type.BOOLEAN_TYPE)));
+            if (!has(node, "getYRot")) {
+                turns(node, own); // up to 1.16.5
+            }
         }
+    }
+
+    /** Its rotation, and where it was a tick ago: fields, with nothing to ask for them. */
+    private static void turns(ClassNode node, Type own) {
+        for (String field : new String[] {"yRot", "xRot"}) {
+            String name = Character.toUpperCase(field.charAt(0)) + field.substring(1);
+            add(node, "get" + name, "()F", code -> {
+                code.loadThis();
+                code.getField(own, field, Type.FLOAT_TYPE);
+            });
+            add(node, "set" + name, "(F)V", code -> {
+                code.loadThis();
+                code.loadArg(0);
+                code.putField(own, field, Type.FLOAT_TYPE);
+            });
+        }
+        add(node, "setOldPosAndRot", "()V", code -> {
+            for (String axis : new String[] {"X", "Y", "Z"}) {
+                for (String old : new String[] {axis.toLowerCase() + "o", axis.toLowerCase() + "Old"}) {
+                    code.loadThis();
+                    code.loadThis();
+                    code.invokeVirtual(own, asks("get" + axis, Type.DOUBLE_TYPE));
+                    code.putField(own, old, Type.DOUBLE_TYPE);
+                }
+            }
+            for (String field : new String[] {"yRot", "xRot"}) {
+                code.loadThis();
+                code.loadThis();
+                code.getField(own, field, Type.FLOAT_TYPE);
+                code.putField(own, field + "O", Type.FLOAT_TYPE);
+            }
+        });
     }
 
     /** 1.19.3's {@code BuiltInRegistries} for those before it, which have the same ones in {@code Registry}; else null. */
@@ -89,13 +124,19 @@ final class OldNames {
         if (node.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals("()Z"))) {
             return;
         }
-        MethodNode method = new MethodNode(Opcodes.ASM9, Opcodes.ACC_PUBLIC, name, "()Z", null, null);
-        GeneratorAdapter code = new GeneratorAdapter(method, Opcodes.ACC_PUBLIC, name, "()Z");
-        code.loadThis();
-        answer.accept(code);
+        add(node, name, "()Z", code -> {
+            code.loadThis();
+            answer.accept(code);
+        });
+    }
+
+    private static void add(ClassNode node, String name, String describes, Consumer<GeneratorAdapter> does) {
+        MethodNode method = new MethodNode(Opcodes.ASM9, Opcodes.ACC_PUBLIC, name, describes, null, null);
+        GeneratorAdapter code = new GeneratorAdapter(method, Opcodes.ACC_PUBLIC, name, describes);
+        does.accept(code);
         code.returnValue();
-        method.maxStack = 2;
-        method.maxLocals = 1;
+        method.maxStack = 4;
+        method.maxLocals = 2;
         node.methods.add(method);
     }
 }
