@@ -138,6 +138,29 @@ class HitSelectChecksTest {
         assertEquals(0L, checks.cancelled(), raised.toString());
     }
 
+    /**
+     * A button held on a block in front of the target swings without a dig as often as the last break's
+     * {@code blockHitDelay} is left, however long ago the break was: five times, and never a sixth.
+     */
+    @Test
+    void swingsOfTheBlockHitDelayPass() {
+        for (int swings : new int[]{5, 6}) {
+            HitSelectChecksTest test = new HitSelectChecksTest();
+            for (int fight = 0; fight < 10; fight++) {
+                test.ctx.clientDigging(test.t++, ConnectionEvents.DIG_FINISH);
+                for (int i = 0; i < 30; i++) {
+                    test.tick(false);
+                }
+                test.tick(true);
+                for (int i = 0; i < swings; i++) {
+                    test.swingTick(-1, -90.0F);
+                }
+                test.tick(true);
+            }
+            assertEquals(swings == 5 ? 0L : 10L, test.checks.cancelled(), swings + ": " + test.raised);
+        }
+    }
+
     /** Digs in the way, and adventure mode, where a block in the way sends none. */
     @Test
     void swingsAtABlockInTheWayPass() {

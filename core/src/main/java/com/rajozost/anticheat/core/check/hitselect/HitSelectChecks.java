@@ -21,7 +21,8 @@ import java.util.function.Supplier;
  * {@code docs/checks/hitselect.md}.
  */
 public final class HitSelectChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener {
+        PlayerContext.FlagListener, PlayerContext.MotionListener, PlayerContext.ItemUseListener,
+        PlayerContext.DigListener {
 
     /** Ticks of hurt resistance after a landed hit in which another hit does nothing. */
     static final int RESIST_TICKS = 10;
@@ -150,6 +151,11 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
         if (attackedCount < attacked.length) {
             attacked[attackedCount++] = target;
         }
+    }
+
+    @Override
+    public void onDig(PlayerContext player, int action, long nanos) {
+        cancelledHits.dug(player, action);
     }
 
     @Override

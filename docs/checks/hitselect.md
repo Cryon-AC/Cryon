@@ -90,11 +90,16 @@ was removed is not hit again. All swings between two hits are one failure (weigh
 without one), so three are reported.
 
 **Not judged.** A tick with a dig, a placed block, a dropped or a used item (the rod and, from 1.9, most items swing);
-a target the server has begun to remove; adventure mode, where a click on a block in the way sends nothing; modern servers,
-which do not tell when a dig ended.
+a target the server has begun to remove, or whose box the eye may stand in; adventure mode, where a click on a block in the
+way sends nothing; modern servers, which do not tell when a dig ended.
 
-**Measured (2026-12-31).** All 379 recordings: 63,983 clicks, 21,499 of them surely at the player. 43 gaps with such
-swings, all in 6 recordings with a cheat in use (30 and 4 in two auras, reported); 0 in the honest ones. Simulator: 0 in
+**The block's hit delay.** A button held on a block in front of the target swings without a dig packet while the last
+break's `blockHitDelay` lasts. It counts down only in those ticks, so it may be left over from long ago. The first 5 such
+swings after every break (in creative after every START, and at the start of a session) are therefore not counted
+(`swingsOfTheBlockHitDelayPass`; found by the packet fuzzer, 1 of 300 seeds behind a proxy).
+
+**Measured (2026-12-31).** All 380 recordings: 20,736 ticks with a click surely at the player. 37 gaps with such swings, all
+in 5 recordings with a cheat in use (30 in one aura, reported 18 times); 0 in the honest ones. Simulator: 0 in
 every legit scenario, `hitselect-swing-only` reported at 5 and 150 ms. 1.9+ (`ModernHitSelectTest`): every release reported
 at pings of 20, 90 and 210 ms, hands 0.
 
