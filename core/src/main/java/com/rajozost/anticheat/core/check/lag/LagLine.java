@@ -28,6 +28,8 @@ final class LagLine {
     /** A gap over this is not the line's jitter between two ticks. */
     private static final long LONG_GAP_NANOS = 75L * MS;
     private static final double GAP_WINDOW_NANOS = 500.0D * MS;
+    /** Longer than a frame works on the packets of a freeze of half a second; after a longer one ticks are lost. */
+    private static final long FRAME_WORK_NANOS = 50 * MS;
     /** Of the last half second, this much in such gaps: frames of two ticks or more. Lost packets make a third at most. */
     private static final double SLOW_SHARE = 0.6D;
     private static final int REMEMBERED = 128;
@@ -191,13 +193,14 @@ final class LagLine {
     /**
      * When the last transaction was sent that the client answered in an earlier frame than the newest one: its answer had
      * come before the newest one was sent. -1 without one, or if one frame may have answered both: that of a client that
-     * handles what comes while it works, on a chunk or a new screen.
+     * handles what comes while it works, on what had piled up in a freeze or, for longer, on a chunk or a new screen.
      */
     long sentToEarlierFrame(PlayerContext player) {
+        boolean asTheyCome = Protocols.handlesPacketsAsTheyCome(player.protocol());
+        long latest = answers.size() == 0 ? 0L : answers.get(1) - (asTheyCome ? FRAME_WORK_NANOS : 0L);
         for (int k = 2; k <= answers.size(); k++) {
-            if (answers.get(k) - answers.get(1) + rtts[answers.slot(1)] <= 0) {
-                boolean worked = Protocols.handlesPacketsAsTheyCome(player.protocol())
-                        && player.hadToLoad(player.latency().ackedSequence() - k);
+            if (answers.get(k) - latest <= 0 && answers.get(k) - answers.get(1) + rtts[answers.slot(1)] <= 0) {
+                boolean worked = asTheyCome && player.hadToLoad(player.latency().ackedSequence() - k);
                 return worked ? -1L : answers.get(k) - rtts[answers.slot(k)];
             }
         }

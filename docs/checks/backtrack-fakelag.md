@@ -1165,9 +1165,11 @@ ticks it owes. So when the ticks come back after 150 ms or more, BlinkB fails if
    answer had arrived, in a later frame, with still no tick in between, the tick was held back (`RunningGame`). The burst
    must bring 80% of the ticks: a dead player or one in an unloaded chunk writes none. A 1.9+ client that skips idle ticks
    may have stood still and then frozen, so its burst must bring more ticks than were due since that frame. A 1.14+ or 1.7
-   client also handles what comes while a frame works: with a chunk, a new world or a window to work on, both answers may
-   be of one frame and prove nothing (`PlayerContext.hadToLoad`). The real 1.21.11 client failed BlinkB that way three
-   seconds after its join, on a machine with too much to do (`LiveGameTest`, 2026-12-30).
+   client also handles what comes while a frame works, so both answers may be of one frame: within 50 ms of each other,
+   for what piled up in the freeze, or at any distance with a chunk, a new world or a window to work on
+   (`PlayerContext.hadToLoad`). The real game failed BlinkB both ways on a machine with too much to do (`LiveGameTest`):
+   1.21.11 three seconds after its join (2026-12-30), and 26.4.1 after half a second without a frame, when it answered 17
+   transactions in 4 ms and the server, on the same machine, wrote the last of them in between (2026-12-31).
 3. **More ticks than a game can catch up**, "Proof of an oversized movement release" below.
 
 A second path (two transaction answers from different frames during the stall, for a Blink that lets transactions

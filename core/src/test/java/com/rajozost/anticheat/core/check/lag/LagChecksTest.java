@@ -1070,13 +1070,13 @@ class LagChecksTest {
         assertEquals(0, w.run(30_000).failures(CheckType.BLINK_B));
     }
 
-    /** A long frame of a 1.17.1 client, five times: how often it fails, with a chunk to work on in it or without. */
-    private static long busyFrames(boolean chunk) {
+    /** A frame of a 1.17.1 client that works for {@code work} ms, five times: how often it fails, with a chunk or not. */
+    private static long busyFrames(long work, boolean chunk) {
         Wire w = probed(8, 8);
         w.protocol = Protocols.V1_17_1;
         for (long t = 5_000; t < 25_000; t += 4_000) {
-            w.busyFrames.add(new long[]{t, t + 330, t + 430, t + 298});
-            w.tickBlinks.add(new long[]{t, t + 431});
+            w.busyFrames.add(new long[]{t, t + 330, t + 330 + work, t + 298});
+            w.tickBlinks.add(new long[]{t, t + 331 + work});
             if (chunk) {
                 w.chunks.add(t + 290);
             }
@@ -1088,8 +1088,17 @@ class LagChecksTest {
     void aFrameThatWorksOnAChunkIsNotBlinkB() {
         // A 1.14+ client answers what comes while it works on a frame, too: two answers a round trip apart are no proof
         // of two frames, if there was something to work on.
-        assertEquals(0, busyFrames(true));
-        assertTrue(busyFrames(false) >= 4);
+        assertEquals(0, busyFrames(100, true));
+        assertTrue(busyFrames(100, false) >= 4);
+    }
+
+    @Test
+    void aFrameThatWorksOnWhatPiledUpInAFreezeIsNotBlinkB() {
+        // The real 26.4.1 game on the server's own machine: a frame answered 17 transactions in 4 ms, and the server had
+        // the first answers and wrote the last transaction in between.
+        for (long work = 20; work < 50; work += 5) {
+            assertEquals(0, busyFrames(work, false), "work " + work);
+        }
     }
 
     @Test
