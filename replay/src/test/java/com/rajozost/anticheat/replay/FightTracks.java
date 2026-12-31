@@ -60,7 +60,7 @@ final class FightTracks {
 
     private static Meter read(String trace) {
         Meter m = new Meter();
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         String resource = HumanModelTest.resource(trace);
         try {
             CorpusTest.run("", trace, () -> CorpusTest.class.getResourceAsStream(resource), "legit", "-", () -> cfg,

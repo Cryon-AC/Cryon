@@ -87,6 +87,12 @@ in two ticks (a real one covered 97 % in its first). While 7 of the last 12 judg
 move fails. A failure weighs 2.25 against AimH's threshold (4), and every other judged move takes its decay (0.01): the
 second failure confirms. Alerts only, as AimH.
 
+A move that brings the look back to where it was before it turned away from the player is left out as well (away for at
+most 20 ticks, back to within half of the turn). Players hitflick: they turn away and back for the push of a hit, know
+the way, and make it in a tick or two, at full speed as often as not. Hands with 55 ms strokes failed 23 of 28 simulated
+fights of 200 such flicks, now 0 of 14 (2026-12-31). KnockbackDisplaceD weighs these turns
+([knockback-displace.md](knockback-displace.md)).
+
 A tick closer than 35 ms to the one before leaves the move out: below about 40 FPS a tick gets the mouse of one frame or
 of two, and a hand can seem fastest at once. A server rotation, riding, spectator or an unknown look drops the move.
 

@@ -62,10 +62,10 @@ knockbackdelay-cheat-01.actrace	cheat	KnockbackDelayB	Knockback Delay, 27 knockb
 knockbackdelay-cheat-02.actrace	cheat	KnockbackDelayB,BacktrackB	Knockback Delay, 35 knockbacks, 25 held ~500 ms (the rest fell inside a running hold); 19 ms
 knockbackdelay-cheat-03.actrace	cheat	KnockbackDelayB	Knockback Delay, 63 knockbacks, onsets of 6-45 ms, median 25; 18 ms
 noslow-bow-switch-legit.actrace	legit	-	legit bow, drawn and switched to another slot without shooting, 43 uses; NoSlowA before the fix: 22 failed ticks, all switch ticks
-hitflick-cheat-01.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	HitFlick, 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
-hitflick-cheat-02.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	HitFlick, 38 hits, 16 ms; turned yaw held 3 ticks
-hitflick-cheat-03.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC,FakeLagD	HitFlick with a blink, 65 hits, 22 ms; flick packets flushed in one burst with the attack
-hitflick-cheat-04.actrace	cheat	KnockbackDisplaceB,KnockbackDisplaceC	HitFlick turning half way round, 43 hits, 18 ms; turns on through 360 deg back to the aim
+hitflick-cheat-01.actrace	cheat	KnockbackDisplaceC,KnockbackDisplaceD	HitFlick, 39 hits, 22 ms; yaw turned ~88 deg with pitch 0 two ticks before each hit
+hitflick-cheat-02.actrace	cheat	KnockbackDisplaceC,KnockbackDisplaceD	HitFlick, 38 hits, 16 ms; turned yaw held 3 ticks
+hitflick-cheat-03.actrace	cheat	KnockbackDisplaceC,KnockbackDisplaceD,FakeLagD	HitFlick with a blink, 65 hits, 22 ms; flick packets flushed in one burst with the attack
+hitflick-cheat-04.actrace	cheat	KnockbackDisplaceC,KnockbackDisplaceD	HitFlick turning half way round, 43 hits, 18 ms; turns on through 360 deg back to the aim
 knockbackdelay-cheat-04.actrace	cheat	KnockbackDelayB,KnockbackDelayC	Knockback Delay, 46 knockbacks, 21 held 213-294 ms; 21 ms
 knockbackdelay-cheat-05.actrace	cheat	KnockbackDelayB	Knockback Delay, 35 knockbacks, 30 held 58-120 ms; 15 ms
 knockbackdelay-cheat-06.actrace	cheat	KnockbackDelayB	Knockback Delay, 34 knockbacks, 28 held 12-147 ms; 15 ms

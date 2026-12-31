@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.sim.BridgeSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
+import com.rajozost.anticheat.core.sim.HitFlickSimulation;
 import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.LootSimulation;
@@ -1160,6 +1161,23 @@ final class SimScenarios {
                 Activity.IDLE, Module.AUTOTOOL, c -> c.durationMs = 60_000));
         s.add(automation("sim-autoweapon", "cheat", "AutoToolB", "another slot in the tick of every hit", 383,
                 Activity.IDLE, Module.AUTOWEAPON, c -> c.durationMs = 60_000));
+        s.add(hitFlick("sim-legit-hitflick", "legit", "-", "200 hits flicked by hand, 70 ms a stroke", 790,
+                p -> p.flicks = 200));
+        s.add(hitFlick("sim-legit-hitflick-fast", "legit", "-", "200 hits flicked by hand, 45 ms a stroke", 791, p -> {
+            p.flicks = 200;
+            p.strokeMs = 45.0D;
+        }));
+        s.add(hitFlick("sim-legit-hitflick-18fps", "legit", "-", "200 hits flicked by hand at 18 fps", 792, p -> {
+            p.flicks = 200;
+            p.fps = 18.0D;
+        }));
+        s.add(hitFlick("sim-hitflick", "cheat", "KnockbackDisplaceD", "turned 80 degrees away for its hits, in whole mouse steps",
+                793, p -> p.module = true));
+        s.add(hitFlick("sim-hitflick-added", "cheat", "KnockbackDisplaceC,KnockbackDisplaceD", "an angle added to the yaw for its"
+                + " hits", 794, p -> {
+                    p.module = true;
+                    p.wholeSteps = false;
+                }));
         // Auras of KillAuraSimulation at their defaults, one per way to aim and to pick targets.
         s.add(aura("sim-aura-no-swing", "KillAuraA", "attacks without the arm swing", 361, p -> p.aura = KillAuraSimulation.Aura.NO_SWING));
         s.add(aura("sim-aura-post", "KillAuraA,BadPacketsK", "attacks after the flying packet", 362, p -> p.aura = KillAuraSimulation.Aura.POST));
@@ -1182,13 +1200,13 @@ final class SimScenarios {
         }));
         s.add(aura("sim-aura-gcd", "AimM", "locked onto the target in whole mouse steps", 368,
                 p -> p.aura = KillAuraSimulation.Aura.ROTATE_GCD));
-        s.add(aura("sim-aura-switch-silent", "AimH,KnockbackDisplaceB", "silent switch aura, second player behind", 369,
+        s.add(aura("sim-aura-switch-silent", "AimH", "silent switch aura, second player behind", 369,
                 p -> p.aura = KillAuraSimulation.Aura.SWITCH));
         s.add(aura("sim-aura-switch-fast", "KillAuraG", "silent switch aura, the other player at every hit", 384, p -> {
             p.aura = KillAuraSimulation.Aura.SWITCH;
             p.switchTicks = 1;
         }));
-        s.add(aura("sim-aura-switch-gcd-60", "AimH,KnockbackDisplaceB", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
+        s.add(aura("sim-aura-switch-gcd-60", "AimH", "visible switch aura in whole mouse steps, players 60 degrees apart", 370,
                 p -> {
                     p.aura = KillAuraSimulation.Aura.SWITCH;
                     p.switchVisible = true;
@@ -1778,6 +1796,19 @@ final class SimScenarios {
             p.name = name;
             tweak.accept(p);
             new KillAuraSimulation(p, seed).run(sink);
+        });
+    }
+
+    static final String[] FLICK_SCOPE = {"Aim", "KillAura", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall"};
+
+    /** A fight whose hits push the target to the side: the look turned away and back for them, by a hand or a module. */
+    private static Scenario hitFlick(String name, String label, String expected, String notes, long seed,
+                                     Consumer<HitFlickSimulation.Profile> tweak) {
+        return new Scenario(name, label, expected, "-", notes, FLICK_SCOPE, sink -> {
+            HitFlickSimulation.Profile p = new HitFlickSimulation.Profile();
+            p.hand = HumanHand.CORPUS[(int) (seed % HumanHand.CORPUS.length)];
+            tweak.accept(p);
+            new HitFlickSimulation(p, seed, sink).run();
         });
     }
 

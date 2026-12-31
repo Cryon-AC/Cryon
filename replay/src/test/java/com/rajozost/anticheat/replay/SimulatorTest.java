@@ -94,7 +94,7 @@ class SimulatorTest {
     @Test
     void simulator() throws IOException {
         long start = System.nanoTime();
-        CheckConfig defaults = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig defaults = CorpusTest.switchedOff(CheckConfig.defaults());
         List<Result> results = new ArrayList<>();
         try (BufferedReader manifest = reader(CorpusTest.class.getResourceAsStream("/corpus/corpus.tsv"))) {
             String line;
@@ -357,7 +357,7 @@ class SimulatorTest {
         BASELINE_SOURCE.getParentFile().mkdirs();
         try (PrintWriter w = new PrintWriter(BASELINE_SOURCE, "UTF-8")) {
             w.println("# Replay simulator baseline: violations per check for every corpus trace, archive trace and synthetic pattern");
-            w.println("# (CheckConfig.defaults + KnockbackDisplace; synthetic: only the families they model).");
+            w.println("# (CheckConfig.defaults; synthetic: only the families they model).");
             w.println("# Written by SimulatorTest with -Dsimulator.update=true.");
             w.println("# trace\tlabel\tcheck=violations ...");
             for (Result r : results) {

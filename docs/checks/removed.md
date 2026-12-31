@@ -18,7 +18,8 @@ config or a violation history that still names one is read without an error. How
 | BlinkA, BlinkC | long uplink stalls (log only); holds of one length over 1 s | BlinkB, D, E, F |
 | FakeLagB | own packets held and flushed every few ticks | FakeLagA, C, D; a constant short hold through its bunched clicks (AutoClickerD, I) and the late answers to knockbacks (KnockbackDelayE) |
 | LagScoreA | the lag checks added up | the lag checks themselves |
-| KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceB, C |
+| KnockbackDisplaceA | yaw flick in the hit's packet | KnockbackDisplaceC, D |
+| KnockbackDisplaceB (2026-12-31) | the yaw held away for 2-5 ticks before the hit; off by default since 2026-11-17 | KnockbackDisplaceC (the angle), D (how the flicks are made). Honest players flick by hand, and B failed them |
 | HitboxC | edge hits over time | HitboxA, B, MisplaceB (keeps its aim readings) |
 | VelocityD | the share of the knockback taken | PredictionA (the share is in its detail) |
 | SpeedB, SpeedC, StepA, StepB | strafe direction, sprint speed without sprint, step height | PredictionA |
@@ -38,7 +39,7 @@ config or a violation history that still names one is read without an error. How
 | KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | TowerA (2026-12-24) | a tower faster than a jump | PredictionA, which now moves on blocks the client has just placed (24 of 24 red team towers, at most 0.2 s later) |
 | SprintA (2026-12-24) | 1.21.2+: sprint without the forward key, or hungry | PredictionA (OmniSprint, HungrySprint in `input-rules.md`) |
-| KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I, KnockbackDisplaceB |
+| KillAuraF (2026-12-24) | a turn in one tick that ends on the centre and stays | AimH, KillAuraD, G, I |
 | CriticalsA, B (2026-12-24) | a position too close to the last, or back at ground height, next to a hit | BadPacketsL (it drops the hit now), TimerA |
 | CriticalsE (2026-12-24) | a hit after a hop no key makes | PredictionA, on the hop itself |
 | AutoPotA (2026-12-24) | a slot switch or drop after a use in one tick | PacketOrderC |
