@@ -115,8 +115,7 @@ the plain game. 26.2 presses the modifier alone. Read in 1.21.11, 26.1, 26.2, 26
 - **On a modern server** the client is then asked once for the keys of its bindings, as for ClientJ (`client.md`, "Asking for
   mods"; not with `client.mod-texts: []`). On the same key: InventoryWalkE tells staff once, and no rule judges that key.
   Not on it: InventoryWalkC judges it from then on.
-- **On a 1.8.8 server** nothing can be asked. InventoryWalkA does not judge these releases where their keys are not reported
-  (ViaVersion on the proxy).
+- Servers that cannot ask judge by the keys alone.
 - PredictionA's InventoryWalk judges no 1.9+ client.
 
 InventoryWalkE is no cheat, but the advantage is real: the player walks while it sorts its inventory. Alert only.
