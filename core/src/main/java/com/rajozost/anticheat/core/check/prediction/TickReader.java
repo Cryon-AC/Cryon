@@ -167,6 +167,7 @@ final class TickReader {
         t.noJudge = (flags & (TickQueue.EFFECT_UNSURE | TickQueue.FLY_SPEED_UNSURE)) != 0;
         t.passed = (flags & TickQueue.PASSED) != 0;
         meets(t, world, (flags & TickQueue.MET) != 0);
+        ended(t);
         velocities.receive();
         if (t.reset) {
             velocities.clear(i, answer);
@@ -231,8 +232,9 @@ final class TickReader {
         t.rockets = ring.rockets[i];
         t.sureRockets = ring.sureRockets[i];
         gear.load(t, world, ring.read, ring.flags[i], ring.draws[i]);
-        t.rain = (t.riptide > 0 || t.otherRiptide > 0) && world.rain(Double.isNaN(lastX) ? t.x : lastX,
-                Double.isNaN(lastX) ? t.y : lastY, Double.isNaN(lastX) ? t.z : lastZ);
+        // A throw needs the rain where it begins.
+        t.rain = (t.riptide > 0 || t.otherRiptide > 0) && (t.reset ? world.rain(t.resetX, t.resetY, t.resetZ)
+                : Double.isNaN(lastX) ? world.rain(t.x, t.y, t.z) : world.rain(lastX, lastY, lastZ));
         if (eyes != null) {
             eyes.tick(world, t, ring.read);
         }
@@ -317,6 +319,10 @@ final class TickReader {
                     lastX + h, lastY + PlayerPhysics.HEIGHT + (legacy ? STEP_UP : VEHICLE_CONTACT), lastZ + h);
             t.noJudge |= t.besideVehicle;
         }
+    }
+
+    /** The next tick begins where this one ended. */
+    private void ended(ClientTick t) {
         if (t.exact) {
             lastX = t.x;
             lastY = t.y;
