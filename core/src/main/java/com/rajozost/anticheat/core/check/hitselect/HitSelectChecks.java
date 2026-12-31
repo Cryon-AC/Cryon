@@ -68,6 +68,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     private final SubCheck check = sub(CheckType.HITSELECT_A);
     private final SubCheck first = sub(CheckType.HITSELECT_B);
+    private final CancelledHits cancelledHits = new CancelledHits(sub(CheckType.HITSELECT_C));
 
     // HitSelectB state.
     private boolean usingItem;
@@ -131,7 +132,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     private int bestOnTime;
 
     public HitSelectChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.HITSELECT_A, CheckType.HITSELECT_B);
+        super(config, sink, CheckType.HITSELECT_A, CheckType.HITSELECT_B, CheckType.HITSELECT_C);
         java.util.Arrays.fill(targetIds, Integer.MIN_VALUE);
     }
 
@@ -185,45 +186,55 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                 sampleOpen = false;
             }
         }
+        // An item swings too, and any attack may be the click's.
+        if (!usedItem && player.clicks().movementAttacksThisTick() == 0 && player.clickPickedProbe()) {
+            cancelledHits.swung(player, tick);
+        }
         for (int i = 0; i < attackedCount; i++) {
             int id = attacked[i];
-            int slot = slotOf(id);
-            if (slot < 0) {
-                slot = targetNext;
-                targetNext = (targetNext + 1) % TARGETS;
-                targetIds[slot] = id;
-                landedTicks[slot] = Long.MIN_VALUE / 2;
-                landedGaps[slot] = 0L;
-                landedUnsure[slot] = false;
-            }
-            long age = tick - landedTicks[slot];
-            if (age >= RESIST_TICKS) {
-                landedTicks[slot] = tick;
-                landedGaps[slot] = gapsBefore;
-                landedFloor[slot] = player.spans().skipClockFloor();
-                landedUnsure[slot] = false;
-                if (usable && clicksFreely(player) && certainlyInReach(player, id)) {
-                    sampleOpen = true;
-                    sampleTarget = id;
-                    sampleStart = tick;
-                    sampleGaps = gapsBefore;
-                    sampleFloor = landedFloor[slot];
-                }
-            } else if (landedUnsure[slot]
-                    || age + player.spans().skippedSince(gaps - landedGaps[slot], landedFloor[slot]) >= RESIST_TICKS) {
-                // It may have landed: the next sure one is 10 ticks after it.
-                landedTicks[slot] = tick;
-                landedGaps[slot] = gapsBefore;
-                landedFloor[slot] = player.spans().skipClockFloor();
-                landedUnsure[slot] = true;
-            }
+            cancelledHits.hit(player, settings(CheckType.HITSELECT_C), sink, id, tick);
+            hit(player, id, usable);
         }
         attackedCount = 0;
         knownAttacks = 0;
-        // The next tick's click is tested against the target while it could still be an early one.
-        player.probePick(sampleOpen && tick + 1 - sampleStart < RESIST_TICKS ? sampleTarget : -1);
+        // A sample's target is the player hit last, too.
+        player.probePick(cancelledHits.probe(tick));
         firstHit(player, usable, clicked);
         usedItem = false;
+    }
+
+    /** A hit on {@code id} this tick: one that surely landed, with the target in reach, opens a sample. */
+    private void hit(PlayerContext player, int id, boolean usable) {
+        int slot = slotOf(id);
+        if (slot < 0) {
+            slot = targetNext;
+            targetNext = (targetNext + 1) % TARGETS;
+            targetIds[slot] = id;
+            landedTicks[slot] = Long.MIN_VALUE / 2;
+            landedGaps[slot] = 0L;
+            landedUnsure[slot] = false;
+        }
+        long age = tick - landedTicks[slot];
+        if (age >= RESIST_TICKS) {
+            landedTicks[slot] = tick;
+            landedGaps[slot] = gapsBefore;
+            landedFloor[slot] = player.spans().skipClockFloor();
+            landedUnsure[slot] = false;
+            if (usable && clicksFreely(player) && certainlyInReach(player, id)) {
+                sampleOpen = true;
+                sampleTarget = id;
+                sampleStart = tick;
+                sampleGaps = gapsBefore;
+                sampleFloor = landedFloor[slot];
+            }
+        } else if (landedUnsure[slot]
+                || age + player.spans().skippedSince(gaps - landedGaps[slot], landedFloor[slot]) >= RESIST_TICKS) {
+            // It may have landed: the next sure one is 10 ticks after it.
+            landedTicks[slot] = tick;
+            landedGaps[slot] = gapsBefore;
+            landedFloor[slot] = player.spans().skipClockFloor();
+            landedUnsure[slot] = true;
+        }
     }
 
     private void firstHit(PlayerContext player, boolean usable, boolean clicked) {
@@ -449,6 +460,11 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     /** HitSelectB: the most evidence so far, {@link #FIRST_EVIDENCE} fails (research). */
     public double mostEvidence() {
         return mostEvidence;
+    }
+
+    /** HitSelectC: ticks that swung at a player in the crosshair and sent no hit, between two hits on it. */
+    public long cancelled() {
+        return cancelledHits.cancelled();
     }
 
     /** Landed hits judged (a click after them with the target in reach). */

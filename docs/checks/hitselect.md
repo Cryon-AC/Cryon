@@ -75,6 +75,32 @@ by how often it has waited, and the wait it is reported at; in brackets the old 
 **Known false positives (theoretical).** A hand whose clicks fall right after a hit by chance again and again, although
 its own silences seldom end that way (the 1 in 6,960 above). Alerts only (ban-vl 0).
 
+## HitSelectC: swings at a player in the crosshair without hitting it (from 2026-12-31)
+
+**The cheat.** The module takes the hits of the damage pause away but keeps their swings, so that others see an arm that
+never rests, and HitSelectA sees no silence. Auras and triggerbots that swing at nothing on purpose do the same.
+
+**The fact.** `Minecraft.clickMouse` swings and then sends `C02` on the entity the mouse-over holds, whatever its hurt time.
+A click without an attack therefore never comes while the mouse-over held a player.
+
+**The rule.** The tick has a click and no attack on anything, and every look the client may have had in it enters the box
+of the player it hit last (at most 40 ticks ago) within 3.0 (`PlayerContext.probePick`, the test HitSelectA leaves out fake
+early clicks with). It counts when the client hits that player again within 20 ticks: one who died, became a spectator or
+was removed is not hit again. All swings between two hits are one failure (weight 1, threshold 2.5, decay 0.05 per hit
+without one), so three are reported.
+
+**Not judged.** A tick with a dig, a placed block, a dropped or a used item (the rod and, from 1.9, most items swing);
+a target the server has begun to remove; adventure mode, where a click on a block in the way sends nothing; modern servers,
+which do not tell when a dig ended.
+
+**Measured (2026-12-31).** All 379 recordings: 63,983 clicks, 21,499 of them surely at the player. 43 gaps with such
+swings, all in 6 recordings with a cheat in use (30 and 4 in two auras, reported); 0 in the honest ones. Simulator: 0 in
+every legit scenario, `hitselect-swing-only` reported at 5 and 150 ms. 1.9+ (`ModernHitSelectTest`): every release reported
+at pings of 20, 90 and 210 ms, hands 0.
+
+**Known false positives (theoretical).** A plugin or proxy that swallows attack packets before Cryon sees them. Alerts only
+(ban-vl 0).
+
 ## 1.9+ clients (from 2026-12-22)
 
 The server is 1.8, so its hurt resistance and the module are the same. What differs:
