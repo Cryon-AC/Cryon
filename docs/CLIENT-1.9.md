@@ -1328,6 +1328,8 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
 - Swings: ViaVersion's `cancel-swing-in-inventory` (1.16+, on by default) drops a `C0A` while a window the server opened
   is open in its view, from the `S2D` it passed on until a close either way, so also before the client processed the
   `S2D` (`swingDroppedInWindow`, `Clicks.swingMayBeDroppedInTick`).
+- Items thrown out of a window (1.16-26.2) swing the arm on the client, once a stack and before the packet of the click
+  (`Player.drop`; `Protocols.menuDropsSwing`). ViaVersion lets those of the own inventory through.
 - Ticks: a 1.9-1.21.1 client (and 1.21.2+ without the tick end) sends nothing in an idle tick, so a span between two
   flying packets may hold several ticks, each with its own sprint/sneak update, `updateController`, pick and
   `positionReminder` step (`TickSpans`, the KillAura rule).

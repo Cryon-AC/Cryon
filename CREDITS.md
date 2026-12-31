@@ -131,6 +131,8 @@ client's screens and ticks.
 | Our check | TotemGuard source | What we took and what we changed |
 |---|---|---|
 | BadPacketsH, the drop key and another hotbar slot behind an open screen (1.21.2+) | `InventoryA` | Adapted: both rules, and its two exceptions for the slot (a screen that opened since the last tick end, a slot the server selected). Ours takes a screen for open only after a click the client made in it behind the server's last close, and needs a new proof after each failure. |
+| BadPacketsH, a glide, a horse's inventory and a right click on an entity behind an open screen | `InventoryA` | Adapted: the actions it judges that ours did not. |
+| BadPacketsH, BadPacketsK, arm swings of items thrown out of a window | `InventoryA` | Its note that menu drops swing the arm, which showed two false flags of ours. We leave out the swings that a window click follows at once. |
 | PacketOrderD, the own inventory behind a close (1.21.2+) | `InventoryC` | Adapted: a click in the own inventory after a close, and a second close of it, in one tick. |
 
 ### Other public sources

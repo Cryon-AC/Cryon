@@ -330,10 +330,16 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
                 return "swung its arm";
             case PlayerContext.WORLD_DIG:
                 return "started digging";
+            case PlayerContext.WORLD_INTERACT:
+                return "right-clicked an entity";
             case PlayerContext.WORLD_DROP:
                 return "dropped an item with the drop key";
             case PlayerContext.WORLD_SLOT:
                 return "took another hotbar slot";
+            case PlayerContext.WORLD_GLIDE:
+                return "started to glide";
+            case PlayerContext.WORLD_HORSE:
+                return "asked for its horse's inventory";
             default:
                 return "clicked a block or item";
         }

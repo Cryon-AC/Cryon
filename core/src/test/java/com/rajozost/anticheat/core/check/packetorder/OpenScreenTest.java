@@ -50,6 +50,7 @@ class OpenScreenTest {
             ctx.addListeners(order);
             ctx.addListeners(bad);
             ctx.clientVersion(0, protocol);
+            ctx.serverVersion(0, 774);
             ctx.clientTickEnd(0);
             ctx.clientInput(0, InputKeys.STATE);
             ctx.serverJoinGame(0, 1);
@@ -110,6 +111,17 @@ class OpenScreenTest {
 
         void drop() {
             ctx.clientDigging(now, ConnectionEvents.DIG_DROP_ITEM);
+        }
+
+        /** A glide, the key of a horse's inventory or a right click on an entity. */
+        void world(int kind) {
+            if (kind == 0) {
+                ctx.clientEntityAction(now, ConnectionEvents.ACTION_START_GLIDING);
+            } else if (kind == 1) {
+                ctx.clientEntityAction(now, ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY);
+            } else {
+                ctx.clientInteractEntity(now, 7, false, 0.0F, 0.0F, 0.0F);
+            }
         }
 
         /** {@code keys}: what {@code handleKeybinds} does without a screen. */
@@ -184,6 +196,9 @@ class OpenScreenTest {
                             if (c.screen == NONE && r.nextInt(6) == 0) {
                                 c.drop();
                             }
+                            if (c.screen == NONE && r.nextInt(6) == 0) {
+                                c.world(r.nextInt(3));
+                            }
                         });
                 slots += c.carried != before && c.ctx.window().certainlyOpen() ? 1 : 0;
             }
@@ -202,6 +217,18 @@ class OpenScreenTest {
         c.drop();
         c.next();
         assertEquals(1, c.h(), "the window has to be proven again");
+    }
+
+    /** An elytra put on behind the screen and opened at once, a horse's inventory, a right click on an entity. */
+    @Test
+    void nothingElseReachesTheWorldBehindAScreen() {
+        for (int kind = 0; kind < 3; kind++) {
+            Client c = new Client(774, 1);
+            c.inventory();
+            c.world(kind);
+            c.next();
+            assertEquals(1, c.h(), kind + " " + c.raised);
+        }
     }
 
     /** A module that takes a totem out of the hotbar while the player looks at its inventory. */

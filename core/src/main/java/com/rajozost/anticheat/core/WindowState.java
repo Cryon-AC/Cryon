@@ -40,6 +40,9 @@ public final class WindowState {
     /** World actions that arrived this tick while the window was certainly open. */
     private int worldActionsThisTick;
     private int worldAction;
+    /** The two above before the last arm swing. */
+    private int actionsBeforeSwing;
+    private int actionBeforeSwing;
     /** Window proofs (C16, clicks) that arrived this tick. */
     private int proofsThisTick;
     /** Window proofs so far, and through which of them the client closed the screen again without a packet. */
@@ -174,6 +177,17 @@ public final class WindowState {
             worldActionsThisTick++;
             worldAction = kind;
         }
+    }
+
+    void beforeSwing() {
+        actionsBeforeSwing = worldActionsThisTick;
+        actionBeforeSwing = worldAction;
+    }
+
+    /** The last swings were those of items thrown out of the window. */
+    void dropSwings() {
+        worldActionsThisTick = actionsBeforeSwing;
+        worldAction = actionBeforeSwing;
     }
 
     /**
