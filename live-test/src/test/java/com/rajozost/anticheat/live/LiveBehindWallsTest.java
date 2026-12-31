@@ -77,6 +77,12 @@ class LiveBehindWallsTest {
             await("in the open", () -> viewer.sees(target), viewer);
             assertEquals(spawns + 1, viewer.spawns);
 
+            // Players who are online over a /reload are not judged until they join again.
+            server.command("tp " + TARGET + " 300.5 4 300.5");
+            await("back in the room", () -> !viewer.has(), viewer);
+            server.command("reload");
+            await("a stopping plugin sends everybody", () -> viewer.sees(target), viewer);
+
             target.disconnect();
             await("it leaves", () -> !viewer.has(), viewer);
             viewer.disconnect();

@@ -253,7 +253,8 @@ final class SightService {
         ViewerSight sight = session.sight;
         User user = session.user();
         onLoop(session, () -> {
-            if (session.context().entities().get(id) != null) {
+            // After a /reload the client has players the core was never told of.
+            if (session.context().entities().get(id) != null || session.startedLate()) {
                 // As if the server had taken it away: the core and the rest of the shield follow the packet.
                 user.sendPacket(new WrapperPlayServerDestroyEntities(id));
             }
