@@ -79,8 +79,18 @@ clicks until the client answers it (`Container.getCanCraft`). A client that send
 clicks that move something else gets one such click per round trip; answering before the refusal is BadPacketsQ.
 Item ids only: stacks of one id with another damage value (potions) count as one item.
 
-**Old traces** (no item record, before 2026-11-23) keep the old excuse: two shift-clicks on one slot within 6 ticks
-excuse the next burst whole. `margin` adds slots to the 4.
+**Only after a double-click (2026-12-31).** The excuse needs what vanilla needs: the last two shift-clicks before the burst
+on one slot, or a click other than a shift-click since the client closed its last window, which may have left a stack on
+the cursor (`StackRelease`). Before, any burst of one item was a release, so a refill of potions in one tick never failed.
+
+**Frames that hang, and drags (2026-12-31).** A frame that hung reads all its presses in one tick: each 50 ms the tick came
+late add a slot to the 4 (10 at most). Where the tick before or after took slots too, 8 are needed: a mod that takes each
+slot the mouse passes (Mouse Tweaks) spreads a row over ticks. So 4 to 7 slots are judged one tick later. In the
+simulator hands with frames that hang were confirmed before (3 of 24 players at 12 bits a second, 100 chests); now none.
+Drags of 40 slots a second: 11 of 16 confirmed before, now none; of 70, 2 of 16.
+
+**Old traces** (no item record, before 2026-11-23): a double-click excuses the next burst whole. `margin` adds slots to the
+4.
 
 **Buffer.** A failure weighs 2, threshold 3.5: the second burst is confirmed.
 
@@ -125,15 +135,20 @@ and the hands measured so far move at a median of 6-10 bits a second (`docs/rese
 without the click).
 
 **Rule.** Code: `SlotPace` (RefillC uses it for the own inventory). Only shift-clicks from one slot of a chest to another, less than a second apart, in client
-ticks (or by the clock, when a frame that hung brought the ticks late). One pool of evidence (`Evidence`) with two kinds;
-the stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
+ticks (or by the clock, when a frame that hung brought the ticks late). One pool of evidence (`Evidence`) with four kinds;
+the strongest counts, less ln 4. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
 
 - **Speed:** slots more than 4.3 apart, where the mouse turns back at the slot it leaves (a sweep along a row does not
   stop there). At 12 bits a second and more +0.81, slower -1.79 (0.90 against a hand's 0.40).
 - **Rhythm:** a far way and the near one before or after it, at least one bit apart. The far one at most a tick longer
   and at 10.5 bits a second or more: +0.75; more than a tick longer: -2.4 (0.95 against 0.45). As even but slower says
   nothing: a hand with time to spare can keep a beat.
-- **A sweep speaks for a hand:** a click on an empty slot, or two slots in one tick, takes 3.9 off both. Quick clicks
+- **Twice a hand's speed (2026-12-31):** a way counted for speed at 24 bits a second and more +2.3, slower -0.64 (0.50
+  against a hand's 0.05).
+- **Two in one tick (2026-12-31):** slots more than 6.5 apart, both clicked in one tick, by any click but a drag or a
+  double-click's collect: +3.9. Not after a frame that hung (85 ms without a tick), nor where the release of a
+  double-click may be. The click needs no stack, so 1.17+ clients and number keys are judged by it too.
+- **A sweep speaks for a hand:** a click on an empty slot, or two slots in one tick, takes 3.9 off the first three (only the empty slot off the last). Quick clicks
   while the mouse sweeps over the chest, and mods that take each slot it passes (Mouse Tweaks), go any way at any speed.
 - **Double-click release:** the first way between two stacks of one item is left out.
 
@@ -141,7 +156,12 @@ The size of the chest comes with the `S2D` (`serverChestSlots`, trace record 108
 `minecraft:container` with 9 slots a row. Other windows and the player's own slots are not judged. Alerts and
 `violations.log` only.
 
-**Results** (`LootSimulation`; hands: 100 players of 150 chests for each setting, sweeps: 30, stealers: 24). Chests until
+Since 2026-12-31 a stealer with 50-100 ms between slots is confirmed after 7 chests in order (10 before) and 5 in any
+order (15 before), one with 0-50 ms after 17 and 15. A clicker with 10 clicks a second whose mouse sweeps at 55 slots a
+second: 1 of 16 players confirmed in 100 chests; at 40 none. Hands at 8, 10 and 12 bits a second in
+four orders, with and without frames that hang, chests and refills (21,600 players of 100): 0 flags of A, B or D and RefillA-C.
+
+**Results** (2026-12-28, `LootSimulation`; hands: 100 players of 150 chests for each setting, sweeps: 30, stealers: 24). Chests until
 the confirmed flag, median:
 
 | Delay | 5-14 items, in order | 5-14 items, any order | 5-14 items, closest next | 20-27 items, in order | 20-27 items, any order |
@@ -184,9 +204,8 @@ two hands 0 flags of any rule in 264 slots; the instant stealer 12 A and 12 B, t
 ## False positives and traces
 
 **Fixed 2026-12-21:** ChestStealerB (and C) on the vanilla shift double-click with a stack on the cursor (see B).
-**Known risk:** ChestStealerC on 16+ cps sweeps over a full chest (log only). ChestStealerB on a client frame hitch:
-the presses of a frozen frame all arrive in one tick, so 4+ presses on different slots during a freeze of 200 ms or
-more fail (unchanged, no trace yet). None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is unit tested
+**Known risk:** ChestStealerC on 16+ cps sweeps over a full chest (log only). A drag with Mouse
+Tweaks at 70 slots a second can fail ChestStealerB. None of the 257 traces has a chest opened (no `S2D`), so ChestStealerA is unit tested
 (`ChestStealerChecksTest`: reactions 3-6 ticks, double-click burst, butterfly) and simulated: `sim-legit-chest` (first
 click 250-600 ms after the window, then 120-350 ms apart; 40 and 150 ms) is clean, also over 18 more runs at
 20-300 ms and 30-144 fps; `sim-cheststealer` (LiquidBounce defaults) fails A in every window, `sim-cheststealer-instant`

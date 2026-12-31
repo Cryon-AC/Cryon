@@ -39,6 +39,7 @@ public final class RefillPaceChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
+        pace.close();
         nextWindow();
     }
 
@@ -49,6 +50,9 @@ public final class RefillPaceChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
+        if (!fromServer) {
+            pace.close();
+        }
         nextWindow();
     }
 

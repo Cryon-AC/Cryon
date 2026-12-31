@@ -564,6 +564,8 @@ public final class AutomationSimulation {
     /** SORT_INVENTORY: this visit's clicks are shift-clicks; whether a stack is on the cursor. */
     private boolean shiftHeld;
     private boolean carrying;
+    /** SORT_INVENTORY: the slot of a double click's first press, or -1. */
+    private int pressedSlot = -1;
     /** The module's switch (Fly). */
     private boolean moduleOn;
     private boolean cast;
@@ -2353,10 +2355,20 @@ public final class AutomationSimulation {
             nextActionTick = tick + ticks(4_000, 9_000);
             return;
         }
-        if (shiftHeld) {
-            for (int i = hand.nextInt(4) == 0 ? 2 + hand.nextInt(3) : 1; i > 0; i--) {
+        if (pressedSlot >= 0) {
+            // The second press on the slot, and the release that moves the others.
+            out(t, UP_RAW_CLICK, clickAction++, pressedSlot, 1);
+            pressedSlot = -1;
+            for (int i = 1 + hand.nextInt(5); i > 0; i--) {
                 clickMode(t, 1);
             }
+        } else if (shiftHeld && hand.nextInt(4) == 0) {
+            pressedSlot = 9 + hand.nextInt(36);
+            out(t, UP_RAW_CLICK, clickAction++, pressedSlot, 1);
+            stepTick = tick + ticks(100, 200);
+            return;
+        } else if (shiftHeld) {
+            clickMode(t, 1);
         } else {
             for (int i = hand.nextInt(8) == 0 ? 2 : 1; i > 0; i--) {
                 clickMode(t, 0);

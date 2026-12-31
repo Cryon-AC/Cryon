@@ -6,17 +6,19 @@ import com.rajozost.anticheat.core.version.TickGrid;
 /**
  * The way from slot to slot of a chest (ChestStealerD) or the own inventory (RefillC). A hand needs longer the farther the next slot is (Fitts' law:
  * {@code log2(distance / width + 1)} bits, at some bits a second); a stealer waits as long for the far corner as for the
- * slot beside. One {@link Evidence} of two kinds, both of shift-clicks on one slot after another:
+ * slot beside. One {@link Evidence} of four kinds, all but the last of shift-clicks on one slot after another:
  *
  * <ul>
  *   <li><b>Speed</b>: slots over {@value #FAR} apart at {@value #FAST_BITS} bits a second and more, the click included.
  *       Only where the mouse turns back at the slot it leaves: a sweep along a row does not stop there.</li>
  *   <li><b>Rhythm</b>: a far slot as soon as the near one before or after it, within a tick, at {@value #BRISK_BITS} bits
  *       a second and more. Slower than that a hand has time to spare and may keep a beat.</li>
+ *   <li><b>Jump</b>: a way counted for speed at {@value #JUMP_BITS} bits a second and more.</li>
+ *   <li><b>At once</b>: two slots over {@value #ACROSS} apart in one tick, by any click.</li>
  * </ul>
  *
  * <p>Clicks on empty slots and several slots in one tick speak for a hand ({@link #SWEEP}). On a 1.8 server
- * clients from 1.17 on do not say what they clicked on and are not judged.
+ * clients from 1.17 on do not say what they clicked on and are only judged by two slots at once.
  *
  * <p>Network thread only, no allocation unless it reports. See {@code docs/checks/cheststealer.md}.
  */
@@ -24,8 +26,12 @@ public final class SlotPace implements TickGrid.Ticks {
 
     private static final int COLUMNS = 9;
     private static final int MODE_SHIFT = 1;
+    private static final int MODE_CLONE = 3;
+    private static final int MODE_DROP = 4;
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
+    private static final int JUMP = 2;
+    private static final int AT_ONCE = 3;
     private static final long TICK_NANOS = 50_000_000L;
     private static final double TICKS_A_SECOND = 20.0D;
 
@@ -35,6 +41,18 @@ public final class SlotPace implements TickGrid.Ticks {
     /** Share of far slots reached that fast: more than any hand's, and a stealer's. */
     private static final double HAND_FAST = 0.40D;
     private static final double MODULE_FAST = 0.90D;
+    /** Twice as fast as the fastest hand, and what share of far slots a hand and a quick module reach so. */
+    private static final double JUMP_BITS = 24.0D;
+    private static final double HAND_JUMPS = 0.05D;
+    private static final double MODULE_JUMPS = 0.50D;
+    private static final double JUMPED = Math.log(MODULE_JUMPS / HAND_JUMPS);
+    private static final double NOT_JUMPED = Math.log((1D - MODULE_JUMPS) / (1D - HAND_JUMPS));
+    /** Slots apart no mouse crosses between two clicks in one tick, not even in a flick over the window. */
+    private static final double ACROSS = 6.5D;
+    /** Two of those in one tick: a hand's own share of that is 0, a frame that hung unseen may show it. */
+    private static final double TWO_AT_ONCE = Math.log(0.50D / 0.01D);
+    /** A frame that hung longer than this before a click may have read two presses at once. */
+    private static final long HUNG_NANOS = 85_000_000L;
     private static final double FAST = Math.log(MODULE_FAST / HAND_FAST);
     private static final double SLOW = Math.log((1D - MODULE_FAST) / (1D - HAND_FAST));
 
@@ -64,10 +82,16 @@ public final class SlotPace implements TickGrid.Ticks {
         }
     }
 
+    private static final double ACROSS_BITS = Math.log(ACROSS + 1D) / Math.log(2D);
     private static final double FAR_BITS = Math.log(FAR + 1D) / Math.log(2D);
 
     private final TickGrid grid = new TickGrid(this);
-    private final Evidence evidence = new Evidence(2);
+    private final Evidence evidence = new Evidence(4);
+
+    private final StackRelease release = new StackRelease();
+    /** The slot any click was on last (-1: none), and its tick. */
+    private int hand = -1;
+    private long handTick;
 
     /** The window judged, its first slot and how many; -1 for none. */
     private int window = -1;
@@ -88,6 +112,8 @@ public final class SlotPace implements TickGrid.Ticks {
     private long judged;
     private int fast;
     private int fastOf;
+    private int jumps;
+    private int atOnce;
     private int same;
     private int sameOf;
 
@@ -97,11 +123,14 @@ public final class SlotPace implements TickGrid.Ticks {
         firstSlot = first;
         slots = count;
         slot = -1;
+        hand = -1;
     }
 
     public void close() {
         window = -1;
         slot = -1;
+        hand = -1;
+        release.close();
     }
 
     /** @return {@link Evidence#settle()} */
@@ -110,16 +139,22 @@ public final class SlotPace implements TickGrid.Ticks {
             return 0;
         }
         grid.arrive(player, nanos);
+        release.click(windowSlot, mode);
         int clicked = windowSlot - firstSlot;
+        jump(clicked >= 0 && clicked < slots && mode <= MODE_DROP && mode != MODE_CLONE ? clicked : -1, mode, nanos);
         if (mode != MODE_SHIFT || clicked < 0 || clicked >= slots || stack == PlayerContext.NO_ITEM) {
             slot = -1;
-            return 0;
+            return evidence.settle();
         }
         long tick = grid.open();
         if (stack < 0 || slot >= 0 && clicked != slot && tick == clickTick) {
             slot = -1;
             evidence.add(SPEED, SWEEP);
             evidence.add(RHYTHM, SWEEP);
+            evidence.add(JUMP, SWEEP);
+            if (stack < 0) {
+                evidence.add(AT_ONCE, SWEEP);
+            }
             return evidence.settle();
         }
         int result = 0;
@@ -138,14 +173,38 @@ public final class SlotPace implements TickGrid.Ticks {
         return result;
     }
 
+    /**
+     * Two far slots in one tick, by any click: no mouse does that, unless a frame hung before it or a shift double-click's
+     * release took them.
+     */
+    private void jump(int to, int mode, long nanos) {
+        long tick = grid.open();
+        long last = grid.last();
+        if (hand >= 0 && to >= 0 && tick == handTick && !(mode == MODE_SHIFT && release.possible())
+                && bits(to % COLUMNS - hand % COLUMNS, to / COLUMNS - hand / COLUMNS) >= ACROSS_BITS
+                && last > 0L && grid.single(last) && nanos - grid.arrived(last) <= HUNG_NANOS) {
+            evidence.add(AT_ONCE, TWO_AT_ONCE);
+            atOnce++;
+        }
+        hand = to;
+        handTick = tick;
+    }
+
+    private void jumped(boolean yes) {
+        jumps += yes ? 1 : 0;
+        if (!evidence.add(JUMP, yes ? JUMPED : NOT_JUMPED)) {
+            jumps = 0;
+        }
+    }
+
     /** The mouse went from {@link #slot} to {@code to} in {@code took} ticks. */
     private int way(int to, int stack, int took) {
         int x = to % COLUMNS - slot % COLUMNS;
         int y = to / COLUMNS - slot / COLUMNS;
         // The release of a shift double-click takes every other stack of the item at once: one way no mouse went.
-        boolean release = !sameItem && stack == item;
+        boolean released = !sameItem && stack == item;
         sameItem = stack == item;
-        if (took > LONGEST || release) {
+        if (took > LONGEST || released) {
             ticks = 0;
             return 0;
         }
@@ -153,7 +212,9 @@ public final class SlotPace implements TickGrid.Ticks {
         if (ticks > 0) {
             judged++;
             if (bits >= FAR_BITS && x * columns + y * rows <= 0) {
-                speed(bits / took * TICKS_A_SECOND >= FAST_BITS);
+                double speed = bits / took * TICKS_A_SECOND;
+                speed(speed >= FAST_BITS);
+                jumped(speed >= JUMP_BITS);
             }
             double before = bits(columns, rows);
             if (bits - before >= HARDER) {
@@ -206,6 +267,7 @@ public final class SlotPace implements TickGrid.Ticks {
 
     @Override
     public void onTickClosed(PlayerContext player, boolean idle) {
+        release.endTick();
         if (slot >= 0 && !grid.single(grid.last())) {
             slot = -1;
         }
@@ -215,6 +277,12 @@ public final class SlotPace implements TickGrid.Ticks {
 
     /** {@code where}: whose slots. */
     public String detail(String where) {
+        if (evidence.strongest() == AT_ONCE) {
+            return String.format("clicked two far slots of %s in one tick, %d times", where, atOnce);
+        }
+        if (evidence.strongest() == JUMP) {
+            return String.format("jumped to %d far slots of %s twice as fast as a hand", jumps, where);
+        }
         return evidence.strongest() == SPEED
                 ? String.format("reached %d of %d far slots of %s faster than a hand", fast, fastOf, where)
                 : String.format("reached %d of %d far slots of %s as fast as the one beside", same, sameOf,

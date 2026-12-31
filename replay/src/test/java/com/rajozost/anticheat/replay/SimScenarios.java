@@ -1099,6 +1099,17 @@ final class SimScenarios {
                 + " second), row by row", 750, c -> c.bitsPerSecond = 10));
         s.add(refill("sim-refill-slow", "cheat", "RefillC", "Refill that opens the inventory, starts like a hand and takes a"
                 + " potion every 150-200 ms, in order", 751, c -> c.style = LootSimulation.Style.STEALER));
+        s.add(refill("sim-refill-instant", "cheat", "ChestStealerB,RefillC", "Refill without delay: every potion in one tick",
+                753, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.minDelayMs = 0;
+                    c.maxDelayMs = 0;
+                }));
+        s.add(refill("sim-legit-refill-frames-hang", "legit", "-", "refills by hand (12 bits a second), one frame in ten hangs"
+                + " 100-400 ms", 754, c -> {
+                    c.bitsPerSecond = 12;
+                    c.hangs = 0.1;
+                }));
         s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
                 c -> {
                     c.downMs = 80;
@@ -1820,7 +1831,7 @@ final class SimScenarios {
 
     private static Scenario refill(String name, String label, String expected, String notes, long seed,
                                    Consumer<LootSimulation.Config> tweak) {
-        return new Scenario(name, label, expected, "-", notes, new String[]{"Refill"}, sink -> {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"Refill", "ChestStealer"}, sink -> {
             LootSimulation.Config c = new LootSimulation.Config();
             c.seed = seed;
             c.refill = true;

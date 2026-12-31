@@ -127,6 +127,7 @@ class ChestStealerVersionTest {
             shift(slot);
         }
         tick();
+        tick();
         assertEquals(1, failures(CheckType.CHESTSTEALER_B));
     }
 
