@@ -648,7 +648,7 @@ potion every now and then. No rule may flag anything. The same is played on Pape
 
 ```
 ./gradlew :live-test:gameTest -Doracle.java21=<java 21> [-Doracle.java25=<java 25>] -Dlive.modernJava=<java 21 or 25> [-Dgame.minutes=5] [-Dgame.seed=1]
-    [-Dlive.server=1.8.8] [-Dlive.client=1.21.4] [-Dgame.floor=ice|soul_sand] [-Dplayer.only[.GameFar]=USE] [-Dplayer.slot=3]
+    [-Dlive.server=1.8.8] [-Dlive.client=1.21.4] [-Dgame.floor=ice|soul_sand|water] [-Dplayer.only[.GameFar]=USE] [-Dplayer.slot=3]
     [-Dplayer.kit[.GameFar]=new|old]
 ```
 

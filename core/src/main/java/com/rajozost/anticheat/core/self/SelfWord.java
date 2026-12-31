@@ -48,7 +48,8 @@ public final class SelfWord {
     /** What the client had answered at the last {@link #tick}. */
     private long before = Long.MIN_VALUE;
 
-    void onFlags(int flags, long seqBefore) {
+    /** {@link ConnectionEvents#serverSelfFlags}, written after the own transaction {@code seqBefore}. */
+    public void onFlags(int flags, long seqBefore) {
         add(FLAGS | ((flags & SPRINT_FLAG) != 0 ? SPRINTS : 0)
                 | ((flags & ConnectionEvents.FLAG_SWIMMING) != 0 ? SWIMS : 0)
                 | ((flags & ConnectionEvents.FLAG_GLIDING) != 0 ? GLIDES : 0), seqBefore);

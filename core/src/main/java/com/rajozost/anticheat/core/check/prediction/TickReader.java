@@ -219,6 +219,7 @@ final class TickReader {
     private void modern(ClientTick t, PredictionWorld world, int i, long acked) {
         if (ring.own == null) {
             t.own = OwnTraits.PLAIN;
+            t.word = ring.word == null ? 0L : ring.word[i];
             return;
         }
         t.resetMotionX = ring.resetMotion[3 * i];

@@ -136,7 +136,7 @@ final class TickQueue {
     double[] resetMotion;
     /** How far others may have pushed the client before each tick, {@link Pushers}' four; null as {@link #own}. */
     double[] push;
-    /** {@link ClientTick#word} of each queued tick; null as {@link #own}. */
+    /** {@link ClientTick#word} of each queued tick; null until a server has said one. */
     long[] word;
     /** The client began to use an item in the tick, or let go of one it had drawn, which throws it with Riptide; null as {@link #own}. */
     int[] draws;
