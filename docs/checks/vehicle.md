@@ -53,7 +53,7 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
   On 2026-12-31 no rule failed once in the 1,484,620 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other
   releases.
 - The same with a cheat (`RideCheats`): hover, sink slowly, fly up, climb walls, a boat 2 % faster, a mount 5 % faster, a jump
-  5 % higher, dashes without a rest, ignored corrections. Each has to be caught on every release.
+  5 % higher, a full jump at a tap (HorseJumpA, [horsejump.md](horsejump.md)), dashes without a rest, ignored corrections. Each has to be caught on every release.
 - `VehicleChecksTest`, `MountsTest`, `ModernVehicleTest` (the bridge's packets).
 
 Requires more testing with real players.

@@ -25,6 +25,7 @@ enum RideCheats {
             (ride, t) -> ride.speed(1.05D)),
     FAST_SWIMMER("swims a twentieth faster", "pool", EnumSet.of(Ride.Mount.NAUTILUS), (ride, t) -> ride.speed(1.05D)),
     JUMP("jumps a twentieth higher", "stone", Lists.JUMPING, (ride, t) -> ride.jump(1.05D)),
+    FULL_JUMP("jumps as high at a tap as at a full press", "stone", EnumSet.of(Ride.Mount.HORSE), (ride, t) -> ride.charge()),
     DASHES("does not rest between two dashes", "stone", Lists.DASHING,
             (ride, t) -> Reach.field(ride.vehicle.getClass(), "dashCooldown").set(ride.vehicle, 0)),
     STAY("does not go back where the server puts it", "stone", EnumSet.allOf(Ride.Mount.class), (ride, t) -> { });

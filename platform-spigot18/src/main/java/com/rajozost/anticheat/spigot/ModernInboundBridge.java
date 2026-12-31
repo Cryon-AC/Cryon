@@ -28,6 +28,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPluginMessage;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerInput;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
@@ -182,6 +183,8 @@ final class ModernInboundBridge implements PacketListener {
             entityAction(sink, new WrapperPlayClientEntityAction(event), now);
         } else if (type == PacketType.Play.Client.PLAYER_INPUT) {
             input(session, new WrapperPlayClientPlayerInput(event), now);
+        } else if (type == PacketType.Play.Client.STEER_VEHICLE) {
+            Vehicles.keys(sink, new WrapperPlayClientSteerVehicle(event), now);
         } else if (type == PacketType.Play.Client.HELD_ITEM_CHANGE) {
             heldSlot(session, new WrapperPlayClientHeldItemChange(event).getSlot(), event.getPlayer(), now);
         } else if (type == PacketType.Play.Client.SPECTATE || type == PacketType.Play.Client.SPECTATE_ENTITY) {
