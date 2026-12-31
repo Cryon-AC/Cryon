@@ -156,8 +156,8 @@ Chinese one has none of the default list's for 1.19.4+). Forks that took a forbi
 `LiveGameTest` plays the real game with and without such a text: one is told by ClientJ, the other is not, and neither
 shows the window in any frame.
 
-Played with the real game: 1.21.11 and 26.4.1 on their own servers, and 1.21.11 on 26.4.1. Other releases require more
-testing.
+Played with the real game: 1.20.1, 1.20.6, 1.21.4, 1.21.8, 1.21.11 and 26.4.1 on their own servers, 1.20.1 and 26.4.1 on
+1.21.11, and 1.21.11 on 26.4.1. Other releases require more testing.
 
 ## The Forge mod list
 The server never starts the Forge handshake, so the Forge client runs in vanilla mode. After the client's first tick
