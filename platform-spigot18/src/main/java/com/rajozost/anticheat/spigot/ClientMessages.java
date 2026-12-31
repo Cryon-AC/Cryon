@@ -17,10 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
 /**
- * What a client says about itself: its brand, its plugin channels and its settings, for {@link ClientChecks}. A 1.8
- * client with Forge starts before it has joined, a 1.20.2+ one says it all then (its configuration phase). A session
- * gets that with its first packet; it is kept until the client leaves, because a modern server can configure a client
- * again and then begins a new session, to which the client says nothing. Network threads.
+ * What a client says about itself: its brand, its plugin channels, its settings and its answers to {@link ModProbe}, for
+ * {@link ClientChecks}. A 1.8 client with Forge starts before it has joined, a 1.20.2+ one says it all then (its
+ * configuration phase). A session gets that with its first packet; it is kept until the client leaves, because a modern
+ * server can configure a client again and then begins a new session, to which the client says nothing. Network threads.
  */
 final class ClientMessages {
 
@@ -55,6 +55,9 @@ final class ClientMessages {
             said = settings(new WrapperPlayClientSettings(event));
         } else if (type == PacketType.Configuration.Client.CLIENT_SETTINGS) {
             said = settings(new WrapperConfigClientSettings(event));
+        } else if (type == PacketType.Play.Client.NAME_ITEM && session != null) {
+            ModProbe.named(event, session);
+            return true;
         } else {
             return false;
         }

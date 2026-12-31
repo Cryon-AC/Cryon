@@ -224,8 +224,6 @@ final class ModernInboundBridge implements PacketListener {
             keepAlive(event, session, now);
         } else if (type == PacketType.Play.Client.VEHICLE_MOVE) {
             session.vehicles.moved(new WrapperPlayClientVehicleMove(event), session.context(), session.sink(), now);
-        } else if (type == PacketType.Play.Client.NAME_ITEM) {
-            ModProbe.named(event, session);
         } else {
             messages.read(event, type, session);
         }

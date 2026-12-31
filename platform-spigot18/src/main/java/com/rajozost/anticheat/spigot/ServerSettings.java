@@ -112,19 +112,7 @@ public final class ServerSettings {
         velocityProbeIntervalSeconds = Math.max(10L, values.getLong("velocity-probe.interval-seconds", 60L));
         // Below 0.1 blocks/tick it is lost in a step; above 0.42 it would be a full jump.
         velocityProbeVertical = Math.max(0.1D, Math.min(0.42D, values.getDouble("velocity-probe.vertical", 0.15D)));
-        clientRules = new ClientRules(
-                values.isList("client.forbidden-brands") ? values.getStringList("client.forbidden-brands")
-                        : ClientRules.DEFAULT_BRANDS,
-                values.isList("client.forbidden-mods") ? values.getStringList("client.forbidden-mods")
-                        : ClientRules.DEFAULT_MODS,
-                values.isList("client.forbidden-channels") ? values.getStringList("client.forbidden-channels")
-                        : ClientRules.DEFAULT_CHANNELS,
-                values.getBoolean("client.forge-mod-list", true),
-                values.isList("client.brand-channels") ? values.getStringList("client.brand-channels")
-                        : ClientRules.DEFAULT_BRAND_CHANNELS,
-                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD),
-                values.isList("client.mod-texts") ? values.getStringList("client.mod-texts")
-                        : ClientRules.DEFAULT_MOD_TEXTS);
+        clientRules = readClientRules(values);
         silentClientRules = clientRules.withoutQuestions();
         replaySettings = ReplaySettings.read(values);
         recordingSettings = RecordingSettings.read(values);
@@ -158,6 +146,21 @@ public final class ServerSettings {
         }
         shield = nextShield;
         watchOnly = watch;
+    }
+
+    private static ClientRules readClientRules(FileConfiguration values) {
+        return new ClientRules(
+                list(values, "client.forbidden-brands", ClientRules.DEFAULT_BRANDS),
+                list(values, "client.forbidden-mods", ClientRules.DEFAULT_MODS),
+                list(values, "client.forbidden-channels", ClientRules.DEFAULT_CHANNELS),
+                values.getBoolean("client.forge-mod-list", true),
+                list(values, "client.brand-channels", ClientRules.DEFAULT_BRAND_CHANNELS),
+                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD),
+                list(values, "client.mod-texts", ClientRules.DEFAULT_MOD_TEXTS));
+    }
+
+    private static List<String> list(FileConfiguration values, String key, List<String> fallback) {
+        return values.isList(key) ? values.getStringList(key) : fallback;
     }
 
     /** Anything but on or off (a typo) counts as on: the owner meant to change something, and on harms nobody. */
