@@ -273,7 +273,7 @@ class HumanModelTest {
     static Recorded record(String trace) throws IOException {
         String resource = resource(trace);
         Recorded rec = new Recorded(trace);
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         CorpusTest.run("", trace, () -> CorpusTest.class.getResourceAsStream(resource), "legit", "-", () -> cfg,
                 new CorpusTest.Probe() {
                     @Override

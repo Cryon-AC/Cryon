@@ -146,15 +146,12 @@ class CorpusTest {
 
     @TestFactory
     List<DynamicTest> corpus() throws IOException {
-        CheckConfig defaults = withDisplace(CheckConfig.defaults());
+        CheckConfig defaults = switchedOff(CheckConfig.defaults());
         return corpus("", () -> defaults);
     }
 
-    /** KnockbackDisplaceB is off by default (until it works live) but still measured on the corpus. */
-    static CheckConfig withDisplace(CheckConfig c) {
-        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C}) {
-            c = c.with(t, c.get(t).withEnabled(true));
-        }
+    /** Without the checks {@code -Dchecks.off} names: what the others see alone. */
+    static CheckConfig switchedOff(CheckConfig c) {
         for (String id : System.getProperty("checks.off", "").split(",")) {
             if (!id.isEmpty()) {
                 CheckType t = CheckType.byId(id);
@@ -167,7 +164,7 @@ class CorpusTest {
     /** The same corpus under the ClaudeConfig preset: still 0 legit failures, every cheat still raised. */
     @TestFactory
     List<DynamicTest> corpusClaudeConfig() throws IOException {
-        CheckConfig claude = withDisplace(ClaudeConfig.checks());
+        CheckConfig claude = switchedOff(ClaudeConfig.checks());
         return corpus("ClaudeConfig ", () -> claude);
     }
 

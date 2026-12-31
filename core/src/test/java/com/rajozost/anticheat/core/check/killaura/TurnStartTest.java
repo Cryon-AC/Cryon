@@ -54,15 +54,16 @@ class TurnStartTest {
         ctx.clientFlying(now, true, 0.5, 64, 0.5, true, yaw, 0.0F, true);
     }
 
-    /** Looks away from the target at once, then onto it by the given turns (degrees), then attacks it. */
+    /** Looks away from the target, for longer than a flick, then onto it by the given turns (degrees), then attacks it. */
     private void move(long nanos, double... turns) {
         double total = 0.0D;
         for (double turn : turns) {
             total += turn;
         }
         yaw = (float) (ON_TARGET - total);
-        tick();
-        tick();
+        for (int i = 0; i <= TurnStartCheck.FLICK_TICKS; i++) {
+            tick();
+        }
         for (double turn : turns) {
             yaw += (float) turn;
             tick(nanos);
@@ -144,6 +145,25 @@ class TurnStartTest {
         // 100 ms of movement from the start of a tick, then a correction: fastest at once, but over with the second tick.
         for (int i = 0; i < 50; i++) {
             move(TICK, 30.0D, 22.0D, 4.0D);
+        }
+        assertEquals(0, checks.judgedStarts());
+    }
+
+    /** A hand that hitflicks knows the way back and makes it in a tick or two: KnockbackDisplaceD weighs it. */
+    @Test
+    void hitflicksSayNothing() {
+        for (int i = 0; i < 50; i++) {
+            yaw = ON_TARGET - 85.0F;
+            tick();
+            tick();
+            yaw = ON_TARGET - 1.5F;
+            tick();
+            yaw = ON_TARGET;
+            ctx.clientSwing(now + 1);
+            ctx.clientAttack(now + 2, TARGET);
+            for (int k = 0; k < 8; k++) {
+                tick();
+            }
         }
         assertEquals(0, checks.judgedStarts());
     }

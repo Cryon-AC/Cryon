@@ -1,5 +1,5 @@
 # Replay simulator baseline: violations per check for every corpus trace, archive trace and synthetic pattern
-# (CheckConfig.defaults + KnockbackDisplace; synthetic: only the families they model).
+# (CheckConfig.defaults; synthetic: only the families they model).
 # Written by SimulatorTest with -Dsimulator.update=true.
 # trace	label	check=violations ...
 legit-pvp-a-01.actrace	legit	-
@@ -63,10 +63,10 @@ knockbackdelay-cheat-01.actrace	cheat	KnockbackDelayB=21 KnockbackDelayC=22
 knockbackdelay-cheat-02.actrace	cheat	KnockbackDelayB=22 KnockbackDelayC=23
 knockbackdelay-cheat-03.actrace	cheat	KnockbackDelayB=59 KnockbackDelayE=9
 noslow-bow-switch-legit.actrace	legit	-
-hitflick-cheat-01.actrace	cheat	KnockbackDisplaceB=33 KnockbackDisplaceC=29
-hitflick-cheat-02.actrace	cheat	KnockbackDisplaceB=36 KnockbackDisplaceC=36
-hitflick-cheat-03.actrace	cheat	BlinkD=2 FakeLagD=43 KnockbackDisplaceB=50 KnockbackDisplaceC=16
-hitflick-cheat-04.actrace	cheat	KnockbackDisplaceB=28 KnockbackDisplaceC=25
+hitflick-cheat-01.actrace	cheat	KnockbackDisplaceC=28 KnockbackDisplaceD=7
+hitflick-cheat-02.actrace	cheat	KnockbackDisplaceC=31 KnockbackDisplaceD=13
+hitflick-cheat-03.actrace	cheat	BlinkD=2 FakeLagD=43 KnockbackDisplaceC=18 KnockbackDisplaceD=8
+hitflick-cheat-04.actrace	cheat	AimH=1 KnockbackDisplaceC=26 KnockbackDisplaceD=9
 knockbackdelay-cheat-04.actrace	cheat	KnockbackDelayB=15 KnockbackDelayC=19
 knockbackdelay-cheat-05.actrace	cheat	KnockbackDelayB=27 KnockbackDelayC=1
 knockbackdelay-cheat-06.actrace	cheat	KnockbackDelayB=26
@@ -445,6 +445,11 @@ sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56
 sim-aura-three-targets	cheat	KillAuraM=97
 sim-autotool	cheat	AutoToolA=28
 sim-autoweapon	cheat	AutoToolB=106
+sim-legit-hitflick	legit	-
+sim-legit-hitflick-fast	legit	-
+sim-legit-hitflick-18fps	legit	-
+sim-hitflick	cheat	AimM=1 KnockbackDisplaceD=7
+sim-hitflick-added	cheat	KnockbackDisplaceC=47 KnockbackDisplaceD=7
 sim-aura-no-swing	cheat	KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
@@ -454,9 +459,9 @@ sim-aura-visible	cheat	AimH=4 AimM=4 KillAuraD=15
 sim-aura-silent	cheat	AimH=5 AimM=3 KillAuraD=17
 sim-aura-smooth-unrounded	cheat	AimM=1 KillAuraD=11
 sim-aura-gcd	cheat	AimM=3
-sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KnockbackDisplaceB=99 KnockbackDisplaceC=4
+sim-aura-switch-silent	cheat	AimH=114 BadPacketsV=7 KillAuraD=18 KnockbackDisplaceC=3
 sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
-sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 KnockbackDisplaceB=134
+sim-aura-switch-gcd-60	cheat	AimH=172 AimM=1
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-

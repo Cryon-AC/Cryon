@@ -299,8 +299,7 @@ public final class CheckSet {
         host.add(new WallChecks(config, sink, host.camera()));
         host.add(new EntityWallChecks(config, sink, host.camera(), host.occluders()));
         host.add(new LastHitChecks(config, sink, host.occluders()));
-        // KnockbackDisplace: A and B where the release aims with the yaw the server knocks back with (up to 1.10),
-        // C on every release's mouse; holds counted in the ticks they may span.
+        // KnockbackDisplace: C on every release's mouse; holds counted in the ticks they may span.
         host.add(new KnockbackDisplaceChecks(config, sink));
     }
 

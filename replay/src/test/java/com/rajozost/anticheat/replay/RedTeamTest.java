@@ -38,7 +38,7 @@ class RedTeamTest {
 
     @Test
     void redTeam() throws IOException {
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         int budget = Integer.getInteger("redteam.budget", 150);
         String match = System.getProperty("redteam.match", ".*");
         long start = System.nanoTime();
