@@ -1,10 +1,10 @@
 package com.rajozost.anticheat.recorder;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.FightRecorder;
 import com.rajozost.anticheat.replay.RecordingStore;
+import com.rajozost.anticheat.replay.SeenState;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 
@@ -19,7 +19,7 @@ final class Connection {
 
     final Channel channel;
     final String name;
-    final PlayerContext context;
+    final SeenState seen = new SeenState();
     final ConnectionEvents sink;
     final ClientVersion version;
     /** The client's food level as last told, -1 before. */
@@ -41,11 +41,9 @@ final class Connection {
         this.version = version;
         this.others = others;
         this.log = log;
-        // The context gets the number too: the real name and UUID stay out of everything that records.
-        this.context = new PlayerContext(player.recordedAs(), name);
-        this.recorder = new FightRecorder(context, () -> store.open(name), name, player.recordedAs(), version::comment,
+        this.recorder = new FightRecorder(seen, () -> store.open(name), name, player.recordedAs(), version::comment,
                 LIMITS);
-        this.sink = new ConnectionEventsTee(recorder, context);
+        this.sink = new ConnectionEventsTee(recorder, seen);
     }
 
     /** What the server told the client in its join, before this connection was followed. */

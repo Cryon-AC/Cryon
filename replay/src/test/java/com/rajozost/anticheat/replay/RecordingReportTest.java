@@ -215,7 +215,7 @@ class RecordingReportTest {
              InputStream in = RecordingReportTest.class.getResourceAsStream("/corpus/" + trace)) {
             TraceReader reader = new TraceReader(in);
             PlayerContext live = new PlayerContext(reader.uuid(), reader.playerName());
-            ContinuousRecorder recorder = new ContinuousRecorder(live, () -> new ContinuousRecorder.Trace() {
+            ContinuousRecorder recorder = new ContinuousRecorder(live, () -> new Traces.Trace() {
                 @Override
                 public byte[] chunk() {
                     return new byte[32 * 1024];

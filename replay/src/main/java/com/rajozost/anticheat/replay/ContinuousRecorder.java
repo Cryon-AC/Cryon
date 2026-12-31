@@ -6,7 +6,6 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Records one connection all the time, as complete traces of {@code traceNanos} each that are handed out in chunks while
@@ -16,29 +15,9 @@ import java.util.concurrent.TimeUnit;
  * context.
  *
  * <p>When the {@link Traces} have no room, the trace ends where it is (a reader stops at its last complete record) and a
- * new one is tried every {@link #RETRY_NANOS}.
+ * new one is tried every {@link #Traces.RETRY_NANOS}.
  */
 public final class ContinuousRecorder extends KeyframeRecords {
-
-    static final long RETRY_NANOS = TimeUnit.SECONDS.toNanos(10L);
-
-    /** Where the traces go. Called on the network thread; must not block. */
-    public interface Traces {
-        /** A new trace, or null when there is no room for one now. */
-        Trace open();
-    }
-
-    /** One trace being written. */
-    public interface Trace {
-        /** An empty chunk to fill, or null when there is no room. */
-        byte[] chunk();
-
-        /** The next {@code length} bytes; {@code chunk} belongs to the receiver from here on. */
-        void write(byte[] chunk, int length);
-
-        /** Nothing more comes. */
-        void end();
-    }
 
     private final Traces traces;
     private final String name;
@@ -54,7 +33,7 @@ public final class ContinuousRecorder extends KeyframeRecords {
     private boolean closed;
 
     public ContinuousRecorder(PlayerContext context, Traces traces, String name, UUID uuid, long traceNanos) {
-        super(context);
+        super(new ContextKeyframe(context));
         this.traces = traces;
         this.name = name;
         this.uuid = uuid;
@@ -74,7 +53,7 @@ public final class ContinuousRecorder extends KeyframeRecords {
         if (chunks.lost()) {
             endTrace();
             waiting = true;
-            retryNanos = nanos + RETRY_NANOS;
+            retryNanos = nanos + Traces.RETRY_NANOS;
         } else if (chunks.open() && nanos - startNanos >= traceNanos) {
             endTrace();
         }
@@ -92,7 +71,7 @@ public final class ContinuousRecorder extends KeyframeRecords {
     private void startTrace(long nanos) {
         waiting = !chunks.start(traces.open());
         if (waiting) {
-            retryNanos = nanos + RETRY_NANOS;
+            retryNanos = nanos + Traces.RETRY_NANOS;
             return;
         }
         startNanos = nanos;

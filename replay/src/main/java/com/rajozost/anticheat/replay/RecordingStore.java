@@ -121,7 +121,7 @@ public final class RecordingStore {
     }
 
     /** Network thread: a new recording of {@code pseudonym}, or null while there is no room. */
-    public ContinuousRecorder.Trace open(String pseudonym) {
+    public Traces.Trace open(String pseudonym) {
         // Also deletes what has become too old, and finds out whether there is room again.
         worker.execute(this::trim);
         return full ? null : new Recording(pseudonym, System.currentTimeMillis());
@@ -231,7 +231,7 @@ public final class RecordingStore {
     }
 
     /** One file. The network thread fills its chunks, the background thread has the rest. */
-    private final class Recording implements ContinuousRecorder.Trace {
+    private final class Recording implements Traces.Trace {
 
         private final String pseudonym;
         private final long started;

@@ -3,19 +3,19 @@ package com.rajozost.anticheat.replay;
 import java.io.OutputStream;
 
 /**
- * Fills the chunks of one {@link ContinuousRecorder.Trace} after another; swallows the bytes when there is none or no
+ * Fills the chunks of one {@link Traces.Trace} after another; swallows the bytes when there is none or no
  * room for more. Network thread.
  */
 final class TraceChunks extends OutputStream {
 
     /** The trace being written, or null: between traces, or when there was no room. */
-    private ContinuousRecorder.Trace trace;
+    private Traces.Trace trace;
     private byte[] chunk;
     private int used;
     private boolean lost;
 
     /** False if {@code next} is null: no room for a trace now. */
-    boolean start(ContinuousRecorder.Trace next) {
+    boolean start(Traces.Trace next) {
         trace = next;
         return next != null;
     }

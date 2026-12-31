@@ -2,9 +2,9 @@ package com.rajozost.anticheat.recorder;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.tracking.MobSizes;
-import com.rajozost.anticheat.core.tracking.OtherTargets;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.tracking.ObjectTypes;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.replay.SeenEntity;
 import io.netty.buffer.ByteBuf;
 
 /**
@@ -61,7 +61,7 @@ final class EntityPackets {
             case 0x1E:
                 int id = Wire.varInt(buf);
                 int effect = buf.readUnsignedByte();
-                if (id != c.context.selfEntityId()) {
+                if (id != c.seen.selfEntityId()) {
                     break;
                 }
                 if (packet == 0x1D) {
@@ -163,7 +163,7 @@ final class EntityPackets {
         int data = buf.readInt();
         if (type == ITEM_FRAME) {
             sink.serverSpawnHanging(now, id, 0, 0, x >> 5, y >> 5, z >> 5, data);
-        } else if (OtherTargets.isObject(type)) {
+        } else if (ObjectTypes.isPicked(type)) {
             boolean moving = data > 0;
             sink.serverSpawnObject(now, id, type, x, y, z, moving ? buf.readShort() : 0, moving ? buf.readShort() : 0,
                     moving ? buf.readShort() : 0);
@@ -173,7 +173,7 @@ final class EntityPackets {
     private static void metadata(Connection c, ByteBuf buf, long now, int id) {
         ConnectionEvents sink = c.sink;
         int start = buf.readerIndex();
-        if (id == c.context.selfEntityId()) {
+        if (id == c.seen.selfEntityId()) {
             if (Wire.toMetadata(buf, 0, 0)) {
                 sink.serverSelfFlags(now, buf.readUnsignedByte());
             }
@@ -182,15 +182,15 @@ final class EntityPackets {
             if (Wire.toMetadata(buf, 3, 6) && buf.readFloat() <= 0.0F) {
                 sink.serverSelfDeath(now);
             }
-        } else if (c.context.entities().get(id) != null) {
+            return;
+        }
+        SeenEntity other = c.seen.entity(id);
+        if (other != null && other.player()) {
             if (Wire.toMetadata(buf, 0, 0)) {
                 sink.serverEntityFlags(now, id, buf.readUnsignedByte());
             }
-        } else {
-            TrackedPlayer mob = c.context.mobs().get(id);
-            if (mob != null) {
-                size(sink, buf, now, id, mob.mobType(), false);
-            }
+        } else if (other != null && other.mobType() >= 0) {
+            size(sink, buf, now, id, other.mobType(), false);
         }
     }
 
@@ -210,7 +210,7 @@ final class EntityPackets {
     }
 
     private static void status(Connection c, long now, int id, int status) {
-        boolean self = id == c.context.selfEntityId();
+        boolean self = id == c.seen.selfEntityId();
         if (status == HURT && (self || near(c, id))) {
             c.sink.serverEntityCue(now, id, ConnectionEvents.CUE_HURT);
         } else if (status == DEAD && self) {
@@ -227,12 +227,7 @@ final class EntityPackets {
     }
 
     private static boolean near(Connection c, int id) {
-        TrackedPlayer other = c.context.entities().get(id);
-        if (other == null) {
-            return false;
-        }
-        double dx = other.serverX() - c.context.self().x();
-        double dz = other.serverZ() - c.context.self().z();
-        return dx * dx + dz * dz <= NEAR * NEAR;
+        SeenEntity other = c.seen.entity(id);
+        return other != null && other.player() && c.seen.distanceSq(other) <= NEAR * NEAR;
     }
 }

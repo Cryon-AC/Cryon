@@ -2,6 +2,7 @@ package com.rajozost.anticheat.recorder;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.replay.SeenEntity;
 import io.netty.buffer.ByteBuf;
 
 import java.util.Locale;
@@ -27,8 +28,7 @@ final class ServerPackets {
                 break;
             case 0x01:
                 sink.serverJoinGame(now, buf.readInt());
-                sink.serverGameMode(now, buf.readUnsignedByte() & 7);
-                newWorld(sink, now);
+                newWorld(sink, buf, now);
                 break;
             case 0x06:
                 health(c, buf, now);
@@ -36,8 +36,7 @@ final class ServerPackets {
             case 0x07:
                 buf.skipBytes(5);
                 sink.serverRespawn(now);
-                sink.serverGameMode(now, buf.readUnsignedByte() & 7);
-                newWorld(sink, now);
+                newWorld(sink, buf, now);
                 break;
             case 0x08:
                 sink.serverPlayerPosLook(now, buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat(),
@@ -50,29 +49,19 @@ final class ServerPackets {
                 attributes(c, buf, now);
                 break;
             case 0x27:
-                buf.skipBytes(16);
-                buf.skipBytes(Math.multiplyExact(buf.readInt(), 3));
-                sink.serverExplosion(now, buf.readFloat(), buf.readFloat(), buf.readFloat());
+                explosion(sink, buf, now);
                 break;
             case 0x2B:
-                if (buf.readUnsignedByte() == 3) {
-                    sink.serverGameMode(now, (int) buf.readFloat());
-                }
+                change(sink, buf, now);
                 break;
             case 0x32:
-                int window = buf.readUnsignedByte();
-                short number = buf.readShort();
-                sink.serverTransaction(now, window, number, buf.readBoolean());
+                sink.serverTransaction(now, buf.readUnsignedByte(), buf.readShort(), buf.readBoolean());
                 break;
             case 0x39:
                 sink.serverAbilities(now, buf.readUnsignedByte() & 15, buf.readFloat(), buf.readFloat());
                 break;
             case 0x42:
-                // A 1.9+ client opens the death screen on it (1.8.9 only once the health is 0).
-                if (Protocols.combatEventKills(c.version.protocol()) && Wire.varInt(buf) == 2
-                        && Wire.varInt(buf) == c.context.selfEntityId()) {
-                    sink.serverSelfDeath(now);
-                }
+                combat(c, buf, now);
                 break;
             case 0x43:
                 sink.serverCamera(now, Wire.varInt(buf));
@@ -90,9 +79,34 @@ final class ServerPackets {
         }
     }
 
+    private static void newWorld(ConnectionEvents sink, ByteBuf buf, long now) {
+        sink.serverGameMode(now, buf.readUnsignedByte() & 7);
+        newWorld(sink, now);
+    }
+
     /** The blocks are not recorded, and a replay must know that. */
     static void newWorld(ConnectionEvents sink, long now) {
         sink.traceChunk(now, ConnectionEvents.CHUNK_NEW_WORLD_UNFOLLOWED, 0, 0);
+    }
+
+    private static void explosion(ConnectionEvents sink, ByteBuf buf, long now) {
+        buf.skipBytes(16);
+        buf.skipBytes(Math.multiplyExact(buf.readInt(), 3)); // the blocks it takes
+        sink.serverExplosion(now, buf.readFloat(), buf.readFloat(), buf.readFloat());
+    }
+
+    private static void change(ConnectionEvents sink, ByteBuf buf, long now) {
+        if (buf.readUnsignedByte() == 3) {
+            sink.serverGameMode(now, (int) buf.readFloat());
+        }
+    }
+
+    /** A 1.9+ client opens the death screen on it (1.8.9 only once the health is 0). */
+    private static void combat(Connection c, ByteBuf buf, long now) {
+        if (Protocols.combatEventKills(c.version.protocol()) && Wire.varInt(buf) == 2
+                && Wire.varInt(buf) == c.seen.selfEntityId()) {
+            c.sink.serverSelfDeath(now);
+        }
     }
 
     private static void health(Connection c, ByteBuf buf, long now) {
@@ -154,7 +168,7 @@ final class ServerPackets {
     }
 
     private static void attributes(Connection c, ByteBuf buf, long now) {
-        if (Wire.varInt(buf) != c.context.selfEntityId()) {
+        if (Wire.varInt(buf) != c.seen.selfEntityId()) {
             return;
         }
         int count = buf.readInt();
@@ -197,8 +211,7 @@ final class ServerPackets {
 
     /** Whether the client keeps the entity's motion, which is then recorded: its own, a fireball's, a boat's, a 1.7 client's mob's. */
     static boolean keepsMotion(Connection c, int entity) {
-        return entity == c.context.selfEntityId() || c.context.fireballs().get(entity) != null
-                || c.context.boats().has(entity)
-                || Protocols.legacy(c.version.protocol()) && c.context.mobs().get(entity) != null;
+        SeenEntity other = c.seen.entity(entity);
+        return entity == c.seen.selfEntityId() || other != null && other.keepsMotion(c.version.protocol());
     }
 }

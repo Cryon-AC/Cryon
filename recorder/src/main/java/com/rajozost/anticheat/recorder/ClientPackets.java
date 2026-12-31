@@ -2,6 +2,7 @@ package com.rajozost.anticheat.recorder;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.self.GameModeTracker;
+import com.rajozost.anticheat.replay.SeenEntity;
 import io.netty.buffer.ByteBuf;
 
 /**
@@ -35,11 +36,7 @@ final class ClientPackets {
                 flying(sink, buf, now, id == 0x04 || id == 0x06, id == 0x05 || id == 0x06);
                 break;
             case 0x07:
-                int action = buf.readUnsignedByte();
-                long dug = buf.readLong();
-                sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action, Wire.x(dug), Wire.y(dug), Wire.z(dug),
-                        buf.readUnsignedByte());
-                sink.clientDigging(now, action);
+                dig(sink, buf, now);
                 break;
             case 0x08:
                 place(c, buf, now);
@@ -54,10 +51,7 @@ final class ClientPackets {
                 entityAction(sink, buf, now);
                 break;
             case 0x0C:
-                float strafe = buf.readFloat();
-                float forward = buf.readFloat();
-                int steer = buf.readUnsignedByte();
-                sink.clientSteerVehicle(now, strafe, forward, (steer & 1) != 0, (steer & 2) != 0);
+                steer(sink, buf, now);
                 break;
             case 0x0D:
                 sink.clientCloseWindow(now, buf.readUnsignedByte());
@@ -66,18 +60,13 @@ final class ClientPackets {
                 click(sink, buf, now);
                 break;
             case 0x0F:
-                int window = buf.readByte();
-                short number = buf.readShort();
-                sink.clientTransaction(now, window, number, buf.readBoolean());
+                sink.clientTransaction(now, buf.readByte(), buf.readShort(), buf.readBoolean());
                 break;
             case 0x13:
                 sink.clientAbilities(now, buf.readUnsignedByte() & 15);
                 break;
             case 0x16:
-                int status = Wire.varInt(buf);
-                if (status == ConnectionEvents.STATUS_PERFORM_RESPAWN || status == ConnectionEvents.STATUS_OPEN_INVENTORY) {
-                    sink.clientStatus(now, status);
-                }
+                status(sink, now, Wire.varInt(buf));
                 break;
             case 0x17:
                 c.version.payload(c, buf, now);
@@ -88,6 +77,27 @@ final class ClientPackets {
             default:
                 break;
         }
+    }
+
+    private static void status(ConnectionEvents sink, long now, int status) {
+        if (status == ConnectionEvents.STATUS_PERFORM_RESPAWN || status == ConnectionEvents.STATUS_OPEN_INVENTORY) {
+            sink.clientStatus(now, status);
+        }
+    }
+
+    private static void dig(ConnectionEvents sink, ByteBuf buf, long now) {
+        int action = buf.readUnsignedByte();
+        long block = buf.readLong();
+        sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action, Wire.x(block), Wire.y(block), Wire.z(block),
+                buf.readUnsignedByte());
+        sink.clientDigging(now, action);
+    }
+
+    private static void steer(ConnectionEvents sink, ByteBuf buf, long now) {
+        float strafe = buf.readFloat();
+        float forward = buf.readFloat();
+        int keys = buf.readUnsignedByte();
+        sink.clientSteerVehicle(now, strafe, forward, (keys & 1) != 0, (keys & 2) != 0);
     }
 
     private static void flying(ConnectionEvents sink, ByteBuf buf, long now, boolean moves, boolean looks) {
@@ -107,7 +117,8 @@ final class ClientPackets {
         int target = Wire.varInt(buf);
         int type = Wire.varInt(buf);
         if (type == 1) {
-            if (c.context.entities().get(target) != null) {
+            SeenEntity hit = c.seen.entity(target);
+            if (hit != null && hit.player()) {
                 c.hits(target, now);
             }
             c.sink.clientAttack(now, target);
@@ -177,7 +188,7 @@ final class ClientPackets {
             case 283:
                 return ConnectionEvents.USE_BLOCK;
             case 261: // a bow, which needs an arrow
-                return c.context.gameMode().possibly(GameModeTracker.CREATIVE) ? ConnectionEvents.USE_BOW
+                return c.seen.gameMode() == GameModeTracker.CREATIVE ? ConnectionEvents.USE_BOW
                         : ConnectionEvents.USE_UNCLEAR;
             case 373:
                 return (damage & SPLASH_BIT) != 0 ? ConnectionEvents.USE_NONE : ConnectionEvents.USE_CONSUME;

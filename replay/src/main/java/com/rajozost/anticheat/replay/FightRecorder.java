@@ -1,7 +1,5 @@
 package com.rajozost.anticheat.replay;
 
-import com.rajozost.anticheat.core.PlayerContext;
-
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -16,7 +14,8 @@ import java.util.function.Supplier;
  * {@link Limits#quietNanos}. Between fights the events only go round in memory, in two segments of
  * {@link Limits#leadNanos} that each start with a keyframe, so a trace begins one to two of them before its first hit
  * (the lag checks compare a fight with the calm before it). Nothing reaches the disk without a fight. Not thread-safe:
- * every call on the connection's network thread, in front of the player's context.
+ * every call on the connection's network thread, in front of its
+ * {@link SeenState}.
  */
 public final class FightRecorder extends KeyframeRecords {
 
@@ -47,7 +46,7 @@ public final class FightRecorder extends KeyframeRecords {
         }
     }
 
-    private final ContinuousRecorder.Traces traces;
+    private final Traces traces;
     private final String name;
     private final UUID uuid;
     private final Supplier<String> comment;
@@ -67,9 +66,9 @@ public final class FightRecorder extends KeyframeRecords {
     private boolean closed;
 
     /** {@code comment}: the header's, asked for at the start of each trace. */
-    public FightRecorder(PlayerContext context, ContinuousRecorder.Traces traces, String name, UUID uuid,
+    public FightRecorder(SeenState state, Traces traces, String name, UUID uuid,
                          Supplier<String> comment, Limits limits) {
-        super(context);
+        super(new SeenKeyframe(state));
         this.traces = traces;
         this.name = name;
         this.uuid = uuid;
@@ -123,7 +122,7 @@ public final class FightRecorder extends KeyframeRecords {
         if (chunks.open()) {
             if (chunks.lost()) {
                 waiting = true;
-                retryNanos = nanos + ContinuousRecorder.RETRY_NANOS;
+                retryNanos = nanos + Traces.RETRY_NANOS;
                 end();
             } else if (nanos - hitNanos >= limits.quietNanos) {
                 end();
@@ -162,7 +161,7 @@ public final class FightRecorder extends KeyframeRecords {
     private boolean start(long nanos) {
         waiting = !chunks.start(traces.open());
         if (waiting) {
-            retryNanos = nanos + ContinuousRecorder.RETRY_NANOS;
+            retryNanos = nanos + Traces.RETRY_NANOS;
             return false;
         }
         startNanos = nanos;

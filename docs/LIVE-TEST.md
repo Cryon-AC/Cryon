@@ -16,6 +16,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=watch -Dlive.java=...         # watch-only does nothing to a player
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recorder -Dlive.java=... -Dlive.java17=...  # the plugin that only records (RECORDER.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...          # long crowded fights, recording, logins, reloads
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
@@ -58,6 +59,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.soak.reloads` | 3 | soak scenario: how many `/reload`s |
 | `live.soak.everyAddress` | false | soak scenario: an empty `server-ip` instead of 127.0.0.1 |
 | `live.soak.dump` | false | soak scenario: a heap dump after each phase (`live-test/build/live/soak-<phase>.hprof`) |
+| `live.recorder.phases` | cryon,grim | recorder scenario: `cryon` (record for record as Cryon's own recording), `grim` (beside Grim and ViaVersion, on `live.java17`), `perf` (its cost; bots and seconds as for soak) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.trigger.client`, `live.trigger.seconds` | 47, 90 | trigger scenario: the players' protocol (763 and 769 join through ViaVersion on `live.java17`), play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |

@@ -26,10 +26,10 @@ class FightRecorderTest {
     private int ended;
     private int chunksLeft = Integer.MAX_VALUE;
 
-    private ContinuousRecorder.Trace open() {
+    private Traces.Trace open() {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         traces.add(bytes);
-        return new ContinuousRecorder.Trace() {
+        return new Traces.Trace() {
             @Override
             public byte[] chunk() {
                 return chunksLeft-- > 0 ? new byte[1000] : null;
@@ -58,7 +58,8 @@ class FightRecorderTest {
         Map<Long, String> attacks = new HashMap<>();
         PlayerContext live = new PlayerContext(NUMBER, "RealName");
         live.addAttackListener((p, a) -> attacks.put(a.arrivalNanos, a.toString()));
-        FightRecorder recorder = new FightRecorder(live, this::open, "player-1", NUMBER, () -> "fight",
+        SeenState seen = new SeenState();
+        FightRecorder recorder = new FightRecorder(seen, this::open, "player-1", NUMBER, () -> "fight",
                 new FightRecorder.Limits(lead, quiet, trace, 1 << 20));
         long first = origin();
         ConnectionEventsTee tee = new ConnectionEventsTee(new NoOpConnectionEvents() {
@@ -68,7 +69,7 @@ class FightRecorderTest {
                     recorder.hit(nanos);
                 }
             }
-        }, new ConnectionEventsTee(recorder, live));
+        }, new ConnectionEventsTee(recorder, new ConnectionEventsTee(seen, live)));
         try (InputStream in = FightRecorderTest.class.getResourceAsStream("/corpus/reach-cheat-03.actrace")) {
             new TraceReader(in).replay(tee);
         }

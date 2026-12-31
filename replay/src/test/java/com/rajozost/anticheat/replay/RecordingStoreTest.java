@@ -33,7 +33,7 @@ class RecordingStoreTest {
 
     /** Incompressible, so a file is as large as what was written. */
     private static byte[] record(RecordingStore store, String name, int chunks, long seed) {
-        ContinuousRecorder.Trace t = store.open(name);
+        Traces.Trace t = store.open(name);
         Random random = new Random(seed);
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         for (int i = 0; i < chunks; i++) {
@@ -121,7 +121,7 @@ class RecordingStoreTest {
         RecordingStore store = store(data);
         long limit = 10L * RecordingStore.CHUNK;
         store.limits(limit, 0L);
-        ContinuousRecorder.Trace t = store.open("a");
+        Traces.Trace t = store.open("a");
         Random random = new Random(3L);
         int written = 0;
         for (long until = System.nanoTime() + 20_000_000_000L; System.nanoTime() < until; ) {
@@ -150,7 +150,7 @@ class RecordingStoreTest {
         RecordingStore store = store(data);
         long limit = 10L * RecordingStore.CHUNK;
         store.limits(limit, 0L);
-        ContinuousRecorder.Trace t = store.open("a");
+        Traces.Trace t = store.open("a");
         List<byte[]> chunks = new ArrayList<>();
         Random random = new Random(4L);
         for (int i = 0; i < 100; i++) {
@@ -176,7 +176,7 @@ class RecordingStoreTest {
         long[] free = {2L << 30};
         RecordingStore store = new RecordingStore(data, warnings::add, () -> free[0]);
         store.limits(1L << 30, 0L);
-        ContinuousRecorder.Trace t = store.open("a");
+        Traces.Trace t = store.open("a");
         free[0] = 1L << 29;
         Random random = new Random(5L);
         int written = 0;
@@ -194,5 +194,20 @@ class RecordingStoreTest {
         store.close(10);
         assertFalse(store.full(), "goes on when there is room");
         assertEquals(1, warnings.size(), warnings.toString());
+    }
+
+    @Test
+    void onePlayersFilesAreDeleted() {
+        File dir = new File(data, "recordings");
+        RecordingStore store = store(dir);
+        record(store, "player-1", 2, 1L);
+        record(store, "player-10", 2, 2L);
+        store.delete("player-1");
+        store.close(10);
+        String[] left = dir.list();
+        assertEquals(1, left.length);
+        assertTrue(left[0].contains("_player-10."), left[0]);
+        assertEquals(1, store.count());
+        assertEquals(new File(dir, left[0]).length(), store.bytes());
     }
 }
