@@ -102,6 +102,9 @@ class LiveGameTest {
         long end = System.currentTimeMillis() + length;
         while (System.currentTimeMillis() < end || System.currentTimeMillis() < end + length && !fought(server)) {
             Thread.sleep(EFFECT_MS / SEATS.size());
+            if (!old) {
+                GameArena.ghastsBack(server);
+            }
             for (String name : SEATS.keySet()) {
                 if (!old && kit(name).equals("new") && random.nextInt(SEATS.size()) == 0) {
                     GameArena.effect(server, name, random);

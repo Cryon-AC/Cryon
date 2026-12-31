@@ -31,6 +31,8 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
      * where the server had the vehicle, while it steers already.
      */
     private static final int SETTLED = 4;
+    /** The server repeats a sprint to who began it, which starts one that just ended again: at most this late. */
+    private static final long ECHO_NANOS = 150_000_000L;
     /** {@code AbstractBoat.tick}: how far around its box it looks for others to push away from, and their box's rounding. */
     private static final double CROWD = 0.25D;
 
@@ -72,6 +74,12 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
     private volatile long ridden;
     /** Of its flying packet: the blocks and the world border are noted by it. */
     private long tickNanos;
+    private long ticks;
+    /** The keys its rider holds since this tick, and since the one before; -1 if not known. */
+    private int keys = -1;
+    private int keysBefore = -1;
+    /** When a tick last began in which it sprinted. */
+    private long sprintNanos = Long.MIN_VALUE / 2;
     private int jumps;
     private double jumpScale;
     /** Of the jump sent in this tick, after the mount's move, and of the last tick's: 0 for none. */
@@ -167,6 +175,12 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
         if (vehicle != -1) {
             ridden++;
         }
+        ticks++;
+        keysBefore = keys;
+        keys = player.keys().inputReported() ? player.keys().inputKeys() : -1;
+        if (player.self().sprinting()) {
+            sprintNanos = nanos;
+        }
         if (dueJump > 0.0D) {
             jumps++;
             jumpScale = dueJump;
@@ -215,7 +229,7 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
             return;
         }
         if (known > 0) {
-            offer(player, known == SETTLED && !words.motionsLost(), toX, toY, toZ, yaw, acked);
+            offer(player, known == SETTLED && !words.motionsLost(), toX, toY, toZ, yaw, pitch, acked);
             motionX = toX - x;
             motionY = toY - y;
             motionZ = toZ - z;
@@ -249,7 +263,8 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
         c.failWeighted(player, s, sink, VehicleJudge.WEIGHT, 1.0D, detail);
     }
 
-    private void offer(PlayerContext player, boolean judged, double toX, double toY, double toZ, float yaw, long acked) {
+    private void offer(PlayerContext player, boolean judged, double toX, double toY, double toZ, float yaw, float pitch,
+                       long acked) {
         VehicleMove[] moves = ring;
         if (moves == null) {
             moves = new VehicleMove[QUEUE];
@@ -280,6 +295,10 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
         m.count = 1;
         words.copyTo(m, acked);
         m.yaw = yaw;
+        m.pitch = pitch;
+        m.keys = keysBefore;
+        m.tick = ticks;
+        m.sprinted = player.latency().answeredNanos(tickNanos) - sprintNanos <= ECHO_NANOS;
         facts(m, player, acked);
         m.crowded = m.judged && crowded(player, m);
         m.jumps = jumps;

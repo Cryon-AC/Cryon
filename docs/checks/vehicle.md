@@ -1,16 +1,16 @@
 # VehicleA-C (BoatFly, vehicle speed, vehicle packets)
 
-Code: `core/.../check/vehicle/VehicleChecks` (packets), `VehicleJudge` (main thread), physics in
-`core/.../movement/vehicle/VehiclePhysics`; the plugin's `Vehicles` tells what is ridden. New checks: alerts and
-`violations.log` only.
+Code: `core/.../check/vehicle/VehicleChecks` (packets), `VehicleJudge` (main thread), `FreeJudge` (happy ghasts, and
+nautiluses in water), physics in `core/.../movement/vehicle/VehiclePhysics` and `FreePhysics`; the plugin's `Vehicles`
+tells what is ridden. New checks: alerts and `violations.log` only.
 
-Modern servers only (Paper 1.20.5+): there the client that steers a boat, horse, donkey, mule, pig or strider moves it
-itself. A 1.8.8 server moves every vehicle, and there is nothing to judge ([CLIENT-VEHICLES.md](../CLIENT-VEHICLES.md)).
+Modern servers only (Paper 1.20.5+): there the client that steers a boat, horse, donkey, mule, pig, strider, camel,
+happy ghast or nautilus moves it itself. A 1.8.8 server moves every vehicle, and there is nothing to judge ([CLIENT-VEHICLES.md](../CLIENT-VEHICLES.md)).
 
 | Check | Fails | Targets |
 |---|---|---|
-| VehicleA | a boat or mount in free air or beside a wall that does not fall as its last move says; a boat that rises over land or faster than water lifts it; a mount that goes up more than a step or its jump | BoatFly, EntityFly, hover, glide, spider, high jump |
-| VehicleB | a move longer than the last one, the ground and the keys allow; in free air a boat's push must also point along its look | BoatSpeed, EntitySpeed, HorseSpeed |
+| VehicleA | a boat or mount in free air or beside a wall that does not fall as its last move says; a boat that rises over land or faster than water lifts it; a mount that goes up without a block to step onto, or more than its jump | BoatFly, EntityFly, hover, glide, spider, high jump |
+| VehicleB | a move longer than the last one, the ground and the keys allow; in free air a boat's push must also point along its look; a happy ghast, or a nautilus in water, that is not where its keys and its rider's look take it | BoatSpeed, EntitySpeed, HorseSpeed |
 | VehicleC | two vehicle moves in one tick, a move while the client certainly steers nothing (on foot, in a minecart), or ignoring the server putting the vehicle back | split teleports, packet vehicle fly, NoSetback, mount and dismount abuse |
 
 A vehicle timer runs the whole game faster, so it sends more flying packets, and TimerA reports it
@@ -27,8 +27,11 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
 - **Elsewhere**: the longest move the drag and push of the blocks around allow. When the vehicle certainly stood on a
   block (something stopped its fall), the drag is that block's. A lily pad is no ground to a boat.
 - **Up**: a boat goes up in water only, once to the surface when it comes from the air, then a little a tick. A mount goes
-  up a step (its `step_height`) or a jump: `START_RIDING_JUMP` before the move gives its power, so its height is known
-  (`jump_strength`, Jump Boost), and it counts once.
+  up a step (its `step_height`), if there is a block for it, or a jump: `START_RIDING_JUMP` before the move gives its power,
+  so its height is known (`jump_strength`, Jump Boost), and it counts once. A camel's and a nautilus' dash do the same,
+  and the next one only counts when they have rested.
+- **A happy ghast, and a nautilus in water**: the keys (`PLAYER_INPUT`) and the look give the whole move, exact on every
+  axis. Blocks are only read when it is somewhere else: they may have stopped it, or a current or another drag moved it.
 
 Motions the server sends count next to the vehicle's own until a transaction proves the client has them. Corrections are
 matched with their answers, which may still come after the server took the player off. The first four moves of a ride and after a teleport are not judged: the client may still glide.
@@ -44,12 +47,13 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
 
 ## Results
 
-- **Mojang's own clients** (`./gradlew :live-test:clientOracleTest`, every day): a boat, a horse, a strider and up to 1.21.4 a
-  pig under the real `LocalPlayer` of every release from 1.17.1 to 26.4.1, steered over the scenes of
+- **Mojang's own clients** (`./gradlew :live-test:clientOracleTest`, every day): a boat, a horse, a strider, a camel, a happy
+  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.17.1 to 26.4.1, steered over the scenes of
   [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md), thrown, put back and teleported by a server up to two ticks away.
-  On 2026-12-31 no rule failed once in the 2,087,782 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other releases.
-- The same with a cheat (`RideCheats`): hover, sink slowly, fly up, climb walls, a boat 2 % faster, a mount 5 % faster, a horse's
-  jump 5 % higher, ignored corrections. Each has to be caught on every release.
-- `VehicleChecksTest`, `ModernVehicleTest` (the bridge's packets).
+  On 2026-12-31 no rule failed once in the 1,484,620 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other
+  releases.
+- The same with a cheat (`RideCheats`): hover, sink slowly, fly up, climb walls, a boat 2 % faster, a mount 5 % faster, a jump
+  5 % higher, dashes without a rest, ignored corrections. Each has to be caught on every release.
+- `VehicleChecksTest`, `MountsTest`, `ModernVehicleTest` (the bridge's packets).
 
 Requires more testing with real players.

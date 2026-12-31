@@ -2,7 +2,9 @@ package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.sim.HumanHand;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
 import java.util.regex.Pattern;
@@ -66,6 +68,9 @@ final class GamePlayer implements Runnable {
     private int strafe;
     /** The window it wanted has opened, or it sits on what it wanted to ride. */
     private boolean opened;
+    /** What it goes to ride, and how often it went for each kind. */
+    private Object seat;
+    private final Map<Class<?>, Integer> rides = new HashMap<>();
     private int clicks;
     private final int[] modes = new int[Mode.values().length];
 
@@ -177,6 +182,7 @@ final class GamePlayer implements Runnable {
         modes[mode.ordinal()]++;
         until = now + 3000.0D + random.nextInt(6000);
         opened = false;
+        seat = null;
         input.letGo();
         pace = 95.0D + random.nextInt(90);
         clickEnds = 0.0D;
@@ -285,7 +291,25 @@ final class GamePlayer implements Runnable {
         }
     }
 
-    /** Sits down in the nearest boat or on the nearest animal nobody rides, takes it about, and gets off again. */
+    /** The nearest of the kind it went for least: a boat or an animal that nobody rides. */
+    private Object newSeat() throws ReflectiveOperationException {
+        for (int i = 0; i <= modes[Mode.RIDE.ordinal()]; i++) {
+            int times = i;
+            Object found = nearest(e -> rides.getOrDefault(e.getClass(), 0) == times && free(e));
+            if (found != null) {
+                rides.put(found.getClass(), times + 1);
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private boolean free(Object e) throws ReflectiveOperationException {
+        return SEAT.matcher(e.getClass().getSimpleName()).matches() && !(Boolean) reach.call(e, "isRemoved")
+                && ((List<?>) reach.call(e, "getPassengers")).isEmpty();
+    }
+
+    /** Sits down on what it chose, takes it about, and gets off again. */
     private void ride(double now) throws ReflectiveOperationException {
         if (reach.call(self, "getVehicle") != null) {
             if (!opened) {
@@ -297,9 +321,12 @@ final class GamePlayer implements Runnable {
             input.key(GameInput.SHIFT, until - now < 300.0D);
             return;
         }
-        Object seat = opened ? null : nearest(e -> SEAT.matcher(e.getClass().getSimpleName()).matches()
-                && ((List<?>) reach.call(e, "getPassengers")).isEmpty());
-        if (seat == null) {
+        if (!opened && seat == null && !home()) {
+            roam(now);
+            return;
+        }
+        seat = opened ? null : seat == null ? newSeat() : seat;
+        if (seat == null || !free(seat)) {
             until = now;
             return;
         }

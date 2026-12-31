@@ -1,11 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketSendEvent;
-import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.Equipment;
-import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.util.Vector3d;
@@ -17,6 +15,8 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerVe
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
+import com.rajozost.anticheat.core.movement.vehicle.FreePhysics;
+import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 import com.rajozost.anticheat.core.util.IntObjectMap;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -32,10 +32,6 @@ final class Vehicles {
 
     private static final double BOAT_GRAVITY = 0.04D;
     private static final double PLAIN_GRAVITY = 0.08D;
-    /** {@code LivingEntity.maxUpStep}: at the least with a player in the saddle. */
-    private static final double RIDDEN_STEP = 1.0D;
-    /** {@code AbstractHorse}: what it is made with. */
-    private static final double PLAIN_JUMP = 0.7D;
     private static final double JUMP_BOOST = 0.1D;
     /** {@code ItemBasedSteering.boostFactor}: the most of a pig and a strider. */
     private static final double BOOST = 2.15D;
@@ -47,11 +43,14 @@ final class Vehicles {
 
     private static final class Seen {
         final VehicleTypes.Type type;
+        /** Something its rider steers it by. */
         boolean saddled;
+        /** It says that it stays where it is. */
+        boolean still;
         double scale = 1.0D;
         double speed;
         double step;
-        double jump = PLAIN_JUMP;
+        double jump;
         double gravity = PLAIN_GRAVITY;
         /** Attributes that change its movement and are not modelled: a bit for each. */
         int odd;
@@ -65,14 +64,26 @@ final class Vehicles {
         Seen(VehicleTypes.Type type) {
             this.type = type;
             this.speed = type.plainSpeed;
+            this.step = type.plainStep;
+            this.jump = type.plainJump;
         }
 
         double step(boolean attributes) {
-            return attributes ? Math.max(RIDDEN_STEP, step) : RIDDEN_STEP;
+            return attributes ? Math.max(VehicleTypes.RIDDEN_STEP, step) : type.plainStep;
         }
 
         double jump() {
-            return type.kind == ConnectionEvents.VEHICLE_HORSE ? jump + JUMP_BOOST * jumpBoost : 0.0D;
+            double full = jump + JUMP_BOOST * jumpBoost;
+            switch (type.kind) {
+                case ConnectionEvents.VEHICLE_HORSE:
+                    return full;
+                case ConnectionEvents.VEHICLE_CAMEL:
+                    return VehiclePhysics.CAMEL_LIFT * full;
+                case ConnectionEvents.VEHICLE_NAUTILUS:
+                    return FreePhysics.NAUTILUS_LAND_DASH * speed;
+                default:
+                    return 0.0D;
+            }
         }
     }
 
@@ -196,6 +207,11 @@ final class Vehicles {
                 Object value = data.getValue();
                 saddle(player, sink, now, id, one, value instanceof Byte ? ((Byte) value & SADDLED) != 0
                         : Boolean.TRUE.equals(value));
+            } else if (data.getIndex() == one.type.stillIndex) {
+                one.still = Boolean.TRUE.equals(data.getValue());
+                if (carries(id)) {
+                    tell(player, sink, now);
+                }
             } else if (data.getIndex() == one.type.boostIndex && data.getValue() instanceof Integer) {
                 // The client counts its own ticks in the saddle, and ends it in the one after.
                 one.boost = (Integer) data.getValue() + 2;
@@ -223,7 +239,7 @@ final class Vehicles {
     private void wears(PlayerContext player, ConnectionEvents sink, long now, int id, List<Equipment> worn) {
         Seen one = seen.get(id);
         for (Equipment piece : worn) {
-            if (one != null && piece.getSlot() == EquipmentSlot.SADDLE) {
+            if (one != null && piece.getSlot() == one.type.reins) {
                 saddle(player, sink, now, id, one, piece.getItem() != null && !piece.getItem().isEmpty());
             }
         }
@@ -243,7 +259,7 @@ final class Vehicles {
             return;
         }
         for (WrapperPlayServerUpdateAttributes.Property p : told) {
-            if (p.getAttribute() == Attributes.MOVEMENT_SPEED) {
+            if (p.getAttribute() == one.type.speedAttribute) {
                 one.speed = warm(p);
             } else {
                 attribute(one, OwnAttributes.of(p.getAttribute()), p.calcValue());
@@ -358,7 +374,7 @@ final class Vehicles {
                 return ConnectionEvents.VEHICLE_NONE;
             }
         }
-        boolean known = one != null && !unsure && (!one.type.mount() || one.saddled && one.odd == 0);
+        boolean known = one != null && !unsure && (!one.type.mount() || one.saddled && !one.still && one.odd == 0);
         return known ? one.type.kind : ConnectionEvents.VEHICLE_OTHER;
     }
 }

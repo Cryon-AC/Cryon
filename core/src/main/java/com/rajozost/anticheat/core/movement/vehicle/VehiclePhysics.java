@@ -30,7 +30,7 @@ public final class VehiclePhysics {
     /** {@code LivingEntity.getFrictionInfluencedSpeed}: the ground's share of the speed is this over friction³. */
     private static final double GROUND_SPEED = 0.21600002F;
     /** {@code getFlyingSpeed} with a player steering. */
-    private static final double AIR_SPEED = 0.1F;
+    public static final double AIR_SPEED = 0.1F;
     /** {@code travelInFluid}: the least drag (Dolphin's Grace) and the least push. */
     private static final double FLUID_DRAG = 0.96F;
     private static final double FLUID_PUSH = 0.02F;
@@ -38,6 +38,11 @@ public final class VehiclePhysics {
     private static final double CURRENT = 0.014D;
     /** {@code AbstractHorse.executeRidersJump}: the forward push of a full jump. */
     public static final double JUMP_PUSH = 0.4F;
+    /** {@code Camel.getRiddenSpeed}: what its rider's sprint adds, and {@code executeRidersJump}: a full dash, of its speed. */
+    public static final double CAMEL_SPRINT = 0.1F;
+    public static final double CAMEL_DASH = 22.2222F;
+    /** What a dash lifts it, of a jump. */
+    public static final double CAMEL_LIFT = 1.4285F;
     /** {@code aiStep}: a motion below this stops. */
     private static final double CUTOFF = 0.003D;
     /** Slipperiness of blocks without one of their own, and the highest there is (blue ice). */
@@ -74,16 +79,11 @@ public final class VehiclePhysics {
     }
 
     /**
-     * How far {@code dy} is from a mount's free fall.
+     * A mount's free fall after a tick that moved it {@code y}.
      *
      * @param raw     the server has just set {@code y}, which has had no gravity and drag yet
      * @param dragged the client takes {@link #CLIENT_DRAG}
      */
-    public static double mountFallMiss(double y, double gravity, boolean raw, boolean dragged, double dy) {
-        return Math.abs(dy - mountFall(y, gravity, raw, dragged));
-    }
-
-    /** A mount's free fall after a tick that moved it {@code y}; the rest as in {@link #mountFallMiss}. */
     public static double mountFall(double y, double gravity, boolean raw, boolean dragged) {
         double moved = raw ? y : (y - gravity) * FALL_DRAG;
         return cut(dragged ? moved * CLIENT_DRAG : moved);

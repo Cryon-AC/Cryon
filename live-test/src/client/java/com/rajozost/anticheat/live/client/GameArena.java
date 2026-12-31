@@ -42,9 +42,10 @@ final class GameArena {
     /** Its player right-clicks who it fights with this: every other two nights a spear (1.21.11+), which aims its own way. */
     private static final String POINTED = LiveGameTest.SEED % 4L >= 2L
             && System.getProperty("live.server", "1.21.11").matches("1\\.21\\.11|26\\..*") ? "diamond_spear" : "crossbow";
-    /** A horse to ride, as every server here writes its saddle. */
+    /** A mount, as every server here writes its saddle. */
     private static final String TAMED = "{Tame:1b,Invulnerable:1b,SaddleItem:{id:\"minecraft:saddle\",Count:1b,count:1},"
             + "equipment:{saddle:{id:\"minecraft:saddle\",count:1}}}";
+    private static final String HARNESSED = "{Invulnerable:1b,Tags:[ghast],equipment:{body:{id:\"minecraft:red_harness\",count:1}}}";
     private static final int[] FULL = {0, 3, 5, 9, 12, 17, 20, 26};
     /** The hotbar as {@link GamePlayer} knows it: a sword, blocks, a pickaxe, and what it uses. */
     private static final String[] HOTBAR = {"iron_sword", "cobblestone 64", "iron_pickaxe", "cooked_beef 64", "bow",
@@ -94,6 +95,12 @@ final class GameArena {
                 server.command(command);
             }
             server.command("weather rain 1000000");
+            for (int i = 1; i <= 2; i++) {
+                server.command("summon minecraft:camel -20" + i + ".5 -59 -20" + (i + 4) + ".5 " + TAMED);
+                server.command("summon minecraft:happy_ghast " + ghast(i) + " " + HARNESSED.replace("ghast", "ghast" + i));
+                server.command("summon minecraft:nautilus -20" + (i + 5) + ".5 -62 -207.5 "
+                        + TAMED.replace("Tame:1b", "Owner:[I;1,2,3,4]"));
+            }
         }
         server.command(OTHER_NAME);
         for (int slot : FULL) {
@@ -120,6 +127,18 @@ final class GameArena {
         }
         return c.replaceFirst("^item replace entity (\\S+) (\\w+\\.\\d+) with", "replaceitem entity $1 slot.$2")
                 .replaceFirst("^item replace block (.*) (container\\.\\d+) with", "replaceitem block $1 slot.$2");
+    }
+
+    /** A happy ghast floats away, out of reach of who wants to ride it: one that nobody is near comes back. */
+    static void ghastsBack(TestServer server) throws IOException {
+        for (int i = 1; i <= 2; i++) {
+            server.command("execute as @e[tag=ghast" + i + "] at @s unless entity @p[distance=..6] run tp @s "
+                    + ghast(i));
+        }
+    }
+
+    private static String ghast(int i) {
+        return "-190.5 -58.5 -19" + (5 * i - 4) + ".5";
     }
 
     /** One of the effects of a potion or a beacon, for some seconds. */
