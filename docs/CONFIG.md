@@ -159,6 +159,14 @@ must follow the project migration policy.
 | `velocity-probe.interval-seconds` | `60` | Nominal randomized probe interval; minimum 10 seconds. | `ServerSettings` |
 | `velocity-probe.vertical` | `0.15` | Vertical probe velocity; 0.1–0.42 blocks/tick, clamped. | `ServerSettings` |
 
+## `arrow-path-blocker`
+
+[Arrow path blocker](checks/arrow-path.md).
+
+| Key | Shipped default | Meaning and range | Runtime reader |
+| --- | --- | --- | --- |
+| `arrow-path-blocker.enabled` | `false` | End the line of arrow path mods a few blocks ahead while a bow is drawn; boolean. | `ServerSettings` |
+
 ## `last-hit`
 
 The last-hit trap, [KillAuraL](checks/killaura.md).

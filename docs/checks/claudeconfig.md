@@ -22,8 +22,8 @@ against the limit 22).
 ## Test
 
 `CorpusTest.corpusClaudeConfig` replays the whole corpus under ClaudeConfig on every build: 0 failed legit
-attacks/ticks and all cheat traces raised. Examples (confirmed ReachA, default → ClaudeConfig): Vape 3.25 15 → 16,
-Vape 3.25 lag75 20 → 24; HitboxB Vape 0.07 32 → 33.
+attacks/ticks and all cheat traces raised. Examples (confirmed ReachA, default → ClaudeConfig): reach-cheat-01 15 → 16,
+reach-cheat-06 20 → 24; HitboxB hitbox-cheat-03 32 → 33.
 
 ## Reach 3.01 (measured 2026-11-09)
 

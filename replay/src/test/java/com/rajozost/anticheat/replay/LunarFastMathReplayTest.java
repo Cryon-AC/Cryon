@@ -25,10 +25,10 @@ class LunarFastMathReplayTest {
 
     private static final String TRACE = "/lunar-fastmath/charli-lunar-6.actrace";
     private static final String TRACE_KNOCKBACK = "/lunar-fastmath/charli-lunar-14-velocityd.actrace";
-    private static final String[] FIGHTS = {"/archive/velocity-LEGITCPS034_Charli-20261022-162548.actrace",
-            "/archive/velocity-Test6033_Charli-20261022-162233.actrace",
-            "/archive/velocity-test1_Charli-20261022-154108.actrace",
-            "/archive/velocity-test3022_Charli-20261022-155511.actrace"};
+    private static final String[] FIGHTS = {"/archive/velocity-LEGITCPS034_Charli.actrace",
+            "/archive/velocity-test-01.actrace",
+            "/archive/velocity-test-02.actrace",
+            "/archive/velocity-test-04.actrace"};
     /** Ticks the replay needs to learn the sprint it started in. */
     private static final int START = 20;
 

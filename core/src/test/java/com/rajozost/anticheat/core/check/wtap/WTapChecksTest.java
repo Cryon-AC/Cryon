@@ -104,7 +104,7 @@ class WTapChecksTest {
     @Test
     void resetsTheTickAfterTheHitAreNotFast() {
         // W let go the tick after the click and up one tick: a hand does that as often as in the click tick or more,
-        // Vape's reset never does (every fast reset of its traces stops in the hit tick).
+        // A sprint reset module never does (every fast reset of its traces stops in the hit tick).
         for (int i = 0; i < 40; i++) {
             reset(1, 1);
         }

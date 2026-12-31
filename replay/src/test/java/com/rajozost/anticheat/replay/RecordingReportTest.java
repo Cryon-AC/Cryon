@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The report on a folder of recordings: the right answers, none it has no facts for, and nobody's name. */
 class RecordingReportTest {
 
-    private static final String CHEAT = "reach-vape-4.0.actrace";
+    private static final String CHEAT = "reach-cheat-03.actrace";
     private static final String LEGIT = "legit-pvp-b-01.actrace";
     private static final String SPRINTS = "legit-bow-taps-echo-foxtrot-01.actrace";
     private static final String BLOCKS = "nojumpdelay-ceiling-01.actrace";

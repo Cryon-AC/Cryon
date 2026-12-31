@@ -15,7 +15,7 @@ import java.util.List;
  */
 final class HandClicks {
 
-    private static final String[] TRACES = {"/archive/velocity-LEGITCPS029_delta002-20261022-161227.actrace"};
+    private static final String[] TRACES = {"/archive/velocity-LEGITCPS029_delta002.actrace"};
 
     private static int[] ticks;
     private static double cps;

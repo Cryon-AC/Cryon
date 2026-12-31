@@ -27,7 +27,7 @@ final class AlertText {
     private AlertText() {
     }
 
-    /** {@code eejn: Reach 3.13 blocks (max 3.0) x4}, and below it the sentence if {@code explain}. */
+    /** {@code delta: Reach 3.13 blocks (max 3.0) x4}, and below it the sentence if {@code explain}. */
     static String simple(Violation v, Alerts.Flag f, FlagTexts.Text text, boolean explain) {
         String number = FlagNumber.of(v.check, v.detail, f.speed);
         StringBuilder m = new StringBuilder(200).append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName)

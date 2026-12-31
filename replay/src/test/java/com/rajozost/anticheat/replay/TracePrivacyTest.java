@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -45,9 +46,10 @@ class TracePrivacyTest {
      */
     static final Set<String> PSEUDONYMS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "alfa", "Bravo1", "Charli", "delta", "delta002", "echo", "Echoplayer", "foxtrot", "Foxtrotplayer", "golf", "Golf1",
-            "hotel", "india",
+            "hotel", "india", "tester",
             // Live-test bots (live-test/, LiveLagTest).
             "LagTwinHitter6")));
+    private static final Pattern DATE = Pattern.compile("20\\d\\d-?[01]\\d-?[0-3]\\d");
     private static final String RECORDED_BY = "recorded by ";
     private static final String CONSOLE = "CONSOLE";
 
@@ -98,6 +100,19 @@ class TracePrivacyTest {
         }
         assertTrue(failures.isEmpty(), failures.size() + " trace(s) not pseudonymized (fix: -Dtraces.pseudonymize=true,"
                 + " -Dtraces.rename=old=new):\n" + String.join("\n", failures));
+    }
+
+    /** A name or a header comment says what the trace shows ({@code docs/TRACING.md}, "Names"), never when it was made. */
+    @Test
+    void noTraceIsDated() throws IOException {
+        List<String> dated = new ArrayList<>();
+        for (File f : traces()) {
+            String comment = Header.read(Files.readAllBytes(f.toPath())).comment;
+            if (DATE.matcher(f.getName()).find() || DATE.matcher(comment).find()) {
+                dated.add(f.getName() + ": " + comment);
+            }
+        }
+        assertTrue(dated.isEmpty(), "dated traces: " + dated);
     }
 
     @Test

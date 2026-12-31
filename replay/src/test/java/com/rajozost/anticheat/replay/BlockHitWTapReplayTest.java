@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Test-mode replay #25 from mc-test (2026-11-29, build 494): Vape v4 AutoClicker 20-20 CPS and BlockHit 100 %
+ * A test-mode replay (2026-11-29): an autoclicker at a steady 20 CPS that block-hits on every hit
  * (manual). Every swing blocks in the same tick (the 0.2 input stops the sprint) and releases the next (START), which
  * WTapA took for a 0-tick W-tap and failed 8 times before blockhit resets were left out.
  */
@@ -23,7 +23,7 @@ class BlockHitWTapReplayTest {
         long[] failed = {0};
         WTapChecks wtap = new WTapChecks(() -> cfg, v -> failed[0]++);
         try (InputStream in = BlockHitWTapReplayTest.class.getResourceAsStream(
-                "/blockhit/vape-autoclicker20-blockhit100-25.actrace")) {
+                "/archive/autoclicker-blockhit-03.actrace")) {
             TraceReader reader = new TraceReader(in);
             PlayerContext ctx = new PlayerContext(reader.uuid(), reader.playerName());
             ctx.addListeners(wtap);

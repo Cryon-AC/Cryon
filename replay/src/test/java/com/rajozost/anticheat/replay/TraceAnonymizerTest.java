@@ -45,7 +45,7 @@ class TraceAnonymizerTest {
 
     @Test
     void copyKeepsEveryRecordAndReplacesTheIdentity() throws Exception {
-        byte[] original = corpus("reach-vape-4.0.actrace");
+        byte[] original = corpus("reach-cheat-03.actrace");
         TraceReader head = new TraceReader(new ByteArrayInputStream(original));
         UUID real = head.uuid();
         String name = TraceAnonymizer.pseudonym(KEY, real, "tester-");
@@ -87,7 +87,7 @@ class TraceAnonymizerTest {
 
     @Test
     void snapshotHandsOutTheRingAtOnceAndReplays() throws Exception {
-        byte[] original = corpus("reach-vape-4.0.actrace");
+        byte[] original = corpus("reach-cheat-03.actrace");
         UUID uuid = UUID.randomUUID();
         PlayerContext live = new PlayerContext(uuid, "live");
         List<ReplayRecorder.Capture> out = new ArrayList<>();

@@ -57,7 +57,7 @@ enum FishBait {
     FLAG("flag", false, "the hook's own bite flag for one tick, without its dip (invisible)");
 
     /**
-     * The silent bait's one-tick dip (block/tick). Vape V4 reeled in on 0.05 and not on 0.045 (live, 2026-11-24); 0.05
+     * The silent bait's one-tick dip (block/tick). An AutoFish reeled in on 0.05 and not on 0.045 (2026-11-24); 0.05
      * held for one tick was "almost impossible to spot".
      */
     static final double SILENT_PULSE = 0.06D;
