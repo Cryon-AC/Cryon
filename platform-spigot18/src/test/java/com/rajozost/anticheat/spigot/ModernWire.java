@@ -370,6 +370,11 @@ final class ModernWire {
             sizes.put("minecraft:horse", new double[]{1.4D, 1.6D});
             sizes.put("minecraft:strider", new double[]{0.9D, 1.7D});
             sizes.put("minecraft:pig", new double[]{0.9D, 0.9D});
+            sizes.put("minecraft:camel", new double[]{1.7D, 2.375D});
+            sizes.put("minecraft:camel_husk", new double[]{1.7D, 2.375D});
+            sizes.put("minecraft:happy_ghast", new double[]{4.0D, 4.0D});
+            sizes.put("minecraft:nautilus", new double[]{0.875D, 0.95D});
+            sizes.put("minecraft:zombie_nautilus", new double[]{0.875D, 0.95D});
             sizes.put("minecraft:boat", new double[]{1.375D, 0.5625D});
             sizes.put("minecraft:oak_boat", new double[]{1.375D, 0.5625D});
             return sizes;

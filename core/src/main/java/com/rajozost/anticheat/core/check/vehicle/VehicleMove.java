@@ -2,12 +2,21 @@ package com.rajozost.anticheat.core.check.vehicle;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.movement.vehicle.FreePhysics;
+import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 
 /** One move of a steered vehicle, on its way from the network thread ({@link VehicleChecks}) to {@link VehicleJudge}. */
 final class VehicleMove {
 
     /** Motions it may have begun with: the last displacement, then what the server sent. */
     static final int MOTIONS = 1 + VehicleWords.PENDING;
+
+    /** {@code dashCooldown}; a dash into a wall may only show a tick or two later. */
+    private static final int CAMEL_REST = 55 - 2;
+    private static final int NAUTILUS_REST = 40 - 2;
+
+    /** {@code jumpInLiquid}. */
+    private static final double FLOATS = 0.04F;
 
     /** False for the first moves of a ride: its place only. */
     boolean judged;
@@ -25,6 +34,13 @@ final class VehicleMove {
     final double[] motions = new double[MOTIONS * 3];
     int count;
     float yaw;
+    float pitch;
+    /** The keys ({@code InputKeys}) its rider held at the end of the tick before, which move it; -1 if not known. */
+    int keys;
+    /** Its rider may have sprinted in the tick before. */
+    boolean sprinted;
+    /** Of the client. */
+    long tick;
     int kind;
     /** The client takes a mob's drag from its mount too (up to 1.21.4). */
     boolean dragged;
@@ -53,13 +69,42 @@ final class VehicleMove {
         return kind == ConnectionEvents.VEHICLE_BOAT;
     }
 
+    /** {@code getRiddenSpeed}: the speed it may have on land. */
+    double pace() {
+        return kind == ConnectionEvents.VEHICLE_CAMEL ? sprinted ? speed + VehiclePhysics.CAMEL_SPRINT : speed
+                : kind == ConnectionEvents.VEHICLE_NAUTILUS ? speed * FreePhysics.NAUTILUS_LAND_SPEED : speed;
+    }
+
+    /** How much its rider's look takes it up or down, in the air or from a block. */
+    double climb(boolean air) {
+        return kind != ConnectionEvents.VEHICLE_NAUTILUS ? 0.0D : air ? pace() * VehiclePhysics.AIR_SPEED : pace();
+    }
+
+    /** {@code executeRidersJump}: how much farther its jump, or dash, takes it. */
+    double leapPush() {
+        return jumpScale * (kind == ConnectionEvents.VEHICLE_CAMEL ? VehiclePhysics.CAMEL_DASH * speed
+                : kind == ConnectionEvents.VEHICLE_NAUTILUS ? FreePhysics.NAUTILUS_LAND_DASH * speed
+                : VehiclePhysics.JUMP_PUSH);
+    }
+
+    /** Ticks from one dash to the next. */
+    int rest() {
+        return kind == ConnectionEvents.VEHICLE_CAMEL ? CAMEL_REST : kind == ConnectionEvents.VEHICLE_NAUTILUS
+                ? NAUTILUS_REST : 0;
+    }
+
     boolean falls() {
         return gravity == gravity;
     }
 
-    /** The least a jump lifts it, unless a ceiling stops it. */
+    /** The most a jump lifts it: a camel's dash comes on top of what it has, and of how it floats up in a fluid. */
+    double leapMost(boolean wet) {
+        return jump * jumpScale + (kind != ConnectionEvents.VEHICLE_CAMEL ? 0.0D : upward() + (wet ? FLOATS : 0.0D));
+    }
+
+    /** The least a jump lifts it, unless a ceiling stops it. A camel falls a little on its feet too. */
     double leap() {
-        return jumpLeast * jumpScale;
+        return jumpLeast * jumpScale - (kind != ConnectionEvents.VEHICLE_CAMEL ? 0.0D : falls() ? gravity : 1.0D);
     }
 
     double dy() {

@@ -5,7 +5,7 @@ Read in Mojang's own code: server 1.8.8, client 1.16.5, 1.20.1, 1.21.1, 1.21.4, 
 
 ## Who moves the vehicle
 
-| Server | Client | Boat | Horse, donkey, mule, pig, strider | Minecart |
+| Server | Client | Boat | Horse, donkey, mule, pig, strider, camel, happy ghast, nautilus | Minecart |
 |---|---|---|---|---|
 | 1.8.8 | any (1.9+ through ViaVersion) | server | server | server |
 | 1.20.5+ | any | the client that steers it | the client that steers it | server |
@@ -52,6 +52,29 @@ Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push alon
 - Speed: the `movement_speed` attribute; a pig times 0.225, a strider times 0.55, each up to 2.15 times that boosted.
   Up to 1.19.3 a strider's push in the air is a tenth of the whole attribute.
 - 1.14 to 1.18.1: a corner that stops it on both axes takes its z motion only (`Entity.move`), a boat's too.
+
+## Camel (`Camel`, `CamelHusk`)
+
+A horse with a step height of 1.5 and these differences:
+
+- Speed: the `movement_speed` attribute (0.09), and 0.1 more while its rider sprints and it does not rest from a dash.
+- Dash, where a horse jumps: `22.2222 * amount * movement_speed` along its look and `1.4285 * amount * jump_strength` up,
+  on top of the motion it has, from the ground only, and 55 ticks from the next.
+- While it sits, sits down or stands up it does not move.
+
+## Happy ghast (`HappyGhast`, 1.21.6+)
+
+It flies while it wears a harness and does not stay still for somebody above it (metadata): no gravity, drag 0.91 on every
+axis, less in a fluid. Its look is half as steep as its rider's, but the push follows the rider's: forward or half of it
+back, sideways, and the jump key 0.5 up, all times `3.9 * flying_speed`, at `flying_speed * 5 / 3`.
+
+## Nautilus (`AbstractNautilus`, 1.21.11+)
+
+- In water: no gravity, drag 0.9, and a push of `0.0325 * movement_speed` along its rider's look, up and down too.
+- Out of it: a land mount with 0.02 instead of 0.0325, whose push also goes up and down.
+- Dash: `1.2 * amount * movement_speed` along the look in water, 0.5 out of it, 40 ticks from the next, from anywhere.
+
+The keys that move a vehicle are those its rider held at the end of the tick before.
 
 ## From 1.21.2 on
 

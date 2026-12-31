@@ -51,7 +51,7 @@ final class RealClient {
         "client/multiplayer/prediction/BlockStatePredictionHandler", "network/Connection.send",
         "client/multiplayer/ProfileKeyPairManager",
         // What a server says of a mount.
-        "world/entity/Mob.isSaddled", "world/entity/animal/horse/AbstractHorse.isSaddled",
+        "world/entity/Mob.isSaddled", "world/entity/Mob.isWearingBodyArmor", "world/entity/animal/horse/AbstractHorse.isSaddled",
         "world/entity/Entity.isInvulnerableTo", "world/entity/animal/Pig.isSaddled", "world/entity/monster/Strider.isSaddled",
         "network/protocol/PacketUtils.ensureRunningOnSameThread", "world/entity/LivingEntity.canGlideUsing",
         "world/entity/projectile/ProjectileUtil.getHitResultOnMoveVector",
@@ -61,6 +61,8 @@ final class RealClient {
         "world/item/enchantment/EnchantmentHelper.getDepthStrider",
         "world/item/enchantment/EnchantmentHelper.getSneakingSpeedBonus",
         "world/item/enchantment/EnchantmentHelper.pickHighestLevel"};
+    /** The age of the world: in its first ticks a camel is still standing up. */
+    private static final long AWAKE = 1000L;
     /** How it handles the server's packets that move it. */
     private static final String[] REAL = {"client/multiplayer/ClientPacketListener.handleMovePlayer",
         "client/multiplayer/ClientPacketListener.handleRotatePlayer",
@@ -182,6 +184,8 @@ final class RealClient {
         answers.put("ClientLevel.getScoreboard", reach.type("world.scores.Scoreboard").getConstructor().newInstance());
         Object levelData = hollow("client.multiplayer.ClientLevel$ClientLevelData");
         Reach.set(levelData, "difficulty", reach.constant("world.Difficulty", "NORMAL"));
+        Reach.set(levelData, "gameTime", AWAKE);
+        answers.put("Level.getGameTime", AWAKE);
         answers.put("ClientLevel.getLevelData", levelData);
         answers.put("Level.getLevelData", levelData);
         Object border = reach.type("world.level.border.WorldBorder").getConstructor().newInstance();

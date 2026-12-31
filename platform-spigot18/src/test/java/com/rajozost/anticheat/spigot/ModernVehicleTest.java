@@ -112,7 +112,7 @@ class ModernVehicleTest {
             spawn(wire, EntityTypes.MINECART, MOUNT);
             seat(wire, MOUNT, SELF);
             told("40 none 0.00x0.00 speed 0.0000 step 0.00 jump 0.00 fall 0.000");
-            spawn(wire, EntityTypes.CAMEL, OTHER);
+            spawn(wire, EntityTypes.LLAMA, OTHER);
             seat(wire, OTHER, SELF);
             told("41 other 0.00x0.00 speed 0.0000 step 0.00 jump 0.00 fall 0.000");
             seat(wire, MOUNT);
@@ -143,6 +143,69 @@ class ModernVehicleTest {
             told("jump 60");
             move(wire, Double.NaN);
             told();
+        }
+    }
+
+    @Test
+    void aCamelStepsHigherAndDashes() {
+        for (int server : SERVERS) {
+            for (EntityType type : camels(server)) {
+                ModernWire wire = wire(server);
+                spawn(wire, type, MOUNT);
+                seat(wire, MOUNT, SELF);
+                told("40 other 1.70x2.38 speed 0.0900 step 1.50 jump 0.60 fall 0.080");
+                saddle(wire, true);
+                told("40 camel 1.70x2.38 speed 0.0900 step 1.50 jump 0.60 fall 0.080");
+                attribute(wire, Attributes.JUMP_STRENGTH, 0.7D);
+                told("40 camel 1.70x2.38 speed 0.0900 step 1.50 jump 1.00 fall 0.080");
+            }
+        }
+    }
+
+    private static EntityType[] camels(int server) {
+        return server >= Protocols.V1_21_11 ? new EntityType[]{EntityTypes.CAMEL, EntityTypes.CAMEL_HUSK}
+                : new EntityType[]{EntityTypes.CAMEL};
+    }
+
+    /** It flies in its harness, and not while it stays where it is. */
+    @Test
+    void aHappyGhastFliesInItsHarness() {
+        for (int server : new int[]{Protocols.V1_21_6, Protocols.V1_21_11, Protocols.V26_4}) {
+            ModernWire wire = wire(server);
+            spawn(wire, EntityTypes.HAPPY_GHAST, MOUNT);
+            seat(wire, MOUNT, SELF);
+            saddle(wire, true);
+            told("40 other 4.00x4.00 speed 0.0500 step 1.00 jump 0.00 fall 0.080");
+            wears(wire, EquipmentSlot.BODY, ItemStack.builder().type(ItemTypes.RED_HARNESS).build());
+            told("40 ghast 4.00x4.00 speed 0.0500 step 1.00 jump 0.00 fall 0.080");
+            attribute(wire, Attributes.MOVEMENT_SPEED, 0.3D);
+            told();
+            attribute(wire, Attributes.FLYING_SPEED, 0.1D);
+            told("40 ghast 4.00x4.00 speed 0.1000 step 1.00 jump 0.00 fall 0.080");
+            still(wire, true);
+            told("40 other 4.00x4.00 speed 0.1000 step 1.00 jump 0.00 fall 0.080");
+            still(wire, false);
+            told("40 ghast 4.00x4.00 speed 0.1000 step 1.00 jump 0.00 fall 0.080");
+        }
+    }
+
+    private static void still(ModernWire wire, boolean on) {
+        wire.send(new WrapperPlayServerEntityMetadata(MOUNT, Collections.singletonList(
+                new EntityData<>(wire.serverProtocol >= Protocols.V26_1 ? 19 : 18, EntityDataTypes.BOOLEAN, on))), 1L);
+    }
+
+    @Test
+    void aNautilusIsToldWithItsDash() {
+        for (int server : new int[]{Protocols.V1_21_11, Protocols.V26_4}) {
+            ModernWire wire = wire(server);
+            spawn(wire, EntityTypes.ZOMBIE_NAUTILUS, MOUNT);
+            seat(wire, MOUNT, SELF);
+            told("40 other 0.88x0.95 speed 1.1000 step 1.00 jump 0.55 fall 0.080");
+            spawn(wire, EntityTypes.NAUTILUS, MOUNT);
+            saddle(wire, true);
+            told("40 nautilus 0.88x0.95 speed 1.0000 step 1.00 jump 0.50 fall 0.080");
+            attribute(wire, Attributes.MOVEMENT_SPEED, 2.0D);
+            told("40 nautilus 0.88x0.95 speed 2.0000 step 1.00 jump 1.00 fall 0.080");
         }
     }
 
@@ -211,7 +274,7 @@ class ModernVehicleTest {
             @Override
             public void serverVehicle(long nanos, int id, int kind, float width, float height, float speed, float step,
                                       float jump, double gravity) {
-                String[] kinds = {"none", "boat", "horse", "other", "strider", "pig"};
+                String[] kinds = {"none", "boat", "horse", "other", "strider", "pig", "camel", "ghast", "nautilus"};
                 got.add(String.format(Locale.ROOT, "%d %s %.2fx%.2f speed %.4f step %.2f jump %.2f fall %.3f", id, kinds[kind],
                         width, height, speed, step, jump, gravity));
             }
@@ -250,12 +313,15 @@ class ModernVehicleTest {
 
     private static void saddle(ModernWire wire, boolean on) {
         if (wire.serverProtocol >= Protocols.V1_21_5) {
-            wire.send(new WrapperPlayServerEntityEquipment(MOUNT, Collections.singletonList(new Equipment(
-                    EquipmentSlot.SADDLE, on ? ItemStack.builder().type(ItemTypes.SADDLE).build() : ItemStack.EMPTY))), 1L);
+            wears(wire, EquipmentSlot.SADDLE, on ? ItemStack.builder().type(ItemTypes.SADDLE).build() : ItemStack.EMPTY);
         } else {
             wire.send(new WrapperPlayServerEntityMetadata(MOUNT, Collections.singletonList(
                     new EntityData<>(17, EntityDataTypes.BYTE, (byte) (on ? 6 : 2)))), 1L);
         }
+    }
+
+    private static void wears(ModernWire wire, EquipmentSlot slot, ItemStack item) {
+        wire.send(new WrapperPlayServerEntityEquipment(MOUNT, Collections.singletonList(new Equipment(slot, item))), 1L);
     }
 
     private static void attribute(ModernWire wire, Attribute attribute, double value) {

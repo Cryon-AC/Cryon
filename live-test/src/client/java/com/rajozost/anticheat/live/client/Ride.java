@@ -2,6 +2,8 @@ package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.movement.vehicle.FreePhysics;
+import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Random;
@@ -12,7 +14,22 @@ final class Ride {
 
     /** What it sits on, as {@code EntityType} names it. */
     enum Mount {
-        BOAT, HORSE, STRIDER, PIG
+        BOAT, HORSE, STRIDER, PIG, CAMEL, CAMEL_HUSK, HAPPY_GHAST, NAUTILUS;
+
+        boolean camel() {
+            return this == CAMEL || this == CAMEL_HUSK;
+        }
+
+        /** What it is made with. */
+        private double speed(Random r) {
+            return switch (this) {
+                case BOAT -> 0.0D;
+                case HORSE, STRIDER, PIG -> 0.1125D + r.nextDouble() * 0.225D;
+                case CAMEL, CAMEL_HUSK -> 0.09F * (0.5D + r.nextDouble());
+                case HAPPY_GHAST -> 0.05D * (0.5D + r.nextDouble());
+                case NAUTILUS -> 0.5D + r.nextDouble();
+            };
+        }
     }
 
     static final int ID = 7;
@@ -35,6 +52,7 @@ final class Ride {
         client.answers.put("AbstractHorse.isSaddled", true);
         client.answers.put("Pig.isSaddled", true);
         client.answers.put("Strider.isSaddled", true);
+        client.answers.put("Mob.isWearingBodyArmor", true);
         vehicle = make(mount);
         client.answers.put("ClientLevel.getEntity", vehicle);
         call("setId", ID);
@@ -43,13 +61,15 @@ final class Ride {
         double z = client.number("getZ");
         call("setPos", x, y, z);
         call("setOldPosAndRot");
-        if (mount != Mount.BOAT) {
-            speed = 0.1125D + r.nextDouble() * 0.225D;
+        speed = mount.speed(r);
+        if (mount == Mount.HAPPY_GHAST) {
+            attribute("FLYING_SPEED", speed);
+        } else if (mount != Mount.BOAT) {
             attribute("MOVEMENT_SPEED", speed);
-            if (mount == Mount.HORSE) {
+            if (mount == Mount.HORSE || mount.camel()) {
                 jump = 0.4D + r.nextDouble() * 0.9D;
                 attribute("JUMP_STRENGTH", jump);
-            } else {
+            } else if (hasStick()) {
                 client.hold(client.item(mount == Mount.PIG ? "CARROT_ON_A_STICK" : "WARPED_FUNGUS_ON_A_STICK", 0));
             }
         }
@@ -65,8 +85,14 @@ final class Ride {
 
     /** Whether this release has it, and it can be made without the server's data packs. */
     static boolean exists(RealClient client, Mount mount) {
-        // From 1.21.5 on a pig asks the registries which one it is.
-        return mount != Mount.PIG || client.protocol < Protocols.V1_21_5;
+        return switch (mount) {
+            case BOAT, HORSE, STRIDER -> true;
+            case CAMEL -> client.protocol >= Protocols.V1_20;
+            // From 1.21.5 on a pig asks the registries which one it is.
+            case PIG -> client.protocol < Protocols.V1_21_5;
+            case HAPPY_GHAST -> client.protocol >= Protocols.V1_21_6;
+            case CAMEL_HUSK, NAUTILUS -> client.protocol >= Protocols.V1_21_11;
+        };
     }
 
     private Object make(Mount mount) throws ReflectiveOperationException {
@@ -100,20 +126,24 @@ final class Ride {
             case HORSE -> ConnectionEvents.VEHICLE_HORSE;
             case STRIDER -> ConnectionEvents.VEHICLE_STRIDER;
             case PIG -> ConnectionEvents.VEHICLE_PIG;
+            case CAMEL, CAMEL_HUSK -> ConnectionEvents.VEHICLE_CAMEL;
+            case HAPPY_GHAST -> ConnectionEvents.VEHICLE_GHAST;
+            case NAUTILUS -> ConnectionEvents.VEHICLE_NAUTILUS;
         };
         double times = switch (mount) {
-            case BOAT -> 0.0D;
-            case HORSE -> 1.0D;
             case STRIDER -> 0.55D;
             case PIG -> 0.225D;
+            default -> 1.0D;
         } * (boosted ? BOOSTED : 1.0D);
+        double lift = mount == Mount.HORSE ? jump : mount.camel() ? jump * VehiclePhysics.CAMEL_LIFT
+                : mount == Mount.NAUTILUS ? speed * FreePhysics.NAUTILUS_LAND_DASH : 0.0D;
         player.serverVehicle(now, ID, kind, width, height, (float) (speed * times),
-                mount == Mount.BOAT ? 0.0F : 1.0F, mount == Mount.HORSE ? (float) jump : 0.0F, mount == Mount.BOAT ? 0.04D : 0.08D);
+                mount == Mount.BOAT ? 0.0F : mount.camel() ? 1.5F : 1.0F, (float) lift, mount == Mount.BOAT ? 0.04D : 0.08D);
     }
 
     /** A cheat's: so many times the speed the server gave it. */
     void speed(double times) throws ReflectiveOperationException {
-        attribute("MOVEMENT_SPEED", speed * times);
+        attribute(mount == Mount.HAPPY_GHAST ? "FLYING_SPEED" : "MOVEMENT_SPEED", speed * times);
     }
 
     /** A cheat's: so many times the jump the server gave it. */
