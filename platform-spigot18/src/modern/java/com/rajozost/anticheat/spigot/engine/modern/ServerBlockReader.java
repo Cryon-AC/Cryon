@@ -32,6 +32,7 @@ final class ServerBlockReader {
     private static final String PETALS = "block.minecraft.pink_petals";
     private static final String TORCHFLOWER = "block.minecraft.torchflower_crop";
     private static final String ROOTS = "block.minecraft.hanging_roots";
+    private static final String END_PORTAL = "block.minecraft.end_portal";
     private static final String LEAVES = "_leaves";
     private static final String[] DIRECTIONS = {"down", "up", "north", "south", "west", "east"};
 
@@ -78,13 +79,13 @@ final class ServerBlockReader {
      */
     private final Class<?>[] joining = {type(BLOCKS + "CrossCollisionBlock"), type(BLOCKS + "WallBlock"),
         type(BLOCKS + "StairBlock"), type(BLOCKS + "DoorBlock"), type(BLOCKS + "ChestBlock"),
-        type(BLOCKS + "PipeBlock"), gate, type(BLOCKS + "VineBlock"), type(BLOCKS + "MultifaceBlock"),
-        type(BLOCKS + "BellBlock"), type(BLOCKS + "BigDripleafBlock"), type(BLOCKS + "PointedDripstoneBlock"),
+        type(BLOCKS + "PipeBlock"), gate, type(BLOCKS + "VineBlock"), ServerNames.known(BLOCKS + "MultifaceBlock"),
+        type(BLOCKS + "BellBlock"), ServerNames.known(BLOCKS + "BigDripleafBlock"), ServerNames.known(BLOCKS + "PointedDripstoneBlock"),
         ServerNames.known(BLOCKS + "SpeleothemBlock"), ServerNames.known(BLOCKS + "RedStoneWireBlock"), ServerNames.known(BLOCKS + "RedstoneWireBlock"),
         type(BLOCKS + "TripWireBlock"), type(BLOCKS + "FireBlock"), type(BLOCKS + "AttachedStemBlock"),
         type(BLOCKS + "GrowingPlantBlock"), ServerNames.known(BLOCKS + "MossyCarpetBlock"), ServerNames.known(BLOCKS + "HangingMossBlock")};
     private final Class<?>[] clickable = {type(BLOCKS + "DoorBlock"), trapdoor, gate, type(BLOCKS + "CakeBlock"),
-        type(BLOCKS + "CandleCakeBlock"), type(BLOCKS + "TntBlock")};
+        ServerNames.known(BLOCKS + "CandleCakeBlock"), type(BLOCKS + "TntBlock")};
     private final Method friction = method(BLOCKS + "Block", "getFriction");
     private final Method speed = method(BLOCKS + "Block", "getSpeedFactor");
     private final Method jump = method(BLOCKS + "Block", "getJumpFactor");
@@ -146,10 +147,12 @@ final class ServerBlockReader {
 
     /**
      * The release that changed the block for who stands in, on or before it, 0 for all the others: every release's blocks
-     * from 1.17.1 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
+     * from 1.16.5 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
      */
     private static int release(String block) {
         switch (block) {
+            case END_PORTAL:
+                return Protocols.V1_17;
             case ROOTS:
                 return Protocols.V1_18;
             case TORCHFLOWER:
@@ -294,6 +297,8 @@ final class ServerBlockReader {
             fluid ^= BlockTable.FALLING; // until 26.4 the water in it counts as falling
         } else if (changed.equals(PETALS)) {
             outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.1875D, 1.0D}; // up to 1.20.1 as wide with one as with four
+        } else if (changed.equals(END_PORTAL)) {
+            outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.75D, 1.0D};
         } else if (changed.equals(ROOTS)) {
             outline = new double[] {0.25D, 0.5625D, 0.25D, 0.75D, 1.0D, 0.75D};
         } else if (changed.endsWith(LEAVES)) {
@@ -372,7 +377,7 @@ final class ServerBlockReader {
             }
         }
         for (Class<?> c : clickable) {
-            if (c.isInstance(block) && !((String) describe.invoke(block)).startsWith("block.minecraft.iron_")) {
+            if (c != null && c.isInstance(block) && !((String) describe.invoke(block)).startsWith("block.minecraft.iron_")) {
                 traits |= BlockTable.USABLE;
             }
         }

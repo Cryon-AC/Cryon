@@ -48,7 +48,7 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
 ## Results
 
 - **Mojang's own clients** (`./gradlew :live-test:clientOracleTest`, every day): a boat, a horse, a strider, a camel, a happy
-  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.17.1 to 26.4.1, steered over the scenes of
+  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.16.5 to 26.4.1, steered over the scenes of
   [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md), thrown, put back and teleported by a server up to two ticks away.
   On 2026-12-31 no rule failed once in the 1,484,620 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other
   releases.

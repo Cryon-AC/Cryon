@@ -27,6 +27,10 @@ final class EarlierBlocks {
             + "(zombie|skeleton|creeper|dragon|wither_skeleton|piglin|custom_head),.*");
     /** And 1.19: leaves that hold water. */
     private static final Pattern SINCE_1_19 = Pattern.compile(".*_leaves}\\[.*waterlogged=true.*");
+    /** And 1.17: rails that hold water. */
+    private static final Pattern SINCE_1_17 = Pattern.compile(".*rail}\\[.*waterlogged=true.*");
+    /** Water stood in the cauldron itself until 1.17. */
+    private static final String CAULDRON = "Block{minecraft:cauldron}";
     /** A state that 1.20 took away stood behind it. */
     private static final String TORCHFLOWER = "Block{minecraft:torchflower_crop}[age=1]";
 
@@ -43,12 +47,16 @@ final class EarlierBlocks {
             String name = line.substring(line.indexOf("minecraft:") + 10, line.indexOf('}'));
             if (later.contains(name) || SINCE_1_20.matcher(line).matches()
                     || protocol < Protocols.V1_19_3 && SINCE_1_19_3.matcher(line).matches()
-                    || protocol < Protocols.V1_19 && SINCE_1_19.matcher(line).matches()) {
+                    || protocol < Protocols.V1_19 && SINCE_1_19.matcher(line).matches()
+                    || protocol < Protocols.V1_17 && SINCE_1_17.matcher(line).matches()) {
                 continue;
             }
             had.add(line);
             if (line.contains(TORCHFLOWER)) {
                 had.add(line.replace("age=1", "age=2"));
+            }
+            for (int level = 1; protocol < Protocols.V1_17 && line.contains(CAULDRON) && level <= 3; level++) {
+                had.add(line);
             }
         }
         return had.toArray(new String[0]);

@@ -30,7 +30,7 @@ class LiveModernBlocksTest {
 
     private static final long SECONDS = Long.getLong("live.blocks.seconds", 60L);
     /** Four chunks meet in it; on the floor of the flat world. */
-    private static final int[] FROM = {-258, -60, -258};
+    private static final int[] FROM = {-258, ModernServer.GROUND, -258};
     private static final int[] SIZE = {5, 4, 5};
     private static final int CANCELLED_PERCENT = 15;
     private static final float DIG_SPEED = 4.0F;
@@ -136,7 +136,7 @@ class LiveModernBlocksTest {
             }
             if (part == 0) {
                 // Out of sight of the region and back: the client drops its chunks, and gets them as they are by then.
-                server.command("tp Survival 900.5 -60 900.5");
+                server.command("tp Survival 900.5 " + ModernServer.GROUND + " 900.5");
                 Thread.sleep(3000L);
                 server.command("tp Survival " + place(columns, 0));
                 Thread.sleep(2000L);

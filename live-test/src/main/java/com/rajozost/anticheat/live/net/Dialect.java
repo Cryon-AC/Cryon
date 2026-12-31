@@ -55,7 +55,7 @@ abstract class Dialect {
     private final Map<Integer, Integer> writes = new HashMap<>();
     private final Set<Integer> players = new HashSet<>();
     private final int playerType;
-    private final int rocketType;
+    final int rocketType;
     private int self = -1;
     /** The id of the packet read last, there. */
     private int wire;
@@ -165,12 +165,12 @@ abstract class Dialect {
         int entity = in.readVarInt();
         Buf out = new Buf().writeVarInt(entity);
         if (!players.contains(entity)) {
-            if (in.readUnsignedByte() == 8 && kind(in.readVarInt()) == 1) {
+            if (field(in) == 8 && kind(in.readVarInt()) == 1) {
                 out.writeByte(8).writeVarInt(1).writeVarInt(in.readVarInt());
             }
             return out.writeByte(0xFF);
         }
-        for (int field = in.readUnsignedByte(); field <= 8; field = in.readUnsignedByte()) {
+        for (int field = field(in); field <= 8; field = field(in)) {
             int serializer = kind(in.readVarInt());
             out.writeByte(field).writeVarInt(serializer == poseHere ? POSE : serializer);
             if (serializer == 0 || serializer == 8) {
@@ -184,6 +184,11 @@ abstract class Dialect {
             }
         }
         return out.writeByte(0xFF);
+    }
+
+    /** The next number of an entity's fields, as 1.17 counts them. */
+    int field(Buf in) {
+        return in.readUnsignedByte();
     }
 
     /** The number that a kind of entity data has from 1.19.3 on. */

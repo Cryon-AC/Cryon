@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.core.movement.Body;
 import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.movement.SpecialMotion;
 import com.rajozost.anticheat.core.movement.Worn;
 
@@ -254,7 +255,7 @@ final class PhysicsRun {
         p.inWater = client.is("isInWater");
         p.fallDistance = ((Number) client.field("fallDistance")).doubleValue();
         p.fallSlack = 0.0D;
-        p.body = body() | ((Boolean) client.field("isInPowderSnow") ? Body.IN_SNOW : 0);
+        p.body = body() | (client.protocol >= Protocols.V1_17 && (Boolean) client.field("isInPowderSnow") ? Body.IN_SNOW : 0);
         p.placed();
     }
 

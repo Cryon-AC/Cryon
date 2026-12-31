@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -554,7 +555,12 @@ final class RealClient {
         Object instance = reach.type("world.effect.MobEffectInstance").getConstructor(protocol < Protocols.V1_20_5
                 ? reach.type("world.effect.MobEffect") : reach.type("core.Holder"), int.class, int.class)
                 .newInstance(effect, 1_000_000, amplifier);
-        reach.method(player.getClass(), "forceAddEffect", 2).invoke(player, instance, null);
+        Method add = reach.method(player.getClass(), "forceAddEffect", 2);
+        if (add == null) {
+            call("forceAddEffect", instance); // up to 1.16.5
+        } else {
+            add.invoke(player, instance, null);
+        }
     }
 
     /** An item of that name, before 1.21 with that level of Efficiency; from 1.21 on an attribute has it. */

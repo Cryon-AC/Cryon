@@ -161,11 +161,11 @@ class ModernServerRulesTest {
         }
     }
 
-    // ---- a client before 1.17, whose packets ViaBackwards rewrites ---------------------------------------------------
+    // ---- a client before 1.16.2, whose packets ViaBackwards rewrites ---------------------------------------------------
 
     @Test
     void anOlderClientIsHeldToItsAnswersAndItsEntities() {
-        join(Protocols.V1_16_4, Protocols.V1_21_11);
+        join(Protocols.V1_16_2 - 1, Protocols.V1_21_11);
         release();
         release();
         player.clientHeldItemChange(ms * MS, 3);
@@ -190,6 +190,28 @@ class ModernServerRulesTest {
         assertEquals(0L, failures(CheckType.BADPACKETS_V) + failures(CheckType.BADPACKETS_D));
         tick(-179F);
         assertEquals(1L, failures(CheckType.BADPACKETS_V));
+    }
+
+    /** Its ViaVersion on a proxy answers for it: it may click on what the answers have not reached. */
+    @Test
+    void whomAProxyAnswersForIsNotHeldToTheAnswers() {
+        join(Protocols.V1_16_4, Protocols.V1_21_11);
+        checks.answeredFor();
+        clickBeforeTheSpawn(ms * MS);
+        tick(30F);
+        tick(30F); // the same look again: only a client whose packets are followed is judged for it
+        assertEquals(0L, failures(CheckType.BADPACKETS_C) + failures(CheckType.BADPACKETS_U)
+                + failures(CheckType.BADPACKETS_D));
+    }
+
+    @Test
+    void aClientOf1165IsJudgedLikeANewerOne() {
+        join(Protocols.V1_16_4, Protocols.V1_21_11);
+        clickBeforeTheSpawn(ms * MS);
+        tick(30F);
+        tick(30F);
+        assertEquals(1L, failures(CheckType.BADPACKETS_C) + failures(CheckType.BADPACKETS_U));
+        assertEquals(1L, failures(CheckType.BADPACKETS_D));
     }
 
     private void clickBeforeTheSpawn(long nanos) {
