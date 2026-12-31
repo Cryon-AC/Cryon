@@ -21,36 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KnockbackDisplaceB and C with a player standing 2 blocks in front (+z, yaw 0) of an attacker that hits every third tick.
- * A displacing client sends a yaw turned by the configured angle in the packet before the hit and the real yaw after.
+ * KnockbackDisplaceC with a player standing 2 blocks in front (+z, yaw 0) of an attacker. A displacing client sends a yaw
+ * turned by the configured angle in the packets before the hit and the real yaw after. D: {@link FlickShapeTest}.
  */
 class KnockbackDisplaceChecksTest {
 
     private static final long MS = 1_000_000L;
     private static final int TARGET = 42;
-    /** Off by default (until it works live); enabled here to test the checks themselves. */
-    private static final CheckConfig ENABLED = enabled();
-
-    private static CheckConfig enabled() {
-        CheckConfig c = CheckConfig.defaults();
-        for (CheckType t : new CheckType[]{CheckType.KNOCKBACK_DISPLACE_B, CheckType.KNOCKBACK_DISPLACE_C}) {
-            c = c.with(t, c.get(t).withEnabled(true));
-        }
-        return c;
-    }
-
-    @Test
-    void bOffByDefaultCOn() {
-        // B judges hitflick statistics (legit hitflicks flagged live); C only turns no mouse made (2026-12-19).
-        assertTrue(!CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_B).enabled
-                && CheckConfig.defaults().get(CheckType.KNOCKBACK_DISPLACE_C).enabled);
-    }
-
     private static final class Client {
         final PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
         final ConnectionEvents ctx;
         final List<String> failures = new ArrayList<>();
-        final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(() -> ENABLED,
+        final KnockbackDisplaceChecks checks = new KnockbackDisplaceChecks(CheckConfig::defaults,
                 v -> failures.add(v.toString()));
         long t;
 
@@ -101,41 +83,6 @@ class KnockbackDisplaceChecksTest {
             ctx.clientSwing(t);
             ctx.clientAttack(t, TARGET);
         }
-    }
-
-    @Test
-    void heldFlickFailsKnockbackDisplaceB() {
-        // HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
-        for (int hold : new int[]{2, 3, 5}) {
-            Client c = new Client();
-            Random rnd = new Random(hold);
-            for (int i = 0; i < 40; i++) {
-                float aim = (float) (rnd.nextGaussian() * 3.0D);
-                c.tick(aim);
-                for (int k = 0; k < hold; k++) {
-                    c.tick(aim + 88.0F + (float) (rnd.nextGaussian() * 4.0D));
-                }
-                c.attack();
-                c.tick(aim);
-            }
-            assertTrue(c.checks.violations(CheckType.KNOCKBACK_DISPLACE_B) > 0, hold + " ticks: " + c.failures);
-            assertEquals(40, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), hold + " ticks");
-        }
-    }
-
-    @Test
-    void lookingAwayForLongPasses() {
-        // A legit hitflick: looking elsewhere for 6 ticks (longer than the longest hold), then turning back onto the target and hitting at once (mouse delay fix).
-        Client c = new Client();
-        for (int i = 0; i < 30; i++) {
-            c.tick(0.0F);
-            for (int k = 0; k < 6; k++) {
-                c.tick(90.0F);
-            }
-            c.attack();
-            c.tick(0.0F);
-        }
-        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), c.failures.toString());
     }
 
     @Test
@@ -247,8 +194,7 @@ class KnockbackDisplaceChecksTest {
     void hitflickByMousePassesKnockbackDisplaceC() {
         Client c = flicks(true, false, 30);
         assertTrue(c.checks.mouseStep() > 0.0D, "mouse step known");
-        // The same yaws as a held flick (KnockbackDisplaceB), but every turn is whole mouse steps.
-        assertTrue(c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B) > 0, "B sees the same pattern");
+        // The same yaws as an added angle, but every turn is whole mouse steps.
         assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), c.failures.toString());
     }
 
@@ -428,51 +374,52 @@ class KnockbackDisplaceChecksTest {
     }
 
     /**
-     * From 1.11 the client aims with the yaw it sends after the attack: a hand that looks away and snaps back to hit sends
-     * a displacing client's yaws, so B does not judge it (1.8.9 and 1.9-1.10 aim with the flicked yaw: it does).
+     * The sensitivity changed in the options and the first turn after it a hand's hitflick: no small turn has shown the new
+     * step yet, but a mouse that rested that long proves nothing of the old one.
      */
     @Test
-    void bJudgesOnlyClientsThatAimWithTheHeadYaw() {
-        for (int protocol : new int[]{Protocols.V1_8, 107, 316, 340, 754}) {
-            Client c = new Client(protocol);
-            for (int i = 0; i < 30; i++) {
-                c.tick(0.0F);
-                c.tick(60.0F);
-                c.tick(60.0F);
+    void sensitivityChangeBeforeAFlickPasses() {
+        for (int still : new int[]{20, 60}) {
+            Client c = new Client();
+            Random rnd = new Random(still);
+            float yaw = 0.0F;
+            float pitch = 5.0F;
+            for (int round = 0; round < 6; round++) {
+                float step = round % 2 == 0 ? 0.15F : 0.0943F;
+                for (int i = 0; i < still; i++) {
+                    c.tick(yaw, pitch);
+                }
+                float away = yaw + 587 * step;
+                c.tick(away, pitch);
+                c.tick(away, pitch);
                 c.attack();
-                c.tick(0.0F);
+                c.tick(yaw, pitch);
+                for (int i = 0; i < 90; i++) {
+                    yaw += (rnd.nextInt(9) - 4) * step;
+                    pitch += (rnd.nextInt(9) - 4) * step;
+                    c.tick(yaw, pitch);
+                }
             }
-            boolean head = Protocols.picksWithHeadYaw(protocol);
-            assertEquals(head ? 30 : 0, c.checks.failures(), protocol + ": " + c.failures);
+            assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_C), still + ": " + c.failures);
         }
     }
 
-    /**
-     * A 1.9 client (aims with the head yaw) that looks away for 6 ticks, 4 of them idle without a flying packet, and
-     * snaps back to hit: a hold of 6 ticks in 3 packets, longer than B's longest, is not judged by B.
-     */
+    /** Idle ticks a 1.9+ client leaves out may hide the rest of a hand's flick: D does not judge what they are in. */
     @Test
-    void holdOverSkippedTicksCountsItsTicks() {
-        Client c = new Client(107);
-        for (int i = 0; i < 30; i++) {
-            c.tick(0.0F);
-            c.tick(90.0F);
-            c.skip(2);
-            c.tick(90.0F + 0.15F);
-            c.skip(2);
-            c.tick(90.0F + 0.3F);
-            c.attack();
-            c.tick(0.0F);
+    void flicksOverIdleTicksAreNotWeighed() {
+        for (int idle : new int[]{0, 2}) {
+            Client c = new Client(107);
+            for (int i = 0; i < 40; i++) {
+                c.tick(0.0F);
+                c.tick(0.15F);
+                c.tick(90.0F);
+                c.skip(idle);
+                c.tick(90.15F);
+                c.attack();
+                c.tick(0.0F);
+                c.tick(0.15F);
+            }
+            assertEquals(idle == 0, c.checks.evidence() > 5.0D, idle + ": " + c.checks.evidence());
         }
-        assertEquals(0, c.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), c.failures.toString());
-        Client held = new Client(107);
-        for (int i = 0; i < 30; i++) {
-            held.tick(0.0F);
-            held.tick(90.0F);
-            held.tick(90.0F + 0.15F);
-            held.attack();
-            held.tick(0.0F);
-        }
-        assertEquals(30, held.checks.failures(CheckType.KNOCKBACK_DISPLACE_B), held.failures.toString());
     }
 }

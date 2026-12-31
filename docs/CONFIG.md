@@ -340,7 +340,6 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `migrations.knockback-displace-off` | `true` | Internal completed-migration marker; boolean, do not edit. | `ConfigMigrations` |
 | `migrations.short-config` | `true` | Internal sparse-config migration marker; boolean, do not edit. | `CheckFileValues` |
 | `migrations.client-version-let-in` | `true` | Internal version-gate migration marker; boolean, do not edit. | `ConfigMigrations` |
 | `migrations.prediction-a-setback` | `true` | Internal setback migration marker; boolean, do not edit. | `ConfigMigrations` |

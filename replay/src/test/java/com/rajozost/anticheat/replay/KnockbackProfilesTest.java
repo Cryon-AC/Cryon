@@ -18,7 +18,7 @@ class KnockbackProfilesTest {
 
     @Test
     void legitFightsOnRealKnockbackNeverFlag() throws IOException {
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         RedTeam team = new RedTeam(cfg, 1);
         int run = 0;
         for (RedTeam.Attack a : RedTeam.all()) {

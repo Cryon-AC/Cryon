@@ -470,7 +470,6 @@ upload:
   interval-minutes: 5
 # One-time config migrations already applied (set by the plugin; leave as is).
 migrations:
-  knockback-displace-off: true
   short-config: true
   client-version-let-in: true
   prediction-a-setback: true

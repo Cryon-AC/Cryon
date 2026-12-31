@@ -88,7 +88,7 @@ class MarginAuditTest {
         long start = System.nanoTime();
         List<Trace> traces = load();
         String match = System.getProperty("margins.audit.match", ".*");
-        CheckConfig base = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig base = CorpusTest.switchedOff(CheckConfig.defaults());
         ExecutorService pool = Executors.newFixedThreadPool(Integer.getInteger("margins.audit.threads", 1));
         try {
             List<SimulatorTest.Result> def = run(pool, base, traces);

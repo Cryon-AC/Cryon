@@ -145,7 +145,7 @@ class ViaBacktrackTest {
     }
 
     private static void judge(List<Scenario> scenarios, int seeds) {
-        CheckConfig cfg = CorpusTest.withDisplace(CheckConfig.defaults());
+        CheckConfig cfg = CorpusTest.switchedOff(CheckConfig.defaults());
         List<Runnable> runs = new ArrayList<>();
         Set<String> problems = ConcurrentHashMap.newKeySet();
         for (Scenario s : scenarios) {
