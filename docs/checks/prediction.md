@@ -367,7 +367,7 @@ decide it, and one that is still on its way makes two starts, never a wider limi
 | A Riptide throw | the release of an item used for 10 ticks, with a Riptide trident at hand when it was drawn or now, in water or rain where the throw begins: with the throw and without. The spin ends on somebody in its way (`Pushers.passed`), which the server does not tell: turned around with a fifth of its speed, and of a sprinter with a charged weapon 0.6 of that sideways, since the client hits whom it runs into like with any attack. Each is another start |
 | Levitation, slow falling, gravity | they act after the move, so a tick in which one may have come or gone leaves the motion unknown (`OwnTraits.changing`) |
 | A wind charge | its push (`serverOwnMotion`) is added to the motion, as any explosion's is |
-| A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30) |
+| A fishing rod | reeled in while its hook holds the player (entity status 31, `RodHooks`), the client adds a tenth of the way to the angler to its own motion (`FishingHook.pullEntity`), and the server sends nothing of it. By how much depends on where the client sees both, so the ticks it may have come in start over (`ModernSelf.pulled`) (2026-12-30). An edge stops who sneaks and takes nothing of the motion, so it stays unknown until a tick shows it, eight ticks at the most (`MoveReach.edgeHidesAll`); before, a pull over an edge failed on the lower ground (2026-12-31, `PulledAtEdgeTest`) |
 
 Caught by it: gliding level or a thousandth too fast, a boost without a rocket, a glide without an elytra or after the server
 ended it, a throw on dry land, from a trident just drawn or farther than its level gives, and a wind charge's push not taken.
@@ -939,7 +939,8 @@ within a slack. No margin changed; the state after a left-out tick is now what t
 - 1.16.2+: a sneak that holds the player at an edge in the air keeps the motion behind it, as one on the ground does.
   From a start not exactly known that motion is not known either, and the client's fall distance, which decides whether
   the edge holds, is only known within what the ticks it left out may have risen and fallen: where that decides, the
-  tick is not judged.
+  tick is not judged. The client's own on-ground ends its fall (2026-12-31, `FallCount.sent`): before, one that landed on a
+  block another player had just dug kept its fall here, and failed when the next edge held it (`FallEndsAtLandingTest`).
 
 Legit knockbacks that still failed, from simulated players (seeds in
 `ModernMovementChecksTest.rareLegitKnockbacksFailNothing` and `MovementSimulationTest.rareLegitStatesFailNothing`): a sneak

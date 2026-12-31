@@ -615,7 +615,9 @@ clients are judged by the same model, fed by the server's own packets instead of
   either: 3.0, and in creative the 5.0 ViaVersion tells it.
 - **Box and eye**: other players' pose comes from the server (standing 1.8, crouching 1.5, gliding, swimming, crawling
   and a riptide spin 0.6, sleeping and dying 0.2), their `scale` counts from their next tick; the own eye follows the
-  own scale and pose, and an elytra start at once. While two own scales are possible, each pose is measured at both.
+  own scale and pose, and an elytra start at once. That glide ends with the server's flags alone, also on the ground: a
+  client that opened it right before it landed lies until the answer comes (from 2026-12-31; before, five ticks, a false
+  HitboxA at a slow connection). While two own scales are possible, each pose is measured at both.
 - **The way in steps**: a 26.3+ server says in every move how the entity got there, in steps with their ticks, and
   26.3 and 26.4 clients walk that queue, each in its own way (`StepRows`, `WeightRows`). The model walks it with them.
   After a hit or a push a 26.4 server tells a 26.4 client to drop the queue and go on from what it shows (`Restarts`).

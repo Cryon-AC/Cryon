@@ -96,8 +96,8 @@ public final class MovementPredictor extends PredictedTick {
             giveUp(t);
             client.motionSlack = slack;
         }
-        if (t.besideVehicle && (t.onGround || stopped) && !Double.isNaN(client.state.fallDistance)) {
-            client.state.fallDistance = t.onGround ? 0.0D : Double.NaN; // it may have landed on the boat
+        if (t.besideVehicle && stopped && !t.onGround) {
+            client.state.fallDistance = Double.NaN; // it may have landed on the boat
         }
         if (t.besideVehicle && Protocols.modernCollision(world.protocol())) {
             client.state.body |= Body.UNSURE; // the boat may have held it in its pose, or put it in another
@@ -239,6 +239,7 @@ public final class MovementPredictor extends PredictedTick {
         }
         from.posSlack = client.posSlack;
         from.motionSlack = client.motionSlack;
+        client.hiddenTicks = client.motionSlack < Margins.MAX_SLACK ? 0 : client.hiddenTicks;
         if (client.sinceVelocity <= KNOCKBACK_TICKS) {
             client.sinceVelocity++;
         }
@@ -327,6 +328,9 @@ public final class MovementPredictor extends PredictedTick {
         client.state.corrX = 0.0D;
         client.state.corrY = 0.0D;
         client.state.corrZ = 0.0D;
+        for (int i = client.altStartCount; i >= 0; i--) {
+            client.start(i).falls.sent(search.start, t.onGround, client.posSlack);
+        }
         if (from.afterIdle) {
             ghostTicks++;
         }

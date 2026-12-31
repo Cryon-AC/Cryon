@@ -680,7 +680,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             clicks.disarm();
         }
         if (action == ACTION_START_GLIDING && modernSelf != null) {
-            modernSelf.onGlide(latency.sentSequence());
+            modernSelf.onGlide(latency.ackedSequence());
         }
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
             listeners.onHorseInventory(nanos);

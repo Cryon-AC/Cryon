@@ -30,6 +30,8 @@ public final class ModernAngler implements ModernClient.Script {
     private static final int S_SET_ENTITY_MOTION = 0x63;
     private static final int S_SOUND = 0x73;
     private static final int C_USE_ITEM = 0x40;
+    /** The hook's {@code EntityType}. */
+    private static final int FISHING_BOBBER = 156;
     /** {@code EntityDataSerializers} ids of the hook's own fields, and their places. */
     private static final int INT = 1;
     private static final int BOOLEAN = 8;
@@ -106,11 +108,12 @@ public final class ModernAngler implements ModernClient.Script {
     private void spawned(Buf in) {
         int id = in.readVarInt();
         in.readUuid();
-        in.readVarInt(); // the type: nothing else has the player as its owner here
+        // ViaVersion spawns the orbs of a catch with what they are worth where a hook has its owner.
+        boolean hooks = in.readVarInt() == FISHING_BOBBER;
         in.skip(3 * 8);
         in.readMotion();
         in.skip(3);
-        if (in.readVarInt() == self) {
+        if (hooks && in.readVarInt() == self) {
             hook = id;
             biting = false;
         }

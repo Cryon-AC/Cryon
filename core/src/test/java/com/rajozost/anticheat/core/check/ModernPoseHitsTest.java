@@ -171,6 +171,33 @@ class ModernPoseHitsTest {
         assertEquals(1, failures());
     }
 
+    /** Also on the ground, where the server ends the glide before it has the pose for it. */
+    @Test
+    void aGlideEndsWithTheServersAnswer() {
+        start(2.5D, false);
+        ctx.clientEntityAction(now++, ConnectionEvents.ACTION_START_GLIDING);
+        short first = nextTx;
+        ctx.serverTransaction(now++, 0, nextTx--, false);
+        ctx.serverSelfFlags(now++, ConnectionEvents.FLAG_GLIDING);
+        ctx.serverTransaction(now++, 0, nextTx--, false);
+        ctx.serverSelfFlags(now++, 0);
+        for (int i = 0; i < 20; i++) {
+            ctx.serverTransaction(now++, 0, nextTx--, false);
+            attack(OVER);
+        }
+        assertFalse(checks.hasQueued(), "no block has to explain it");
+        for (short id = first; id > nextTx; id--) {
+            ctx.clientTransaction(now++, 0, id, true);
+        }
+        attack(OVER);
+        assertEquals(0, failures(), "it lies until the tick is over in which the answer came");
+        assertFalse(checks.hasQueued());
+        attack(OVER);
+        checks.drain(blocks);
+        tick(OVER);
+        assertEquals(1, failures());
+    }
+
     @Test
     void oneThatWasPutBackHitsFromThere() {
         start(4.0D, false);

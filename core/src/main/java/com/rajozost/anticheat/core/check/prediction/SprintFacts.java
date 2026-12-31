@@ -116,7 +116,7 @@ final class SprintFacts {
      */
     private static boolean maybeLow(PlayerContext player, long acked) {
         ModernSelf modern = player.modernSelf();
-        return modern != null && (modern.lowPosePossible(player.latency().sentSequence())
+        return modern != null && (modern.lowPosePossible()
                 || modern.otherEyePossible(player.self().sneaking(), acked));
     }
 

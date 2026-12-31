@@ -7,6 +7,10 @@ import com.rajozost.anticheat.core.version.Protocols;
  * not known may take part, and whether the floor alone decides.
  */
 final class MoveReach {
+    /** Four in the air above an edge and four on the ground: under a tenth of the motion is left. */
+    private static final int HIDDEN_TICKS = 8;
+    /** How far a motion of which nothing is known may move it: too far to look at every block. */
+    private static final double UNKNOWN_REACH = 2.0D;
 
     private final DigView dig;
     private final ClientState client;
@@ -85,17 +89,25 @@ final class MoveReach {
      * within the step height.
      */
     boolean edgeMayHold(BlockStates w, ClientTick t) {
-        if (!start.sneaking || !(start.onGround || Protocols.sneakEdgeInAir(t.protocol))) {
+        return edgeMayHold(w, t, start.onGround, 0.0D);
+    }
+
+    /**
+     * {@code ground}: it may have begun on the ground. {@code slack}: how much farther than the start says its motion may
+     * move it.
+     */
+    private boolean edgeMayHold(BlockStates w, ClientTick t, boolean ground, double slack) {
+        if (!start.sneaking || !(ground || Protocols.sneakEdgeInAir(t.protocol))) {
             return false;
         }
-        double drop = start.onGround && !Protocols.sneakEdgeInAir(t.protocol) ? Protocols.sneakEdgeDrop(t.protocol)
+        double drop = ground && !Protocols.sneakEdgeInAir(t.protocol) ? Protocols.sneakEdgeDrop(t.protocol)
                 : (double) 0.6F;
         int x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH);
         int x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH);
         int z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH);
         int z1 = PlayerPhysics.floor(start.z + PlayerPhysics.HALF_WIDTH);
         int y = PlayerPhysics.floor(start.y - drop);
-        if (!start.onGround) {
+        if (!ground) {
             // Player.isAboveGround: no ground within the step height under the box, no edge.
             boolean any = false;
             for (int x = x0; x <= x1 && !any; x++) {
@@ -120,7 +132,7 @@ final class MoveReach {
                 reach = Math.max(reach, v);
             }
         }
-        reach += inputReach(t) + Margins.LANDED;
+        reach += inputReach(t) + Margins.LANDED + slack;
         x0 = PlayerPhysics.floor(start.x - PlayerPhysics.HALF_WIDTH - reach);
         x1 = PlayerPhysics.floor(start.x + PlayerPhysics.HALF_WIDTH + reach);
         z0 = PlayerPhysics.floor(start.z - PlayerPhysics.HALF_WIDTH - reach);
@@ -144,7 +156,18 @@ final class MoveReach {
      * though the closest prediction was not.
      */
     boolean edgeHides(BlockStates w, ClientTick t, TickStart from) {
-        return from.fuzzy && w.table() != null && edgeMayHold(w, t)
+        double slack = from.motionSlack < Margins.MAX_SLACK ? from.motionSlack : UNKNOWN_REACH;
+        return from.fuzzy && w.table() != null && edgeMayHold(w, t, start.onGround || client.lastReportedGround, slack)
+                && start.modernMove.mayBeHeld(w, t.x - start.x, t.z - start.z);
+    }
+
+    /**
+     * On a modern server, after a sneaking tick that an edge may have held: nothing was known of its motion, as after
+     * the pull of a rod, and the tick shows nothing of it either. The client goes on with all of it once there is
+     * ground below: for as many ticks as the friction takes to leave no more than {@link Margins#MAX_SLACK} of it.
+     */
+    boolean edgeHidesAll(BlockStates w, ClientTick t, TickStart from) {
+        return w.table() != null && from.motionSlack >= Margins.MAX_SLACK && client.hiddenTicks++ < HIDDEN_TICKS
                 && start.modernMove.mayBeHeld(w, t.x - start.x, t.z - start.z);
     }
 

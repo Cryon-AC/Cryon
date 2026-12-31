@@ -87,12 +87,19 @@ final class VerticalRetry {
      * The followed tick rose to the client's position through the air, but the client is on the ground there: it walked
      * up a step (or a slab, a stair), which leaves no vertical motion. The same keys without a jump, with the
      * horizontal motion that reaches it, replace {@link InputSearch#trial} if the step ends on that position.
+     * {@code anyFall}: how fast it fell is not known, so the step may stand on a floor farther below.
      */
-    void stepUp(BlockStates w, ClientTick t) {
+    void stepUp(BlockStates w, ClientTick t, boolean anyFall) {
+        if (!stepUp(w, t, Math.min(search.start.motionY, -0.08D * TickFollower.DRAG)) && anyFall) {
+            stepUp(w, t, -(double) search.start.own.stepHeight);
+        }
+    }
+
+    private boolean stepUp(BlockStates w, ClientTick t, double fall) {
         double motionY = search.start.motionY;
         search.runs.velCand = chosen.usedCand;
         search.runs.effCombo = chosen.effects;
-        search.start.motionY = Math.min(motionY, -0.08D * TickFollower.DRAG);
+        search.start.motionY = fall;
         for (int i = 0; i < 2; i++) {
             double cx = i == 0 ? 0.0D : t.x - search.start.x - search.phase.wantedX;
             double cz = i == 0 ? 0.0D : t.z - search.start.z - search.phase.wantedZ;
@@ -101,9 +108,11 @@ final class VerticalRetry {
         }
         search.runs.velCand = 0;
         search.start.motionY = motionY;
-        if (InputSearch.distance(t, search.phase) <= Margins.LANDED && search.phase.onGround
-                && !search.phase.uncertain) {
-            search.trial.copyFrom(search.phase);
+        if (InputSearch.distance(t, search.phase) > Margins.LANDED || !search.phase.onGround
+                || search.phase.uncertain) {
+            return false;
         }
+        search.trial.copyFrom(search.phase);
+        return true;
     }
 }

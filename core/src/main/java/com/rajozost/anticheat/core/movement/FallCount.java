@@ -60,6 +60,20 @@ final class FallCount {
     }
 
     /**
+     * The client said whether it ended on the ground: landing ends its fall, whatever the closest tick did. {@code slack}:
+     * how far from there it may have ended.
+     */
+    void sent(PlayerPhysics start, boolean ground, double slack) {
+        if (ground) {
+            reset();
+        } else if (p.onGround && p.protocol != Protocols.V1_21_4) {
+            p.fallDistance = start.fallDistance;
+            p.fallSlack = start.fallSlack + slack;
+            fell(p.y - start.y);
+        }
+    }
+
+    /**
      * {@code checkSlowFallDistance}: a glide that hardly sinks has fallen a block at most, and just a block until 1.19.2.
      */
     void glides() {
@@ -88,7 +102,13 @@ final class FallCount {
     void moved(double ry) {
         if (p.onGround || p.protocol == Protocols.V1_21_4) {
             reset();
-        } else if (ry < 0.0D && !(p.inWater && p.protocol >= Protocols.V1_21_5)) {
+        } else {
+            fell(ry);
+        }
+    }
+
+    private void fell(double ry) {
+        if (ry < 0.0D && !(p.inWater && p.protocol >= Protocols.V1_21_5)) {
             p.fallDistance = p.protocol >= Protocols.V1_21_5 ? p.fallDistance - (double) (float) ry
                     : p.protocol >= Protocols.V1_18_2 ? (double) ((float) p.fallDistance - (float) ry)
                     : (double) (float) (p.fallDistance - ry);
