@@ -1317,6 +1317,11 @@ public enum CheckType {
             "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
                     + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
+    /** A right click while the client breaks a block, or a dig while it uses an item: each button waits for the other. */
+    PACKETORDER_H("PacketOrder", "H", "dug and right-clicked at the same time",
+            "Right-clicked while breaking a block, or dug while blocking, eating or drawing a bow (vanilla ignores one "
+                    + "button while the other works). BedNuker, Nuker, FastBreak, MultiTask.",
+            Rule.of(Rule.PACKETORDER).noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
      *

@@ -1,8 +1,8 @@
-# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG
+# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG, PacketOrderH
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and judges B, `CrosshairRule` A, `SlotRule` C,
-`ScreenRules` D and E, `KeyPacketRule` G; F and G are for 1.21.2+ clients only. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
+`ScreenRules` D and E, `KeyPacketRule` G, `TwoButtonsRule` H; F and G are for 1.21.2+ clients only. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
 `CREDITS.md`).
 
 | Check | Fails when | Targets |
@@ -14,6 +14,7 @@ Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and ju
 | PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
 | PacketOrderF | 1.21.2+: a tick sends a second movement packet before its `CLIENT_TICK_END` | packet criticals, MaceKill, TPAura, NoFall and Blink modules that send positions of their own |
 | PacketOrderG | 1.21.2+: `PLAYER_INPUT` twice in a tick, with the keys sent last, behind the tick's movement packet, or before a dig or right click of its tick; up to 1.21.5 a sneak action that is not the shift key | modules that spoof keys or sneaking for the server, and clicks sent from the movement hook |
+| PacketOrderH | a right click (item use, block or entity) while the client is still breaking a block, or a `C07` START while it is still using an item; not 1.7.10 | packet Nuker, FastBreak and BedBreaker modules that dig while the player blocks, eats or builds, MultiTask |
 
 ## Rules
 
@@ -254,6 +255,33 @@ one again, and up to 5 status packets so the server takes the long move. Fights 
 
 Spread over more ticks, one move in each, it is PredictionA's and GroundSpoofB's on a modern server
 ([prediction.md](prediction.md), "A fall made up for a mace").
+
+## PacketOrderH: both mouse buttons at once (2026-12-31)
+
+Read in Mojang's own clients (1.8.9 and 26.4.1; the 1.12.2 and 1.14.4 rules below from the same methods):
+
+1. `rightClickMouse` (`startUseItem`) returns at once while `isHittingBlock` (`isDestroying`): no `C08`, no `C02`
+   interact from the first hit on a block until it breaks or the button is released.
+2. `clickMouse` and `sendClickBlockToController` (`continueAttack`) do nothing while the player uses an item: no START.
+3. 1.7.10 has neither guard ([CLIENT-1.7.md](../CLIENT-1.7.md)), so its clients are not judged.
+
+**Right click while breaking.** A START alone does not tell whether the block broke at once and left the client not
+hitting it. The client's next dig packet does: it sends an ABORT only while it is hitting a block, and a FINISH only for
+the block it is hitting. So the right clicks since a START are judged at the ABORT or FINISH for the same block. From
+1.14 a client keeps the last block it hit also after it broke, so there a FINISH proves it only when the START did not
+follow a dig packet for that block.
+
+**Dig during a use.** The use must have started in an earlier tick and surely still go on: `UseTicks`, the same
+tracking KillAuraE uses for hits (a slot change, a window click, a new stack from the server, a food or potion eaten to
+the end and the server's own flag all end it).
+
+The other half of the evidence is left to its own checks: two *different* blocks in one tick to PacketOrderA, a hit
+during a use to KillAuraE. Alerts and `violations.log` only.
+
+**Measured.** 852 recorded and simulated traces, 3,290 digs judged: failures only on `sim-breaker-and-place` and
+`sim-breaker-and-block` (`AutomationSimulation`), at every block they break. `TwoButtonsTest`: 1.8.9, 1.12.2, 1.14.4
+and 1.21.11 clients pass with both buttons held and fail with the module; 1.7.10 passes with both. Ideas from Grim's
+`MultiActionsB` and DuckyAntiCheat's `MultiActionsA` (`CREDITS.md`).
 
 ## Modern servers (from 2026-12-22)
 

@@ -1137,6 +1137,10 @@ final class SimScenarios {
                 Activity.IDLE, Module.AUTOBLOCK_TICK, c -> c.durationMs = 60_000));
         s.add(automation("sim-dig-no-swing", "cheat", "PacketOrderB", "digs START and FINISH in one tick without a swing", 371,
                 Activity.IDLE, Module.DIG_NO_SWING, c -> c.durationMs = 60_000));
+        s.add(automation("sim-breaker-and-place", "cheat", "PacketOrderH", "a block breaker digs while the player places blocks", 391,
+                Activity.IDLE, Module.BREAKER_AND_PLACE, c -> c.durationMs = 60_000));
+        s.add(automation("sim-breaker-and-block", "cheat", "PacketOrderH", "a block breaker digs during a sword block", 392,
+                Activity.IDLE, Module.BREAKER_AND_BLOCK, c -> c.durationMs = 60_000));
         s.add(automation("sim-aura-and-scaffold", "cheat", "PacketOrderA", "attacks a player and clicks a block in one tick", 372,
                 Activity.IDLE, Module.AURA_AND_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-cleaner-mixed-clicks", "cheat", "PacketOrderE", "pickup and shift-click in the same tick", 373,
