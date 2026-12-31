@@ -120,4 +120,39 @@ class ModernClientChecksTest {
         plays();
         expect(CheckType.CLIENT_G);
     }
+
+    /** What a 26.4.1 client sends: each mod with one property. */
+    private void lists(String... mods) {
+        StringBuilder data = new StringBuilder().append((char) mods.length);
+        for (String mod : mods) {
+            data.append((char) mod.length()).append(mod).append("\1\7version\0031.0");
+        }
+        checks.onPluginMessage(ctx, "minecraft:mod_list", data.toString().getBytes(StandardCharsets.US_ASCII));
+    }
+
+    @Test
+    void theModListOfA2641ClientIsRead() {
+        join(Protocols.V26_4, false);
+        brand("vanilla");
+        lists();
+        expect();
+        join(Protocols.V26_4, false);
+        brand("fabric");
+        lists("fabric:sodium", "fabric:lithium");
+        expect();
+        assertTrue(checks.summary().contains("2 mods"), checks.summary());
+        join(Protocols.V26_4, false);
+        brand("fabric");
+        lists("fabric:sodium", "fabric:meteor-client");
+        assertEquals(CheckType.CLIENT_B, raised.get(0).check);
+        raised.clear();
+        join(Protocols.V26_4, false);
+        brand("vanilla");
+        lists("fabric:sodium");
+        expect(CheckType.CLIENT_D);
+        raised.clear();
+        join(Protocols.V26_4, false);
+        checks.onPluginMessage(ctx, "minecraft:mod_list", new byte[] {5, 1});
+        expect(CheckType.CLIENT_D);
+    }
 }

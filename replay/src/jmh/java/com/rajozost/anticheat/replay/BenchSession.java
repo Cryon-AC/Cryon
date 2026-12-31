@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -169,6 +170,7 @@ final class BenchSession {
                 new AntiFireballChecks(CFG, out),
                 new WTapChecks(CFG, out),
                 new BlockHitChecks(CFG, out),
+                new BlockTimingChecks(CFG, out),
                 new HitSelectChecks(CFG, out),
                 new VelocityHitChecks(CFG, out),
                 new JumpChecks(CFG, out),

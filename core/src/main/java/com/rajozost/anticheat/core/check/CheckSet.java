@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -205,6 +206,8 @@ public final class CheckSet {
         host.add(new WTapChecks(config, sink));
         // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
         host.add(new BlockHitChecks(config, sink));
+        // Sword blocks counted from the hit the player took; O(1) per packet.
+        host.add(new BlockTimingChecks(config, sink));
         // Silence through the hurt-resistance span after landed hits, then a click right when it ends; O(branches)
         // per tick while a sample is open.
         host.add(new HitSelectChecks(config, sink));
@@ -289,6 +292,7 @@ public final class CheckSet {
         // a silence of every packet for a client that skips idle ticks; HitSelectA/B on exact ages.
         host.add(new WTapChecks(config, sink));
         host.add(new BlockHitChecks(config, sink));
+        host.add(new BlockTimingChecks(config, sink));
         host.add(new HitSelectChecks(config, sink));
         // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
         addKillAura(new KillAuraChecks(config, sink, host.camera(), swordBlocks));

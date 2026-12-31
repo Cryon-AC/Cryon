@@ -639,6 +639,10 @@ public enum CheckType {
             "Held packets back so that its sword block stayed up on the server: through a hit, or between "
                     + "its own hits (AutoBlock).",
             Rule.of(2.5D, 0.002D, 0.0D).statistical()),
+    /** A sword block that starts the same number of ticks after every hit the player takes. */
+    BLOCKHIT_B("BlockHit", "B", "blocked exactly as many ticks after every hit it took (AutoBlock)",
+            "Its sword block starts exactly as many ticks after every hit it takes, as no hand can (AutoBlock).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt
      * again.
@@ -755,6 +759,10 @@ public enum CheckType {
     /** The client tells together reach the score threshold: one alert with every reason. */
     CLIENT_I("Client", "I", "several client tells together (hidden or spoofed client)",
             "Several client signs together: hidden or forged client (combined score).",
+            Rule.standard().noMitigation()),
+    /** Asked, the client knew a text that only a forbidden mod brings (1.19.4+ clients on a modern server). */
+    CLIENT_J("Client", "J", "forbidden mod (the client has its texts)",
+            "1.19.4+ clients: the client has the texts of a banned mod.",
             Rule.standard().noMitigation()),
     /** Reported on-ground where the 1.8.9 movement code proves the sent position is in the air (NoFall spoof). */
     GROUNDSPOOF_A("GroundSpoof", "A", "claimed ground in the air (NoFall)",

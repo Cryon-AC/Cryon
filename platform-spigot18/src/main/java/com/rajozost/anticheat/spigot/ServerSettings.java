@@ -61,7 +61,7 @@ public final class ServerSettings {
     private volatile long velocityProbeIntervalSeconds = 60L;
     private volatile double velocityProbeVertical = 0.15D;
     private volatile ClientRules clientRules = ClientRules.DEFAULTS;
-    private volatile ClientRules silentClientRules = ClientRules.DEFAULTS.withoutModList();
+    private volatile ClientRules silentClientRules = ClientRules.DEFAULTS.withoutQuestions();
     private volatile ReplaySettings replaySettings = ReplaySettings.DEFAULTS;
     private volatile RecordingSettings recordingSettings = RecordingSettings.DEFAULTS;
     private volatile boolean blinkSetback = true;
@@ -114,18 +114,8 @@ public final class ServerSettings {
         velocityProbeIntervalSeconds = Math.max(10L, values.getLong("velocity-probe.interval-seconds", 60L));
         // Below 0.1 blocks/tick it is lost in a step; above 0.42 it would be a full jump.
         velocityProbeVertical = Math.max(0.1D, Math.min(0.42D, values.getDouble("velocity-probe.vertical", 0.15D)));
-        clientRules = new ClientRules(
-                values.isList("client.forbidden-brands") ? values.getStringList("client.forbidden-brands")
-                        : ClientRules.DEFAULT_BRANDS,
-                values.isList("client.forbidden-mods") ? values.getStringList("client.forbidden-mods")
-                        : ClientRules.DEFAULT_MODS,
-                values.isList("client.forbidden-channels") ? values.getStringList("client.forbidden-channels")
-                        : ClientRules.DEFAULT_CHANNELS,
-                values.getBoolean("client.forge-mod-list", true),
-                values.isList("client.brand-channels") ? values.getStringList("client.brand-channels")
-                        : ClientRules.DEFAULT_BRAND_CHANNELS,
-                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD));
-        silentClientRules = clientRules.withoutModList();
+        clientRules = readClientRules(values);
+        silentClientRules = clientRules.withoutQuestions();
         replaySettings = ReplaySettings.read(values);
         recordingSettings = RecordingSettings.read(values);
         blinkSetback = values.getBoolean("mitigation.blink-setback", true);
@@ -158,6 +148,21 @@ public final class ServerSettings {
         }
         shield = nextShield;
         watchOnly = watch;
+    }
+
+    private static ClientRules readClientRules(FileConfiguration values) {
+        return new ClientRules(
+                list(values, "client.forbidden-brands", ClientRules.DEFAULT_BRANDS),
+                list(values, "client.forbidden-mods", ClientRules.DEFAULT_MODS),
+                list(values, "client.forbidden-channels", ClientRules.DEFAULT_CHANNELS),
+                values.getBoolean("client.forge-mod-list", true),
+                list(values, "client.brand-channels", ClientRules.DEFAULT_BRAND_CHANNELS),
+                values.getInt("client.score-threshold", ClientRules.DEFAULT_SCORE_THRESHOLD),
+                list(values, "client.mod-texts", ClientRules.DEFAULT_MOD_TEXTS));
+    }
+
+    private static List<String> list(FileConfiguration values, String key, List<String> fallback) {
+        return values.isList(key) ? values.getStringList(key) : fallback;
     }
 
     /** Anything but on or off (a typo) counts as on: the owner meant to change something, and on harms nobody. */
@@ -275,7 +280,7 @@ public final class ServerSettings {
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, value));
     }
 
-    /** Forbidden brands, Forge mods and channels for ClientA-C. Any thread. Watch-only asks no Forge client anything. */
+    /** Forbidden brands, mods and channels for ClientA-C and J. Any thread. Watch-only asks no client anything. */
     public ClientRules clientRules() {
         return watchOnly ? silentClientRules : clientRules;
     }

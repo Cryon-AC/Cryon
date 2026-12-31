@@ -327,10 +327,9 @@ final class ReplayService {
         }
         long cutoff = maxAgeDays <= 0 ? Long.MIN_VALUE
                 : System.currentTimeMillis() - TimeUnit.DAYS.toMillis(maxAgeDays);
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
-        for (int i = 0; i < files.length; i++) {
-            if ((i >= maxFiles || files[i].lastModified() < cutoff) && !files[i].delete()) {
-                plugin.getLogger().warning("Auto-replay: cannot delete " + files[i].getName());
+        for (File f : ReplayRetention.surplus(files, maxFiles, cutoff)) {
+            if (!f.delete()) {
+                plugin.getLogger().warning("Auto-replay: cannot delete " + f.getName());
             }
         }
     }
