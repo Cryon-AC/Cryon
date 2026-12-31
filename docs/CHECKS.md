@@ -26,7 +26,7 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |
 | Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders, boats and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA, JumpB; PredictionA; VehicleA, VehicleB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |
-| InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD |
+| InventoryWalk | Walks, turns or sprints with an inventory open. | InventoryWalkA, InventoryWalkB, InventoryWalkC, InventoryWalkD, InventoryWalkE |
 | Timer | The client runs faster or slower than 20 ticks per second, or saves ticks up (TickBase). | TimerA, TimerB; TickBaseA, TickBaseB |
 | Backtrack | Holds the server's packets back to hit targets where they were. | BacktrackA, BacktrackB, BacktrackC, BacktrackE, BacktrackF, BacktrackH, BacktrackI, BacktrackJ; BlinkG |
 | Blink | Holds its own packets back while the game keeps running (Blink, FakeLag). | BlinkB, BlinkD, BlinkE, BlinkF, BlinkH; FakeLagA, FakeLagC, FakeLagD, FakeLagE |

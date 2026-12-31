@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.ScreenKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -33,6 +34,7 @@ public final class KeyInput {
     /** The keys came from the player before or after a respawn that keeps none: known again with the next input. */
     private boolean inputUnsure;
     private long inputPackets;
+    private final ScreenKeys behindScreen = new ScreenKeys();
     private final TickEnds ends;
     private int stray;
     /** A packet came since the client's last tick end ({@link TickEnds#read}). */
@@ -171,6 +173,11 @@ public final class KeyInput {
      */
     public int inputKeysThroughout() {
         return inputKeysThroughout;
+    }
+
+    /** The keys this client may hold with a screen open. */
+    public ScreenKeys behindScreen() {
+        return behindScreen;
     }
 
     /** {@link PlayerContext#clientInput} packets so far (not the state records at the start of a stream). */

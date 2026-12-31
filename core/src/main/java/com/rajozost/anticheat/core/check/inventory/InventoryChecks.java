@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.TickSpans;
@@ -98,7 +99,7 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         }
 
         if (window >= 0 && !Double.isNaN(speed) && !Double.isNaN(previousSpeed)
-                && ticksSinceMotion >= MOTION_GRACE_TICKS
+                && ticksSinceMotion >= MOTION_GRACE_TICKS && !debugKeyMayWalk(player)
                 && !player.riding().possiblyRiding(player.selfEntityId(), player.latency().ackedSequence())
                 && speed >= MIN_SPEED && speed > previousSpeed * MAX_KEPT
                 && (!Protocols.swims(player.protocol()) || speed > previousSpeed * SWIM_KEPT + CURRENT)) {
@@ -109,6 +110,15 @@ public final class InventoryChecks extends CheckFamily implements PlayerContext.
         previousSpeed = speed;
         turns.onClientTick(player, nanos);
         sprintArmed = player.window().certainlyOpen();
+    }
+
+    /** A key the client may hold behind a screen, or its keys are not reported ({@code ScreenKeys}). */
+    private static boolean debugKeyMayWalk(PlayerContext player) {
+        if (!Protocols.debugKeyMoves(player.protocol())) {
+            return false;
+        }
+        int held = player.keys().inputKeys() & InputKeys.screenReleases(player.protocol());
+        return !player.keys().inputReported() || player.keys().behindScreen().mayHold(held, player.protocol());
     }
 
     @Override

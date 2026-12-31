@@ -1263,6 +1263,10 @@ public enum CheckType {
             "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick "
                     + "(InvMove).",
             Rule.standard().statistical()),
+    /** Moved behind a screen with the game's own debug modifier key ({@code ScreenKeys}): no cheat, and only told once. */
+    INVENTORY_WALK_E("InventoryWalk", "E", "walks with an inventory open by the debug modifier key (no cheat)",
+            "1.21.9-26.1 clients: the debug modifier key is bound to a movement key, which works with an inventory open.",
+            Rule.standard().noMitigation()),
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field",
             "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.",
             Rule.standard().noMitigation()),

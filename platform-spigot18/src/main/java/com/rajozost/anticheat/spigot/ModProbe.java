@@ -41,7 +41,7 @@ final class ModProbe {
         if (client == null || !session.versionHold.settled() || server > Protocols.V26_4) {
             return; // a newer server may count its windows otherwise
         }
-        List<ModQuestion> questions = client.takeModQuestions();
+        List<ModQuestion> questions = client.takeModQuestions(session.context());
         if (questions.isEmpty()) {
             return;
         }

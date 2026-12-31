@@ -46,7 +46,7 @@ public final class CheckProfile {
      * the version a player joined with says nothing about cheating. Cheap, no allocation.
      */
     public static double flagTrust(CheckType type, Severity severity, boolean confirmed, double linkFactor) {
-        if (type == CheckType.CLIENT_E) {
+        if (type == CheckType.CLIENT_E || type == CheckType.INVENTORY_WALK_E) {
             return 0.0D;
         }
         double t = tier(type).trust * severity.trust * (confirmed ? 1.0D : 0.6D)
