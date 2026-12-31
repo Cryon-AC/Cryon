@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autototem;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.Violation;
@@ -211,5 +212,42 @@ class TotemBaitChecksTest {
         Fight fight = new Fight(config);
         assertTrue(fight.check.judged() >= TotemBaitChecks.MOST);
         assertTrue(fight.check.judged() <= 2 * TotemBaitChecks.MOST, "judged " + fight.check.judged());
+    }
+
+    /** Nobody has replaced the look-alike its last totem came as: the real one goes back first, and then it is asked. */
+    @Test
+    void staffCanAskAboutOneWithALookalikeInItsHand() {
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+        TotemBaitChecks check = new TotemBaitChecks(CheckConfig::defaults, v -> { });
+        player.addListeners(check);
+        long[] nanos = {1_000_000_000L};
+        int shown = ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE;
+        int lookalike = shown | ConnectionEvents.TOTEM_LOOKALIKE;
+        check.setTable(new TotemBaitChecks.Table() {
+            @Override
+            public boolean deal() {
+                player.serverOffhandTotem(nanos[0], lookalike | ConnectionEvents.TOTEM_ASKED);
+                return true;
+            }
+
+            @Override
+            public void putBack() {
+                player.serverOffhandTotem(nanos[0], shown);
+            }
+        });
+        TotemQuestion[] over = new TotemQuestion[1];
+        for (int tick = 0; tick < 900 && over[0] == null; tick++) {
+            if (tick == 5) {
+                player.serverOffhandTotem(nanos[0], lookalike);
+            } else if (tick == 100) {
+                check.ask(new TotemQuestion(16, a -> over[0] = a));
+            }
+            short id = (short) (-1 - tick);
+            player.serverTransaction(nanos[0], 0, id, false);
+            player.clientTransaction(nanos[0] += 25_000_000L, 0, id, true);
+            player.clientFlying(nanos[0] += 25_000_000L, false, 0D, 0D, 0D, false, 0F, 0F, true);
+        }
+        assertTrue(over[0] != null && over[0].finished());
+        assertEquals(0, over[0].answered());
     }
 }

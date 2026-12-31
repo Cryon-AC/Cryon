@@ -236,6 +236,8 @@ class LiveModernPvpTest {
             }
             Thread.sleep(POP_MS);
         }
+        // Nobody fills up the others' items any more.
+        fighters.values().stream().filter(f -> !(f.script instanceof TotemFighter)).forEach(f -> f.stop.run());
         Thread.sleep(1500L);
         Map<String, String> says = new LinkedHashMap<>();
         if (ModernServer.chosen().hasItemModels()) {
@@ -245,7 +247,7 @@ class LiveModernPvpTest {
         }
         server.command("item replace entity LegitInventory hotbar.0 with air"); // a totem in the main hand would pop first
         says.clear();
-        says.put("LegitInventory", "no answer faster than a hand. It had a new totem after 5 of 5");
+        says.put("LegitInventory", "no answer faster than a hand");
         says.put("FastTotem", "AutoTotem. ");
         probe(server, "totem pop", says, problems);
         fighters.values().forEach(f -> f.stop.run());

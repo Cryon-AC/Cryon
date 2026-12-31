@@ -242,6 +242,10 @@ public final class TotemBaitChecks extends CheckFamily
             tries = 0;
             dealt = 0;
         }
+        if (open && !is(ConnectionEvents.TOTEM_ASKED)) {
+            open = false; // one that came by itself, and nobody replaced
+            putBack();
+        }
     }
 
     private void end(TotemQuestion staff) {
