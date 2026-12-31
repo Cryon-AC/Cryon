@@ -51,10 +51,6 @@ final class UseCheck {
         use.onServerSlot();
     }
 
-    void onServerSlot() {
-        use.slotSet();
-    }
-
     void onServerFlag(PlayerContext player, boolean using) {
         use.onServerFlag(player, using);
     }
