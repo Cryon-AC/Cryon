@@ -1294,6 +1294,11 @@ public enum CheckType {
             "Puts a new totem in an off hand that already shows one, whenever that one is a look-alike which only a "
                     + "program can tell from a real totem (bait).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** 1.21.2+: the spare totems are look-alikes in half of the fights' pops, at random; a module then finds none. */
+    AUTOTOTEM_C("AutoTotem", "C", "refilled after a pop only with totems that a program can tell from look-alikes",
+            "Has a new totem in hand soon after a pop while its spare totems are real, and late or not at all whenever they "
+                    + "are look-alikes which only a program can tell from them (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /** Modern servers: a right click on a block whose point, hand or prediction number the game never sends. */
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "

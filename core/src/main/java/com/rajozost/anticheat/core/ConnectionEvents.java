@@ -840,12 +840,15 @@ public interface ConnectionEvents {
     int HOTBAR_LOOKALIKE = 2;
     /** ... glowstone, not end crystals. */
     int HOTBAR_GLOWSTONE = 4;
+    /** ... totems of undying, those of the main inventory too. */
+    int HOTBAR_TOTEMS = 8;
 
     /**
      * Not a packet: what the client was just given to see where its hotbar holds end crystals (CrystalAuraB, 1.21.2+
-     * clients and servers, from 2026-12-29) or glowstone (AnchorAuraB, from 2026-12-30), written right after the slots and
-     * before the transaction that follows them. {@code flags} is {@link #HOTBAR_SHOWN}, with {@link #HOTBAR_LOOKALIKE} or
-     * not, or neither once the server or we have written something else there; with {@link #HOTBAR_GLOWSTONE} for that.
+     * clients and servers, from 2026-12-29), glowstone (AnchorAuraB, from 2026-12-30) or spare totems (AutoTotemC, from
+     * 2026-12-31), written right after the slots and before the transaction that follows them. {@code flags} is {@link
+     * #HOTBAR_SHOWN}, with {@link #HOTBAR_LOOKALIKE} or not, or neither once the server or we have written something else
+     * there; with {@link #HOTBAR_GLOWSTONE} or {@link #HOTBAR_TOTEMS} for those.
      */
     default void serverHotbarItems(long nanos, int flags) {
     }
