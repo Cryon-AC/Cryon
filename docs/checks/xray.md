@@ -71,7 +71,7 @@ The rule, the draw and the trace record are the same for every server; `ServerEn
 ## Tests
 
 `XrayChecksTest` (400,000 places reached without knowing the draw: no report), `OreBaitRecordTest`, and
-`LiveModernXrayTest` (`-Dlive.scenario=modern`), on Paper 1.21.11 (2026-12-31): a player who digs tunnels to random spots and an X-ray module that
+`LiveModernXrayTest` (`-Dlive.scenario=modern`), on Paper 1.21.11 and 1.20.4 (2026-12-31): a player who digs tunnels to random spots and an X-ray module that
 digs to the nearest ore its client has.
 
 | Paper's anti-xray | Player | X-ray module |
@@ -79,5 +79,7 @@ digs to the nearest ore its client has.
 | off | 496 blocks, 0 flags | reported at 6 of 7 places, confirmed at 7 of 8 |
 | mode 2 | 412 blocks, 0 flags | reported at 6 of 6, confirmed at 7 of 7 |
 | mode 2 with air | 1,110 blocks, 0 flags | not judged: no places are sent |
+| mode 1 (1.20.4) | 521 blocks, 0 flags | reported at 6 of 6, confirmed at 7 of 7 |
+| mode 3 (1.20.4) | 716 blocks, 0 flags | reported at 7 of 9, confirmed at 8 of 10 |
 
 No client kept an ore or a hole.
