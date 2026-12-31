@@ -172,6 +172,34 @@ class HangingCoverTest {
         assertTrue(f.ctx.hangings().partial());
     }
 
+    /** ViaBackwards hangs a painting again when its picture comes behind it: a new one takes its place. */
+    @Test
+    void aMovedPaintingHungAgainIsACoverAgain() {
+        Fight f = doorway(47);
+        f.ctx.serverEntityRelativeMove(f.now, HUNG, 0, 0, 0, false);
+        f.ctx.serverEntityRelativeMove(f.now, HUNG, 0, 0, 0, false);
+        f.hang(HUNG, 2, 2, 1, 65, 0, WEST);
+        assertFalse(f.ctx.hangings().partial());
+        f.roundTrip();
+        f.tick(1);
+        f.attack();
+        assertEquals(1, f.raised.size(), f.raised.toString());
+    }
+
+    /** What a modern server does right after it hung it. */
+    @Test
+    void aPaintingToldWhereItHangsStaysACoverOnce() {
+        Fight f = doorway(47);
+        f.ctx.serverEntityTeleport(f.now, HUNG, 63, 65 * 32, 32, false);
+        f.attack();
+        assertEquals(1, f.raised.size(), f.raised.toString());
+        assertFalse(f.ctx.hangings().partial());
+        f.ctx.serverEntityTeleport(f.now, HUNG, 63, 65 * 32, 32, false);
+        f.attack();
+        assertEquals(1, f.raised.size(), f.raised.toString());
+        assertTrue(f.ctx.hangings().partial());
+    }
+
     /** The server sends a frame a move of 0 when its item changes: it hangs where it was. */
     @Test
     void anItemFrameWhoseItemChangedStaysACover() {

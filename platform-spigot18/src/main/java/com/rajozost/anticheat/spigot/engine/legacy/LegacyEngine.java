@@ -6,8 +6,8 @@ import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerWindowConfirmation;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
-import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.TraceCells;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
@@ -24,10 +24,9 @@ import org.bukkit.event.player.PlayerFishEvent;
  */
 public final class LegacyEngine implements ServerEngine {
 
-    private static final int SAND = 12;
-    private static final int GRAVEL = 13;
 
     private final DirtyChunks dirty = new DirtyChunks();
+    private final NumericBlocks numbers = new LegacyBlocks();
 
     @Override
     public int protocol() {
@@ -106,13 +105,18 @@ public final class LegacyEngine implements ServerEngine {
     }
 
     @Override
+    public NumericBlocks numbers() {
+        return numbers;
+    }
+
+    @Override
     public WorldBlocks.Source sections(World world) {
         return NmsSections.of(world, dirty);
     }
 
     @Override
     public int baitState(int block) {
-        return block != SAND && block != GRAVEL && BlockShapes.fullCube(block) ? block << 4 : -1;
+        return NumericBlocks.bait(block);
     }
 
     @Override

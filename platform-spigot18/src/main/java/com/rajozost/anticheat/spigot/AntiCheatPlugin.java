@@ -10,9 +10,6 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.sight.RayShapes;
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.core.check.CombatChecks;
-import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
-import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.version.ViaSettings;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.ServerEngines;
@@ -42,9 +39,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private StaffTools staff;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
-    private PacketListenerCommon statusListener;
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
+    private OldClients oldClients;
     private MineBaitService mineBaits;
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
     private ServerEngine engine;
@@ -202,7 +199,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         WorldCopies copies = new WorldCopies(sessions.engine());
         mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, copies));
         // WallA, PredictionA and the motion checks read blocks: drained once per tick while the main thread waits.
-        walls = new WallService(this, sessions, checks.registry().obstacles(),
+        walls = new WallService(this, engine, sessions, checks.registry().obstacles(),
                 s -> checks.settings().validateHits() && checks.punisher().stops(s),
                 checks.settings()::setbackRules,
                 checks.rules()::punishments, mainTick.pool(), mainTick.failures(), pistonMoves, copies,
@@ -222,11 +219,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         versions.logSetup();
         statusProbe = new StatusPingProbe(this, sessions, checks);
         statusProbe.start();
-        if (statusProbe.active()) {
-            statusListener = PacketEvents.getAPI().getEventManager()
-                    .registerListener(statusProbe, PacketListenerPriority.MONITOR);
-            inboundBridge.setStatusProbe(statusProbe);
-        }
+        inboundBridge.setStatusProbe(statusProbe);
 
         getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
@@ -307,10 +300,18 @@ public final class AntiCheatPlugin extends JavaPlugin {
                 .registerListener(new ModernOutboundBridge(sessions, sessions.engine().protocol(), new ModernShield(
                         sessions.engine().protocol(), checks.settings()::shieldInUse, mainTick.failures()), mainTick.failures()),
                         PacketListenerPriority.MONITOR);
-        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, new WorldCopies(sessions.engine())));
+        statusProbe = new StatusPingProbe(this, sessions, checks);
+        statusProbe.start();
+        ServerEngine old = engine.forClient(Protocols.V1_8);
+        WorldCopies oldCopies = new WorldCopies(old);
+        mainTick.add(Perf.Part.PINGS, new Pinger(sessions, checks, oldCopies));
         if (sessions.engine().blocks() != null) {
             new BlockService(this, sessions, checks.registry().obstacles(),
                     new Setbacks(this, checks.settings()::setbackRules, checks.watch())).start(mainTick);
+        }
+        if (old != engine) {
+            oldClients = new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick,
+                    statusProbe);
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
@@ -319,24 +320,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         staff.start(mainTick);
+        LastHitService baits = oldClients == null ? null : oldClients.lastHits;
         staff.diagnostics().net().setTcpProbe(tcpProbe);
-        staff.diagnostics().probes().setDecoys(fishBaits.probes(), null, null, mineBaits);
+        staff.diagnostics().net().setStatusProbe(statusProbe);
+        staff.diagnostics().probes().setDecoys(fishBaits.probes(), oldClients == null ? null : oldClients.velocityProbe,
+                baits, mineBaits);
+        staff.diagnostics().lastHit().setService(baits);
         startApiAndTicks();
-        // What the engine is judged by: did the client answer every ping and teleport, and nothing else?
-        sessions.onRemove(s -> {
-            LatencyTracker latency = s.context().latency();
-            CombatChecks combat = s.check(CombatChecks.class);
-            PredictionChecks prediction = s.check(PredictionChecks.class);
-            getLogger().info("Session of " + s.context().name() + " closed: client protocol " + s.context().protocol() + ", "
-                    + latency.ackedSequence() + " of " + latency.sentSequence() + " pings answered, median "
-                    + latency.medianRttNanos() / 1000 + " us, " + latency.anomalyCount() + " anomalies, "
-                    + s.context().packetAnswers() + " teleports and rotations answered, "
-                    + s.context().unansweredTeleports()
-                    + " not, " + s.context().unknownTeleportConfirms() + " unknown, "
-                    + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged, "
-                    + (prediction == null ? 0 : prediction.judged()) + " of " + s.context().self().tick() + " moves judged");
-        });
+        sessions.onRemove(session -> getLogger().info(SessionReport.of(session)));
         getLogger().warning("Experimental: on this server Cryon runs only " + CheckRegistry.MODERN_CHECKS
+                + (oldClients == null ? "" : "; for a 1.8 client the checks of a 1.8.8 server")
                 + ". Use a 1.8.8 server for the whole anticheat.");
     }
 
@@ -481,6 +474,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (lastHits != null) {
             lastHits.stop();
         }
+        if (oldClients != null) {
+            oldClients.stop();
+        }
         if (mineBaits != null) {
             mineBaits.stop();
         }
@@ -489,9 +485,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (tcpProbe != null) {
             tcpProbe.stop();
-        }
-        if (statusListener != null) {
-            PacketEvents.getAPI().getEventManager().unregisterListener(statusListener);
         }
         if (statusProbe != null) {
             statusProbe.stop();

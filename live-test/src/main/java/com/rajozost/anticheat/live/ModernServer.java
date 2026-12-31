@@ -40,9 +40,12 @@ public enum ModernServer {
     private static final int LOWEST = -64;
     /** Where a player stands on a flat world. */
     private static final int FLAT = LOWEST + 4;
+    private static final int OLD_GROUND = 4;
     /** And on that of the bots: the world of a client before 1.17 begins at 0. */
     static final int GROUND = Connection.BOTS < Protocols.V1_17 ? 20 : FLAT;
     private static final String CLIENT = System.getProperty("live.client", V1_21_11.release);
+    /** 1.8.8's scenarios run with their clients on the {@link #chosen} server. */
+    static final boolean OLD_CLIENTS = Boolean.getBoolean("live.modern");
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
     private static final Pattern BREAK_SPEED = Pattern.compile("attribute (\\S+) minecraft:block_break_speed base set (\\S+)");
@@ -130,6 +133,11 @@ public enum ModernServer {
         return compareTo(V1_21_3) >= 0 ? "minecraft:oak_boat" : "minecraft:boat";
     }
 
+    /** The place of a scoreboard below players' names. */
+    String belowName() {
+        return "setdisplay " + (compareTo(V1_20_4) >= 0 ? "below_name" : "belowName");
+    }
+
     /** The command that keeps an explosion from moving {@code player}. */
     public String unmovedByExplosions(String player) {
         return hasGearAttributes() ? "attribute " + player + " minecraft:explosion_knockback_resistance base set 1"
@@ -171,8 +179,7 @@ public enum ModernServer {
             return server;
         }
         if (GROUND != FLAT) {
-            server.layers("{\"layers\":[{\"block\":\"bedrock\",\"height\":1},{\"block\":\"dirt\",\"height\":"
-                    + (GROUND - LOWEST - 2) + "},{\"block\":\"grass_block\",\"height\":1}],\"biome\":\"plains\"}");
+            server.layers(layers(GROUND));
         }
         if (bots() == V1_21_3 && compareTo(V26_3) >= 0) {
             server.nextVia(cache);
@@ -180,6 +187,39 @@ public enum ModernServer {
             server.via(cache).backwards(cache);
         }
         return VELOCITY ? server.behindVelocity(cache) : server;
+    }
+
+    /**
+     * The server of a scenario with 1.8 clients: Paper 1.8.8, or with {@link #OLD_CLIENTS} the {@link #chosen} one behind
+     * ViaVersion, ViaBackwards and ViaRewind. That takes 1.8's commands ({@link OldCommands}) and has its ground at {@link
+     * #OLD_GROUND}: such a client sees nothing below 0.
+     */
+    public static TestServer forOldClients(String name) throws IOException, InterruptedException {
+        Path dir = Paths.get(System.getProperty("live.dir"));
+        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
+        Path plugin = Paths.get(System.getProperty("live.plugin"));
+        String own = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
+        if (!OLD_CLIENTS) {
+            return new TestServer(dir.resolve(name), cache, Paths.get(System.getProperty("live.java", own)), plugin);
+        }
+        ModernServer server = chosen();
+        return server.plain(dir.resolve(name + "-" + server.release), cache,
+                        Paths.get(System.getProperty("live.modernJava", own)), plugin)
+                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=" + OLD_GROUND)
+                .helper(Paths.get(System.getProperty("live.helper"))).layers(layers(OLD_GROUND)).via(cache).rewind(cache)
+                .visited().dialect(c -> server.command(OldCommands.modern(c, server)));
+    }
+
+    /** Lets {@code player} hit as hard as on 1.8.8, however soon after its last hit, on a server with 1.8 clients. */
+    static void withoutCooldown(TestServer server, String player) throws IOException {
+        if (OLD_CLIENTS) {
+            server.command("attribute " + player + " minecraft:attack_speed base set 1000");
+        }
+    }
+
+    private static String layers(int ground) {
+        return "{\"layers\":[{\"block\":\"bedrock\",\"height\":1},{\"block\":\"dirt\",\"height\":" + (ground - LOWEST - 2)
+                + "},{\"block\":\"grass_block\",\"height\":1}],\"biome\":\"plains\"}";
     }
 
     /** With the plugin alone, or without it if that is null. */
@@ -254,6 +294,6 @@ public enum ModernServer {
         }
         return compareTo(V1_21_1) > 0 ? c : c.replace("run rotate @s", "run tp @s ~ ~ ~")
                 .replaceFirst("minecraft:(block_break_speed|sneaking_speed) ", "minecraft:player.$1 ")
-                .replaceFirst("minecraft:(movement_speed|knockback_resistance) ", "minecraft:generic.$1 ");
+                .replaceFirst("minecraft:(movement_speed|knockback_resistance|attack_speed) ", "minecraft:generic.$1 ");
     }
 }

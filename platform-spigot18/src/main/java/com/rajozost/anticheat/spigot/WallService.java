@@ -7,7 +7,6 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
-import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.HitGate;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
@@ -15,8 +14,16 @@ import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.sight.RayShapes;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -25,14 +32,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.plugin.java.JavaPlugin;
-
-import java.util.Arrays;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.LongAdder;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * The main-thread half of the checks that need the world: every tick it hands what each session's checks caught on the
@@ -51,7 +50,7 @@ final class WallService implements Listener {
     private final PlacementListener placements;
     private final ObstacleListener marks;
     private final Setbacks setbacks;
-    private final BukkitBlockView view = new BukkitBlockView(recent);
+    private final BukkitBlockView view;
     /** When each player was last outside the world border (shared by every lane's {@link BukkitPredictionWorld}). */
     private final Map<UUID, Long> outsideBorder = new ConcurrentHashMap<>();
     /** Per lane of {@link #pool}: the views one thread's drains use; lane 0 is the main thread's (and {@link #view}). */
@@ -64,7 +63,8 @@ final class WallService implements Listener {
     private long tickNow;
     private ConcurrentHashMap<Class<?>, LongAdder[]> tickPerf;
     private final ParallelDrain.Job drainJob = this::drainItem;
-    private final WorldStates worldStates = new WorldStates();
+    private final WorldStates worldStates;
+    private final ClickDrain clickDrain = new ClickDrain(recent);
     /** The worlds {@link #recent} was told the unsent blocks of, in this tick. */
     private World[] unsentWorlds = new World[4];
     private int unsentCount;
@@ -85,16 +85,23 @@ final class WallService implements Listener {
      */
     private static final long BED_GRACE_NANOS = 2_000_000_000L;
 
-    WallService(JavaPlugin plugin, SessionRegistry sessions, PlayerObstacles obstacles, Predicate<Session> refusesHits,
-                Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments, ParallelDrain pool,
-                FailureLog failures, PistonMoveLog pistonMoves, WorldCopies copies, WatchOnly watch) {
+    /** Whose sessions it drains: the server's own, or a modern server's for its 1.8 clients. */
+    private final ServerEngine engine;
+
+    WallService(JavaPlugin plugin, ServerEngine engine, SessionRegistry sessions, PlayerObstacles obstacles,
+                Predicate<Session> refusesHits, Supplier<SetbackRules> setbackRules, Supplier<Punishments> punishments,
+                ParallelDrain pool, FailureLog failures, PistonMoveLog pistonMoves, WorldCopies copies, WatchOnly watch) {
+        this.engine = engine;
+        NumericBlocks numbers = engine.numbers();
+        this.view = new BukkitBlockView(numbers, recent);
+        this.worldStates = new WorldStates(numbers);
         this.shadow = BlocksShadow.ON ? new BlocksShadow(plugin.getLogger()) : null;
         this.copies = copies;
         this.plugin = plugin;
         this.setbacks = new Setbacks(plugin, setbackRules, watch);
         this.watch = watch;
         this.punishments = punishments;
-        this.blockChanges = new BlockChangeListener(sessions, recent, pistonCells, pistonMoves);
+        this.blockChanges = new BlockChangeListener(numbers, sessions, recent, pistonCells, pistonMoves);
         this.placements = new PlacementListener(sessions);
         this.marks = new ObstacleListener(obstacles);
         this.failures = failures;
@@ -103,11 +110,11 @@ final class WallService implements Listener {
         this.refusesHits = refusesHits;
         this.pool = pool;
         this.lanes = new Lane[pool.lanes()];
-        lanes[0] = new Lane(view, new BukkitMotionView(recent),
-                new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
+        lanes[0] = new Lane(view, new BukkitMotionView(numbers, recent),
+                new BukkitPredictionWorld(numbers, recent, pistonCells, outsideBorder));
         for (int i = 1; i < lanes.length; i++) {
-            lanes[i] = new Lane(new BukkitBlockView(recent), new BukkitMotionView(recent),
-                    new BukkitPredictionWorld(recent, pistonCells, outsideBorder));
+            lanes[i] = new Lane(new BukkitBlockView(numbers, recent), new BukkitMotionView(numbers, recent),
+                    new BukkitPredictionWorld(numbers, recent, pistonCells, outsideBorder));
         }
     }
 
@@ -166,7 +173,7 @@ final class WallService implements Listener {
             verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
             if (verdict != HitGate.ALLOW) {
                 // Not behind a wall that was set since the last drain and that the attacker's client has not been sent.
-                sessions.engine().unsentBlocks(attacker.getWorld(), recent);
+                engine.unsentBlocks(attacker.getWorld(), recent);
                 verdict = checks.refuseHit(event.getEntity().getEntityId(), view, now, session.serverNewWorldNanos());
             }
         } finally {
@@ -189,10 +196,15 @@ final class WallService implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         plugin.getServer().getPluginManager().registerEvents(blockChanges, plugin);
         plugin.getServer().getPluginManager().registerEvents(placements, plugin);
-        plugin.getServer().getPluginManager().registerEvents(marks, plugin);
+        if (engine == sessions.engine()) {
+            plugin.getServer().getPluginManager().registerEvents(marks, plugin);
+        }
         main.add(Perf.Part.DRAINS, this::drainAll);
-        Runnable timed = MainTick.timed(Perf.Part.DRAINS, sentMarks::tickEnd);
-        endOfTickEnd = sessions.engine().atTickEnd(() -> {
+        Runnable timed = MainTick.timed(Perf.Part.DRAINS, engine == sessions.engine() ? sentMarks::tickEnd : () -> {
+            sentMarks.tickEnd();
+            readHeldBack();
+        });
+        endOfTickEnd = engine.atTickEnd(() -> {
             try {
                 timed.run();
             } catch (Throwable t) {
@@ -219,9 +231,14 @@ final class WallService implements Listener {
         recent.prune(now);
         recent.clearUnsent();
         pistonCells.prune(now);
-        obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
+        if (engine == sessions.engine()) { // on a modern server BlockService does it for both
+            obstacles.scan(plugin.getServer().getOnlinePlayers(), now);
+        }
         int n = 0;
         for (Session session : sessions.all()) {
+            if (session.engine() != engine) {
+                continue;
+            }
             Player online;
             try {
                 online = prepare(session, now);
@@ -277,7 +294,7 @@ final class WallService implements Listener {
             if (own != null) {
                 SentMarks.Marks marks = tickSessions[i].sentMarks;
                 // Asked first: what is written between the two is noted too late for this tick.
-                boolean behind = marks == null || SentMarks.behind(marks);
+                boolean behind = marks == null || behind(tickSessions[i]);
                 all |= !own.take() || behind;
             }
         }
@@ -293,6 +310,20 @@ final class WallService implements Listener {
         }
     }
 
+    /** Block packets of the last tick may not be recorded yet. */
+    private static boolean behind(Session session) {
+        return session.drained.heldBack || SentMarks.behind(session.sentMarks);
+    }
+
+    /** End of a modern server's tick: whom it still keeps packets of the tick from ({@link ServerEngine#holdsBack}). */
+    private void readHeldBack() {
+        for (Session session : sessions.all()) {
+            UUID who = session.engine() == engine ? session.user().getUUID() : null;
+            Player online = who == null ? null : plugin.getServer().getPlayer(who);
+            session.drained.heldBack = online != null && engine.holdsBack(online);
+        }
+    }
+
     /** Once per tick and world ({@link #unsentWorlds}). */
     private void readUnsent(World world) {
         for (int i = 0; i < unsentCount; i++) {
@@ -304,7 +335,7 @@ final class WallService implements Listener {
             unsentWorlds = Arrays.copyOf(unsentWorlds, unsentCount * 2);
         }
         unsentWorlds[unsentCount++] = world;
-        sessions.engine().unsentBlocks(world, recent);
+        engine.unsentBlocks(world, recent);
     }
 
     /** Main thread, before the drains: what one session needs from the world this tick; its online player or null. */
@@ -312,7 +343,7 @@ final class WallService implements Listener {
         // Before the drains read this tick's ticks: a setback processed by now had its answer among them.
         // A tick whose drain has to wait leaves that answer among them, so the setback still counts as on its way.
         session.setback.onItsWayAtDrain = session.setback.flight.inFlight()
-                || session.setback.onItsWayAtDrain && SentMarks.behind(session.sentMarks);
+                || session.setback.onItsWayAtDrain && behind(session);
         UUID who = session.user().getUUID();
         Player online = who == null ? null : plugin.getServer().getPlayer(who);
         if (online != null) {
@@ -354,7 +385,7 @@ final class WallService implements Listener {
         ConcurrentHashMap<Class<?>, LongAdder[]> perf = tickPerf;
         // Block packets of the last tick not recorded yet: the ticks wait for the next drain. Phase and Wall fail nothing
         // before a mark of their own has run.
-        boolean known = online != null && !SentMarks.behind(session.sentMarks);
+        boolean known = online != null && !behind(session);
         OwnBlocks own = session.ownWorld();
         if (own != null && online != null) {
             own.drain(session.context().latency().ackedSequence(), now);
@@ -500,75 +531,4 @@ final class WallService implements Listener {
             Perf.detail(perf, WallChecks.class, System.nanoTime() - p0);
         }
     }
-
-    /** ScaffoldF's, ScaffoldH's and NukerB's view of one session's clicks and digs, main thread; reused for every session. */
-    private final ClickDrain clickDrain = new ClickDrain();
-
-    private final class ClickDrain implements BlockSync.MainThreadChanges, BlockSync.ClickJudge {
-        private Session session;
-        private Player player;
-        private ScaffoldChecks scaffold;
-        private NukerChecks nuker;
-        private long now;
-
-        void use(Session session, Player player, ScaffoldChecks scaffold, NukerChecks nuker, long now) {
-            this.session = session;
-            this.player = player;
-            this.scaffold = scaffold;
-            this.nuker = nuker;
-            this.now = now;
-        }
-
-        @Override
-        public boolean changed(int x, int y, int z) {
-            return recent.changedByOther(player.getWorld(), x, y, z, now, player.getUniqueId());
-        }
-
-        @Override
-        public boolean unsent(int x, int y, int z) {
-            return recent.unsentLately(x, y, z);
-        }
-
-        @Override
-        public void clicked(int x, int y, int z, int state) {
-            clicked(x, y, z, state, -1);
-        }
-
-        @Override
-        public void clicked(int x, int y, int z, int state, int info) {
-            if (scaffold != null) {
-                scaffold.clickedBlock(session.context(), x, y, z, state, info);
-            }
-        }
-
-        @Override
-        public void ownClicked(int x, int y, int z, int state, int info) {
-            if (scaffold != null) {
-                scaffold.ownBlockClicked(session.context(), x, y, z, state, info);
-            }
-        }
-
-        @Override
-        public void dug(int x, int y, int z, int state, boolean finish) {
-            if (nuker != null) {
-                nuker.dugBlock(session.context(), x, y, z, state, finish);
-            }
-        }
-    }
-
-    /** {@link BlockSync.WorldStates} for one world, main thread; reused for every session. */
-    private static final class WorldStates implements BlockSync.WorldStates {
-        World world;
-
-        @Override
-        @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
-        public int state(int x, int y, int z) {
-            if (y < 0 || y > 255 || !world.isChunkLoaded(x >> 4, z >> 4)) {
-                return -1;
-            }
-            Block block = world.getBlockAt(x, y, z);
-            return block.getTypeId() << 4 | (block.getData() & 0xF);
-        }
-    }
-
 }
