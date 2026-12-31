@@ -67,7 +67,7 @@ final class GameArena {
      */
     static void build(TestServer server, String floor, boolean modern) throws IOException {
         if (!floor.isEmpty()) {
-            server.command("fill -214 -61 -214 -186 -61 -186 minecraft:" + floor);
+            server.command("fill -214 " + (floor.equals("water") ? -63 : -61) + " -214 -186 -61 -186 minecraft:" + floor);
         }
         for (String command : GROUND) {
             server.command(command);

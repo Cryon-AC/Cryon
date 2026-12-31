@@ -15,6 +15,9 @@ import org.junit.jupiter.api.Test;
  */
 class LiveModernCrowdTest {
 
+    /** Every second hit through somebody fails, and one failure says nothing: by chance it had 4 in a whole fight. */
+    private static final int HITS_THROUGH = 16;
+
     private final List<ModernDuelist> crowd = new ArrayList<>();
 
     private ModernDuels.Player player(ModernDuelist.Module module, LagProxy.Profile line, String... flags) {
@@ -46,6 +49,8 @@ class LiveModernCrowdTest {
         duels.add("LegitBeside", player(ModernDuelist.Module.NONE, near));
         duels.add("LegitLocal", player(ModernDuelist.Module.NONE, null));
         duels.add("Through", player(ModernDuelist.Module.THROUGH, near, "WallB", "WallE"));
+        ModernDuelist through = crowd.get(crowd.size() - 1);
+        plan.enough = () -> through.behind() >= HITS_THROUGH;
         try {
             duels.run();
         } finally {

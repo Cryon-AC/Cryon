@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Ticks that arrive while the main thread is behind by a full {@link TickQueue} and is judging one of them. */
@@ -114,5 +115,24 @@ class QueueOverflowTest {
         assertTrue(prediction.failures() > 0L);
         assertTrue(prediction.takeSetbackTarget(target) || !prediction.holdsSetback());
         assertTrue(target[0] < x - 2.0D, "not where the cheat went: " + target[0]);
+    }
+
+    /** The next target would reach a client that stands on the ground of the first: it jumps from there, in the air. */
+    @Test
+    void ticksFromBeforeASetbackDoNotLetItGo() {
+        double[] target = new double[6];
+        x += 3.0D;
+        stand(SetbackTarget.SETBACK_HOLD_TICKS + TickQueue.LOOKAHEAD); // the server stood still
+        prediction.drain(world);
+        assertTrue(prediction.takeSetbackTarget(target));
+        x += 3.0D;
+        stand(10);
+        prediction.drain(world);
+        assertFalse(prediction.takeSetbackTarget(target), "the first is still on its way");
+        stand(SetbackTarget.SETBACK_HOLD_TICKS);
+        x += 3.0D;
+        stand(10);
+        prediction.drain(world);
+        assertTrue(prediction.takeSetbackTarget(target), "no answer for 2 s");
     }
 }

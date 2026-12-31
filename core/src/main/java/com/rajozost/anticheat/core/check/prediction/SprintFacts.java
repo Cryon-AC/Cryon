@@ -58,6 +58,7 @@ final class SprintFacts {
 
     void selfFlags(PlayerContext player, int flags) {
         echoes.onSelfFlags(flags, player.latency().sentSequence());
+        given.selfFlags(player, flags);
     }
 
     void flagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {

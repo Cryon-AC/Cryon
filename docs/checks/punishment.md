@@ -173,6 +173,9 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
   covered: another check's failure (FlyA on the last gliding tick) sent it, and the client, standing on the ground by
   then, jumped from it (#340: y 6.420 against 5.249, 1 of 24 glide bots in a minute, 0 of 72 since). A target from a tick before the
   last teleport the client processed now counts as stale too (`PredictionChecks.setbackStale`).
+  Nor does it follow the target sent before it: that one lets go 40 ticks after it was sent, no longer 40 ticks after
+  its failure. A server that stood still for 2 s drained as many ticks from before it at once, and the next target went
+  out behind the first, to a client that stood on the ground by then (simulated: a glide bot 0.17 above a legit jump).
 - Nor does it come from a tick the client sent while a teleport was on its way to it (`PredictionChecks.setbackBeyond`,
   #486): the server takes no move until the client stands at that teleport, so the target would be a place the player
   never reached there. It mattered on lines whose answer takes over 2 s, where PredictionA lets its first target go: the

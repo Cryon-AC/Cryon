@@ -242,13 +242,13 @@ abstract class ModernLooker extends ModernBuilder {
             targetTicks = hand == Hand.MIDDLE ? 0 : targetTicks; // another block is in front of it
             return;
         }
-        misclicks += through ? 1 : 0;
+        boolean before = through;
         int digs = hand == Hand.FAST ? 1 : hand == Hand.MIDDLE ? 4 : 2;
         if (inRegion(at.x, at.y, at.z) && random.nextInt(digs) == 0) {
-            dig(out, at);
+            misclicks += dig(out, at) && before ? 1 : 0;
         } else if (inRegion(at.besideX(), at.besideY(), at.besideZ()) && !answers(at)
                 && world.open(world.state(at.besideX(), at.besideY(), at.besideZ()))) {
-            place(out, at, at.besideX(), at.besideY(), at.besideZ());
+            misclicks += place(out, at, at.besideX(), at.besideY(), at.besideZ()) && before ? 1 : 0;
             if (hand == Hand.MIDDLE && targetTicks > 0) {
                 misclicks++;
                 side = at.face;

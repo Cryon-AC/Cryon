@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
 
 /** Pairs of players, or larger groups, that fight in pens of their own on a real modern server, each on a line of its own. */
@@ -33,6 +34,8 @@ final class ModernDuels {
         /** What the players hold. */
         String item;
         long seconds;
+        /** Whether who cheats had its chances: they fight on until then, for as long again at the most. */
+        BooleanSupplier enough = () -> true;
         /** Hits that make a fight. */
         int hits;
         /** Players in a pen, each fighting the one after it. */
@@ -173,7 +176,7 @@ final class ModernDuels {
 
     /** Fights and rests by turns: a line shows what it is while nobody fights. */
     private void fight() throws Exception {
-        for (long s = 0; s < plan.seconds; s += 30) {
+        for (long s = 0; s < plan.seconds || s < 2 * plan.seconds && !plan.enough.getAsBoolean(); s += 30) {
             on(true);
             Thread.sleep(20_000L);
             on(false);

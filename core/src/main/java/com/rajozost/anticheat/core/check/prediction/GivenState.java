@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.self.SelfState;
+import com.rajozost.anticheat.core.self.SelfWord;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
@@ -18,6 +19,8 @@ final class GivenState {
     private static final int HASTE = 3;
     private static final int BLINDNESS = 15;
     private static final int WEAKNESS = 18;
+    /** {@code Entity}'s flag 3, of its flag byte. */
+    private static final int SPRINT_FLAG = 8;
     /** 1.8.9 {@code EntityPlayerSP.onLivingUpdate}: sprinting needs food above 6 (or being allowed to fly). */
     static final int SPRINT_FOOD = 6;
 
@@ -44,6 +47,8 @@ final class GivenState {
     private final ClientJumpBoost haste = new ClientJumpBoost();
     /** What only a modern server gives. */
     private final GivenTraits traits = new GivenTraits();
+    /** What a 1.8.8 server says of a 1.13+ client's sprint; null until it does. */
+    private SelfWord told;
     /** The other attribute the client may hold in this tick (else its own). */
     private float altWalk;
     private float altSprint;
@@ -203,6 +208,17 @@ final class GivenState {
         return flags;
     }
 
+    /**
+     * A 1.8.8 server's byte of the player's own flags. It takes a 1.13+ client's swim away with its sprint until the
+     * next tick works both out again: ViaVersion leaves out the bit that would name one.
+     */
+    void selfFlags(PlayerContext player, int flags) {
+        if (player.modernSelf() == null && Protocols.swims(player.protocol())) {
+            told = told == null ? new SelfWord() : told;
+            told.onFlags(flags & SPRINT_FLAG, player.latency().sentSequence());
+        }
+    }
+
     /** With {@link TickQueue#lock} held: what the client holds in the tick at {@code i}; {@code own}: null on 1.8.8. */
     void write(TickQueue ring, int i, long acked, ModernSelf own) {
         ring.walk[i] = speed.walk();
@@ -224,6 +240,9 @@ final class GivenState {
             if (!traits.write(own, acked, ring.own[i])) {
                 ring.flags[i] |= TickQueue.EFFECT_UNSURE;
             }
+        } else if (told != null) {
+            ring.word = ring.word == null ? new long[TickQueue.MAX_QUEUED] : ring.word;
+            ring.word[i] = told.tick(acked);
         }
         ring.haste[i] = Math.max(0, haste.highest(acked));
     }
