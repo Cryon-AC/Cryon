@@ -126,7 +126,7 @@ final class ReplayCommand {
                         ? ChatColor.RED + "No test replays to pack (or the zip failed, see the console)."
                         : ChatColor.WHITE + "Ready: " + ChatColor.AQUA + "plugins/" + plugin.getName() + "/replays/"
                         + zip.getName() + ChatColor.WHITE + " (" + (zip.length() + 1023) / 1024 + " KB). Send it to"
-                        + " Claude."));
+                        + " the developers."));
                 return;
             case "ryd":
             case "clear":

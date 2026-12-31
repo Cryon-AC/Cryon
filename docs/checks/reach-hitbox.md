@@ -36,9 +36,9 @@ rotations, so it survives rotation-model mistakes.
 ## Reach or Hitboxes (HitboxB, 2026-10-25)
 
 A Hitboxes cheat grows the box the client ray-traces in `getMouseOver`, against the unchanged 3.0. With a small value
-(Vape 0.07) the ray almost always still touches the vanilla box, just a little farther away: it enters the grown box
+(hitbox-cheat-03) the ray almost always still touches the vanilla box, just a little farther away: it enters the grown box
 within 3.0 but the vanilla box at 3.02-3.10. Before HitboxB such hits were ReachA failures (34 of 40 attacks in the
-Vape 0.07 trace, 0 HitboxA). Per hit this is genuinely ambiguous: longer reach and a grown box explain it equally well.
+hitbox-cheat-03 trace, 0 HitboxA). Per hit this is genuinely ambiguous: longer reach and a grown box explain it equally well.
 Two kinds of hit are not ambiguous:
 
 - nearest point beyond reach (ReachB fails): only longer reach explains it. A box grown around the target that is hit
@@ -50,11 +50,11 @@ hit within the last 20 evaluated attacks (`CombatChecks.REACH_EVIDENCE_ATTACKS`)
 `reachExpansion`: the smallest uniform growth of the (already favourably grown) box for which some legitimate ray
 enters it within the limit (`Intersections.requiredExpansionWithin`, bisection to 0.0001). The check the hit does not
 go to leaves its buffer unchanged. Reach cheats in the corpus make nearest-point hits about as often as ambiguous ones
-(Vape 3.25: 12 and 7), so their ambiguous hits stay ReachA; a Hitboxes cheat never makes them.
+(reach-cheat-01: 12 and 7), so their ambiguous hits stay ReachA; a Hitboxes cheat never makes them.
 
-Effect on the corpus: Vape Hitboxes 0.07 ReachA 34/32 -> 0/0, HitboxB 0 -> 34/32. Reach traces lose 0-2 ReachA
+Effect on the corpus: hitbox-cheat-03 ReachA 34/32 -> 0/0, HitboxB 0 -> 34/32. Reach traces lose 0-2 ReachA
 failures each (the ambiguous hits before their first nearest-point hit), which become HitboxB failures without a
-confirmed violation; every reach trace still confirms ReachA. Vape KillAura low angle 16 ms (rays up to 3.36, every
+confirmed violation; every reach trace still confirms ReachA. killaura-cheat-06 (rays up to 3.36, every
 nearest point within 3.0) moves from ReachA 22 to HitboxB 22. Legit corpus: `reachExpansion` is 0 on every attack.
 
 A reach cheat whose every hit is ambiguous is reported as HitboxB instead of ReachA; it is still flagged. Reach plus Hitboxes together are
@@ -82,8 +82,8 @@ cannot.
 
 Measured (all 145 project traces + corpus): legit max ray 2.9967 (before 2.9915), still 0 legit
 failures on all 14 legit traces with attacks (low ping, 75-340 ms lag, packet loss, 25 min at 200 ms). Each trig
-variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: Vape Reach 3.25 lag75 ReachA
-27 -> 30, Vape KillAura lowangle 180ms HitboxA 245 -> 255, KillAura 360 HitboxA 513 -> 516, lowangle 16ms 118 -> 121.
+variant alone also gives 0 legit failures (max 2.9975). Cheat traces gain failures: reach-cheat-06 ReachA
+27 -> 30, killaura-cheat-05 HitboxA 245 -> 255, killaura-cheat-01 HitboxA 513 -> 516, killaura-cheat-06 118 -> 121.
 
 ## Reach in blocks (2026-12-25)
 
@@ -115,7 +115,7 @@ What is left is in the player's favour: 0.000001 blocks, a little more for a loo
   previous pitch)`, which no client holds, could connect an aura's hit. Now: each yaw candidate (previous, current,
   previous tick-ending after a teleport answer) with the live pitch, plus the whole previous tick-ending rotation after
   a teleport answer. All 175 project traces + corpus: 0 legit failures, legit max ray 2.9967 -> 2.9972; cheats gain a
-  few (Vape KillAura 360 HitboxA 516 -> 522, low angle 16 ms 121 -> 125, Reach 3.25 ReachA 17 -> 18).
+  few (killaura-cheat-01 HitboxA 516 -> 522, killaura-cheat-06 121 -> 125, reach-cheat-01 ReachA 17 -> 18).
 - **Lost tracking resumes.** A target whose reconstruction was lost (queue overflow after 12.8 s without answers,
   32 incompatible branches, or a merged branch on both sides of the client's near-teleport test) stayed `DEGRADED`
   (hits allowed) until it stood still for 3 ticks. Now `TrackedPlayer` keeps the box of every position the client can
@@ -240,7 +240,7 @@ traces (24,558 judged attacks), only two things still widen a hit:
 - **Branches** (8% of attacks have more than one, 4.6% differ by more than 0.01 blocks, up to 1.5 blocks under lag
   and packet loss): an entity update written after transaction `A` may already be applied while the client has not
   answered `A+1`. Tried: never apply such an update early (the narrowest model jitter could ever justify). Cheats
-  gain almost nothing (Vape Reach 4.0 ReachA 107 -> 109, KillAura 360 HitboxA 522 -> 524), and two legit lag traces
+  gain almost nothing (reach-cheat-03 ReachA 107 -> 109, killaura-cheat-01 HitboxA 522 -> 524), and two legit lag traces
   fail (`legit-player-lag-340ms` 4 ReachA, `legit-player-lag75-drop3` ray up to 3.248): a client really does show
   an update before the transaction after it under lag and loss (TCP delivers the burst, the transaction's segment
   comes later). So the branches stay; narrowing them by ping or jitter would flag legit players and catch nothing.
@@ -253,8 +253,8 @@ traces (24,558 judged attacks), only two things still widen a hit:
   `lastReportedPos`: a teleport answer does not move it (`SelfState.baseX`), so after a small setback the old centre is
   used, which the cube around the teleport target did not always contain.
 
-Effect (all 175 traces): HitboxA +24 failures on aura traces (Vape KillAura low angle 16 ms 125 -> 132 and
-257 -> 268, AimAssist + aura 24 -> 26, KillAura 360 522 -> 525, Hitbox 2x 247 -> 248); 5 ReachA failures become
+Effect (all 175 traces): HitboxA +24 failures on aura traces (killaura-cheat-06 125 -> 132 and
+257 -> 268, AimAssist + aura 24 -> 26, killaura-cheat-01 522 -> 525, hitbox-cheat-01 247 -> 248); 5 ReachA failures become
 HitboxA (the ray now misses). Legit: no change, 0 failures, max ray unchanged on every legit trace.
 
 ### A piston near the hit (2026-12-31)
@@ -282,8 +282,8 @@ decides whether it is **confirmed**: a failed attack adds `1 + min(1, magnitude 
 and `!`). One attack can never be confirmed; two failed attacks within about 100 hits are. Until 2026-12-04 the
 defaults were 2.5 / 0.05 (only ClaudeConfig used 2.01 / 0.01). The model is exact (0 legit failures on every trace),
 so a single failure is already strong evidence: small reach (3.03-3.1) that measures beyond 3.0 only now and then is
-now confirmed too. Effect on all traces: Drip 3.36 HitboxA confirmed for the first time, Vape 3.25 lag75 ReachA 23 ->
-27 and ReachB 18 -> 22 confirmed, Vape 3.25 first confirmed 9.0 -> 8.0 s; 0 legit confirmations (no legit failures).
+now confirmed too. Effect on all traces: reach-cheat-02 HitboxA confirmed for the first time, reach-cheat-06 ReachA 23 ->
+27 and ReachB 18 -> 22 confirmed, reach-cheat-01 first confirmed 9.0 -> 8.0 s; 0 legit confirmations (no legit failures).
 Old `config.yml` values are migrated (`ConfigMigrations.RETIRED_DEFAULTS`). Only confirmed violations will count towards punishment (Phase 6).
 `alerts.cooldown-ms` (default 0) can thin out chat alerts; the log always gets every one.
 
@@ -294,7 +294,7 @@ nearest point of the target is beyond reach at the moment the attack arrives
 (`PlayerContext.lastAttackPointExcess`). The bound needs no rotation, uses the eye of the previous tick at both eye
 heights, the client's view of the target before this tick and the most lenient game mode, so no legitimate hit can
 exceed it. The attack is still judged and reported by the checks. Corpus: 0 cancelled legit attacks; cancelled
-cheated attacks: Vape 3.25 12, Drip 3.36 16, Vape 4.0 96, Drip 4.09 23, KillAura 250, Hitbox 2x 160. ReachA-only and
+cheated attacks: reach-cheat-01 12, reach-cheat-02 16, reach-cheat-03 96, reach-cheat-04 23, KillAura 250, hitbox-cheat-01 160. ReachA-only and
 HitboxA-only hits (look ray too far or missing while the box is within 3.0) are not cancelled, since their verdict
 needs the rotation from the next flying packet. Idea taken from Grim's `block-impossible-hits` (ideas only; Grim is
 GPL, no code copied).
@@ -328,10 +328,10 @@ ticks" below). A packet another plugin rewrote (`markForReEncode`) is not
 copied: what is held goes on first and that packet passes unchanged. More than 64 packets without a flying packet
 release the hold and drop attacks without a verdict. `/ac info <player>` shows passed and refused hits.
 
-Corpus (refused / attacks): Vape Reach 3.25 19/189, Drip 3.36 24/147, Vape 4.0 106/239, Drip 4.09 27/107, Vape
-KillAura 360 629/708, Vape KillAura through a wall 32/117, two targets 94/144 and 249/472, low angle 259/425 and
-143/227, Vape Hitbox 2x 323/335, Hitbox 0.07 35/40, AimAssist + aura 4/517 and 24/303. Before (arrival-only
-`cancel-impossible-hits`) the aura and Hitbox 0.07 traces lost 0 hits. Legit: 0 refused in the corpus and on all
+Corpus (refused / attacks): reach-cheat-01 19/189, reach-cheat-02 24/147, reach-cheat-03 106/239, reach-cheat-04 27/107,
+killaura-cheat-01 629/708, -02 32/117, -04 94/144, -03 249/472, -05 259/425, -06 143/227, -08 4/517, -07 24/303,
+hitbox-cheat-01 323/335, -03 35/40. Before (arrival-only
+`cancel-impossible-hits`) the aura and hitbox-cheat-03 traces lost 0 hits. Legit: 0 refused in the corpus and on all
 171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks, and has
 no live-tested legit traces with blocks yet.
 
@@ -391,9 +391,9 @@ Measured (2026-12-08, over the corpus and all 175 traces in the project folder):
 
 - Legit: 0 edge hits on every trace (34 legit corpus traces, incl. 200-340 ms ping, Clumsy lag 75/150, drop 3-4,
   bad Wi-Fi). On every legit trace one interpretation explains every hit within reach.
-- Cheat traces (HitboxC failed / confirmed): Vape KillAura low angle 180 ms 65/62, Vape Reach 3.25 lag 75 23/21,
-  KillAura 360 6/4, KillAura wall 3/1, Reach 4.0 2/0, Reach 3.25 1/0, Drip 3.36 1/0, Hitboxes lag 75 1/0. Vape
-  Hitboxes 0.07 and 2x: 0 (their outside hits need growth beyond every interpretation, which HitboxA/B already flag).
+- Cheat traces (HitboxC failed / confirmed): killaura-cheat-05 65/62, reach-cheat-06 23/21,
+  killaura-cheat-01 6/4, killaura-cheat-02 3/1, reach-cheat-03 2/0, -01 1/0, -02 1/0, hitbox-cheat-02 1/0.
+  hitbox-cheat-01 and -03: 0 (their outside hits need growth beyond every interpretation, which HitboxA/B already flag).
 
 Known false positives: none on the traces. A client that switches interpretation mid-session can raise edge hits until the
 following block ends (not seen in any trace). New check: alerts only (`ban-vl 0`, `mitigate` false).
@@ -516,7 +516,7 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
 
 ## ReachD: block-hit point on a box moved closer (2026-12-20)
 
-Some Reach modules (Drip Lite's, by its hit points) do not lengthen the ray: they move the target's box towards the
+Some Reach modules (by their hit points) do not lengthen the ray: they move the target's box towards the
 player and keep its position. The block-hit point (relative to that position) then lies outside the vanilla box on the
 attacker's side, on the look ray, which until now failed HitboxD and KillAuraJ (rule 2: "off the box"): one reach
 cheat, three families. `HitPointGeometry.movedBox` asks whether a move of the box towards the attacker puts the
@@ -535,7 +535,7 @@ mitigation).
 ## One cheat, one family (2026-12-20)
 
 Longer reach, a grown box (Hitboxes) and a target shown closer (Misplace) make the same attacks fail: a ray or a
-nearest point beyond 3.0, an edge hit. Before, one cheat raised alerts in all three families (Vape Reach 3.25 lag 75:
+nearest point beyond 3.0, an edge hit. Before, one cheat raised alerts in all three families (reach-cheat-06:
 ReachA 28, ReachB 24, HitboxB 4, HitboxC 23, MisplaceB 33 confirmed). Now `CombatAttribution` names one owner per
 player and the other families buffer their failures quietly (`SubCheck.failQuietly`) while the owner catches the cheat
 (a reported confirmed failure within the last 200 attacks and hit points):
@@ -545,7 +545,7 @@ player and the other families buffer their failures quietly (`SubCheck.failQuiet
   owns the next 100 attacks and hit points.
 - Without one, attacks decide as before: Reach while a nearest-point-beyond-reach hit is recent (20 attacks), or while
   Reach is catching, at least 15 % of the player's long hits (about the last 16) were reach-only and no ray missed the
-  box; Hitbox otherwise. A reach cheat's reach-only hits come in bursts at the edge of its range (Vape 3.25: more than
+  box; Hitbox otherwise. A reach cheat's reach-only hits come in bursts at the edge of its range (reach-cheat-01: more than
   its ambiguous ones); a grown box makes them only on its corners. Misplace has no attack-only evidence.
 - A failure of another family than the owner, while the owner does not catch yet, is held (at most 20 attacks or
   5 s, 32 reports) and then reported only if the owner still catches nothing: no detection is lost, a quiet check
@@ -558,7 +558,7 @@ Measured (simulator, 3 fights of 2 min each per row, 40 and 150 ms; reports per 
 | Cheat (40 ms) | Before (main) | Now |
 |---|---|---|
 | Reach 3.14, block-hits | ReachA 60, ReachB 44, ReachC 35, HitboxB 89, HitboxC 155, MisplaceB 153 | ReachA 149, ReachB 44, ReachC 35, MisplaceB 3 (unconfirmed) |
-| Box moved 0.14 (Drip Lite reach), block-hits | ReachA 59, ReachB 44, HitboxB 75, HitboxC 270, HitboxD 838, MisplaceB 142, KillAuraJ 954 | ReachA 134, ReachB 44, ReachD 835 |
+| Box moved 0.14, block-hits | ReachA 59, ReachB 44, HitboxB 75, HitboxC 270, HitboxD 838, MisplaceB 142, KillAuraJ 954 | ReachA 134, ReachB 44, ReachD 835 |
 | Hitbox 0.1, block-hits | HitboxB 81, HitboxC 203, HitboxD 875, KillAuraJ 875, MisplaceB 120, ReachA 29, ReachB 22 | HitboxB 88, HitboxC 203, HitboxD 870 |
 | Misplace 0.1, block-hits | MisplaceA 864, MisplaceB 118, HitboxB 84, HitboxC 513, ReachA 16, ReachB 11, ReachC 28 | MisplaceA 864, MisplaceB 115, ReachA 6, ReachC 3 |
 | Reach 3.3, no block-hits | ReachA 302, ReachB 226, HitboxB 51, HitboxC 200, MisplaceB 361 | ReachA 348, ReachB 226, HitboxB 2, MisplaceB 2 |
@@ -570,7 +570,7 @@ At 150 ms the block-hit rows are the same (Reach 3.14: ReachA 107, ReachB 29, Re
 moved 0.14: ReachA 119, ReachB 35, ReachD 797); without block-hits small values are split as before. Red team: no hole
 grew; Grim benchmark: no family fell behind.
 
-Real traces: Vape Reach 3.25 lag 75 now reports ReachA and ReachB only (corpus asserts `-HitboxA,-HitboxB,-HitboxC,
+Real traces: reach-cheat-06 now reports ReachA and ReachB only (corpus asserts `-HitboxA,-HitboxB,-HitboxC,
 -MisplaceB`); every cheat trace that lost a cross-family check (MisplaceB on reach and KillAura traces, HitboxB/C on
 reach traces) is still confirmed by its own family; 0 legit failures. New simulator patterns `sim-reach-3.14-blockhit`,
 `sim-reach-movedbox-0.14-blockhit`, `sim-hitbox-0.1-blockhit`, `sim-misplace-0.1-blockhit` assert the other families

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * LagChecks against a small wire model: the server writes a transaction every 25 ms, the client ticks every 50 ms and
  * answers each transaction when it processes it, before the ticks of that moment. Windows can hold the client's inbound
  * packets (Backtrack), its outbound packets (FakeLag, or TCP after a lost packet), the whole game (a frame hitch,
- * legitimate), only the game's packets while keep-alive answers pass (Vape Blink), or only its ticks (a Blink that
+ * legitimate), only the game's packets while keep-alive answers pass (Blink), or only its ticks (a Blink that
  * lets transactions through). The server can also write a keep-alive every few ticks (BlinkB's probes); the client
  * answers those on its network thread, so a hitch does not delay them.
  */
@@ -290,7 +290,7 @@ class LagChecksTest {
         assertTrue(cheat.run(112_000).failures(CheckType.FAKELAG_A) > 0);
     }
 
-    /** Slinky's Blink "In": four holds of 1.9 s are most of ten seconds, and as good as two failures. */
+    /** Blink "In": four holds of 1.9 s are most of ten seconds, and as good as two failures. */
     @Test
     void aWindowHeldMostOfTheTimeIsConfirmedBacktrackBAtOnce() {
         Wire w = new Wire(8, 8);
@@ -311,7 +311,7 @@ class LagChecksTest {
     @Test
     void steadyHoldsAreJudgedWithoutTimeOutOfCombat() {
         // A player who fights from the first second with a fixed Backtrack delay: 6 holds of the same length are
-        // enough, with the prior standing in for the calm rate (Vape Backtrack 0-100 fought from its first second).
+        // enough, with the prior standing in for the calm rate (backtrack-cheat-04 fought from its first second).
         Wire w = new Wire(8, 8);
         w.holds(w.inboundHolds, 1_000, 1_500, 150, 6, true);
         LagChecks checks = w.run(10_000);
@@ -351,7 +351,7 @@ class LagChecksTest {
 
     @Test
     void aBadConnectionHoldsInAndOutOfCombatAlike() {
-        // Spikes every 1.3 s whether fighting or not (a legit player on bad wifi, as in the owner's delta002 trace), with
+        // Spikes every 1.3 s whether fighting or not (a legit player on bad wifi, as in legit-delta002-badwifi), with
         // fights of 5 s (an attack every 250 ms) and 5 s pauses. Real spikes vary in length.
         Wire w = new Wire(8, 8);
         w.varying(w.inboundHolds, 1_000, 1_300, new long[]{150, 230, 120, 310, 180, 140, 260}, 45);
@@ -369,7 +369,7 @@ class LagChecksTest {
 
     /**
      * A Backtrack that holds the server's packets for a short delay right after a hit and lets them go when it hits
-     * again (india, 2026-11-09: Delay 100, range 2.01-3.25). Holds of 45 ms every 2 s, from a hit on a tick to
+     * again (2026-11-09). Holds of 45 ms every 2 s, from a hit on a tick to
      * the next hit two ticks later.
      */
     private static Wire hitTriggered(long holdEndAfterHitMs) {
@@ -400,7 +400,7 @@ class LagChecksTest {
 
     @Test
     void inboundHoldsMuchOfTheTimeWhileFightingFailBacktrackB() {
-        // Slinky Blink In, 0.5 s: incoming packets held ~450 ms about once a second, a hit every 8 s, after 25 s of
+        // blink-cheat-03: incoming packets held ~450 ms about once a second, a hit every 8 s, after 25 s of
         // walking alone on a clean line (BacktrackB needs 20 s out of combat to know the connection).
         Wire w = new Wire(8, 8);
         w.holds(w.inboundHolds, 27_000, 1_000, 450, 20, false);
@@ -458,7 +458,7 @@ class LagChecksTest {
 
     @Test
     void longOutboundHoldsAreBlink() {
-        // Vape Blink: the client keeps receiving and ticking, only its own packets wait for 3 s, three times.
+        // Blink: the client keeps receiving and ticking, only its own packets wait for 3 s, three times.
         Wire w = new Wire(8, 8);
         w.holds(w.outboundHolds, 5_000, 8_000, 3_000, 3, false);
         LagChecks checks = w.run(30_000);
@@ -503,7 +503,7 @@ class LagChecksTest {
 
     @Test
     void blinksOfChangingLengthBothWaysFailBlinkF() {
-        // Slinky Both with a changing duration (the owner, 2026-11-18): the server's packets wait too, so the answers come
+        // A Blink both ways with a changing duration (2026-11-18): the server's packets wait too, so the answers come
         // late (no BlinkB/E). At any ping: the minimum grows with the floor.
         for (long ping : new long[]{4, 35, 50, 90, 150}) {
             Wire w = probed(ping, ping);
@@ -628,7 +628,7 @@ class LagChecksTest {
 
     @Test
     void serverPausesAreNotBlinkF() {
-        // The owner on mc-test 2026-11-28 (Oracle micro VM, 1 GB with swap, legit): 807 ms without ticks, then 17 at once,
+        // Legit on a small slow server (2026-11-28): 807 ms without ticks, then 17 at once,
         // 0.8 s after another such stall, with only 4 transactions written meanwhile (one server tick in 0.8 s). The
         // server stood still and read the ticks that waited in its socket all at once.
         for (long ping : new long[]{8, 35}) {
@@ -1031,7 +1031,7 @@ class LagChecksTest {
 
     @Test
     void shortBlinksWhileKeepAlivesPassFailBlinkB() {
-        // Vape Blink: game packets wait 300 ms, keep-alive answers come through. The probes prove the silence ~200 ms
+        // Blink: game packets wait 300 ms, keep-alive answers come through. The probes prove the silence ~200 ms
         // into it, and the transactions are handled between the held ticks on time.
         for (long ping : new long[]{8, 60}) {
             Wire w = probed(ping, ping);
@@ -1251,7 +1251,7 @@ class LagChecksTest {
 
     @Test
     void blinksOfAFixedLengthFailBlinkF() {
-        // Slinky Blink, Direction Both, 2.95 s: everything held both ways, so there is no proof and no on-time answer.
+        // Blink, Direction Both, 2.95 s: everything held both ways, so there is no proof and no on-time answer.
         Wire w = new Wire(20, 20);
         w.holds(w.blinks, 2_000, 4_000, 2_950, 6, false);
         w.holds(w.inboundHolds, 2_000, 4_000, 2_950, 6, false);
@@ -1271,7 +1271,7 @@ class LagChecksTest {
 
     @Test
     void shortBlinksOfAFixedLengthFailBlinkD() {
-        // Slinky Blink, Direction Out, 0.5 s, restarting about every second: no keep-alive passes, so only the length.
+        // Blink, Direction Out, 0.5 s, restarting about every second: no keep-alive passes, so only the length.
         Wire out = new Wire(8, 8);
         out.holds(out.blinks, 2_000, 1_000, 500, 12, false);
         LagChecks checks = out.run(16_000);
@@ -1364,7 +1364,7 @@ class LagChecksTest {
 
     @Test
     void holdsThatLetKeepAlivesThroughFailFakeLagC() {
-        // Vape FakeLag/Blink: game packets wait, keep-alive answers pass. The server's keep-alive every 2 s overtakes
+        // FakeLag/Blink: game packets wait, keep-alive answers pass. The server's keep-alive every 2 s overtakes
         // the transaction written just before it, and the 20 ticks held since 1 s before arrive before its answer.
         for (long ping : new long[]{8, 60, 150}) {
             Wire w = new Wire(ping, ping);

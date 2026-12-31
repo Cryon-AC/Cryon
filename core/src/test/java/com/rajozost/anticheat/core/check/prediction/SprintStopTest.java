@@ -18,7 +18,7 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 import org.junit.jupiter.api.Test;
 
 /**
- * PredictionA: a sprint stop with the forward key down and no 1.8.9 reason (Slinky Sprint Reset "NoStop": the sprint is
+ * PredictionA: a sprint stop with the forward key down and no 1.8.9 reason (Sprint Reset "NoStop": the sprint is
  * turned off while the player keeps running) fails; every stop 1.8.9 makes passes: a released W, the client's own hit,
  * sneaking, an item in use, a wall, hunger, the server's echo of its flags (reported or guessed) and the 600-tick
  * sprint timer. The client is {@link PlayerPhysics} on a flat floor with a wall at z 20, one transaction per tick.

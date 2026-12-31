@@ -1,6 +1,6 @@
 # MisplaceA, MisplaceB (and HitboxD, ReachD)
 
-Misplace (Vape, Drip, Raven and others) moves the client's *shown* position of other players a little towards the
+Misplace (Raven and others) moves the client's *shown* position of other players a little towards the
 player, so ordinary hits land from further away. The server never sees the shown position. A shift along the line
 of sight only shows up as a ray distance over 3.0 (ReachA), and only on hits where the target really was between
 3.0 and 3.0 + shift away; a shift of a few hundredths of a block makes such hits rare, and ReachA, HitboxB and
@@ -31,8 +31,8 @@ So the client tells the server exactly where its ray met the box it showed, *rel
 - The hit point also lies on the surface of the vanilla player box grown by 0.1: with the eye inside the box,
   `calculateIntercept` gives the exit face (KillAuraJ relies on the same). HitboxD allows the inside too (dead or
   sleeping players show a smaller box). Outside it by more than 1e-5: the client
-  ray-traced a bigger box (HitboxD), or a box moved towards the attacker (ReachD, box-moving reach such as Drip
-  Lite's, since 2026-12-20). Which one: `reach-hitbox.md`, "ReachD".
+  ray-traced a bigger box (HitboxD), or a box moved towards the attacker (ReachD, box-moving reach,
+  since 2026-12-20). Which one: `reach-hitbox.md`, "ReachD".
 - Each hit point is reported under one name (2026-12-20, `CombatAttribution`): off every ray MisplaceA (its distance
   is the move's, so ReachC leaves it), outside the box on a ray HitboxD or ReachD, on the box and a ray but beyond
   reach ReachC. The verdict also names the owner of the player's attack failures, so a Misplace user's long rays
@@ -80,8 +80,8 @@ from 0 to 300 ± 120 ms and 80 ± 200 ms jitter):
   confirmed (fights of 18): 0.03: 18 / 16 (281 of 54,159 hits fail MisplaceB); 0.05: 18 / 18; 0.10: 18 / 18.
 
 Real traces (353 corpus, archive and project traces): no trace holds a right click on a player
-yet, so MisplaceA and HitboxD have no real data. MisplaceB: 0 failures on every legit trace; cheat traces e.g. Vape
-Hitboxes 0.07 34, Reach 3.25 21, Reach 3.25 lag 75 33, Drip Reach 3.36 24, KillAura 360 273, KillAura low angle 16 ms
+yet, so MisplaceA and HitboxD have no real data. MisplaceB: 0 failures on every legit trace; cheat traces e.g.
+hitbox-cheat-03 34, reach-cheat-01 21, reach-cheat-06 33, reach-cheat-02 24, killaura-cheat-01 273, killaura-cheat-06
 17 (simulator baseline updated).
 
 Live test (CI, `LiveServerTest`): `LegitBlockHitter` (block-hits on 15 % of its hits, real Paper 1.8.8) must have 0
@@ -96,5 +96,5 @@ flags; `CheatMisplace` (shown target moved 0.1 towards the bot, block-hits) must
   are never on one line, so almost every block-hit shows it (88 % at 0.01 in the simulator).
 - Not yet seen on a real client: no legit block-hit trace on a player exists. All three are alerts only (no ban, no
   mitigation) until there is one. Needed: legit traces with a lot of block-hitting (different clients: vanilla,
-  OptiFine, Lunar, Badlion; ping 20-200 ms), and Misplace cheat traces (Vape/Drip/Raven, 0.05-0.3, with and without
+  OptiFine, Lunar, Badlion; ping 20-200 ms), and Misplace cheat traces (0.05-0.3, with and without
   block-hits).

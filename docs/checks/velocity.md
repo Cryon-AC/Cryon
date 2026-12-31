@@ -16,7 +16,7 @@ A module that slows a client's own hits less than vanilla (KeepSprint) is Predic
 
 ## VelocityE: jump reset modules (2026-11-23)
 
-"Legit" velocity modes (Drip Velocity Legit, Raven/LiquidBounce JumpReset) do not cut the knockback: they jump in the
+"Legit" velocity modes (Velocity Legit, Raven/LiquidBounce JumpReset) do not cut the knockback: they jump in the
 tick the client applies it. `EntityLivingBase.jump` sets `motionY` to 0.42 and, sprinting, adds 0.2 along the yaw, so
 the knockback's lift is replaced and the player lands sooner. Every coordinate is vanilla, so PredictionA accepts it.
 
@@ -44,8 +44,8 @@ the air), others too late (no jump at all).
 
 | Trace | Ground knockbacks | Resets | Early | VelocityE |
 |---|---|---|---|---|
-| `velocity-drip-legit-alfa` (requested Drip Legit, Chance 100) | 83 | 44-46 | 1 | 17 failed / 15 confirmed, confirmed at 100 s |
-| Charli's Vape tests 6 and 7 (some hand jumps) | 48 / 67 | 7 / 4 | 7 / 2 | 0 |
+| `velocity-cheat-01` | 83 | 44-46 | 1 | 17 failed / 15 confirmed, confirmed at 100 s |
+| Two Velocity tests (some hand jumps) | 48 / 67 | 7 / 4 | 7 / 2 | 0 |
 | every other trace (legit, Backtrack, KB delay, ...) | up to 180 | 0-3 | 0-3 | 0 |
 
 Simulation (`JumpResetTest`, 100 knockbacks per run on flat ground): a module jumping in half of the knockback ticks
@@ -56,7 +56,7 @@ human was confirmed once in 300 runs, so the default is 0.
 **Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks ("Hands that press late" below);
 nothing in the traces comes close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who
 practices jump resetting exists yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
-`velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven/Slinky/Vape
+`velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven's
 JumpReset modules. A module that also jumps at random in fights is VelocityI's (2026-12-20).
 
 ## VelocityG: hits timed into the knockback tick (attack-reduce, 2026-12-08)
@@ -97,7 +97,7 @@ ticks right around it. A module hits it far more often than its own rhythm allow
 
 **Measured** on all 169 traces in `/mnt/project-files/traces` (1233 knockbacks in fights):
 humans hit the knockback tick in 49.5 % of them against 50.4 % of the ticks around (no reaction spike, the model
-holds). Worst trace 10^-1.0 (Vape Chance 50 test 6: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
+holds). Worst trace 10^-1.0 (a Velocity test: 66 of 106 against 50 %); 0 failures. `CorpusTest`: 0 on every
 trace.
 
 Simulation (`VelocityHitChecksTest`, opponent hitting every 10-14 ticks, 2400 ticks):
@@ -170,8 +170,8 @@ Hands: a near-perfect resetter (60 % / 20 % / 20 %) and one aiming with -3..+3 t
 hops with the key held 10 / 33 / 70 % of the time and a resetter who also hops (100 seeds each): 0 failures, lowest
 tail 10^0 (the test fails below 10^-2). Red team (`velocity-jumpreset`, `MovementSimulation` duel with its random
 walker, inventory and bunny hops). Traces (175): 0 on every legit trace;
-Drip Lite Legit (`velocity-driplite-legit-c76-zombie`, a jump-reset module, VelocityE 11 / 9) and Drip Legit
-(`velocity-drip-legit-alfa`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
+A jump reset module (`velocity-cheat-08`, VelocityE 11 / 9) and another
+(`velocity-cheat-01`) 0 (VelocityE's). Up to 2026-12-23 the first had 2 unconfirmed failures: a knockback the player
 took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
 
 **Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
@@ -236,8 +236,8 @@ the other hits coming with the spread in the table, and is 25 ms early to 40 ms 
 | recorded hits, 25 ms after a pause | 53 of 2,000 | 15 of 2,000 | 111 of 2,000 |
 
 Modules that reset all, 70 % or half of the knockbacks they can, recorded hits: both rules confirm 100 of 100. The recorded
-module traces: `velocity-drip-legit-alfa` 17 failures instead of 21, confirmed after 100 s instead of 90;
-`velocity-driplite-legit-c76-zombie` 11 as before. Every legit trace has 0.
+module traces: `velocity-cheat-01` 17 failures instead of 21, confirmed after 100 s instead of 90;
+`velocity-cheat-08` 11 as before. Every legit trace has 0.
 
 **What a trace must decide:** how well a good player sees a hit coming after a pause. That is a guess in the table, and
 the traces hold only one player who jumps at hits by hand (7 jumps in the knockback tick, 7 one tick early, 2 two ticks
@@ -321,10 +321,10 @@ release's movement code (see "1.9+ clients" below).
   which an `S12` for the player may have arrived (or certainly had), or up to 10 ticks after one the client took in
   full. Explosions (`S27`) count too since 2026-12-05 (see below).
 - **How**: the tick is run again with every key, jump and sprint-hit count, but with only a share of the knockback:
-  `motion = share x velocity`, the horizontal share h and the vertical share v apart (Vape/Drip "horizontal 0 %,
+  `motion = share x velocity`, the horizontal share h and the vertical share v apart ("horizontal 0 %,
   vertical 100 %" and the like), or, once the velocity was certainly applied, the packet dropped altogether (the
   motion the client had before). In the ticks after, the start's horizontal motion is scaled instead (a cut a few
-  ticks late, Vape `Ticks`). Until a block clips it, a position is linear in the share: h is solved from shares 0 and 1
+  ticks late). Until a block clips it, a position is linear in the share: h is solved from shares 0 and 1
   per axis and as a projection on x/z, v from y, and the solution is run once more and must land within the tolerance.
 - **No over-fitting**: more coordinates must depend on the share at the solution than shares are fitted (checked by
   moving each share 0.05 at the solution). With one axis stopped by a wall, a fitted h would match any key input on the

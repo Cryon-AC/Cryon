@@ -105,7 +105,7 @@ class KnockbackDisplaceChecksTest {
 
     @Test
     void heldFlickFailsKnockbackDisplaceB() {
-        // Vape HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
+        // HitFlick: the turned yaw (pitch 0) is sent 2-3 ticks before the hit and the real one in the hit's tick.
         for (int hold : new int[]{2, 3, 5}) {
             Client c = new Client();
             Random rnd = new Random(hold);
@@ -224,7 +224,7 @@ class KnockbackDisplaceChecksTest {
                 c.tick(m.yaw, m.pitch);
                 m.move(-587 + rnd.nextInt(5) - 2, 0);
             } else {
-                // Vape HitFlick: the real yaw plus 88 deg, held 2 ticks, then the real yaw again.
+                // HitFlick: the real yaw plus 88 deg, held 2 ticks, then the real yaw again.
                 c.tick(m.yaw + 88.0F, m.pitch);
                 c.tick(m.yaw + 88.0F, m.pitch);
             }

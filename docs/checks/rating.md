@@ -80,11 +80,11 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
 
 - 24 legit traces (incl. 200 ms for 25 min, lag 75-340 ms, drop, alfa/Charli bad download 2026-11-17): **0 %**, and
   CorpusTest fails if a legit trace goes over 20 %.
-- Two validated families agree: KillAura 360/2 targets 85-93 %. Hitbox 2x 75 % (94 % while Reach counted beside it).
-- One family alone: Reach 4.0 / Timer 2.0-10x / Hitbox 75 %, FakeLag/KeepSprint/FastBreak/KnockbackDelay 50-78 %,
+- Two validated families agree: killaura-cheat-01/-04 85-93 %. hitbox-cheat-01 75 % (94 % while Reach counted beside it).
+- One family alone: reach-cheat-03 / Timer 2.0-10x / Hitbox 75 %, FakeLag/KeepSprint/FastBreak/KnockbackDelay 50-78 %,
   Backtrack 34-66 %, Blink 10-75 %. Test checks alone (KnockbackDisplace, AutoClickerD, Wall) at most 35-42 %.
 - Most certain single flags: Reach/Hitbox/Timer 95 %, Blink 68 %, Backtrack 16-58 %.
-- Timer speed: Vape 2.0 → 2.02x, Drip 5.0 → 5.04x, Vape 10 → 10.02x, Vape 1.01 → 1.03x.
+- Timer speed: 2.0 → 2.02x, 5.0 → 5.04x, 10 → 10.02x, 1.01 → 1.03x.
 
 ## Known limitations
 

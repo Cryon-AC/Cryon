@@ -35,7 +35,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | TimerRange | LBn FDP | `sim-bypass-timerrange` | TimerB | ✅ |
 | Criticals (Packet, NoGround, Jump, LowJump, Hop, Visual) | all | `CriticalsTraceTest`, unit | BadPacketsL, TimerA, PredictionA, CriticalsC, D, GroundSpoofB | ⏳ #82 |
 | Velocity, AntiKnockback (Simple, Cancel, Reverse, Jump reset, Delay, transaction modes) | all | `velocity-*` (+ #258) | VelocityA-J, KnockbackDelayB-E, PredictionA | ✅ #248 |
-| KeepSprint | LBn FDP RV | corpus `keepsprint-*` (Vape, Slinky; retain 0.6-1.0) | KeepSprintA/B | ✅ |
+| KeepSprint | LBn FDP RV | corpus `keepsprint-*` | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |
 | AutoClicker (jitter, butterfly, drag, "human") | LB LBn RV VS AU MT | `sim-autoclicker-*`, `clicker-*` | AutoClickerA-J | ✅ |
@@ -76,7 +76,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Sprint (Omni, AllDirections, Hungry) | all | `sneak-sprint` | PredictionA | ⏳ OmniSprint: #41 |
 | NoJumpDelay | LB LBn | `nojumpdelay`, `nojumpdelay-random` | JumpA | ✅ #224 |
 | Phase, NoClip, Clip, HClip, VClip | LB LBn FDP MT | `phase-*` | PhaseA-D | ✅ |
-| Blink | LB LBn FDP RV VS MT | `sim-blink-*`, `blink`, `blink-slinky` | BlinkA-G | ✅ |
+| Blink | LB LBn FDP RV VS MT | `sim-blink-*`, `blink`, `blink-all` | BlinkA-G | ✅ |
 | Freeze, Freecam | LBn MT WU LB | none public | Timer, Blink | 🔒 #241 |
 | Strafe, TargetStrafe | LB LBn FDP | strafe (#250) | PredictionA | ✅ |
 | Teleport, ClickTP, AntiVoid | LB LBn FDP MT WU | none | PredictionA, BadPacketsM | ⏳ #224 |

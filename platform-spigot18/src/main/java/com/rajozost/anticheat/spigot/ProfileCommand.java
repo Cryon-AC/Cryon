@@ -18,7 +18,7 @@ import java.util.UUID;
 final class ProfileCommand {
 
     /** Measured on the corpus (docs/checks/profile.md). */
-    static final String CENTRE_NOTE = "(does not separate alone: legit 11-27 %, Vape KillAura 360 6 %; a target standing still"
+    static final String CENTRE_NOTE = "(does not separate alone: legit 11-27 %, killaura-cheat-01 6 %; a target standing still"
             + " gives up to 99 %)";
     static final String REFLEX_NOTE = "(Aim (P)'s score over all fights: an aim assist raises it, compare it with the others)";
     static final String KNOCKBACK_NOTE = "(legit in our traces 60-73 %, standing still ~100 %; velocity cheats 1-28 %)";

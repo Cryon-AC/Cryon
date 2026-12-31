@@ -277,7 +277,7 @@ class InteractAutoBlockTest {
         assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, 0.0D, false));
         assertTrue(InteractVector.madeUp(Protocols.V1_8, 3.5F, 1F, 0F, 0.0D, false), "farther out than any box reaches");
         assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.5F, 1F, 0F, 0.0D, false), "a box grown or moved 0.1");
-        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.54F, 1.2F, -0.1F, 0.0D, false), "Drip Lite reach 3.14: the box moved 0.14 closer");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.54F, 1.2F, -0.1F, 0.0D, false), "reach 3.14: the box moved 0.14 closer");
         assertFalse(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0.1F, 0.0D, true), "the eye inside a box moved towards it");
         assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, 0.0D, true));
     }

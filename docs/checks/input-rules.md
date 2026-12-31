@@ -116,7 +116,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
   7,767 sprints started by a double tap) and for 1,500 fuzzed connections with respawns, teleports and modern servers. A
   target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`). No
   trace of a real client with keys and tick ends yet: requires more testing.
-- `nojumpdelay-ceiling-01` (Vape): 87 failures, 84 of them flags, the first after 3.4 s.
+- `nojumpdelay-ceiling-01`: 87 failures, 84 of them flags, the first after 3.4 s.
 
 ## Open
 

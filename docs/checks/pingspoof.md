@@ -51,13 +51,13 @@ few seconds); nothing is allocated unless a failure is reported.
 
 - None measured. In theory: a modified client that answers keep-alives later than transactions on purpose, or a proxy
   that reorders one connection (no known one does).
-- No ping-spoof cheat trace yet. Wanted: Vape/Drip/Slinky "Ping Spoof" (or similar) at a few delays.
+- No ping-spoof cheat trace yet. Wanted: "Ping Spoof" (or similar) at a few delays.
 - A spoof that holds keep-alives for less than one server tick is not seen (and changes the shown ping by < 50 ms).
 
 ## PingSpoofC: game ping above network ping (2026-11-19)
 
-**Hole it closes.** A client that holds packets for a constant time from login on (Drip FakeLag Static 200, Vape
-FakeLag Latency 300, a constant Backtrack, a ping spoof that delays everything) looks exactly like a player with that
+**Hole it closes.** A client that holds packets for a constant time from login on (fakelag-cheat-03,
+fakelag-cheat-01, a constant Backtrack, a ping spoof that delays everything) looks exactly like a player with that
 much more ping: one-way delay cannot be measured, and every check judging holds works against the floor
 (`backtrack-fakelag.md`, "Constant delay is ping").
 
@@ -120,7 +120,7 @@ is confirmed).
 ## PingSpoofD: hold time per transaction (2026-11-22)
 
 **Gap it closes.** PingSpoofC judges on the fastest transaction over ~3 s. A FakeLag that is only on in fights
-(Vape/Drip "only while fighting", dynamic Backtrack) therefore slips through.
+("only while fighting", dynamic Backtrack) therefore slips through.
 
 **The proof.** While an answer is late, the server reads which of its transactions the client's machine has acknowledged
 ("The socket samples" below).
@@ -156,10 +156,10 @@ uplink, 20-200 fps, ticks of up to 48 ms): 0 failures on legit lines.
 - FakeLag 350 ms for 15 s: fails and is confirmed.
 - FakeLag 350 ms at 80 and 200 ms ping: fails and is confirmed (before 2026-12-26 nothing was judged above ~40 ms).
 
-A live test with Vape/Drip FakeLag "only while fighting" at low ping is missing.
+A live test with FakeLag "only while fighting" at low ping is missing.
 
-**Freezes and server pauses (2026-11-28).** the owner got PingSpoofD x5 legit on mc-test (Oracle E2.1.Micro, 1 GB with
-swap). The trace `traces/oracle-lag/001_alfa-20261128-162056_legit_oracle-micro.actrace` shows that the game froze
+**Freezes and server pauses (2026-11-28).** A legit player got PingSpoofD x5 on a small slow server (1 GB with
+swap). `legit-slow-server-01` shows that the game froze
 ~300 ms several times: keep-alives were answered during the freeze (the client's network thread), but transactions and
 ticks only came afterwards, the answers before the frame's ticks. The kernel has acknowledged the transaction, the game
 has not handled it, and that is exactly what PingSpoofD measures. The server was only running ~10 TPS at the same time
@@ -323,7 +323,7 @@ hotspot within 2 minutes). Or a line that is loaded for the *whole* first minute
 **Measured.** Unit tests (`PingSpoofChecksTest`): legit 30 ms with 30 fps and a 40 s download queue of 50-300 ms passes.
 Constant FakeLag 200 fails 5 times and is confirmed. Without a server list ping nothing is judged. Traces before
 2026-11-23 have no server list ping (record 55). Missing: a live test with a legit join from the server list (also
-behind TCPShield) and Drip FakeLag Static 200 / Vape FakeLag Latency 300 turned on in the menu before join.
+behind TCPShield) and fakelag-cheat-03 / fakelag-cheat-01 turned on in the menu before join.
 
 ## PingSpoofF: login ping against game ping, without kernel data and without a server list (2026-11-23)
 
@@ -364,7 +364,7 @@ ping, 5 to 60 fps with and without frames in step with the server, on lines with
 
 Traces from before 2026-11-23 have no login ping (record 57), so the corpus gives 0. A live test is missing:
 1. Legit join with Direct Connect, preferably behind TCPShield.
-2. Drip FakeLag Static 200 / Vape FakeLag Latency 300, turned on before Direct Connect. Decides whether the module holds
+2. fakelag-cheat-03 / fakelag-cheat-01, turned on before Direct Connect. Decides whether the module holds
    the keep-alive before the world.
 
 ## PingSpoofG: transaction answers held while keep-alives get through (2026-12-06)
@@ -387,8 +387,8 @@ no allocation unless it reports.
 **Where it does not judge.** A lag module that holds keep-alives too (constant FakeLag/Backtrack): that looks like ping
 and is PingSpoofC/E/F's business. Delays under 20 ms. When the server sends fewer than 5 keep-alives in 30 s.
 
-**Measured.** All 174 project traces (incl. Clumsy lag/loss, 150-340 ms ping, Vape/Drip FakeLag and Backtrack): at most
-3.7 ms on legit, at most 8.7 ms in total (Vape FakeLag Dynamic 300, which holds both). 0 failures. Unit tests: a 30 ms
+**Measured.** All 174 project traces (incl. Clumsy lag/loss, 150-340 ms ping, FakeLag and Backtrack): at most
+3.7 ms on legit, at most 8.7 ms in total (fakelag-cheat-02, which holds both). 0 failures. Unit tests: a 30 ms
 line with 20 fps frame wait and a 40 s download queue 0 failures; tabbed out at 4 fps 0 failures; only `C0F` delayed
 100 ms fails and is confirmed; both held 0 failures. `CorpusTest` requires 0 on all traces.
 
