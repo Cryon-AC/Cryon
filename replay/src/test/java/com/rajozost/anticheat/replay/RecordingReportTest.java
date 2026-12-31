@@ -156,7 +156,7 @@ class RecordingReportTest {
         writer.serverVersion(1L, server);
         writer.clientVersion(1L, server);
         long now = 50_000_000L;
-        for (int i = 0; i < 200; i++) {
+        for (int i = 0; i < 600; i++) { // TimerA starts ten seconds after the join
             now += apart;
             writer.serverTransaction(now - 2_000_000L, 0, (short) (-1 - i), false);
             writer.clientTransaction(now - 1_000_000L, 0, (short) (-1 - i), true);

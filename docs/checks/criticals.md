@@ -230,7 +230,7 @@ reach client): 0 failures.
 
 ## Modern servers
 
-C and D judge 1.17+ clients on servers from 1.20 on by the version branches above. A critical needs the same there: in
+C and D judge 1.16.2+ clients on servers from 1.20 on by the version branches above. A critical needs the same there: in
 the air, on the way down. `/tick rate` below 20 makes the client itself tick slower, and neither rule can tell that from a
 module, so they wait while the rate is not surely 20 for the client or the server's ticks are not 50 ms
 (`TickRate.normal`).

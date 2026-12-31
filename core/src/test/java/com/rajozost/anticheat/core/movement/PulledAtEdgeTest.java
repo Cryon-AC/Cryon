@@ -18,6 +18,9 @@ class PulledAtEdgeTest {
     private static final long[] SEEDS = {4, 6, 12, 64, 182, 291};
     private static final int[] RELEASES = {Protocols.V1_20_5, Protocols.V1_21, Protocols.V1_21_2, Protocols.V1_21_5,
             Protocols.V1_21_11, Protocols.V26_4};
+    /** Those that leave out a position within 0.03 of the last, and go on in a corner as if it were not there. */
+    private static final int[] OLD_RELEASES = {Protocols.V1_16_2, Protocols.V1_17_1, Protocols.V1_18};
+    private static final long[] OLD_SEEDS = {28, 150, 156, 178, 221};
     private static final double[] CUBE = {0, 0, 0, 1, 1, 1};
     private static final double[] SLAB = {0, 0, 0, 1, 0.5D, 1};
     private static final BlockTable TABLE;
@@ -29,14 +32,17 @@ class PulledAtEdgeTest {
         TABLE = b.build();
     }
 
-    /** Ground of three heights, half a block apart. */
+    /** Ground of three heights, half a block apart, for the old releases with a wall here and there. */
     private static BlockStates world(int protocol, long seed) {
         return new BlockStates() {
             @Override
             public int state(int x, int y, int z) {
                 long at = (x * 73_856_093L ^ z * 83_492_791L ^ seed) * 0x9E3779B97F4A7C15L >>> 48;
                 int half = (int) (at % 3);
-                return y < 0 ? BlockTable.FIRST : y == 0 && half > 0 ? BlockTable.FIRST + (half & 1) : 0;
+                if (y < 0 || walled(protocol) && y < 3 && at % 16 == 0) {
+                    return BlockTable.FIRST;
+                }
+                return y == 0 && half > 0 ? BlockTable.FIRST + (half & 1) : 0;
             }
 
             @Override
@@ -49,6 +55,10 @@ class PulledAtEdgeTest {
                 return protocol;
             }
         };
+    }
+
+    private static boolean walled(int protocol) {
+        return protocol < Protocols.V1_18_2;
     }
 
     /** Ticks judged and failed. It is pulled in one of twenty, and in one of ten a cheat moves {@code more} farther. */
@@ -64,7 +74,8 @@ class PulledAtEdgeTest {
         ClientTick t = new ClientTick();
         t.own = client.own;
         t.protocol = protocol;
-        t.exact = true;
+        double omitted = Protocols.movementThreshold(protocol);
+        int left = 0;
         int judged = 0;
         int failed = 0;
         for (int i = 0; i < TICKS; i++) {
@@ -75,13 +86,21 @@ class PulledAtEdgeTest {
             }
             client.sneaking = r.nextInt(30) == 0 != client.sneaking;
             client.yaw += (float) (r.nextGaussian() * 20.0D);
-            client.tick(w, 1, 0, false, false);
+            boolean keys = walled(protocol);
+            client.tick(w, 1, keys ? r.nextInt(3) - 1 : 0, keys && r.nextInt(10) == 0, false);
             client.endPose(w);
             client.crouched = client.sneaking;
             client.x += r.nextInt(10) == 0 ? more : 0.0D;
-            t.x = client.x;
-            t.y = client.y;
-            t.z = client.z;
+            double dx = client.x - t.x;
+            double dy = client.y - t.y;
+            double dz = client.z - t.z;
+            t.exact = i == 0 || !keys || ++left >= 20 || dx * dx + dy * dy + dz * dz > omitted * omitted;
+            if (t.exact) {
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+                left = 0;
+            }
             t.yaw = client.yaw;
             t.sneaking = client.sneaking;
             t.onGround = client.onGround;
@@ -94,23 +113,35 @@ class PulledAtEdgeTest {
         return new int[] {judged, failed};
     }
 
-    @Test
-    void thePullShowsBelowTheEdge() {
-        for (int protocol : RELEASES) {
-            for (long seed : SEEDS) {
+    private static void passes(int[] protocols, long[] seeds, double share) {
+        for (int protocol : protocols) {
+            for (long seed : seeds) {
                 int[] o = run(protocol, seed, 0.0D);
                 String name = protocol + " seed " + seed;
                 assertEquals(0, o[1], name + ": failed of " + o[0]);
-                assertTrue(o[0] > TICKS * 0.75D, name + ": judged " + o[0]);
+                assertTrue(o[0] > TICKS * share, name + ": judged " + o[0]);
             }
         }
     }
 
     @Test
+    void thePullShowsBelowTheEdge() {
+        passes(RELEASES, SEEDS, 0.75D);
+    }
+
+    /** In a corner, or in a tick whose position it left out. */
+    @Test
+    void thePullShowsLater() {
+        passes(OLD_RELEASES, OLD_SEEDS, 0.65D);
+    }
+
+    @Test
     void whoMovesFartherFails() {
-        for (int protocol : RELEASES) {
-            int[] o = run(protocol, 1L, 0.2D);
-            assertTrue(o[1] > TICKS / 20, protocol + ": failed " + o[1] + " of " + o[0]);
+        for (int[] releases : new int[][] {RELEASES, OLD_RELEASES}) {
+            for (int protocol : releases) {
+                int[] o = run(protocol, 1L, 0.2D);
+                assertTrue(o[1] > TICKS / 20, protocol + ": failed " + o[1] + " of " + o[0]);
+            }
         }
     }
 }

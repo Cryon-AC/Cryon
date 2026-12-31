@@ -80,7 +80,7 @@ final class WorldReader implements WorldBlocks {
     @Override
     public int state(int x, int y, int z) {
         Object[] s = sections[chunk(x, z)];
-        return s == NONE ? BlockStates.UNKNOWN : view.state(ServerBlocks.id(s, minSection, x, y, z));
+        return s == NONE ? BlockStates.UNKNOWN : view.state(ServerBlocks.id(s, minSection, x, y, z), y);
     }
 
     @Override

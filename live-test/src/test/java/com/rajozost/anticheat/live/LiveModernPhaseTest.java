@@ -30,7 +30,7 @@ class LiveModernPhaseTest {
 
     private static final long SECONDS = Long.getLong("live.phase.seconds", 60L);
     /** The arena's inside, on the floor of the flat world; the walls are around it. */
-    static final int[] FROM = {-262, -60, -264};
+    static final int[] FROM = {-262, ModernServer.GROUND, -264};
     static final int WIDTH = 13;
     static final int LENGTH = 14;
     /** Its last rows, in z, are for the clients and the server to change, up to this height. */

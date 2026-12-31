@@ -25,6 +25,14 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     /** A span without C16 ends this many client ticks after its failure. */
     static final int SPAN_TICKS = 20;
     private static final int OWN_INVENTORY = 0;
+    /** Pixels a mouse in full flight gets from where the cursor starts in one tick, and those none does. */
+    private static final double NEAR = 45.5D;
+    private static final double FAR = 63.0D;
+    /** Weight of a first click between the two: five in a row are confirmed instead of three. */
+    private static final double FLICK = 0.6D;
+    private static final int FIRST_MAIN = 9;
+    private static final int FIRST_HOTBAR = 36;
+    private static final int LAST_HOTBAR = 44;
 
     private final SubCheck unopened = sub(CheckType.REFILL_A);
     private final SubCheck reaction = sub(CheckType.REFILL_B);
@@ -37,11 +45,13 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
      * at every close and {@value #SPAN_TICKS} client ticks after its failure (a module that never opens or closes).
      */
     private int ticksSinceFailure = -1;
-    /** Client ticks since the C16, or -1 once the first click was judged. */
+    /** Client ticks since the C16, or -1 once the opening was judged. */
     private int ticksSinceOpen = -1;
     /** 1.9+: the most ticks without a flying packet since the C16. */
     private int hiddenTicks;
     private long openNanos;
+    /** The first click was at once, on a slot the cursor starts by: a hand, unless a far slot follows as fast. */
+    private boolean underCursor;
     /** Transaction written before the last server close, -1 for a client close. */
     private long serverCloseSeq = -1L;
     private long opensJudged;
@@ -52,6 +62,7 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
 
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
+        endOpening();
         known = true;
         announced = true;
         ticksSinceFailure = -1;
@@ -72,6 +83,7 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
 
     /** A server close counts once the client answered a transaction written after it (a click may cross it). */
     private void closed(PlayerContext player, boolean fromServer) {
+        endOpening();
         known = true;
         announced = false;
         ticksSinceFailure = -1;
@@ -102,35 +114,78 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             return;
         }
         if (ticksSinceOpen >= 0) {
-            int ticks = ticksSinceOpen;
+            judgeReaction(player, slot, mode, nanos);
+        }
+    }
+
+    /**
+     * RefillB: the cursor starts in the middle of the inventory, so a hand may press the inventory key and a click or a
+     * number key right after each other, on the slot there. A slot away from it takes a mouse that has moved.
+     */
+    private void judgeReaction(PlayerContext player, int slot, int mode, long nanos) {
+        CheckSettings s = settings(CheckType.REFILL_B);
+        int ticks = ticksSinceOpen;
+        long elapsed = nanos - openNanos;
+        boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
+        // Ticks may have run without a flying packet: neither fast nor slow for sure.
+        boolean unsure = fast && ticks + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos) > FAST_TICKS;
+        if (!s.enabled || unsure) {
+            underCursor = false;
             ticksSinceOpen = -1;
-            CheckSettings s = settings(CheckType.REFILL_B);
-            if (!s.enabled) {
-                return;
-            }
-            long elapsed = nanos - openNanos;
-            boolean fast = ticks <= FAST_TICKS && elapsed <= FAST_MS * MS;
-            if (fast && ticks + hiddenTicks + player.spans().ticksEndedBeforeClick(nanos) > FAST_TICKS) {
-                // Ticks may have run without a flying packet: neither fast nor slow for sure.
-                return;
-            }
-            opensJudged++;
-            if (fast) {
-                reaction.fail(player, s, sink, 0.0D, String.format("%s %d tick%s (%.0f ms) after opening the"
-                        + " inventory", describe(player.window().clickedItem(), slot, mode), ticks,
-                        ticks == 1 ? "" : "s",
-                        elapsed / 1e6));
-            } else {
+            return;
+        }
+        if (!fast) {
+            if (!underCursor) {
+                opensJudged++;
                 reaction.pass(s);
             }
+            endOpening();
+            ticksSinceOpen = -1;
+            return;
         }
+        // The screen reads its first click in the tick after the one that opened it.
+        double way = ticks == 0 ? FAR : fromCursor(slot);
+        if (way < NEAR) {
+            underCursor = true;
+            return;
+        }
+        underCursor = false;
+        ticksSinceOpen = -1;
+        opensJudged++;
+        reaction.failWeighted(player, way < FAR ? FLICK : 1.0D, 0.0D, String.format("%s %d tick%s (%.0f ms) after"
+                + " opening the inventory", describe(player.window().clickedItem(), slot, mode), ticks,
+                ticks == 1 ? "" : "s", elapsed / 1e6));
+    }
+
+    /** An opening whose only fast clicks were under the cursor is a hand's. */
+    private void endOpening() {
+        if (underCursor) {
+            underCursor = false;
+            opensJudged++;
+            reaction.pass(settings(CheckType.REFILL_B));
+        }
+    }
+
+    /**
+     * Pixels from where the cursor starts to the middle of a slot: {@code MouseHelper.ungrabMouseCursor} puts it in the
+     * middle of the game's window, 88 by 83 into the inventory's 176 by 166. {@link #FAR} for the armour and crafting slots
+     * and outside.
+     */
+    static double fromCursor(int slot) {
+        if (slot < FIRST_MAIN || slot > LAST_HOTBAR) {
+            return FAR;
+        }
+        return Math.hypot(16 + 18 * (slot % 9) - 88, (slot >= FIRST_HOTBAR ? 150 : 74 + 18 * (slot / 9)) - 83);
     }
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (ticksSinceOpen >= 0) {
             hiddenTicks += player.spans().tickGap();
-            if (++ticksSinceOpen > 200) {
+            if (++ticksSinceOpen > FAST_TICKS && underCursor) {
+                endOpening();
+                ticksSinceOpen = -1;
+            } else if (ticksSinceOpen > 200) {
                 ticksSinceOpen = -1;
             }
         }

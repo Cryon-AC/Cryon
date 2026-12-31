@@ -46,6 +46,13 @@ public final class LootSimulation {
         public boolean refill = false;
         /** Share of the inventory's slots that hold a potion; of the others, half hold something else. */
         public double potions = 1.0;
+        /**
+         * The first press of a refill comes this many ms after the inventory key, half as many at least (two fingers one
+         * after the other), when a potion is under the cursor; else after the way there. 0: the player looks first.
+         */
+        public double rollMs = 0;
+        /** Number keys instead of shift-clicks. */
+        public boolean numberKeys = false;
         public int minItems = 5;
         public int maxItems = 14;
         /** Throughput of the hand, and how much each way differs from it (one standard deviation, as a share). */
@@ -155,6 +162,13 @@ public final class LootSimulation {
         x = 4;
         y = -1;
         double now = start + 250 + r.nextInt(300);
+        if (cfg.rollMs > 0) {
+            // The cursor starts on the first row's middle slot.
+            y = 0;
+            int first = next();
+            double way = first < 0 ? 0 : Math.hypot(first % 9 - x, first / 9 - y);
+            now = runs(tickEnd) + cfg.rollMs * (0.5 + 0.5 * r.nextDouble()) + (way > 0 ? way(way) : 0);
+        }
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
         ticksUntil(now + 100);
         out.clientCloseWindow(at(now + 100), 0);
@@ -285,7 +299,8 @@ public final class LootSimulation {
         if (cfg.stacks) {
             out.clientClickedItem(nanos, moves ? stacks[slot] : -1);
         }
-        out.clientWindowClick(nanos, cfg.refill ? 0 : window, cfg.refill ? 9 + slot : slot, 0, 1);
+        out.clientWindowClick(nanos, cfg.refill ? 0 : window, cfg.refill ? 9 + slot : slot,
+                cfg.numberKeys ? room % 9 : 0, cfg.numberKeys ? 2 : 1);
         if (moves) {
             stacks[slot] = -1;
             room--;
