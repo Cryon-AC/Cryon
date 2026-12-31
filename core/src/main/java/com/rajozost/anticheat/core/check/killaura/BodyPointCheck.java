@@ -134,7 +134,9 @@ final class BodyPointCheck {
             boolean meets = i == layer || i == layer - 1;
             int kind = first + i;
             all[kind]++;
-            met[kind] += meets ? 1 : 0;
+            if (meets) {
+                met[kind]++;
+            }
             if (!evidence.add(kind, meets ? sign.met : sign.missed) || all[kind] == Short.MAX_VALUE) {
                 all[kind] = 0;
                 met[kind] = 0;

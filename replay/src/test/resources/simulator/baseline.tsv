@@ -10,7 +10,7 @@ reach-vape-4.0.actrace	cheat	ReachA=107 ReachB=96
 reach-drip-4.09.actrace	cheat	AimP=1 HitboxA=3 ReachA=24 ReachB=21
 killaura-vape-360.actrace	cheat	AutoClickerA=21 AutoClickerD=56 AutoClickerE=24 AutoClickerI=29 HitboxA=525 HitboxB=8 KillAuraI=12 ReachA=101 ReachB=245
 hitbox-vape-2x.actrace	cheat	HitboxA=248 HitboxB=1 MisplaceB=1 ReachA=74 ReachB=159
-legit-highping-200ms-25min.actrace	legit	-
+legit-highping-200ms-25min.actrace	legit	AimP=8
 timer-vape-2.0-to-slow.actrace	cheat	TimerA=452 TimerB=65
 timer-drip-5.0-to-slow-200ms.actrace	cheat	TimerA=2312 TimerB=45
 timer-drip-mixed-pulses.actrace	cheat	TimerA=479 TimerB=39
@@ -122,7 +122,7 @@ velocity-vape-h0-ticks3-charli.actrace	pending	-
 legit-sneak-ceiling-01.actrace	legit	-
 legit-sneak-ceiling-02.actrace	legit	-
 legit-ladder-jump-corner-echo-01.actrace	legit	-
-walld-killaura-rose-bush.actrace	cheat	WallD=73
+walld-killaura-rose-bush.actrace	cheat	AimQ=7 WallD=73
 archive/autoclicker-drip-001_Bravo1-20261021-201517.actrace	cheat	AutoClickerD=16 AutoClickerE=6 AutoClickerI=11
 archive/autoclicker-drip-002_Bravo1-20261021-201608.actrace	cheat	AutoClickerD=31 AutoClickerE=31 AutoClickerI=17
 archive/autoclicker-drip-003_Bravo1-20261021-201714.actrace	cheat	AutoClickerE=8
@@ -455,7 +455,7 @@ sim-aura-smooth-unrounded	cheat	AimM=1 KillAuraD=11
 sim-aura-gcd	cheat	AimM=3
 sim-aura-switch-silent	cheat	AimH=115 BadPacketsV=7 KillAuraD=18 KnockbackDisplaceB=99 KnockbackDisplaceC=4
 sim-aura-switch-fast	cheat	AimH=473 AimM=1 KillAuraD=16 KillAuraG=494 KnockbackDisplaceC=7
-sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 KnockbackDisplaceB=134
+sim-aura-switch-gcd-60	cheat	AimH=173 AimM=1 AimQ=3 KnockbackDisplaceB=134
 sim-potionsaver	cheat	BadPacketsY=96
 sim-freecam-cancel	cheat	BadPacketsY=148
 sim-legit-inventory-walk	legit	-
@@ -536,6 +536,13 @@ sim19-stun-slam-same-tick	cheat	PacketOrderC=591
 sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4201
 sim19-mace-kill-tick-ends	cheat	TimerA=4340
 sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=963
+sim19-legit-charged-fight	legit	-
+sim19-legit-charged-fight-1.20.4	legit	-
+sim19-legit-mace-dives	legit	-
+sim19-triggerbot-charged	cheat	KillAuraO=13
+sim19-aura-eyes	cheat	AimM=1 AimP=22 AimQ=218 KillAuraO=15
+sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=99 KillAuraO=16
+sim19-aura-silent	cheat	AimQ=100 KillAuraG=7 KillAuraO=14
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

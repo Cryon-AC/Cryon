@@ -193,15 +193,33 @@ class FrozenPitchCheckTest {
         assertEquals(0, checks.longestFrozenPitchRun());
     }
 
-    @Test
-    void yawSwingingMostlyOffTheBoxDoesNotFail() {
-        // An orbiting player swinging the view (legit trace legit-highping-200ms-25min): 24+ ticks on the box, but
-        // after every two of them the view swings 40 degrees away for two ticks.
-        calmMouse();
+    /** On the box for three ticks, 40 degrees beside it for two, again and again, as in a fight at point blank. */
+    private void swinging(int ticks) {
         int[] n = {0};
-        strafe(80, () -> yaw = bearing(n[0]++ % 5 >= 3 ? 40.0D : 1.0D));
-        assertEquals(0, failures(), "longest " + checks.longestFrozenPitchRun());
-        assertTrue(checks.longestFrozenPitchRun() >= 24);
+        strafe(ticks, () -> yaw = bearing(n[0]++ % 5 >= 3 ? 40.0D : 1.0D));
+    }
+
+    @Test
+    void aFullCircleOfYawWithoutAPitchStepFails() {
+        calmMouse();
+        swinging(20);
+        assertTrue(checks.longestFrozenYaw() < 360.0D, "turned " + checks.longestFrozenYaw());
+        assertEquals(0, failures(), "less than a circle");
+        swinging(10);
+        assertEquals(1, failures(), "turned " + checks.longestFrozenYaw());
+        swinging(50);
+        assertEquals((int) (checks.longestFrozenYaw() / 360.0D), failures(), "once per circle");
+        assertTrue(raised.get(0).detail.contains("with the pitch frozen"), raised.get(0).detail);
+    }
+
+    @Test
+    void aPitchStepEndsTheCircle() {
+        calmMouse();
+        for (int i = 0; i < 20; i++) {
+            swinging(20);
+            pitch = (float) ((double) pitch - (double) F1 * 0.15D);
+        }
+        assertEquals(0, failures(), "turned " + checks.longestFrozenYaw());
     }
 
     @Test

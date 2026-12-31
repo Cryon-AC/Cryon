@@ -21,26 +21,10 @@ import java.util.Random;
  */
 public final class ChargedFightSimulation {
 
-    /** A module that hits for the player. The hand walks, and aims too unless {@link #height} says where. */
+    /** A module that hits for the player. The hand walks, and aims too without an {@link #aura}. */
     public static final class Module {
-        /**
-         * An aura: it turns onto the middle of the other player this many blocks above the feet; NaN: the hand aims. A tick
-         * closes a share of the angle left, drawn anew from {@link #shareMin} to {@link #shareMax}, turns at most
-         * {@link #most} degrees and misses by {@link #wobble} degrees (one standard deviation), {@link #steps}: in whole
-         * mouse steps.
-         */
-        public double height = Double.NaN;
-        public double shareMin = 1D;
-        public double shareMax = 1D;
-        public double most = 360D;
-        public double wobble;
-        /** Another point for every tick, up to this many blocks beside the middle. */
-        public double side;
-        public boolean steps = true;
-        /** It turns after its own move, right before that is sent, not at the start of the tick. */
-        public boolean afterMove;
-        /** The hand aims, and the aura turns for the tick of a hit alone (silent): it hits whoever is in reach. */
-        public boolean forHits;
+        /** An aura's own aim; null: the hand aims. */
+        public PointAim aura;
         /** Ticks from the first one in which it may hit, drawn anew for each hit. */
         public int minDelay;
         public int maxDelay;
@@ -84,57 +68,13 @@ public final class ChargedFightSimulation {
     static final double TICK = 50D;
     static final double REACH = 3D;
     static final double EYE = (double) 1.62F;
-    private static final double FLOOR = 64D;
+    private static final double FLOOR = SimBody.FLOOR;
     private static final int TARGET = 7;
     private static final int SELF = 1;
     private static final double MS = 1_000_000D;
 
-    /** One player's body. */
-    static final class Body {
-        double x;
-        double y = FLOOR;
-        double z;
-        double vx;
-        double vy;
-        double vz;
-        boolean ground = true;
-
-        /** A tick's walk towards {@code (dx, dz)}, a unit vector or 0. */
-        void step(double dx, double dz, boolean sprint, boolean jump) {
-            if (jump && ground) {
-                vy = 0.42D;
-                vx += sprint ? dx * 0.2D : 0D;
-                vz += sprint ? dz * 0.2D : 0D;
-            }
-            double push = ground ? sprint ? 0.13D : 0.1D : sprint ? 0.026D : 0.02D;
-            double friction = ground && !jump ? 0.546D : 0.91D;
-            vx += dx * 0.98D * push;
-            vz += dz * 0.98D * push;
-            x += vx;
-            z += vz;
-            y += vy;
-            ground = y <= FLOOR;
-            if (ground) {
-                y = FLOOR;
-                vy = 0D;
-            }
-            vy = (vy - 0.08D) * 0.98D;
-            vx *= friction;
-            vz *= friction;
-        }
-
-        void knock(double fromX, double fromZ, double strength) {
-            double dx = x - fromX;
-            double dz = z - fromZ;
-            double d = Math.max(1.0E-3D, Math.sqrt(dx * dx + dz * dz));
-            vx = vx / 2D + dx / d * strength;
-            vz = vz / 2D + dz / d * strength;
-            // It is on the ground until its next move.
-            vy = ground ? 0.4D : Math.min(0.4D, vy / 2D + 0.4D);
-        }
-    }
-
     private final Config cfg;
+    private final PointAim aura;
     private final Random r;
     private final ConnectionEvents sink;
     private final PriorityQueue<Event> events = new PriorityQueue<>();
@@ -146,7 +86,7 @@ public final class ChargedFightSimulation {
     private short transaction = -1;
 
     // The server's side: the other player and what was last sent of it.
-    private final Body other = new Body();
+    private final SimBody other = new SimBody();
     private final double[] sent = new double[3];
     /** Where the player is for the server and, some ticks later, for the other player. */
     private final double[] known = {0D, FLOOR, 0D};
@@ -158,8 +98,8 @@ public final class ChargedFightSimulation {
     private double otherHitAt = 1_500D;
 
     // The client.
-    private final Body self = new Body();
-    private final Body before = new Body();
+    private final SimBody self = new SimBody();
+    private final SimBody before = new SimBody();
     private final ClientEntityView view;
     private final double[] viewBefore = new double[3];
     private boolean seen;
@@ -197,6 +137,7 @@ public final class ChargedFightSimulation {
 
     public ChargedFightSimulation(Config cfg, ConnectionEvents sink) {
         this.cfg = cfg;
+        this.aura = cfg.module == null ? null : cfg.module.aura;
         this.sink = sink;
         this.r = new Random(cfg.seed * 6997L + 13L);
         this.view = new ClientEntityView(cfg.protocol, server(), false, cfg.seed);
@@ -302,7 +243,7 @@ public final class ChargedFightSimulation {
         return d;
     }
 
-    private static void place(double[] to, Body b) {
+    private static void place(double[] to, SimBody b) {
         to[0] = b.x;
         to[1] = b.y;
         to[2] = b.z;
@@ -369,7 +310,7 @@ public final class ChargedFightSimulation {
         double step = cfg.aim.stepDeg();
         mouse.frame(now, dt, Math.toDegrees(Math.atan2(ex - tx, tz - ez)),
                 -Math.toDegrees(Math.atan2(ty + 1.1D - ey, flat)), yaw, pitch, step, counts);
-        if (!aims() || cfg.module.forHits) {
+        if (aura == null || aura.forHits) {
             yaw += (float) (counts[0] * step);
             pitch = (float) Math.max(-90D, Math.min(90D, pitch - counts[1] * step));
         }
@@ -386,36 +327,19 @@ public final class ChargedFightSimulation {
         return Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
     }
 
-    private boolean aims() {
-        return cfg.module != null && cfg.module.height == cfg.module.height;
-    }
-
-    /** The aura's turn. */
-    private void turn(Module m) {
-        double dx = view.x - self.x;
-        double dz = view.z - self.z;
-        double far = Math.sqrt(dx * dx + dz * dz);
-        double beside = Math.atan2(m.side * (2D * r.nextDouble() - 1D), far);
-        double wrongYaw = Math.IEEEremainder(Math.toDegrees(Math.atan2(-dx, dz) + beside) - yaw, 360D);
-        double wrongPitch = Math.toDegrees(Math.atan2(self.y + EYE - view.y - m.height, far)) - pitch;
-        double share = m.shareMin + r.nextDouble() * (m.shareMax - m.shareMin);
-        double turn = Math.hypot(wrongYaw, wrongPitch) * share;
-        share *= turn > m.most ? m.most / turn : 1D;
-        yaw += (float) whole(m, wrongYaw * share + m.wobble * r.nextGaussian());
-        pitch = (float) Math.max(-90D, Math.min(90D, pitch + whole(m, wrongPitch * share + m.wobble * r.nextGaussian())));
-    }
-
-    private double whole(Module m, double turn) {
-        double step = cfg.aim.stepDeg();
-        return m.steps ? Math.round(turn / step) * step : turn;
+    private void aim() {
+        float[] turned = aura.turn(r, cfg.aim.stepDeg(), new double[] {view.x - self.x, view.y - self.y - EYE,
+                view.z - self.z}, yaw, pitch);
+        yaw = turned[0];
+        pitch = turned[1];
     }
 
     private void tick() {
         float handYaw = yaw;
         float handPitch = pitch;
         int hadHit = hits;
-        if (seen && aims() && !cfg.module.afterMove) {
-            turn(cfg.module);
+        if (seen && aura != null && !aura.afterMove) {
+            aim();
         }
         boolean on = seen && pick(self.x, self.y + EYE, self.z, view.x, view.y, view.z) <= REACH;
         if (cfg.module != null) {
@@ -428,21 +352,21 @@ public final class ChargedFightSimulation {
                 }
             }
         }
-        if (aims() && cfg.module.forHits && hits == hadHit) {
+        if (aura != null && aura.forHits && hits == hadHit) {
             yaw = handYaw;
             pitch = handPitch;
         }
         ticker++;
         place(viewBefore, new double[] {view.x, view.y, view.z});
         moves();
-        if (seen && aims() && cfg.module.afterMove) {
-            turn(cfg.module);
+        if (seen && aura != null && aura.afterMove) {
+            aim();
         }
         if (seen) {
             view.tick();
         }
         send();
-        if (aims() && cfg.module.forHits) {
+        if (aura != null && aura.forHits) {
             yaw = handYaw;
             pitch = handPitch;
         }
