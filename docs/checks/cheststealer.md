@@ -27,6 +27,11 @@ floor and so only lowers the bound. `ChestStealerChecksTest.firstClickBeforeTheA
 **Not judged:** own inventory (window 0), windows without a block click right before, a first click before the answer
 whose bound is over 50 ms, no transaction answered in the last 30 s.
 
+**Opened twice (2026-12-31).** With some ping a second right click on the chest leaves before its window came, and the
+server opens it again (1.8.8 closes the first window right before). The hand is on its way to a slot since the first
+window, so the reaction counts from that one. Before, a click just after the second failed. A click at once after the
+first still fails (`ChestStealerChecksTest.aChestOpenedTwiceCountsFromTheFirstWindow`).
+
 **Right click first (2026-12-21).** A player spam-right-clicking a chest, crate or menu block lands the next right
 click in the new screen at once (mode 0, button 1). Such a first click is not judged and ends the window's judgement;
 stealers take items with left or shift clicks. `ChestStealerChecksTest.rightClickSpamIntoTheOpenedWindowIsNotJudged`.

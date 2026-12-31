@@ -67,6 +67,8 @@ public final class ChestStealerChecks extends CheckFamily
     private long openNanos;
     /** When the S2D of {@link #window} was written. */
     private long openSentNanos;
+    /** The transaction sent last when the server closed {@link #window} before any click in it, or -1. */
+    private long closedSeq = -1;
     private long windowsJudged;
     private long lastBlockClickNanos = Long.MIN_VALUE;
 
@@ -126,7 +128,15 @@ public final class ChestStealerChecks extends CheckFamily
             ticksSinceOpen = -1;
             return;
         }
+        // A second click on the block went out before its window was there, and opens it again: the hand is on its way to
+        // a slot since the first.
+        boolean again = (window > 0 || closedSeq == player.latency().sentSequence())
+                && (openSeq >= 0 || ticksSinceOpen >= 0);
         window = windowId;
+        closedSeq = -1;
+        if (again) {
+            return;
+        }
         openSeq = player.latency().sentSequence();
         openSentNanos = nanos;
         ticksSinceOpen = -1;
@@ -151,7 +161,11 @@ public final class ChestStealerChecks extends CheckFamily
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         endRateWindow();
         pace.close();
+        closedSeq = fromServer && window > 0 ? player.latency().sentSequence() : -1;
         window = -1;
+        if (closedSeq >= 0) {
+            return;
+        }
         openSeq = -1;
         ticksSinceOpen = -1;
     }
