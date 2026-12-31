@@ -663,6 +663,7 @@ class TraceRoundTripTest {
             writer.clientWindowClick(3L, 0, -999, 0, 4);
             writer.clientCloseWindow(4L, 0);
             writer.clientHeldItemChange(5L, 8);
+            writer.serverWindowKind(6L, true);
             writer.serverChestSlots(6L, 54);
             writer.serverOpenWindow(6L, 7);
             writer.serverCloseWindow(7L, 7);
@@ -691,6 +692,11 @@ class TraceRoundTripTest {
             }
 
             @Override
+            public void serverWindowKind(long nanos, boolean menu) {
+                seen.add("menu " + menu);
+            }
+
+            @Override
             public void serverChestSlots(long nanos, int slots) {
                 seen.add("chest " + slots);
             }
@@ -711,7 +717,7 @@ class TraceRoundTripTest {
             }
         });
         assertEquals(java.util.Arrays.asList("status 2", "click 0 36 1 1", "click 0 -999 0 4", "close 0", "slot 8",
-                "chest 54", "open 7", "server close 7", "server slot 2"), seen);
+                "menu true", "chest 54", "open 7", "server close 7", "server slot 2"), seen);
     }
 
     @Test

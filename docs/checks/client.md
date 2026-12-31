@@ -15,7 +15,7 @@ alone, no ban (`ban-vl 0`), no mitigation.
 | ClientG | The settings packet is not written by 1.8.9, or never came. | `C15 ClientSettings`, see below. |
 | ClientH | The brand names a client (Lunar) whose own channel never came: a borrowed brand. | `client.brand-channels` against `REGISTER`. |
 | ClientI | Findings A-H together reach `client.score-threshold` points: one alert with every reason. | Sum of points. |
-| ClientJ | The client has a text that only a forbidden mod brings (`client.mod-texts`). 1.19.4+ clients on a modern server. | An answer to our question, see "Asking for mods". |
+| ClientJ | The client has a text or a key binding that only a forbidden mod brings (`client.mod-texts`). 1.19.4+ clients on a modern server. | An answer to our question, see "Asking for mods". |
 
 ClientD reasons (each at most once per session):
 - `vanilla` as the brand, but `FML|HS` registered (Forge hiding itself).
@@ -147,7 +147,9 @@ that answers something is asked again, once for each text and once for a text th
   anyone while `watch-only` is on.
 - **A hint, not proof:** a client can hide its texts, and many cheats have none. No answer, the bare key or a text for the one
   that nobody has is no finding; `/ac info` shows `forbidden mods: not answered`, `none` or their names.
-- `client.mod-texts` is a list of `name=key`; `[]` asks nobody.
+- **Mods without texts** (`bind:`) are asked for by the name of their key binding. A client writes out the key that a binding
+  is on, or the bare name if it has no such binding. The key itself is not stored or shown.
+- `client.mod-texts` is a list of `name=key` or `name=bind:key`; `[]` asks nobody.
 
 Known false positives: a resource pack that translates other people's mods brings their texts without the mod (the large
 Chinese one has none of the default list's for 1.19.4+). Forks that took a forbidden feature out may keep its texts

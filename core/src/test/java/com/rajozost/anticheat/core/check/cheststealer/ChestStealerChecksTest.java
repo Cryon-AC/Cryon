@@ -60,6 +60,72 @@ class ChestStealerChecksTest {
         openWindow(ticks);
     }
 
+    /** Everything a stealer does, three times, in a window of this kind (null: the server did not say). */
+    private long stealer(Boolean menu) {
+        raised.clear();
+        for (int i = 0; i < 3; i++) {
+            if (menu != null) {
+                ctx.serverWindowKind(t, menu);
+            }
+            ctx.serverChestSlots(t, 54);
+            open(0);
+            for (int slot = 0; slot < 54; slot++) {
+                shift(slot * 31 % 54);
+                if (slot % 6 == 5) {
+                    tick();
+                }
+            }
+            tick();
+            ctx.clientCloseWindow(t, window);
+            tick();
+        }
+        return raised.stream().filter(v -> v.confirmed).count();
+    }
+
+    /** Six chests of 27 whose first click comes in the next tick, on this slot. */
+    private long firstClicks(int slot) {
+        raised.clear();
+        for (int i = 0; i < 6; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverChestSlots(t, 27);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            tick();
+            answer();
+            shift(slot);
+            tick();
+            ctx.clientCloseWindow(t, window);
+            tick();
+        }
+        return raised.stream().filter(v -> v.check == CheckType.CHESTSTEALER_A && v.confirmed).count();
+    }
+
+    @Test
+    void aClickAtOnceUnderTheCursorIsAFinger() {
+        // The cursor starts between the chest's last row and the player's first one.
+        assertEquals(0L, firstClicks(22));
+        assertEquals(0L, firstClicks(31));
+        assertEquals(6L, checks.nearFirstClicks() / 2);
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals(4L, firstClicks(0));
+    }
+
+    @Test
+    void aPluginsMenuIsNotJudged() {
+        assertEquals(0L, stealer(true));
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertTrue(stealer(false) > 0L);
+        // The server names every window it opens itself: this one came from a plugin's own packet.
+        assertEquals(0L, stealer(null));
+        assertTrue(stealer(false) > 0L);
+    }
+
+    @Test
+    void withoutWindowKindsEveryWindowIsJudged() {
+        assertTrue(stealer(null) > 0L);
+    }
+
     /** A window the server opens; {@link #open} clicks a block first. */
     private void openWindow(int ticks) {
         ctx.serverOpenWindow(t, window);

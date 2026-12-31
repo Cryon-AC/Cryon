@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CursorStart;
 import com.rajozost.anticheat.core.check.SlotPace;
 import com.rajozost.anticheat.core.check.StackRelease;
 import com.rajozost.anticheat.core.check.SubCheck;
@@ -54,8 +55,13 @@ public final class ChestStealerChecks extends CheckFamily
     private final SlotPace pace = new SlotPace();
     private final TickSpans spans = new TickSpans();
 
+    /** The plugin's menu that is open, or -1: its items are buttons, and nothing in it is judged. */
+    private int menu = -1;
+
     // ChestStealerA
     private int window = -1;
+    /** Slots of the chest in {@link #window}, 0 for another container. */
+    private int windowSlots;
     /** Transaction written before the S2D the client has not answered past yet, or -1. */
     private long openSeq = -1;
     /** Client ticks since the client handled the window, or -1 when not yet handled / already judged. */
@@ -96,6 +102,7 @@ public final class ChestStealerChecks extends CheckFamily
     private long rateWindowsJudged;
 
     private long rightFirst;
+    private long nearFirst;
 
     public ChestStealerChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.CHESTSTEALER_C,
@@ -114,9 +121,10 @@ public final class ChestStealerChecks extends CheckFamily
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
         lastBlockClickNanos = Long.MIN_VALUE;
         endRateWindow();
-        pace.open(windowId, 0, player.window().chestSlots());
-        if (!fromBlock) {
-            // NPC, command or item menu: not a container block, not judged.
+        menu = player.window().menu() ? windowId : -1;
+        pace.open(windowId, 0, menu >= 0 ? 0 : player.window().chestSlots());
+        if (!fromBlock || menu >= 0) {
+            // NPC, command or item menu, or one behind a sign or crate: not a container block, not judged.
             window = -1;
             openSeq = -1;
             ticksSinceOpen = -1;
@@ -127,6 +135,7 @@ public final class ChestStealerChecks extends CheckFamily
         boolean again = (window > 0 || closedSeq == player.latency().sentSequence())
                 && (openSeq >= 0 || ticksSinceOpen >= 0);
         window = windowId;
+        windowSlots = player.window().chestSlots();
         closedSeq = -1;
         if (again) {
             return;
@@ -159,6 +168,7 @@ public final class ChestStealerChecks extends CheckFamily
         if (!fromServer) {
             release.close();
         }
+        menu = -1;
         closedSeq = fromServer && window > 0 ? player.latency().sentSequence() : -1;
         window = -1;
         if (closedSeq >= 0) {
@@ -171,20 +181,25 @@ public final class ChestStealerChecks extends CheckFamily
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         if (windowId == window && window > 0) {
-            if (mode == 0 && button == 1) {
+            double way = CursorStart.chest(windowSlots, slot);
+            if (way < CursorStart.NEAR) {
+                // Under the cursor as the window opens: a finger or a clicker is as fast as a stealer there.
+                nearFirst++;
+            } else if (mode == 0 && button == 1) {
                 // A right click: the opening right click repeated (spam-clicking a chest, crate or menu block) lands
                 // in the new screen at once. Stealers take items with left or shift clicks.
                 rightFirst++;
             } else if (player.skipsTicks()) {
                 if (ticksSinceOpen >= 0 || openSeq >= 0) {
                     // Its ticks are not counted: only the send time bounds the reaction.
-                    judgeBeforeAnswer(player, nanos);
+                    judgeBeforeAnswer(player, way, nanos);
                 }
             } else if (ticksSinceOpen >= 0) {
                 // An answer that came late, behind a lost segment say, brings the click closer to it than it was.
-                judgeReaction(player, ticksSinceOpen, Math.max(nanos - openNanos, longestReaction(player, nanos)));
+                judgeReaction(player, way, ticksSinceOpen,
+                        Math.max(nanos - openNanos, longestReaction(player, nanos)));
             } else if (openSeq >= 0) {
-                judgeBeforeAnswer(player, nanos);
+                judgeBeforeAnswer(player, way, nanos);
             }
             // Only the first click of a window is a reaction.
             window = -1;
@@ -192,6 +207,9 @@ public final class ChestStealerChecks extends CheckFamily
             ticksSinceOpen = -1;
         }
         release.click(slot, mode);
+        if (windowId == menu) {
+            return;
+        }
         boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
         int item = player.window().clickedItem();
         judgePace(player, pace.click(player, windowId, slot, mode, item, nanos));
@@ -333,18 +351,22 @@ public final class ChestStealerChecks extends CheckFamily
         }
     }
 
-    private void judgeReaction(PlayerContext player, int ticks, long elapsedNanos) {
+    private void judgeReaction(PlayerContext player, double way, int ticks, long elapsedNanos) {
         CheckSettings s = settings(CheckType.CHESTSTEALER_A);
         if (!s.enabled) {
             return;
         }
         windowsJudged++;
         if (ticks <= FAST_TICKS && elapsedNanos <= FAST_MS * MS) {
-            reaction.fail(player, s, sink, 0.0D, String.format("first click %d tick%s (%.0f ms) after the window opened",
+            reaction.failWeighted(player, s, sink, weight(way), 0.0D, String.format("first click %d tick%s (%.0f ms) after the window opened",
                     ticks, ticks == 1 ? "" : "s", elapsedNanos / 1e6));
         } else {
             reaction.pass(s);
         }
+    }
+
+    private static double weight(double way) {
+        return way < CursorStart.FAR ? CursorStart.FLICK : 1.0D;
     }
 
     /**
@@ -357,7 +379,7 @@ public final class ChestStealerChecks extends CheckFamily
     }
 
     /** The first click came before the client answered the transaction written after the S2D. */
-    private void judgeBeforeAnswer(PlayerContext player, long nanos) {
+    private void judgeBeforeAnswer(PlayerContext player, double way, long nanos) {
         long bound = longestReaction(player, nanos);
         if (bound < 0 || bound > PRE_ANSWER_FAST_MS * MS) {
             return;
@@ -367,7 +389,7 @@ public final class ChestStealerChecks extends CheckFamily
             return;
         }
         windowsJudged++;
-        reaction.fail(player, s, sink, 0.0D, String.format("first click at most %.0f ms after the window opened,"
+        reaction.failWeighted(player, s, sink, weight(way), 0.0D, String.format("first click at most %.0f ms after the window opened,"
                 + " before the client answered past it", bound / 1e6));
     }
 
@@ -421,6 +443,11 @@ public final class ChestStealerChecks extends CheckFamily
     /** ChestStealerA: windows whose first click was a right click (not judged). */
     public long rightFirstClicks() {
         return rightFirst;
+    }
+
+    /** ChestStealerA: windows whose first click was where the cursor starts (not judged). */
+    public long nearFirstClicks() {
+        return nearFirst;
     }
 
     public long windowsJudged() {

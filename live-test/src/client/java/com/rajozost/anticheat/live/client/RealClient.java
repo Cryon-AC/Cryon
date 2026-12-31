@@ -258,7 +258,7 @@ final class RealClient {
         if (question.endsWith(".hasEntities")) {
             return !entities.apply(box(arguments[2])).isEmpty();
         }
-        if (question.endsWith("Entities")) {
+        if (question.endsWith("Entities") || question.endsWith("EntitiesOfClass")) {
             return arguments.length > 2 && arguments[2].getClass().getSimpleName().equals("AABB")
                     ? new ArrayList<>(entities.apply(box(arguments[2]))) : new ArrayList<>();
         }
@@ -391,7 +391,7 @@ final class RealClient {
     private List<Object> shapes(List<double[]> boxes) throws ReflectiveOperationException {
         List<Object> shapes = new ArrayList<>();
         for (double[] b : boxes) {
-            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "create", b[0], b[1], b[2], b[3], b[4],
+            shapes.add(reach.callStatic(reach.type("world.phys.shapes.Shapes"), "box", b[0], b[1], b[2], b[3], b[4],
                     b[5]));
         }
         return shapes;

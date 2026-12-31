@@ -35,7 +35,7 @@ public final class ClientRules {
             "lunarclient=lunar"));
     /**
      * ClientJ: {@code name=key}, a mod and the key of a text in its own language file ({@code en_us.json}), which a client
-     * without it does not know. Read from the mods' files of 2026-12-31.
+     * without it does not know; {@code name=bind:key}, a mod and the name of a key binding it registers. Read from the mods' files of 2026-12-31.
      */
     public static final List<String> DEFAULT_MOD_TEXTS = Collections.unmodifiableList(Arrays.asList(
             "Meteor Client=key.meteor-client.open-gui",
@@ -58,7 +58,14 @@ public final class ClientRules {
             "XRay=key.xtoxray.toggle",
             "XRay=key.xray-orevision.toggle",
             "Freecam=key.freecam.toggle",
-            "Freecam=key.easy-freecam.toggle_freecam"));
+            "Freecam=key.easy-freecam.toggle_freecam",
+            "UI Utils=bind:Restore Screen",
+            "AutoClicker=bind:key.autoclick.toggle",
+            "AutoClicker=bind:key.blokmacro.toggle",
+            "AutoClicker=bind:key.afkautoclicker.toggle",
+            "AutoAttack=bind:key.autoattack.toggle",
+            "AutoTotem=bind:key.autototem.toggle",
+            "FastPlace=bind:Fast Block Placement"));
     /** ClientI: points at which the client tells together become one alert. */
     public static final int DEFAULT_SCORE_THRESHOLD = 3;
 

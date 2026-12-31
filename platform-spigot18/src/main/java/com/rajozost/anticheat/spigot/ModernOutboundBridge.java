@@ -234,7 +234,7 @@ final class ModernOutboundBridge implements PacketListener {
     }
 
     private static void ping(int id, ConnectionEvents sink, long now) {
-        if (ModernInboundBridge.ownPing(id)) {
+        if (OwnPackets.transactionId(id)) {
             sink.serverTransaction(now, 0, (short) id, false);
         }
     }

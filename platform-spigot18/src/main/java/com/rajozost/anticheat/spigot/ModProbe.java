@@ -73,6 +73,9 @@ final class ModProbe {
         for (String text : question.texts) {
             name.append(Component.translatable().key(text).fallback(""));
         }
+        if (question.binding != null) {
+            name.append(Component.keybind(question.binding));
+        }
         ItemStack.Builder item = ItemStack.builder().type(ItemTypes.PAPER).amount(1);
         if (server >= Protocols.V1_20_5) {
             return item.component(ComponentTypes.CUSTOM_NAME, name.build()).build();

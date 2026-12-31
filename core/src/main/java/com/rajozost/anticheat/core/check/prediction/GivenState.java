@@ -143,8 +143,8 @@ final class GivenState {
     }
 
     /** At a tick: the client's own sprint modifier ({@link ClientSpeed#tick}). */
-    void tickSprint(long acked, boolean sprint, boolean stopEcho, boolean startEcho) {
-        speed.tick(acked, sprint, stopEcho, startEcho);
+    void tickSprint(long acked, long saidAcked, boolean sprint, boolean stopEcho, boolean startEcho) {
+        speed.tick(acked, saidAcked, sprint, stopEcho, startEcho);
     }
 
     boolean surelyNotWeak() {

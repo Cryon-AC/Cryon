@@ -98,7 +98,7 @@ detected by class.
 | `prevent-collision` | true | No player push for 1.9+ | PredictionA (`ModernBlocks.VIA_NO_PUSH`) |
 | `emulate-negative-jump-boost` | true | 1.20.5+: negative jump boost emulated | PredictionA jump (G6) |
 | `fix-1_21-placement-rotation` | true | The `C06` before each 1.21+ use | handled |
-| `packet-limiter` | on, 800/s | Via kicks a flood before any check sees it | Crasher (none) |
+| `packet-limiter` | on, 800/s, 200/s over 5 s | Via kicks a flood before any check sees it. It counts what it makes of a packet too, so an answer to our transactions counts twice before 1.17 | Crasher (none); `ViaPacketLimit` keeps our own answers out of it |
 
 **The 1.21.11 item pick** (decompiled 1.21.11). With `attack_range` on the item in use or in the main hand,
 `LocalPlayer.raycastHitResult` picks with `AttackRange.getClosesetHit`: a ray from the eye along `getHeadLookAngle()`
