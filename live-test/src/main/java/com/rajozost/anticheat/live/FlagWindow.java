@@ -8,20 +8,26 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * What a trace holds right before and after its first confirmed flags: the client's moves and what the server told it
+ * What a trace holds right before and after its first flags: the client's moves and what the server told it
  * about its own movement. A false flag that comes once in many runs can then be read from the run that had it.
  */
-final class FlagWindow extends NoOpConnectionEvents {
+public final class FlagWindow extends NoOpConnectionEvents {
 
     private static final int BEFORE = 60;
     private static final int AFTER_MOVES = 5;
     private static final int MAX_FLAGS = 3;
+    /** Only says that the client came through ViaVersion. */
+    private static final String VIA = "ClientE";
 
     private final ArrayDeque<String> before = new ArrayDeque<>();
     private final List<String> lines = new ArrayList<>();
@@ -29,10 +35,42 @@ final class FlagWindow extends NoOpConnectionEvents {
     private int self = Integer.MIN_VALUE;
     private int flags;
     private int movesLeft;
+    /** Only the confirmed ones count. */
+    private final boolean confirmedOnly;
 
-    /** The lines around the first confirmed flags of {@code trace}. */
-    static List<String> of(Path trace) throws IOException {
-        FlagWindow window = new FlagWindow();
+    private FlagWindow(boolean confirmedOnly) {
+        this.confirmedOnly = confirmedOnly;
+    }
+
+    /**
+     * For the test's log: the lines around the first flags of each player in {@code v} whose name starts with {@code
+     * names}, out of the newest of its traces in {@code dir}.
+     */
+    public static void print(Path dir, Violations v, String names) throws IOException {
+        for (String player : v.entries.stream().filter(e -> !e.check.equals(VIA)).map(e -> e.player)
+                .filter(name -> name.startsWith(names)).collect(Collectors.toCollection(TreeSet::new))) {
+            List<Path> traces;
+            try (Stream<Path> all = Files.list(dir)) {
+                traces = all.filter(f -> f.getFileName().toString().contains("_" + player + "-"))
+                        .collect(Collectors.toList());
+            }
+            Path newest = null;
+            FileTime at = null;
+            for (Path trace : traces) {
+                FileTime time = Files.getLastModifiedTime(trace);
+                if (at == null || time.compareTo(at) > 0) {
+                    newest = trace;
+                    at = time;
+                }
+            }
+            System.out.println("Around the first flags of " + player + ":\n"
+                    + (newest == null ? "no trace" : String.join("\n", of(newest, false))));
+        }
+    }
+
+    /** The lines around the first flags of {@code trace}. */
+    static List<String> of(Path trace, boolean confirmedOnly) throws IOException {
+        FlagWindow window = new FlagWindow(confirmedOnly);
         try (InputStream in = new BufferedInputStream(Files.newInputStream(trace))) {
             new TraceReader(in).replay(window);
         }
@@ -58,7 +96,7 @@ final class FlagWindow extends NoOpConnectionEvents {
     @Override
     public void traceFlag(long nanos, String check, boolean confirmed, int count, float magnitude, int pingMillis,
                           String detail) {
-        if (confirmed && flags < MAX_FLAGS) {
+        if ((confirmed || !confirmedOnly) && !check.equals(VIA) && flags < MAX_FLAGS) {
             flags++;
             lines.addAll(before);
             before.clear();
@@ -78,6 +116,23 @@ final class FlagWindow extends NoOpConnectionEvents {
     @Override
     public void clientEntityAction(long nanos, int action) {
         add(nanos, "client action %d", action);
+    }
+
+    @Override
+    public void clientInput(long nanos, int flags) {
+        add(nanos, "client keys %d", flags);
+    }
+
+    @Override
+    public void serverSelfFlags(long nanos, int flags) {
+        add(nanos, "  server own flags %d", flags);
+    }
+
+    @Override
+    public void serverEntityPose(long nanos, int entityId, int pose) {
+        if (entityId == self) {
+            add(nanos, "  server own pose %d", pose);
+        }
     }
 
     @Override

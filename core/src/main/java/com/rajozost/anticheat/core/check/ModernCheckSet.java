@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
@@ -191,6 +192,9 @@ public final class ModernCheckSet {
         }
         if (gates.judges(VehicleChecks.class)) {
             host.add(new VehicleChecks(config, sink)); // the boats and mounts these clients move themselves
+        }
+        if (gates.judges(HorseJumpChecks.class)) {
+            host.add(new HorseJumpChecks(config, sink)); // how long they held the key for a mount's jump
         }
         if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.

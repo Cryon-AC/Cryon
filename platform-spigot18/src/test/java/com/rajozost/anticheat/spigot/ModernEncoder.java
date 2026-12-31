@@ -57,7 +57,7 @@ final class ModernEncoder implements InvocationHandler {
     /** Facts of the connection and events that no packet the bridges read carries. */
     private static final Set<String> NOT_ON_THE_WIRE = new HashSet<>(Arrays.asList("serverVersion", "clientVersion",
             "clientTickEnd", "serverJoinGame", "traceBlock", "traceChunk", "serverEntityVelocity", "serverExplosion",
-            "clientSteerVehicle", "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
+            "clientRidingJump", "serverSpawnPlayer", "serverSpawnMob", "serverSpawnObject",
             "serverSpawnHanging", "serverEntityRelativeMove", "serverEntityTeleport",
             "serverPlayerPosLook", "serverFishSignal", "serverSlotItem", "socketSample", "serverSlimeSize", "serverMobBaby",
             "serverChestSlots", "serverWindowKind", "serverEntityLook", "serverEntityCue",
@@ -161,6 +161,7 @@ final class ModernEncoder implements InvocationHandler {
         if (NOT_ON_THE_WIRE.contains(name) || name.equals("clientInput") && (int) a[1] > 0x7F
                 || name.equals("serverSelfFlags") && (int) a[1] < 0 || name.equals("clientRawFields") && !written(a)
                 || name.endsWith("EntityEffect") && ((int) a[1] != SimSelf.ID || (int) a[2] < 1)
+                || name.equals("clientSteerVehicle") && wire.serverProtocol >= Protocols.V1_21_2
                 || name.startsWith("serverTick") && !wire.has(PacketType.Play.Server.TICKING_STATE)
                 || name.endsWith("EntityEffect") && (int) a[2] > EFFECTS_1_20 && wire.serverProtocol < Protocols.V1_20_5
                 || name.equals("serverFireballMotion") && (boolean) a[2]
@@ -315,6 +316,13 @@ final class ModernEncoder implements InvocationHandler {
                 break;
             case "clientEntityAction":
                 action(t, (int) a[1]);
+                break;
+            case "clientSteerVehicle":
+                in(PacketType.Play.Client.STEER_VEHICLE, t, b -> {
+                    b.writeFloat((float) a[1]);
+                    b.writeFloat((float) a[2]);
+                    b.writeByte(((boolean) a[3] ? 1 : 0) | ((boolean) a[4] ? 2 : 0));
+                });
                 break;
             case "clientInput":
                 in(PacketType.Play.Client.PLAYER_INPUT, t, b -> b.writeByte((int) a[1]));

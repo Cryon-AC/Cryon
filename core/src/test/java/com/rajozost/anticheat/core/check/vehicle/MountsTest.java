@@ -44,6 +44,8 @@ class MountsTest {
     private int around;
     /** Where a wall stops a happy ghast. */
     private double wall = Double.MAX_VALUE;
+    /** A block beside the way, its underside a block above the floor. */
+    private boolean hanging;
 
     private final VehicleWorld world = new VehicleWorld() {
         @Override
@@ -53,7 +55,10 @@ class MountsTest {
 
         @Override
         public int look(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
-            return maxX > wall + 2.0D ? SOLID : around == SOLID && minY >= 64.0D ? 0 : around;
+            if (maxX > wall + 2.0D || hanging && maxX > 0.5D && minY < 66.0D && maxY > 65.0D) {
+                return SOLID;
+            }
+            return around == SOLID && minY >= 64.0D ? 0 : around;
         }
 
         @Override
@@ -236,5 +241,40 @@ class MountsTest {
             motion[2] = motion[2] * drag;
             drag = 0.91F;
         } while (y > 64.0D);
+    }
+
+    /** Since 1.21 a step takes the height of any edge it meets, also a block's underside, and then hangs in the air. */
+    @Test
+    void aStepMayEndAtTheUndersideOfABlockOnce() {
+        hanging = true;
+        stand();
+        tick(0.0D, 1.0D, 0.0D);
+        assertEquals(0, violations.size(), violations::toString);
+        tick(0.0D, -0.0784D, 0.0D);
+        tick(0.0D, 1.0D, 0.0D);
+        assertTrue(violations.stream().anyMatch(v -> v.check == CheckType.VEHICLE_A), "climbs on nothing");
+    }
+
+    @Test
+    void noStepEndsInTheAirWithoutABlockOrBefore121() {
+        stand();
+        tick(0.0D, 1.0D, 0.0D);
+        assertEquals(1, violations.size(), violations::toString);
+        violations.clear();
+        player.clientVersion(now, 766);
+        hanging = true;
+        y = 64.0D;
+        stand();
+        tick(0.0D, 1.0D, 0.0D);
+        assertEquals(1, violations.size(), violations::toString);
+    }
+
+    /** A strider that stands on the floor. */
+    private void stand() {
+        around = VehicleWorld.SOLID;
+        mount(ConnectionEvents.VEHICLE_STRIDER, 0.9F, 0.1F, 1.0F, 0.0F);
+        for (int i = 0; i < 6; i++) {
+            tick(0.0D, 0.0D, 0.0D);
+        }
     }
 }

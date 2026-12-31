@@ -154,8 +154,8 @@ public final class ClientOracle {
             for (int seed = first; seed < first + seeds; seed++) {
                 run.run(seed, ticks);
             }
-            out.println(String.format(Locale.ROOT, "%s%s %s moves %d judged %d air %d flags %s", RIDDEN, scene.name, mount,
-                    run.moves, run.judged, run.judgedAir, run.flags));
+            out.println(String.format(Locale.ROOT, "%s%s %s moves %d judged %d air %d jumps %d flags %s", RIDDEN, scene.name,
+                    mount, run.moves, run.judged, run.judgedAir, run.jumps, run.flags));
             for (String example : run.examples) {
                 out.println(EXAMPLE + example);
             }

@@ -126,6 +126,7 @@ class ClientOracleTest {
         long timed;
         long ridden;
         long riddenJudged;
+        long jumps;
         /** {@link #JUDGED}. */
         private final double least;
         /** {@link #UNCERTAIN}. */
@@ -169,12 +170,13 @@ class ClientOracleTest {
             }
         }
 
-        /** {@link ClientOracle#RIDDEN}: VehicleA-C on what it sent of its boat or mount. */
+        /** {@link ClientOracle#RIDDEN}: VehicleA-C and HorseJumpA on what it sent of its boat or mount. */
         void ride(List<String> lines, int at) {
-            String[] r = lines.get(at).split(" ", 11);
+            String[] r = lines.get(at).split(" ", 13);
             ridden += Long.parseLong(r[4]);
             riddenJudged += Long.parseLong(r[6]);
-            if (!r[10].equals("{}")) {
+            jumps += Long.parseLong(r[10]);
+            if (!r[12].equals("{}")) {
                 wrong(lines, at);
             }
         }
@@ -223,6 +225,9 @@ class ClientOracleTest {
         }
         if (p.riddenJudged < RIDES_JUDGED * p.ridden && System.getProperty("oracle.only") == null) {
             p.wrong.add("only " + p.riddenJudged + " of " + p.ridden + " moves of boats and mounts judged");
+        }
+        if (p.riddenJudged > 0 && p.jumps == 0) {
+            p.wrong.add("no jump of a mount judged");
         }
         if (p.timed < BREAKS_JUDGED * p.broken) {
             p.wrong.add("FastBreakA timed " + p.timed + " of " + p.broken + " broken blocks");

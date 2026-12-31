@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.protocol.player.Equipment;
 import com.github.retrooper.packetevents.protocol.potion.PotionType;
 import com.github.retrooper.packetevents.protocol.potion.PotionTypes;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSteerVehicle;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityEquipment;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
@@ -305,6 +306,11 @@ final class Vehicles {
                 return;
         }
         one.odd = value == plain ? one.odd & ~(1 << attribute) : one.odd | 1 << attribute;
+    }
+
+    /** The keys of a rider before 1.21.2, which sends them in every tick of a ride. */
+    static void keys(ConnectionEvents sink, WrapperPlayClientSteerVehicle steer, long now) {
+        sink.clientSteerVehicle(now, steer.getSideways(), steer.getForward(), steer.isJump(), steer.isUnmount());
     }
 
     /** An effect of a mount: the server tells its riders ({@code LivingEntity.sendEffectToPassengers}). */
