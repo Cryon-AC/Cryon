@@ -1515,6 +1515,12 @@ blocks of slack and no setback within 0.2 blocks of any chest or anvil.
 bounds walking into an anvil: 0 failures, every tick against the block judged (2 failures each before); walking
 through either still fails. Corpus, `SimulatorTest` and the movement tests unchanged.
 
+From 2026-12-31 the rules for a position left out allow every variant too (`BlockStates.ANY_BOUNDS`). `OpenWay` knew only
+the block's own shape: a client that pressed on into an anvil with the other axis' bounds, and left out a position
+there, was a miss at its next one ("Speed", "Slow"). `OpenHang` takes no such block for a certain wall, and
+`TickFollower` does not take a move beside one as free. Chests and anvils strewn among steps, keys tapped, 160,000 ticks
+per variant: 0 failures (74 to 425 per 120,000 before); a push of 0.1 there still fails.
+
 **Red team on the branches.** `MovementSimulation.branch`/`branchSpeed` scales the move only where one branch applies
 (in water, up a ladder, in a cobweb, on soul sand, ice or slime), as `RedTeam` attacks `<branch>-speed` and, with every
 other position sent look-only, `<branch>-speed-omit`:

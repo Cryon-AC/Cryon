@@ -301,7 +301,7 @@ final class TickFollower {
             return;
         }
         boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !t.mayFly()
-                && !from.mixedBlocks && dig.touched == 0
+                && !from.mixedBlocks && dig.touched == 0 && dig.shared == 0
                 && movedFreely(w, t);
         // From one of the states the last tick may have left, exactly: as known as before that tick.
         client.settle = bounce ? 0 : exactStart && (pinned || shown) ? Margins.SETTLED : exactStart ? client.settle
