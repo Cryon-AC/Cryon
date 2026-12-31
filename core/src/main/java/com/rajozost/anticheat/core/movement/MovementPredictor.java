@@ -239,6 +239,7 @@ public final class MovementPredictor extends PredictedTick {
         }
         from.posSlack = client.posSlack;
         from.motionSlack = client.motionSlack;
+        client.hiddenTicks = client.motionSlack < Margins.MAX_SLACK ? 0 : client.hiddenTicks;
         if (client.sinceVelocity <= KNOCKBACK_TICKS) {
             client.sinceVelocity++;
         }

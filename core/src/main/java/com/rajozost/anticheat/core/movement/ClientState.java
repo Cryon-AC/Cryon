@@ -96,6 +96,8 @@ final class ClientState {
      * sent position after it (the floor is only looked at then, not in every tick of a player who stands); else -1.
      */
     double leftOutMove = -1.0D;
+    /** {@link MoveReach#edgeHidesAll}: how many ticks edges have hidden a motion of which nothing is known. */
+    int hiddenTicks;
 
     ClientState(DigView dig) {
         this.dig = dig;
@@ -294,6 +296,7 @@ final class ClientState {
         sentZ = t.z;
         posSlack = 0.0D;
         motionSlack = Margins.MAX_SLACK;
+        hiddenTicks = 0;
         settle = 0;
         known = true;
         if (Protocols.newerThan18(t.protocol)) {

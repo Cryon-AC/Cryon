@@ -54,6 +54,8 @@ final class TickFollower {
     private double clipX;
     private double clipY;
     private double clipZ;
+    /** Of what is not known of the motion: how much stays so behind this tick. */
+    private double keeps;
 
     TickFollower(DigView dig, EitherBlocks blocks, WebHold webs, Choice chosen, ClientState client, InputSearch search,
             ShiftedStart shifts, Verdict verdict, TickStart from) {
@@ -92,6 +94,7 @@ final class TickFollower {
         boolean maybeEdged = search.trial.edged || search.ties.edged || t.sneaking
                 && (verdict.offset > Margins.LANDED ? search.start.onGround || search.reach.edgeMayHold(w, t)
                 : search.reach.edgeHides(w, t, from));
+        keeps = maybeEdged && search.reach.edgeHidesAll(w, t, from) ? 1.0D : Margins.SLACK_DECAY;
         if (landed) {
             goOn(w, t, maybeEdged);
         } else {
@@ -247,9 +250,7 @@ final class TickFollower {
         boolean mayJump = from.options.mayJump;
         client.state.copyFrom(search.trial);
         client.settle = 0;
-        client.motionSlack =
-                Math.max(client.motionSlack * Margins.SLACK_DECAY, search.start.inWater
-                && Protocols.swims(t.protocol)
+        client.motionSlack = Math.max(client.motionSlack * keeps, search.start.inWater && Protocols.swims(t.protocol)
                 ? Margins.SWIM_EDGE_SLACK * Math.max(1.0D, t.sprintSpeed / 0.13D) : Margins.EDGE_SLACK);
         if (verdict.offset > Margins.LANDED) {
             // The closest tick stayed clear of the edge: its motion may go on behind it, a knockback's too. An edge
@@ -340,7 +341,7 @@ final class TickFollower {
                 if (t.y < search.start.y) {
                     retry.landing(w, t);
                 } else if (t.y > search.start.y) {
-                    retry.stepUp(w, t);
+                    retry.stepUp(w, t, w.table() != null && from.motionSlack >= Margins.MAX_SLACK);
                 }
             }
         }
@@ -395,7 +396,7 @@ final class TickFollower {
         client.settle = 0;
         // Judged and not followed: the motion is the predicted one, known well enough to judge the next tick
         // loosely, so a client that moves on like that fails every tick.
-        client.motionSlack = Math.max(client.motionSlack * Margins.SLACK_DECAY,
+        client.motionSlack = Math.max(client.motionSlack * keeps,
                 !followed && verdict.judged ? Margins.MAX_SLACK * Margins.SLACK_DECAY : verdict.offset
                         + client.posSlack);
         if (followed && !verdict.strict && !pinned && verdict.offset <= verdict.tolerance) {
