@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.core;
 
+import com.rajozost.anticheat.core.check.CheckConfig;
+import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -134,5 +137,47 @@ class ModernDigTest {
             ctx.clientFlying(t++, true, 0.5, 64, 0.5, true, 0F, 25F + (i % 2) * 0.1F, true);
         }
         assertEquals(0, clicks.stream().mapToInt(Integer::intValue).sum(), clicks.toString());
+    }
+
+    /**
+     * The own inventory opens while the button is down: nothing tells of it, and the client keeps the dig. Closed, a
+     * click at the same block sends no START; the held button syncs the slot and digs on.
+     */
+    @Test
+    void aDigGoesOnBehindAScreenWithoutAStart() {
+        List<Violation> raised = new ArrayList<>();
+        ctx.addListeners(new PacketOrderChecks(CheckConfig::defaults, raised::add));
+        join(Protocols.V1_21_11, Protocols.V1_21_11);
+        start();
+        for (int i = 0; i < 40; i++) {
+            tick();
+        }
+        clicks.clear();
+        ctx.clientSwing(t++);
+        ctx.clientHeldItemChange(t++, 3);
+        ctx.clientSwing(t++);
+        tick();
+        swings(10);
+        assertEquals(1, clicks.get(0));
+        assertEquals(1, clicks.stream().mapToInt(Integer::intValue).sum(), clicks.toString());
+        assertEquals(new ArrayList<>(), raised);
+    }
+
+    /** An attack ends the dig with an ABORT, so without one there was none left: two swings a tick are two clicks. */
+    @Test
+    void behindAnAttackNoDigGoesOn() {
+        join(Protocols.V1_21_11, Protocols.V1_21_11);
+        start();
+        for (int i = 0; i < 8; i++) {
+            tick();
+        }
+        ctx.clientAttack(t++, TARGET);
+        ctx.clientSwing(t++);
+        tick();
+        clicks.clear();
+        ctx.clientSwing(t++);
+        ctx.clientSwing(t++);
+        tick();
+        assertEquals(Arrays.asList(2), clicks);
     }
 }

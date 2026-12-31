@@ -73,6 +73,11 @@ are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and N
 **2026-12-20:** "mining" is `DigState.digging()` (`isHittingBlock`): an instant break (grass) no longer turns slot
 judging off until the next slow dig ends.
 
+**2026-12-31, modern servers:** a screen that opens over a dig leaves it open without a packet
+(`MultiPlayerGameMode.isDestroying`). A click on the same block then goes on with it without a START: a swing, and the slot
+packet when the next tick holds the button (`continueDestroyBlock`). `ResumedDig` takes the second swing at that block for
+that click, so that slot packet is no failure (`ModernDigTest.aDigGoesOnBehindAScreenWithoutAStart`).
+
 **2026-12-22:** the mining exception no longer covers a `C09` after a FINISH in the same tick: `onPlayerDamageBlock` syncs
 the slot before it digs, and nothing after it in the tick syncs. An AutoTool that takes the tool for the FINISH and
 switches back in that tick fails (`switchingBackInTheTickOfTheBreakFails`).
