@@ -20,6 +20,7 @@ final class StartSearch {
     /** Null until a push may have come in a tick that the client says nothing of. */
     private IdlePushes pushes;
     private final TickStart from;
+    private final SharedSearch shared;
 
     /** Another start's inputs may end farther from its own by the motion under 0.005 a tick begins with zeroing. */
     private static final double OTHER_REACH = 0.01D;
@@ -45,6 +46,7 @@ final class StartSearch {
         this.webs = webs;
         this.idle = idle;
         this.from = from;
+        this.shared = new SharedSearch(dig, chosen, search, this);
     }
 
     /**
@@ -288,8 +290,8 @@ final class StartSearch {
         if (search.bestScore > Margins.LANDED) {
             pastFaces(w, t);
         }
-        if (dig.shared != 0 && search.bestScore > Margins.LANDED) {
-            sharedBounds(w, t);
+        if (dig.shared != 0) {
+            mixedShared |= shared.search(w, t);
         }
     }
 
@@ -320,7 +322,7 @@ final class StartSearch {
     }
 
     /** Every input from {@link InputSearch#start}, walking and flying if the client may have done either. */
-    private void searchFlights(BlockStates w, ClientTick t) {
+    void searchFlights(BlockStates w, ClientTick t) {
         for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
             search.start.flying = search.flyFirst == (f == 0);
             landed |= search.search(w, t, from.options);
@@ -369,32 +371,6 @@ final class StartSearch {
         }
         search.start.box.pastX = false;
         search.start.box.pastZ = false;
-    }
-
-    /**
-     * 1.8 chests and anvils collide with the bounds of the last one the client ray-traced or rendered ({@link
-     * BlockStates#sharedBounds}): the other variants, one block kind at a time, while nothing landed exactly.
-     */
-    private void sharedBounds(BlockStates w, ClientTick t) {
-        int touched = dig.shared;
-        for (int g = 0; g < DigView.KINDS && search.bestScore > Margins.LANDED; g++) {
-            if ((touched & 1 << g) == 0) {
-                continue;
-            }
-            int keep = dig.bounds[g];
-            for (int v = 0; v < DigView.VARIANTS[g] && search.bestScore > Margins.LANDED; v++) {
-                if (v != keep) {
-                    dig.bounds[g] = v;
-                    searchFlights(w, t);
-                }
-            }
-            dig.bounds[g] = keep;
-        }
-        if (Integer.bitCount(touched) > 1) {
-            // Two kinds each with another variant: only one kind at a time was tried.
-            mixedShared = search.bestScore > Margins.LANDED;
-        }
-        dig.unpack(chosen.shared);
     }
 
     /** The tick after idle ticks the client may have run since its last packet ({@link ClientTick#ghosts}). */

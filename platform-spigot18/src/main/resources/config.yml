@@ -124,8 +124,9 @@ client-version:
   kick-message: "&cThis server does not allow your Minecraft version.\n&7You joined with %version%. Switch to 1.8.9 and join again."
 
 alerts:
-  # Minimum time between two chat alerts for the same player and check; 0 = every failed attack is shown.
-  # Every failed attack is always written to violations.log.
+  # Minimum time between two chat alerts for the same player and check; 0 = none. Someone who fails the same rule all
+  # the time (stuck in a block, say) still gives 10 alerts at once and then one every 3 seconds at most; the xN counts
+  # them all. violations.log gets 100 lines at once and then one a second, and says how many it left out.
   cooldown-ms: 0
   # false: plain words, with the technical details when you hold the mouse over the alert.
   # true: the technical details as one line in chat. The console and violations.log always have them.
@@ -134,7 +135,8 @@ alerts:
   # URL, put it between the quotes and run /cryon reload. Empty: nothing is sent. The messages have player names. Checks
   # with alerts: false are left out. Keep the URL secret (anyone who has it can post in the channel); it is never logged.
   discord-webhook: ""
-  # A player's flags within this many seconds become one message, 2-300.
+  # A player's flags within this many seconds become one message, 2-300. The same flags again and again come more and
+  # more rarely (up to 32 times as long between them); a new kind of flag does not wait.
   discord-group-seconds: 10
 
 # Cheat rating: how much a player's flags say together, 0-100 %. Not shown anywhere: only adaptive strictness and
@@ -297,7 +299,7 @@ replay:
   after-seconds: 10
   # No new replay for the same player this long after one was saved.
   cooldown-seconds: 60
-  # Oldest replays beyond max-files, or older than max-age-days (0 = never), are deleted.
+  # Replays beyond max-files (the oldest of the player with the most), or older than max-age-days (0 = never), are deleted.
   max-files: 200
   max-age-days: 14
   # Memory bound of one player's rolling buffer; when full, the window before a flag gets shorter instead.

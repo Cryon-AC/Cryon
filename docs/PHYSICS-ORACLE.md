@@ -299,6 +299,14 @@ or whole sections as `S21`) or whole columns lost and sent again around it (`col
 `PlayerBlocks` (`docs/design/player-blocks.md`). Before each of its ticks the client's blocks around it (5 x 6 x 5) are
 noted; what the server makes of that tick has to be the same, or have it as one of two states. Seeds 300-349: 597 million blocks, 0 wrong, 0.1 % not known; 2.9 million ticks judged, 0 failures.
 
+### Players stuck in blocks (`StuckTest`)
+
+The vanilla client among anvils, chests, snow, slabs, stairs, fences, walls, panes, gates, trapdoors, cauldrons, hoppers,
+brewing stands, beds, soul sand, cobwebs and ladders: thrown into them by its own ender pearl or a setback, or with a
+block set where it stands, also with jitter, hits, and digs and places the server refuses. PredictionA, Timer and (in the
+runs with pearls) PhaseA-PhaseD flag nothing. On other seeds (200-234) 2 of 2,415 runs flag, both PredictionA with several blocks
+changing on the player in the same tick. Requires more testing.
+
 ### The 1.7.10 client behind a server (`ServerEvents17Test`)
 
 The same events for `VanillaPlayer17`: 1.7.10 handles its packets at the start of a tick, and ViaRewind makes the `S08`
@@ -334,9 +342,9 @@ a model without the wall and one with the wall's stone to every query are caught
 
 ## Not covered
 
-- Chests and anvils: they collide with the shared bounds of the last one the client ray-traced
-  (`BlockStates.sharedBounds`), which depends on rendering; the model tries every variant (the block oracle proves
-  the variants are all there are).
+- Which chest or anvil the client looked at last (they collide with its bounds, `BlockStates.sharedBounds`): that depends
+  on rendering, so the physics alone is not compared there. The block oracle proves the variants are all there are, and
+  `StuckTest` has the client look at one of those near it now and then.
 - A moving world border (its size lerps on the client's clock): `ClientBorder` keeps it as a range, uncertain cells
   are not judged; the oracle only has still borders.
 - Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.

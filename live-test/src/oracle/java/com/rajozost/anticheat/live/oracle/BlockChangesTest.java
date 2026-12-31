@@ -75,8 +75,12 @@ class BlockChangesTest {
     private static final int FAR = 1024;
     /** Buckets and lily pads used in the air, which the server answers with no block; {@code Unanswered} does. */
     private static final int USE = 2048;
+    /** Somebody else sets a block where the player stands, one it gets stuck in ({@link StuckTest}). */
+    static final int TRAP = 4096;
+    private static final int[] TRAPS = {145 << 4, 145 << 4 | 1, 54 << 4 | 2, 78 << 4 | 3, 78 << 4 | 7, 44 << 4, 44 << 4 | 8,
+            53 << 4, 53 << 4 | 5, 85 << 4, 102 << 4, 139 << 4, 1 << 4, 12 << 4, 118 << 4, 154 << 4, 88 << 4, 30 << 4, 0, 0, 0};
     private static final String[] NAMES = {"dig", "place", "click", "refuse", "others", "late", "jitter", "mass", "own",
-            "columns", "far", "use"};
+            "columns", "far", "use", "trap"};
     private static final int[] SETS = {DIG, PLACE, OTHERS, DIG | REFUSE, PLACE | REFUSE, DIG | LATE, DIG | PLACE,
             CLICK | REFUSE, DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] MASS_SETS = {MASS, MASS | JITTER,
@@ -184,8 +188,12 @@ class BlockChangesTest {
     }
 
     private static Stream<DynamicTest> runs(int[] sets) {
-        return Stream.of("stone", "ice", "steps", "terrain", "shapes", "web", "water", "doors-trapdoors",
-                        "fences-panes-walls", "slime", "ladders")
+        return runs(Stream.of("stone", "ice", "steps", "terrain", "shapes", "web", "water", "doors-trapdoors",
+                "fences-panes-walls", "slime", "ladders"), sets);
+    }
+
+    static Stream<DynamicTest> runs(Stream<String> scenarios, int[] sets) {
+        return scenarios
                 .flatMap(name -> IntStream.of(sets).mapToObj(e -> name + " " + names(e) + " " + e))
                 .filter(n -> VanillaClientTest.ONLY.isEmpty() || n.startsWith(VanillaClientTest.ONLY))
                 .map(n -> DynamicTest.dynamicTest(n.substring(0, n.lastIndexOf(' ')), () -> {
@@ -363,6 +371,7 @@ class BlockChangesTest {
         private final BlockSync sync = new BlockSync();
         private final View view = new View(server, sync);
         private ClientTruth truth;
+        private final Random looks = new Random(5381L);
         private final StringBuilder recent = new StringBuilder();
         private int tick;
 
@@ -533,6 +542,9 @@ class BlockChangesTest {
                 v.sprintKey = false;
             }
             Object blocks = truth.before(world, v.locX, v.locY, v.locZ);
+            if (scenario.shared) {
+                VanillaClientTest.look(world, v, looks);
+            }
             v.tick();
             if (differs()) {
                 tally.differs++;
@@ -1134,6 +1146,16 @@ class BlockChangesTest {
             if ((events & OTHERS) != 0 && r.nextInt(6) == 0) {
                 other(n);
                 n += 1_000L;
+            }
+            if ((events & TRAP) != 0 && r.nextInt(12) == 0) {
+                BlockPosition p = new BlockPosition(Math.floor(sv.locX) + (r.nextInt(3) == 0 ? r.nextInt(3) - 1 : 0),
+                        Math.max(BOTTOM + 1, Math.floor(sv.locY) + r.nextInt(2)), Math.floor(sv.locZ));
+                int was = state(server, p);
+                int now = TRAPS[r.nextInt(TRAPS.length)];
+                view.mark(p, OTHER, n, BlockShapes.dataMatters(was >>> 4) ? was : was & ~15);
+                server.set(p.getX(), p.getY(), p.getZ(), now >>> 4, now & 15);
+                dirty.add(p);
+                tally.others++;
             }
             if ((events & MASS) == 0) {
                 for (BlockPosition p : dirty) {
