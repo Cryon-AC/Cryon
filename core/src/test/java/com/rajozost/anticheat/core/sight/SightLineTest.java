@@ -70,8 +70,10 @@ class SightLineTest {
             for (Walker other : players) {
                 SightLine line = new SightLine();
                 for (int now = 10; other != viewer && now < TICKS - down; now++) {
-                    boolean hide = line.hidden(reach.after(viewer.motion(now - up), roundTrip + 1, view),
-                            other.drawn(now, target), view, scratch);
+                    EyeReach.Motion m = viewer.motion(now - up);
+                    other.drawn(now, target);
+                    boolean hide = !line.seen(m.x, m.y + m.highEye, m.z, target, view)
+                            && line.hidden(reach.after(m, roundTrip + 1, view), target, view, scratch);
                     boolean sees = sees(viewer.at[now + down], other.at[now]);
                     assertFalse(hide && sees, "round trip " + roundTrip + ", tick " + now);
                     unseen += sees ? 0 : 1;

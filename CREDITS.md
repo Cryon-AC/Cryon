@@ -152,6 +152,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 - ClientG-I (settings, borrowed brand, score): Lunar Client's Apollo documentation (the `lunar:apollo` channel) and the
   1.8.9 client (`NetHandlerPlayClient.handleJoinGame`, `GameSettings`, `EnumPlayerModelParts`). Model only, own
   implementation.
+- Players behind walls (`SightService`, `SightLine`): the idea of not sending a client what it cannot see, from
+  [RaycastedAntiESP](https://github.com/Cubicake/RaycastedAntiESP) (AGPL-3.0; idea only, no code copied) and
+  [AntiESP](https://github.com/alex-9347/AntiESP) (its description). Ours hides only what is proven hidden from everywhere the eye can
+  be when the packet arrives, instead of casting single rays, and leaves the server's own tracker running.
 
 ### ViaVersion ([ViaVersion/ViaVersion](https://github.com/ViaVersion/ViaVersion), GPL-3.0)
 

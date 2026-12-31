@@ -25,8 +25,8 @@ final class ViewerSight {
     /** What one viewer is told of another player. */
     static final class Pair {
         final SightLine line = new SightLine();
-        /** Ticks in a row it could not be seen. */
-        int unseen;
+        /** The last tick it could be seen, as far as known. */
+        int lastSeen;
         boolean hidden;
         /** The last tick the two were near each other. */
         int tick;
@@ -38,6 +38,8 @@ final class ViewerSight {
     /** What an arm or a sword reaches past the middle of the body, and a head past its height. */
     private static final double BODY = 0.5D;
     private static final double HEIGHT = 2.0D;
+    /** The eye above the feet. */
+    private static final double STANDING = 1.62D;
     /** A longer way in a tick is a teleport. */
     private static final double TELEPORT = 4.0D;
     /** The speed a hit may give before the server hears of it. */
@@ -53,6 +55,17 @@ final class ViewerSight {
     /** This tick's changes: ids to hide and to show again. */
     int[] changed = new int[8];
     int changes;
+
+    /** Those of {@link #pairs} that are hidden. */
+    int[] hiddenIds = new int[8];
+    int hiddenCount;
+    /** Whom its {@link LastHitCopy} stands behind, or -1. */
+    int guard;
+    /** This tick everyone near was judged, not only the hidden ones. */
+    boolean full;
+    /** {@link #eye} was asked for in this tick. */
+    boolean eyeKnown;
+    private double[] eyeBox;
 
     final EyeReach.Motion motion = new EyeReach.Motion();
     private final EyeReach reach = new EyeReach();
@@ -79,18 +92,25 @@ final class ViewerSight {
         return xs[at];
     }
 
+    /** The eye of one who stands. */
+    double eyeY() {
+        return ys[at] + STANDING;
+    }
+
     double z() {
         return zs[at];
     }
 
-    /** Main thread, once per tick: takes over where the player is. */
-    void read(Session session, Player player, boolean sneakingOnly) {
+    /** Main thread, once per tick: takes over where the player is. True if it did not walk there. */
+    boolean read(Player player, boolean sneakingOnly) {
         Location l = player.getLocation();
         double dx = l.getX() - xs[at];
         double dy = l.getY() - ys[at];
         double dz = l.getZ() - zs[at];
-        if (l.getWorld() != world || dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT) {
+        boolean moved = l.getWorld() != world || dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT;
+        if (moved) {
             world = l.getWorld();
+            range = 0;
             Arrays.fill(xs, l.getX());
             Arrays.fill(ys, l.getY());
             Arrays.fill(zs, l.getZ());
@@ -104,9 +124,7 @@ final class ViewerSight {
         hideable = plain && player.getPassenger() == null && !player.isSleeping()
                 && (!sneakingOnly || player.isSneaking());
         judged = plain && !player.isFlying();
-        if (judged) {
-            motion(session, player);
-        }
+        return moved;
     }
 
     private void box(double[] out) {
@@ -158,7 +176,7 @@ final class ViewerSight {
         m.vy = ys[at] - ys[(at - 1 + KEPT) % KEPT];
         // A 1.13+ client may lie, a 1.14+ one sneaks lower.
         m.lowEye = session.protocol() >= Protocols.V1_13 ? 0.4D : 1.54D;
-        m.highEye = 1.62D;
+        m.highEye = STANDING;
         double speed = player.getWalkSpeed() / 0.2D;
         m.jumpBoost = 0.0D;
         for (PotionEffect e : player.getActivePotionEffects()) {
@@ -174,9 +192,30 @@ final class ViewerSight {
         trip = median < 0L ? UNKNOWN_TRIP : (int) Math.min(MOST_TICKS, (median + TICK_NANOS - 1L) / TICK_NANOS + 2L);
     }
 
-    /** Where the eye can be by the time a packet sent now arrives. */
-    double[] eye(BlockView blocks) {
-        return reach.after(motion, trip, blocks);
+    /** Where the eye can be by the time a packet sent now arrives. On the lane, only for one who has somebody to hide. */
+    double[] eye(Session session, Player player, BlockView blocks) {
+        if (!eyeKnown) {
+            motion(session, player);
+            eyeBox = reach.after(motion, trip, blocks);
+            eyeKnown = true;
+        }
+        return eyeBox;
+    }
+
+    void listHidden(int id, boolean hidden) {
+        if (hidden) {
+            if (hiddenCount == hiddenIds.length) {
+                hiddenIds = Arrays.copyOf(hiddenIds, hiddenCount * 2);
+            }
+            hiddenIds[hiddenCount++] = id;
+            return;
+        }
+        for (int i = 0; i < hiddenCount; i++) {
+            if (hiddenIds[i] == id) {
+                hiddenIds[i] = hiddenIds[--hiddenCount];
+                return;
+            }
+        }
     }
 
     void change(int id) {

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.perf.ParallelDrain;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.sight.SightLine;
+import com.rajozost.anticheat.core.util.LongIntMap;
 import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.bukkit.entity.Player;
@@ -24,6 +25,8 @@ final class SightService {
 
     /** Ticks a player stays after the last line to it is gone: at a corner it would come and go. */
     static final int HIDE_AFTER = 10;
+    /** Those a client is not told of are judged every tick, to be back in time; the others every this many. */
+    private static final int FULL_EVERY = 4;
     /** Blocks beyond the server's range from which a pair is judged: known before the server sends the first packet. */
     private static final double AHEAD = 8.0D;
 
@@ -44,6 +47,15 @@ final class SightService {
     // This tick's players.
     private Session[] tickSessions = new Session[64];
     private Player[] tickPlayers = new Player[64];
+    private ViewerSight[] sights = new ViewerSight[64];
+    /** Entity ids, and back from them to the index. */
+    private int[] ids = new int[64];
+    private final LongIntMap indexes = new LongIntMap();
+    /** Somebody joined, teleported or changed worlds: everyone is judged at once, before the server sends it. */
+    private boolean moved;
+    /** Side by side: every pair of the tick reads them. */
+    private double[] xs = new double[64];
+    private double[] zs = new double[64];
     private int count;
 
     SightService(Plugin plugin, SessionRegistry sessions, ServerEngine engine, PlayerTracker tracker,
@@ -103,6 +115,9 @@ final class SightService {
         } finally {
             Arrays.fill(tickSessions, 0, count, null);
             Arrays.fill(tickPlayers, 0, count, null);
+            Arrays.fill(sights, 0, count, null);
+            indexes.clear();
+            moved = false;
             count = 0;
         }
     }
@@ -117,9 +132,22 @@ final class SightService {
             if (count == tickSessions.length) {
                 tickSessions = Arrays.copyOf(tickSessions, count * 2);
                 tickPlayers = Arrays.copyOf(tickPlayers, count * 2);
+                sights = Arrays.copyOf(sights, count * 2);
+                ids = Arrays.copyOf(ids, count * 2);
+                xs = Arrays.copyOf(xs, count * 2);
+                zs = Arrays.copyOf(zs, count * 2);
             }
-            session.sight.read(session, player, whom == BehindWalls.SNEAKING);
-            session.sight.range = whom == BehindWalls.OFF ? 0 : tracker.range(player);
+            moved |= session.sight.read(player, whom == BehindWalls.SNEAKING);
+            if (whom == BehindWalls.OFF) {
+                session.sight.range = 0;
+            } else if (session.sight.range == 0) {
+                session.sight.range = tracker.range(player); // the same for as long as it stays in the world
+            }
+            xs[count] = session.sight.x();
+            zs[count] = session.sight.z();
+            sights[count] = session.sight;
+            ids[count] = player.getEntityId();
+            indexes.put(ids[count], count, -1);
             tickSessions[count] = session;
             tickPlayers[count++] = player;
         }
@@ -128,47 +156,63 @@ final class SightService {
     // ---- on the lanes ---------------------------------------------------------------------------------------------
 
     private void judge(int lane, int viewer) {
-        ViewerSight sight = tickSessions[viewer].sight;
+        ViewerSight sight = sights[viewer];
+        if (sight.range == 0) {
+            return;
+        }
         LastHitCopy copy = tickSessions[viewer].lastHitCopy();
         // The copy stands behind its guard, whom the client has to have.
-        int guard = copy == null || copy.gone() ? -1 : copy.guardId();
-        double[] eye = null;
+        sight.guard = copy == null || copy.gone() ? -1 : copy.guardId();
+        sight.eyeKnown = false;
         blocks[lane].use(sight.world());
-        for (int i = 0; i < count; i++) {
-            ViewerSight other = tickSessions[i].sight;
-            if (i == viewer || !near(sight, other)) {
-                continue;
-            }
-            int id = tickPlayers[i].getEntityId();
-            ViewerSight.Pair pair = sight.pairs.get(id);
-            boolean mayHide = sight.judged && other.hideable && id != guard;
-            if (pair == null) {
-                if (!mayHide) {
-                    continue;
+        sight.full = moved || (tick + ids[viewer]) % FULL_EVERY == 0;
+        if (!sight.full) {
+            for (int n = 0; n < sight.hiddenCount; n++) {
+                int other = indexes.get(sight.hiddenIds[n], -1);
+                if (other >= 0 && near(viewer, other)) {
+                    judge(lane, viewer, other);
                 }
-                pair = new ViewerSight.Pair();
-                pair.unseen = HIDE_AFTER; // not sent yet, or just now
-                sight.pairs.put(id, pair);
             }
-            pair.tick = tick;
-            if (mayHide && eye == null) {
-                eye = sight.eye(blocks[lane]);
-            }
-            if (!mayHide || !pair.line.hidden(eye, other.body, blocks[lane], scratch[lane])) {
-                pair.unseen = 0;
-            } else if (pair.unseen < HIDE_AFTER) {
-                pair.unseen++;
-            }
-            if (pair.hidden ? pair.unseen == 0 : pair.unseen >= HIDE_AFTER) {
-                sight.change(id);
+            return;
+        }
+        for (int other = 0; other < count; other++) {
+            if (other != viewer && near(viewer, other)) {
+                judge(lane, viewer, other);
             }
         }
     }
 
-    private static boolean near(ViewerSight a, ViewerSight b) {
-        double range = b.range + AHEAD;
-        return b.range > 0 && a.world() == b.world() && Math.abs(a.x() - b.x()) <= range
-                && Math.abs(a.z() - b.z()) <= range;
+    /** The server's range is one number for all players of a world. */
+    private boolean near(int viewer, int other) {
+        double range = sights[viewer].range + AHEAD;
+        return Math.abs(xs[other] - xs[viewer]) <= range && Math.abs(zs[other] - zs[viewer]) <= range
+                && sights[other].world() == sights[viewer].world();
+    }
+
+    private void judge(int lane, int viewer, int target) {
+        ViewerSight sight = sights[viewer];
+        ViewerSight other = sights[target];
+        int id = ids[target];
+        ViewerSight.Pair pair = sight.pairs.get(id);
+        boolean mayHide = sight.judged && other.hideable && id != sight.guard;
+        if (pair == null) {
+            if (!mayHide) {
+                return;
+            }
+            pair = new ViewerSight.Pair();
+            pair.lastSeen = tick - HIDE_AFTER; // not sent yet, or just now
+            sight.pairs.put(id, pair);
+        }
+        pair.tick = tick;
+        OpaqueBlocks world = blocks[lane];
+        if (!mayHide || pair.line.seen(sight.x(), sight.eyeY(), sight.z(), other.body, world)
+                || !pair.line.hidden(sight.eye(tickSessions[viewer], tickPlayers[viewer], world), other.body, world,
+                        scratch[lane])) {
+            pair.lastSeen = tick;
+        }
+        if (pair.hidden ? pair.lastSeen == tick : tick - pair.lastSeen >= HIDE_AFTER) {
+            sight.change(id);
+        }
     }
 
     // ---- what follows, on the main thread -------------------------------------------------------------------------
@@ -179,6 +223,7 @@ final class SightService {
             int id = sight.changed[i];
             ViewerSight.Pair pair = sight.pairs.get(id);
             pair.hidden = !pair.hidden;
+            sight.listHidden(id, pair.hidden);
             if (pair.hidden) {
                 hide(session, id);
             } else {
@@ -186,6 +231,9 @@ final class SightService {
             }
         }
         sight.changes = 0;
+        if (!sight.full && active) {
+            return;
+        }
         // Those no longer near: the server has taken them away, and sends them again when they come back.
         for (int slot = sight.pairs.next(0); slot >= 0; slot = sight.pairs.next(slot + 1)) {
             ViewerSight.Pair pair = sight.pairs.valueAt(slot);
@@ -193,6 +241,7 @@ final class SightService {
                 int id = sight.pairs.keyAt(slot);
                 sight.pairs.remove(id);
                 if (pair.hidden) {
+                    sight.listHidden(id, false);
                     show(session, viewer, id);
                 }
                 slot = -1; // a removal may move the entries behind it
@@ -228,12 +277,8 @@ final class SightService {
     }
 
     private Player target(int id) {
-        for (int i = 0; i < count; i++) {
-            if (tickPlayers[i].getEntityId() == id) {
-                return tickPlayers[i];
-            }
-        }
-        return null;
+        int index = indexes.get(id, -1);
+        return index < 0 ? null : tickPlayers[index];
     }
 
     private static void onLoop(Session session, Runnable task) {

@@ -11,10 +11,12 @@ package com.rajozost.anticheat.core.sight;
  */
 public final class SightLine {
 
-    /** A target in plain sight is asked about again after this many calls: hiding it late does no harm. */
-    static final int SEEN_CALLS = 4;
-    /** After a failed proof without a free line. */
-    private static final int UNSURE_CALLS = 1;
+    /**
+     * A target in plain sight is asked about again after this many calls, twice as many each time it still is, up to
+     * {@link #MOST_SEEN_CALLS}: hiding it late does no harm, and on an open field nobody is ever hidden.
+     */
+    static final int SEEN_CALLS = 1;
+    static final int MOST_SEEN_CALLS = 4;
     /** Most blocks on one plane; a larger opening counts as visible. */
     private static final int MAX_CELLS = 144;
     /** Block borders a free line may cross: beyond the distance players are sent at. */
@@ -73,38 +75,43 @@ public final class SightLine {
     /** The layer that hid the target last, or {@link WallGeometry#NONE}. */
     private long wall = WallGeometry.NONE;
     private int skip;
+    private int seenCalls = SEEN_CALLS;
 
     /**
-     * True if the target may be hidden now. {@code eye} is the box from {@link EyeReach}, {@code target} the box around
-     * all places the client may draw the target at, both {@code minX, minY, minZ, maxX, maxY, maxZ}.
+     * The cheap question, asked before {@link #hidden}: true if the target is in plain sight from the eye at a point, or
+     * was a moment ago. One free line is enough, and costs far less than a proof that fails. {@code target} as there.
      */
-    public boolean hidden(double[] eye, double[] target, BlockView opaque, Scratch scratch) {
+    public boolean seen(double eyeX, double eyeY, double eyeZ, double[] target, BlockView opaque) {
         if (skip > 0) {
             skip--;
-            return false;
+            return true;
         }
+        if (wall != WallGeometry.NONE) {
+            return false; // the wall of the last time is asked first
+        }
+        double x = (target[0] + target[3]) * 0.5D;
+        double z = (target[2] + target[5]) * 0.5D;
+        if (free(eyeX, eyeY, eyeZ, x, target[4] - 0.1D, z, opaque)
+                || free(eyeX, eyeY, eyeZ, x, (target[1] + target[4]) * 0.5D, z, opaque)) {
+            skip = seenCalls;
+            seenCalls = Math.min(MOST_SEEN_CALLS, seenCalls * 2);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * True if the target, not {@link #seen}, may be hidden now. {@code eye} is the box from {@link EyeReach}, {@code
+     * target} the box around all places the client may draw the target at, both {@code minX, minY, minZ, maxX, maxY, maxZ}.
+     */
+    public boolean hidden(double[] eye, double[] target, BlockView opaque, Scratch scratch) {
+        seenCalls = SEEN_CALLS;
         scratch.blocks = opaque;
         if (wall != WallGeometry.NONE && scratch.still(eye, target, wall)) {
             return true;
         }
-        wall = WallGeometry.NONE;
-        // One free line is enough to see it, and much cheaper than a proof that fails.
-        double x = (target[0] + target[3]) * 0.5D;
-        double z = (target[2] + target[5]) * 0.5D;
-        double eyeX = (eye[0] + eye[3]) * 0.5D;
-        double eyeY = (eye[1] + eye[4]) * 0.5D;
-        double eyeZ = (eye[2] + eye[5]) * 0.5D;
-        if (free(eyeX, eyeY, eyeZ, x, target[4] - 0.1D, z, opaque)
-                || free(eyeX, eyeY, eyeZ, x, (target[1] + target[4]) * 0.5D, z, opaque)) {
-            skip = SEEN_CALLS;
-            return false;
-        }
         wall = WallGeometry.firstCode(eye, target, scratch, true, scratch.splits);
-        if (wall == WallGeometry.NONE) {
-            skip = UNSURE_CALLS;
-            return false;
-        }
-        return true;
+        return wall != WallGeometry.NONE;
     }
 
     /** Whether every block of {@code layer} in the rectangle on the two other axes (in the order after it) is solid. */

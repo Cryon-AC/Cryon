@@ -85,6 +85,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `P/WallService` kører drains; `Setbacks` sætter tilbage, `BlockChangeListener` (blok-events → `RecentChanges`,
   `PistonCells`), `PlacementListener` (teleport, respawn, join) og `ObstacleListener` (hvem der står i vejen for et slag)
   giver det, pakkerne ikke fortæller.
+- `P/SightService`: hvem en klient ikke får at vide står bag vægge (`anti-esp.behind-walls`): `C/sight/SightLine`, `EyeReach`
+  dømmer i lanes sidst i ticket, `P/HiddenPackets` holder pakkerne tilbage, før kernen læser dem; serverens tracker: `P/engine/PlayerTracker`.
 - `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,
   droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.

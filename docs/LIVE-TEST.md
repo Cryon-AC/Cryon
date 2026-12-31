@@ -467,6 +467,10 @@ scoreboard before the second bot joins. Both write down every packet about the f
 real values, the other must not be told one of them, nor that one changed ([checks/anti-esp.md](checks/anti-esp.md)).
 `LiveModernShieldTest` (`-Dlive.scenario=modern`) does the same on a modern server.
 
+`LiveBehindWallsTest` (`-Dlive.scenario=behindwalls`): a player in a closed stone room sneaks, stands up and walks, the wall opens and
+closes, and the setting changes. The bot outside must hear nothing of it while it is hidden, and afterwards have it to 1/32
+block where it is.
+
 ## Shaded PacketEvents (`LivePacketEventsTest`)
 
 PacketEvents is shaded and relocated into the plugin jar: its own instance, its handlers named after the plugin
