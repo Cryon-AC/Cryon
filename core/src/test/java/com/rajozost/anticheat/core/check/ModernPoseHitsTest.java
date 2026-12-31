@@ -217,6 +217,50 @@ class ModernPoseHitsTest {
         assertEquals(2, failures(), "too far from there as well");
     }
 
+    /**
+     * A right click on the target at {@code targetX}, whose near side the ray from {@code eye} above {@code x} meets.
+     * Returns how many rules failed.
+     */
+    private long rightClick(double x, double eye, double targetX, float pitch) {
+        long before = clickFailures();
+        double y = eye - (targetX - 0.3D - x) * Math.tan(Math.toRadians(pitch));
+        ctx.clientInteractEntity(now++, TARGET, true, -0.3F, (float) y, 0F);
+        ctx.clientInteractEntity(now++, TARGET, false, Float.NaN, Float.NaN, Float.NaN);
+        tick(pitch);
+        return clickFailures() - before;
+    }
+
+    private long clickFailures() {
+        return checks.failures(CheckType.MISPLACE_A) + checks.failures(CheckType.HITBOX_D)
+                + checks.failures(CheckType.REACH_C) + checks.failures(CheckType.REACH_D);
+    }
+
+    /** The point lies on the ray of the eye it had, so no block is asked. */
+    @Test
+    void aRightClickFromTheEyeOfAnyPose() {
+        start(2.5D, false);
+        for (double eye : new double[] {(double) 1.62F, (double) 1.27F, (double) 0.4F}) {
+            assertEquals(0, rightClick(0.0D, eye, 2.5D, 5F), "from " + eye);
+        }
+        assertEquals(3, checks.judgedHitPoints());
+        assertEquals(1, rightClick(0.0D, 1.45D, 2.5D, 5F), "no pose has this eye");
+        assertEquals(1, rightClick(0.0D, 1.6D, 2.5D, 5F), "the target shown 0.02 lower");
+    }
+
+    @Test
+    void aRightClickFromWhereItWasPutBack() {
+        start(4.0D, false);
+        for (int i = 0; i < 10; i++) {
+            putBack(0.0D, 64.0D, -40.0D);
+            putBack(0.9D, 64.0D, 0.0D);
+            assertEquals(0, rightClick(0.9D, (double) 1.62F, 4.0D, 5F));
+        }
+        assertEquals(10, checks.judgedHitPoints());
+        transaction();
+        tick(5F);
+        assertTrue(rightClick(0.9D, (double) 1.62F, 4.0D, 5F) > 0, "it has told where it is since");
+    }
+
     /** It dug a block from {@code x, y, z}, which the server gave back. */
     private void putBack(double x, double y, double z) {
         client.stands(x, y, z);

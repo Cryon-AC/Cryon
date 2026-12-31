@@ -297,6 +297,7 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientOffhand(now, ConnectionEvents.OFFHAND_INTERACT, -1, ConnectionEvents.USE_NONE, target, 0, 0, 0);
         } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
             Vector3d at = interact.getLocation();
+            spear(session, event.getPlayer(), now);
             sink.clientInteractEntity(now, target, true, (float) at.getX(), (float) at.getY(), (float) at.getZ());
         } else {
             sink.clientInteractEntity(now, target, false, Float.NaN, Float.NaN, Float.NaN);
@@ -411,15 +412,20 @@ final class ModernInboundBridge implements PacketListener {
         }
     }
 
+    /** Before what a client aimed with the item in its hand: a spear has a range of its own ({@code attack_range}). */
+    private static void spear(Session session, Object player, long now) {
+        if (session.engine().heldItemId(player, session.heldSlot()) == ConnectionEvents.ITEM_SPEAR) {
+            session.sink().traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
+        }
+    }
+
     private static void heldSlot(Session session, int slot, Object player, long now) {
         ConnectionEvents sink = session.sink();
         if (slot < 0 || slot > 8) {
             sink.clientHeldItemChange(now, slot); // BadPacketsC; the server keeps the slot it had
             return;
         }
-        if (session.engine().heldItemId(player, session.heldSlot()) == ConnectionEvents.ITEM_SPEAR) {
-            sink.traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
-        }
+        spear(session, player, now);
         session.setHeldSlot(slot);
         sink.traceUsedItem(now, session.engine().heldItemId(player, slot), 0);
         sink.clientHeldItemChange(now, slot);

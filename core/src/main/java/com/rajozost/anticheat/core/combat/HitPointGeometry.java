@@ -65,12 +65,13 @@ public final class HitPointGeometry {
         int lookCount = geometry.looks(view);
         // The item pick's entry into the grown box, for the two heights the client may show the target with.
         boolean item = geometry.itemPick();
+        double margin = geometry.itemMargin();
         double tallest = target.height();
         double least = target.certainHeight();
-        double kTall = item ? ItemPick.entryScale(hitX, hitY, hitZ, rounding, target.halfWidth(), tallest) : 0.0D;
+        double kTall = item ? ItemPick.entryScale(hitX, hitY, hitZ, rounding, margin, target.halfWidth(), tallest) : 0.0D;
         double kLeast = !item ? 0.0D : least == tallest ? kTall
-                : ItemPick.entryScale(hitX, hitY, hitZ, rounding, target.halfWidth(), least);
-        double entrySlack = rounding == 0.0D ? 0.0D : ItemPick.entryRounding(rounding, target.halfWidth(), least);
+                : ItemPick.entryScale(hitX, hitY, hitZ, rounding, margin, target.halfWidth(), least);
+        double entrySlack = rounding == 0.0D ? 0.0D : ItemPick.entryRounding(rounding, margin, target.halfWidth(), least);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             double hx = target.branchX(c) + hitX - view.x;

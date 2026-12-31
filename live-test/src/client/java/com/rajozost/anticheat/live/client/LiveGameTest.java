@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LiveGameTest {
 
     private static final double MINUTES = Double.parseDouble(System.getProperty("game.minutes", "5"));
-    private static final long SEED = Long.getLong("game.seed", 1L);
+    static final long SEED = Long.getLong("game.seed", 1L);
     /** What they walk on, another one every night: grass (none of ours), ice or soul sand. */
     private static final String FLOOR = System.getProperty("game.floor",
             new String[] {"soul_sand", "", "ice"}[(int) (SEED % 3L)]);

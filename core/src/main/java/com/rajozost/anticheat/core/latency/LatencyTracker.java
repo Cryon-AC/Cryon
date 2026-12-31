@@ -18,6 +18,8 @@ import com.rajozost.anticheat.core.util.Stamps;
 public final class LatencyTracker {
 
     private static final int PENDING_CAPACITY = 1024;
+    /** How long after its first answer a client's code still runs for the first time ({@link #warmUpSequence}). */
+    private static final long WARM_UP_NANOS = 10_000_000_000L;
     /** {@link #onTransactionAck} result for an answer that matches no pending transaction. */
     public static final int UNKNOWN_ANSWER = -1;
 
@@ -29,6 +31,8 @@ public final class LatencyTracker {
 
     /** Volatile: read by the main thread (PredictionA's Depth Strider window). */
     private volatile long sentSequence;
+    private long warmUpSequence;
+    private long firstAckNanos;
     private long ackedSequence;
     private long lastAckNanos;
 
@@ -51,6 +55,9 @@ public final class LatencyTracker {
     /** Records an own transaction written to the client. Returns its sequence number. */
     public long onTransactionSent(short actionId, long nanos) {
         long seq = ++sentSequence;
+        if (ackedSequence == 0 || nanos - firstAckNanos < WARM_UP_NANOS) {
+            warmUpSequence = seq;
+        }
         pauses.onSent(nanos);
         if (pendingSize == PENDING_CAPACITY) {
             // The client has not answered ~50 s of transactions. Treat the oldest as lost; timing is unreliable.
@@ -130,6 +137,9 @@ public final class LatencyTracker {
             overflowed = false;
         }
 
+        if (ackedSequence == 0) {
+            firstAckNanos = nanos;
+        }
         ackedSequence = seq;
         lastAckNanos = nanos;
         lastRttNanos = nanos - sent;
@@ -199,6 +209,11 @@ public final class LatencyTracker {
     /** Sequence number of the last own transaction written. Safe from any thread. */
     public long sentSequence() {
         return sentSequence;
+    }
+
+    /** The last own transaction written in the first seconds of the client's game, in which any packet can be long work. */
+    public long warmUpSequence() {
+        return warmUpSequence;
     }
 
     /** When the last own transaction was written ({@code Long.MIN_VALUE} before the first). Network thread. */

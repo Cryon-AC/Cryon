@@ -2,9 +2,12 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.combat.AttackResult.Status;
+import com.rajozost.anticheat.core.combat.HitPointGeometry;
+import com.rajozost.anticheat.core.combat.HitPointResult;
 import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import com.rajozost.anticheat.core.tracking.PickTarget;
+import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
  * A client puts its own player back to where it stood when it broke or placed a block that the server then refused, and no
@@ -18,6 +21,7 @@ final class ReturnedEyes {
 
     private final Attacker attacker;
     private final AttackResult again = new AttackResult();
+    private double[] places = new double[3 * USUAL];
 
     ReturnedEyes(Attacker attacker) {
         this.attacker = attacker;
@@ -46,6 +50,26 @@ final class ReturnedEyes {
                 attacker.geometry.evaluate(attacker.look(eye), target, attacker.geometry.border(), r.reachLimit, again);
                 r.alsoFrom(again);
             }
+        }
+    }
+
+    /** The same for a right click with its hit point {@code r}: whether it lies on a ray from there, and within reach. */
+    void judge(HitPointResult r, TrackedPlayer target, long tickAcked, ClientBlocks blocks) {
+        if (r.rayResidual <= 0.0D && !(r.arrivalReachExcess > 0.0D)) {
+            return;
+        }
+        int count = blocks.returns(tickAcked, r.acked, r.nanos, places);
+        while (3 * count > places.length) {
+            places = new double[3 * count];
+            count = blocks.returns(tickAcked, r.acked, r.nanos, places);
+        }
+        HitPointGeometry geometry = attacker.geometry.hitPoints();
+        for (int i = 0; i < count; i++) {
+            PickView eye = attacker.eye().at(places[3 * i], places[3 * i + 1], places[3 * i + 2], false);
+            r.rayResidual = Math.min(r.rayResidual, geometry.offRays(attacker.look(eye), target, r.hitX, r.hitY, r.hitZ,
+                    r.rounding));
+            r.arrivalReachExcess = Math.min(r.arrivalReachExcess, geometry.distance(eye, target, r.hitX, r.hitY, r.hitZ,
+                    r.rounding) - attacker.reach(-1L));
         }
     }
 

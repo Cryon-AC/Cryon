@@ -231,7 +231,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         lastInteractExcess = attacks.bounds.interactExcess(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
-                && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess);
+                && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess, nanos);
         listeners.onInteract(nanos, entityId, at, x, y, z);
         world.removedTarget(entityId, false, nanos);
     }
@@ -1381,9 +1381,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return chunkTicks;
     }
 
-    /** Written after the own transaction {@code sequence}: a chunk, a new world or a window, any of which can be long work. */
+    /** Written after the own transaction {@code sequence}: a chunk, a new world, a window or the first seconds' packets. */
     public boolean hadToLoad(long sequence) {
-        return Math.max(lastChunkSeq, window.lastOpenSeq()) >= sequence || life.lastRespawnSeq() >= sequence;
+        return Math.max(lastChunkSeq, window.lastOpenSeq()) >= sequence
+                || Math.max(life.lastRespawnSeq(), latency.warmUpSequence()) >= sequence;
     }
 
     /** Respawns and join games written so far; a change means the client gets a new player (fresh food, 20). */

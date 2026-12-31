@@ -46,6 +46,8 @@ So the client tells the server exactly where its ray met the box it showed, *rel
   one rounded up, so it arrives up to 1.1e-4 from the client's own on a player. That is allowed on top of the 1e-5
   (`Translation.hitPointRounding`). Before 2026-12-31 MisplaceA failed 87 % of the hit points of a legitimate 26.1+
   client in the simulator (18,109 of 20,925); now none.
+- On modern servers from 2026-12-31 (`reach-hitbox.md`, "Modern servers"). A 1.9+ client without room for its box has a
+  lower eye than its keys say, on a 1.8.8 server too: the point must lie on the ray of any of its eyes.
 - Weight `1 + min(1, magnitude / 0.25)`, threshold 2.01, decay 0.01: two failures within ~100 right clicks confirm.
   Margin 0.
 

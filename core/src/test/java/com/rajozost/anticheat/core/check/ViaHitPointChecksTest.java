@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.MotionView;
+import com.rajozost.anticheat.core.sim.ModernHost;
 import com.rajozost.anticheat.core.sim.VanillaCombatSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,9 @@ class ViaHitPointChecksTest {
      */
     private static final int[] SKIPPING = {107, 316, 340, 404, 498, 754, 763, 767};
     private static final int[] TICK_END = {769, 774, 775, 778};
+
+    /** Client and modern server: of one release, and with ViaVersion or ViaBackwards between them. */
+    private static final int[][] MODERN = {{767, 767}, {774, 774}, {774, 778}, {767, 778}, {778, 774}, {778, 778}};
 
     private static final CheckType[] JUDGED = {CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
             CheckType.REACH_D, CheckType.REACH_C, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
@@ -83,6 +87,12 @@ class ViaHitPointChecksTest {
         throw new IllegalArgumentException(type.toString());
     }
 
+    private static VanillaCombatSimulation.Config config(int[] pair, double[] net, long seed) {
+        VanillaCombatSimulation.Config cfg = config(pair[0], net, seed);
+        cfg.serverProtocol = pair[1];
+        return cfg;
+    }
+
     private static VanillaCombatSimulation.Config config(int protocol, double[] net, long seed) {
         return config(protocol, net, seed, true);
     }
@@ -130,8 +140,11 @@ class ViaHitPointChecksTest {
     private static Run run(VanillaCombatSimulation.Config cfg) {
         Run r = new Run();
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "sim");
-        CombatChecks checks = new CombatChecks(CheckConfig::defaults, r.raised::add);
-        ctx.addListeners(checks);
+        CombatChecks checks = cfg.serverProtocol == Protocols.V1_8 ? new CombatChecks(CheckConfig::defaults, r.raised::add)
+                : onModernServer(ctx, cfg, r);
+        if (cfg.serverProtocol == Protocols.V1_8) {
+            ctx.addListeners(checks);
+        }
         ctx.addTickListener((player, nanos) -> checks.drain(OPEN_GROUND));
         new VanillaCombatSimulation(cfg).run(ctx);
         for (int i = 0; i < JUDGED.length; i++) {
@@ -142,6 +155,14 @@ class ViaHitPointChecksTest {
         r.attacks = checks.evaluatedAttacks();
         r.rightClicks = checks.judgedRightClicks();
         return r;
+    }
+
+    /** As the plugin registers them there, among all the others. */
+    private static CombatChecks onModernServer(PlayerContext ctx, VanillaCombatSimulation.Config cfg, Run r) {
+        ModernHost host = new ModernHost(ctx);
+        new ModernCheckSet(host, new ModernGates(cfg.protocol, cfg.serverProtocol, false, true, false),
+                CheckConfig::defaults, r.raised::add).add(cfg.protocol);
+        return host.combat;
     }
 
     /** 1.8.9 first: the reference each release is held to. */
@@ -181,12 +202,10 @@ class ViaHitPointChecksTest {
     /** Between two releases one of which is 26.1+ the hit point arrives rounded, and a 26.1+ server gets no INTERACT. */
     @Test
     void legitimateFightsOnModernServersFailNothing() {
-        for (int[] pair : new int[][] {{774, 774}, {774, 778}, {767, 778}, {778, 774}, {778, 778}}) {
+        for (int[] pair : MODERN) {
             long hitPoints = 0;
             for (double[] net : NETWORK_PROFILES) {
-                VanillaCombatSimulation.Config cfg = config(pair[0], net, 5);
-                cfg.serverProtocol = pair[1];
-                Run r = run(cfg);
+                Run r = run(config(pair, net, 5));
                 hitPoints += r.hitPoints;
                 for (int i = 0; i < JUDGED.length; i++) {
                     assertEquals(0L, r.failures[i], Protocols.name(pair[0]) + " on " + Protocols.name(pair[1]) + ": "
@@ -196,6 +215,52 @@ class ViaHitPointChecksTest {
             }
             assertTrue(hitPoints > 200, Protocols.name(pair[0]) + " on " + Protocols.name(pair[1])
                     + ": too few hit points judged: " + hitPoints);
+        }
+    }
+
+    /** A spear's ray begins two blocks from the eye, maybe inside the target, and also takes one it passes by 0.125. */
+    @Test
+    void rightClicksWithASpearFailNothing() {
+        for (int[] pair : MODERN) {
+            if (!Protocols.picksWithItemRange(pair[0])) {
+                continue;
+            }
+            long hitPoints = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                String at = Protocols.name(pair[0]) + " on " + Protocols.name(pair[1]) + " at " + net[0] + "/" + net[1];
+                VanillaCombatSimulation.Config cfg = config(pair, net, 7);
+                cfg.rightClickSpear = true;
+                Run r = run(cfg);
+                hitPoints += r.hitPoints;
+                for (int i = 0; i < JUDGED.length; i++) {
+                    assertEquals(0L, r.failures[i], at + ": " + JUDGED[i] + " failed: " + r.raised);
+                }
+                assertTrue(r.raised.stream().noneMatch(v -> v.check == CheckType.KILLAURA_J), at + ": " + r.raised);
+                cfg = config(pair, net, 7);
+                cfg.rightClickSpear = true;
+                cfg.misplace = 0.05;
+                assertTrue(run(cfg).confirmed(CheckType.MISPLACE_A), at + ": misplace 0.05");
+            }
+            assertTrue(hitPoints > 200, Protocols.name(pair[0]) + ": " + hitPoints);
+        }
+    }
+
+    @Test
+    void cheatsOnModernServersAreCaughtFromBlockHits() {
+        for (int[] pair : MODERN) {
+            for (double[] net : NETWORK_PROFILES) {
+                String at = Protocols.name(pair[0]) + " on " + Protocols.name(pair[1]) + " at " + net[0] + "/" + net[1];
+                VanillaCombatSimulation.Config cfg = config(pair, net, 6);
+                cfg.misplace = 0.05;
+                assertTrue(run(cfg).confirmed(CheckType.MISPLACE_A), at + ": misplace 0.05");
+                cfg = config(pair, net, 6);
+                cfg.hitboxExpand = 0.05;
+                assertTrue(run(cfg).confirmed(CheckType.HITBOX_D), at + ": a box grown by 0.05");
+                cfg = config(pair, net, 6);
+                cfg.interactReach = 3.6;
+                cfg.minHitDistance = 3.1;
+                assertTrue(run(cfg).confirmed(CheckType.REACH_C), at + ": right clicks to 3.6");
+            }
         }
     }
 

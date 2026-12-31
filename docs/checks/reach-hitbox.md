@@ -632,10 +632,14 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **Room around the player.** A client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key, up to a round
   trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may swim if there is
   water. A hit that only those eyes explain waits for the next drain (`SwimHits`, as for 1.9+ clients on 1.8.8), which
-  asks the blocks as the client saw them in the tick before (`ClientSight.lowestPose`, with its scale).
+  asks the blocks as the client saw them in the tick before (`ClientSight.lowestPose`, with its scale). A right click
+  waits for no block: its hit point lies on the ray of one eye only, so all of them are tried (from 2026-12-31).
 - **The server's word for its pose** replaces the one of its keys until its next tick ends (`ModernSelf.otherPoseCame`).
 - **Put back.** A client whose dig or placement is refused is back where it stood when it acted, and no packet tells
-  before that tick is over. A hit that fails is measured from there too (`ReturnedEyes`, `ClientBlocks.returns`).
+  before that tick is over. A hit that fails is measured from there too (`ReturnedEyes`, `ClientBlocks.returns`), and so
+  is a right click.
+- **Right clicks** (ReachC, ReachD, HitboxD and MisplaceA) are judged here too from 2026-12-31, on the same views, eyes,
+  poses and scales as hits.
 
 | Measured | Result |
 |---|---|
@@ -651,9 +655,9 @@ clients are judged by the same model, fed by the server's own packets instead of
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
 Not judged yet: hits on mobs, clients before 1.17 and sessions that began after their player joined
-(`/reload`: the reach and scale the client was told are unknown). Right-click hit points (ReachC, ReachD, HitboxD) are not registered. An item
-with a custom `attack_range` component would let a legit client hit farther than its attribute says: vanilla has it
-only on spears; a server that gives it to other weapons needs ReachA/B and HitboxA/B off.
+(`/reload`: the reach and scale the client was told are unknown). An item with a custom `attack_range` component would let
+a legit client hit farther than its attribute says: vanilla has it only on spears; a server that gives it to other weapons
+needs ReachA/B and HitboxA/B off.
 A boat or a shulker over a player's head makes it crouch as a block does, but is not looked for: until the server says
 so (a round trip) such a hit is measured from 1.62.
 
@@ -671,6 +675,12 @@ tick's attacks are judged by the spear's pick (`AttackGeometry.setSpear`), with 
 and a knockback it cannot show yet allow. Every other hit stays on the reach. 49,000 simulated hits of 1.21.11-26.4
 clients on six networks (`ModernServerCombatTest`), 23,000 of them with the spear's range: 0 failures; a longer ray than
 the spear's shows. A spear dropped in the tick of the click (a hit with the bare hand) is not followed.
+
+**Right clicks with a spear (2026-12-31).** Whoever charges a spear at a player in reach right-clicks that player first, and
+the hit point is the spear's: where its ray begins, two blocks from the eye, if that is inside the box, and else on the ray
+or, for a look that passes the box by up to 0.125, on the line from there to the box's centre. The bridge tells the core of
+the spear before such a click too, and MisplaceA, HitboxD, ReachC, ReachD and KillAuraJ (`killaura.md`) judge it so. Before,
+the real 1.21.11 game with a spear was flagged within minutes: KillAuraJ (confirmed), MisplaceA and ReachC.
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

@@ -90,7 +90,7 @@ final class AttackQueue {
         bounds = new PickBounds(owner, attacker, self, entities, mobs, riding);
         returned = new ReturnedEyes(attacker);
         others = new OtherHits(owner, latency, attacker);
-        hitPoints = new HitPointQueue(owner, attacker, self, entities, gameMode, listeners);
+        hitPoints = new HitPointQueue(owner, attacker, returned, entities, gameMode, listeners);
         decoys = new DecoyHits(owner, attacker, bounds, listeners);
     }
 
@@ -186,9 +186,9 @@ final class AttackQueue {
             }
             count = 0;
         }
-        attacker.noSpear();
         attacksSettledThrough = attackSerial;
-        hitPoints.resolve();
+        hitPoints.resolve(tickAcked);
+        attacker.noSpear();
         decoys.resolve();
         attacker.endSpan();
     }

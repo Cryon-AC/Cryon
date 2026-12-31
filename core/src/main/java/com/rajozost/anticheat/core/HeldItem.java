@@ -397,7 +397,7 @@ public final class HeldItem {
     void nextItem(int itemId, int data) {
         nextUsedItem = itemId;
         nextUsedData = data;
-        if (itemId == ConnectionEvents.ITEM_SPEAR) {
+        if (itemId == ConnectionEvents.ITEM_SPEAR && Protocols.picksWithItemRange(player.protocol())) {
             spearTick = player.self().tick();
         }
     }

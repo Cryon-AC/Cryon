@@ -92,7 +92,7 @@ final class Attacker {
 
     /** Where the client stood for a pick of this tick, with its own sneak state. */
     PickView eye() {
-        return eye(self.sneaking(), self.eyeHeightUncertain());
+        return eye(self.sneaking(), self.eyeHeightUncertain() || toldOtherwise(self.sneaking()));
     }
 
     /** {@link #eye()} at {@code a}, with the sneak state it arrived with if that is certain. */
@@ -144,6 +144,12 @@ final class Attacker {
     /** A spear was in the hand in this tick: its attacks may hit what the spear aimed at ({@code setSpear}). */
     void spear() {
         spear = true;
+    }
+
+    /** For picks of this tick, whose hit point tells what they aimed with: a spear's too if one was in the hand. */
+    boolean takeSpear() {
+        geometry.setSpear(spearExtra(reach(-1L), -1L));
+        return spear;
     }
 
     void noSpear() {

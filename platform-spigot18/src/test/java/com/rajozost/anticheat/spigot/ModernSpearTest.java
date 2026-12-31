@@ -19,6 +19,37 @@ class ModernSpearTest {
     private static final int STAB = 7;
 
     @Test
+    void aRightClickWithASpearIsTold() {
+        PacketEventsForTests.install();
+        ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 1, violation -> { });
+        List<String> got = new ArrayList<>();
+        wire.session.recorders.setTraceSink(new NoOpConnectionEvents() {
+            @Override
+            public void traceUsedItem(long nanos, int itemId, int data) {
+                got.add("item " + itemId);
+            }
+
+            @Override
+            public void clientInteractEntity(long nanos, int entityId, boolean at, float x, float y, float z) {
+                got.add("click " + at);
+            }
+        });
+        for (String item : new String[]{"iron_spear", "iron_sword"}) {
+            wire.engine.mainHand = NumericItemIds.of(item);
+            wire.receive(PacketType.Play.Client.INTERACT_ENTITY, 1L, b -> {
+                ByteBufHelper.writeVarInt(b, 7);
+                ByteBufHelper.writeVarInt(b, 2); // INTERACT_AT
+                b.writeFloat(0.1F);
+                b.writeFloat(1.0F);
+                b.writeFloat(0.3F);
+                ByteBufHelper.writeVarInt(b, 0);
+                b.writeBoolean(false);
+            });
+        }
+        assertEquals(Arrays.asList("item " + ConnectionEvents.ITEM_SPEAR, "click true", "click true"), got);
+    }
+
+    @Test
     void aSpearLeavingTheHandAndItsStabAreTold() {
         PacketEventsForTests.install();
         ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 1, violation -> { });

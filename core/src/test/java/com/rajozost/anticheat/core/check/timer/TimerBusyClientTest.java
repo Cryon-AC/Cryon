@@ -102,8 +102,8 @@ class TimerBusyClientTest {
     }
 
     /**
-     * The real 1.21.11 and 26.4.1 clients three and five seconds after their join: at ten to thirty frames a second, 64 ms
-     * and more passed in a frame between two packets that take no time later on, and TimerA failed once.
+     * The real 1.21.11 and 26.4.1 clients one to five seconds after their join: up to 149 ms went by between the clock of a
+     * frame and its last packet, though none of them takes time later on, and TimerA failed once.
      */
     @Test
     void theFirstSecondsOfAGameAreNotAFastTimer() {
@@ -116,8 +116,8 @@ class TimerBusyClientTest {
                     p.fps = 10 + 10 * (seed % 3);
                     p.loadsPerSecond = 1;
                     p.loadsUntold = true;
-                    p.loadPackets = 1;
-                    p.loadMs = 35; // up to 70
+                    p.loadPackets = seed % 2 == 0 ? 1 : 3;
+                    p.loadMs = seed % 2 == 0 ? 100 : 30; // up to 200
                     p.tickMs = 5;
                     Result r = run(protocol, p, seed, 1.0D, 9);
                     return r.fast + r.slow;

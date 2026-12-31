@@ -65,9 +65,6 @@ public final class ModernCheckSet {
         /** Keeps the check and registers it on every listener list it implements. */
         void add(Object check);
 
-        /** Keeps Reach and Hitbox, for the attacks and the ticks only. */
-        void addFights(CombatChecks checks);
-
         CameraWatch camera();
 
         Occluders occluders();
@@ -123,10 +120,10 @@ public final class ModernCheckSet {
     /** Hits by their geometry, their aim and what is between. */
     private void fights() {
         if (gates.judges(CombatChecks.class)) {
-            // Reach and Hitbox with the release's geometry, the server's own reach attribute and every player's pose and
-            // scale, on positions as exact as the server sends them. Clients before 1.17 are not judged yet, and neither
+            // Reach, Hitbox and Misplace with the release's geometry, the server's own reach attribute and every player's
+            // pose and scale, on positions as exact as the server sends them. Clients before 1.17 are not judged yet, and neither
             // are hits on mobs.
-            host.addFights(new CombatChecks(config, sink));
+            host.add(new CombatChecks(config, sink));
             // The verdict on each hit, which a 1.21.2+ client's wait for at the end of their tick (HitHold).
             host.add(new HitValidator(config));
         }

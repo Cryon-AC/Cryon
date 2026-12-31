@@ -158,6 +158,11 @@ public final class AttackGeometry {
         return item.active();
     }
 
+    /** What that pick grows the boxes by. */
+    double itemMargin() {
+        return item.border();
+    }
+
     /**
      * Whether the eye is exactly the reported position: for a client that sends no packet for an idle tick ({@link
      * Protocols#skipsTicks}, {@link #setHiddenTick}) only on a span of one tick ({@link #setSpan}), as the eye may

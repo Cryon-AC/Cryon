@@ -641,8 +641,8 @@ ground with slabs, stairs, ice, water, ladders, cobwebs, soul sand and slime, an
 snow, scaffolding, berry bushes and columns of bubbles (`GameArena`), every third night all of it on
 ice or soul sand. On a modern server one of the two (the other one the next night) plays with what the new games brought
 (`-Dplayer.kit[.GameFar]=new|old`): it flies with an elytra and rockets, throws itself with a Riptide trident in the rain,
-jumps with wind charges and comes down on the other with a mace, wears enchanted armor and gets the effect of another
-potion every now and then. No rule may flag anything. The same is played on PaperSpigot 1.8.8 with ViaVersion
+jumps with wind charges and comes down on the other with a mace, right-clicks it with a crossbow or, every other two
+nights, a spear, wears enchanted armor and gets the effect of another potion every now and then. No rule may flag anything. The same is played on PaperSpigot 1.8.8 with ViaVersion
 (`-Dlive.server=1.8.8`), where most such clients are, by the newest release on its own server
 (`-Dlive.client=26.4.1 -Dlive.server=26.4.1`, both on Java 25) and by 1.21.11 on that one, with ViaBackwards.
 

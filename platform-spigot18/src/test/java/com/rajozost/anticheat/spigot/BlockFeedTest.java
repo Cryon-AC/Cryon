@@ -86,12 +86,14 @@ class BlockFeedTest {
     @Test
     void theChecksHearOfAChunk() {
         ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 7, violation -> { }, null, blocks());
-        wire.send(new WrapperPlayServerPing(-1), 1L);
+        answered(wire, -1);
+        long later = 11_000_000_000L; // any packet may be work in the first ten seconds
+        wire.send(new WrapperPlayServerPing(-2), later);
         long before = wire.session.context().latency().sentSequence();
         assertFalse(wire.session.context().hadToLoad(before));
-        wire.send(PacketType.Play.Server.CHUNK_DATA, 2L, buf -> buf.writeInt(3).writeInt(-4), event -> { });
+        wire.send(PacketType.Play.Server.CHUNK_DATA, later + 1L, buf -> buf.writeInt(3).writeInt(-4), event -> { });
         assertTrue(wire.session.context().hadToLoad(before));
-        wire.send(new WrapperPlayServerPing(-2), 3L);
+        wire.send(new WrapperPlayServerPing(-3), later + 2L);
         assertFalse(wire.session.context().hadToLoad(before + 1));
     }
 
