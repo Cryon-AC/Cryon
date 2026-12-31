@@ -182,8 +182,11 @@ class LiveWatchOnlyTest {
         Thread.sleep(500);
         StringBuilder report = new StringBuilder();
         for (String line : server.output(said)) {
-            // Without the log's time in front.
-            report.append(line.replaceFirst("^\\[[^]]*]:? ?", "")).append('\n');
+            // Without the log's time in front, and what other plugins say meanwhile.
+            String text = line.replaceFirst("^\\[[^]]*]:? ?", "");
+            if (!text.startsWith("[") || text.startsWith("[Cryon]")) {
+                report.append(text).append('\n');
+            }
         }
         return report.toString();
     }
