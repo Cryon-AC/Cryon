@@ -30,7 +30,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 /** ClientJ's question on the wire: one bundle with an anvil in it, and answers that never reach the server. */
 class ModProbeTest {
 
-    private static final Pattern MARK = Pattern.compile("\"text\":\"([a-z]{8})\"");
+    private static final Pattern MARK = Pattern.compile("\"text\":\"([a-z]{8}(\\d+\\|)?)\"");
 
     private final List<PacketWrapper<?>> sent = new ArrayList<>();
 
@@ -63,11 +63,16 @@ class ModProbeTest {
             }
         }
         assertEquals(Arrays.asList(WrapperPlayServerBundle.class, WrapperPlayServerOpenWindow.class,
-                WrapperPlayServerSetSlot.class, WrapperPlayServerCloseWindow.class, WrapperPlayServerBundle.class),
-                sent.stream().map(Object::getClass).collect(Collectors.toList()));
+                WrapperPlayServerSetSlot.class, WrapperPlayServerCloseWindow.class),
+                sent.stream().map(Object::getClass).distinct().collect(Collectors.toList()));
+        assertEquals(WrapperPlayServerBundle.class, sent.get(sent.size() - 1).getClass());
         assertEquals(anvil, ((WrapperPlayServerOpenWindow) sent.get(1)).getType());
         assertFalse(named(wire, now, "Excalibur"), "the player's own");
-        assertTrue(named(wire, now, mark(((WrapperPlayServerSetSlot) sent.get(2)).getItem(), protocol)));
+        for (PacketWrapper<?> packet : sent) {
+            if (packet instanceof WrapperPlayServerSetSlot) {
+                assertTrue(named(wire, now, mark(((WrapperPlayServerSetSlot) packet).getItem(), protocol)));
+            }
+        }
         String summary = wire.session.check(ClientChecks.class).summary();
         assertTrue(summary.contains("forbidden mods: none"), summary);
     }

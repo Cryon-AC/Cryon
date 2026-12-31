@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
+import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.Locale;
 
@@ -48,6 +49,8 @@ final class VehicleJudge {
     private final FreeJudge free = new FreeJudge();
     /** The mount certainly stood on a block after the last move, and after the one before it. */
     private boolean stood;
+    /** It stepped up onto nothing ({@link #hangs}) and has not stood since. */
+    private boolean hung;
     private boolean stoodBefore;
     /** Rises put down to the last jump: the landing it waited for may step up first. */
     private int rises;
@@ -134,9 +137,7 @@ final class VehicleJudge {
         m.sprinted &= m.tick - leapTick >= m.rest();
         boolean leaps = mayLeap(m) && leaps(m, world, half);
         leapt = false;
-        double step = m.boat() || m.dy() <= 0.0D || (around & (WET | VehicleWorld.UNKNOWN)) != 0 || onto(m, world, half)
-                ? m.step : 0.0D;
-        judgeFall(m, fall, air, openMoves > past, step, around, aloft, leaps);
+        judgeFall(m, fall, air, openMoves > past, step(m, world, half, around), around, aloft, leaps);
         judgeSpeed(m, speed, air, around, slippery, grounded, aloft, leaps);
         kept = m.corners && faces(m.x, half) && faces(m.z, half) ? farthest : 0.0D;
         if (leapt) {
@@ -196,6 +197,7 @@ final class VehicleJudge {
         stood = false;
         aloftBefore = true;
         lifted = false;
+        hung = false;
     }
 
     /** A horse and a camel do not climb, nor does a boat: to them a ladder is what its box makes it. */
@@ -209,11 +211,36 @@ final class VehicleJudge {
         return dashes(m) || m.dy() >= m.leap() - HELD || ceiling(m, world, half, m.leap());
     }
 
+    /** How high it may have stepped in this move. */
+    private double step(VehicleMove m, VehicleWorld world, double half, int around) {
+        hung &= !stood || m.dy() > 0.0D;
+        return m.boat() || m.dy() <= 0.0D || (around & (WET | VehicleWorld.UNKNOWN)) != 0 || onto(m, world, half)
+                || hangs(m, world, half) ? m.step : 0.0D;
+    }
+
     /** Whether there is a block it may have stepped onto, or over. */
     private static boolean onto(VehicleMove m, VehicleWorld world, double half) {
         double inset = half - TOUCH;
         return (world.look(Math.min(m.fromX, m.x) - inset, m.y - BELOW, Math.min(m.fromZ, m.z) - inset,
                 Math.max(m.fromX, m.x) + inset, m.y - TOUCH, Math.max(m.fromZ, m.z) + inset) & VehicleWorld.SOLID) != 0;
+    }
+
+    /**
+     * Whether it may have stepped up onto nothing: since 1.21 a step tries the height of every edge it meets, a block's
+     * underside too, and takes the first that gets it farther. Once, until it stands: a climb has blocks under it.
+     */
+    private boolean hangs(VehicleMove m, VehicleWorld world, double half) {
+        if (hung || !Protocols.candidateStep(m.player.protocol())) {
+            return false;
+        }
+        double speed = 0.0D;
+        for (int i = 0; i < m.count; i++) {
+            speed = Math.max(speed, Math.max(Math.abs(m.motions[i * 3]), Math.abs(m.motions[i * 3 + 2])));
+        }
+        double wide = half + speed + m.pace();
+        hung = (world.look(m.fromX - wide, m.y - TOUCH, m.fromZ - wide, m.fromX + wide, m.y + TOUCH, m.fromZ + wide)
+                & VehicleWorld.SOLID) != 0;
+        return hung;
     }
 
     private static boolean ceiling(VehicleMove m, VehicleWorld world, double half, double up) {

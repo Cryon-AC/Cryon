@@ -53,8 +53,12 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   `PLAYER_INPUT` (taster), før Via smider den væk → `Session.clientInput`; ser få bytes pr. frame, sender alle videre.
   På moderne servere før 1.21.2 også; fra 1.21.6 læser den i stedet, hvornår en ældre klient (til 1.21.1) sniger, og fra
   26.3 en 1.21.2/3-klients svar på teleports. `P/ViaAttributeTap`, lige efter `via-encoder`: de attributter, Via selv
-  laver til en 1.21+-klient på 1.20.5/6. Begge sættes ind af `P/ViaTaps`.
+  laver til en 1.21+-klient på 1.20.5/6. `P/ViaPacketLimit` (1.17+): svar på vores egne pings tæller ikke med i ViaVersions
+  pakkegrænse. Alle tre sættes ind af `P/ViaTaps`.
   Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
+- 1.8-klient på en moderne server: `P/ClientWire` læser og skriver på klientens egen side af Via, så 1.8.8's bro, drains og
+  checks dømmer den uændret (`P/OldClients`, `P/WireUser`; motoren `OldClientEngine`, `P/engine/NumericBlocks`):
+  `docs/design/multi-server-version.md` 3.12.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
   klientens maskine har kvitteret for (BlinkG, PingSpoofC og D), og hvilke der måtte vente i serverens egen socket (`serverTransactionWaits`, BacktrackF).

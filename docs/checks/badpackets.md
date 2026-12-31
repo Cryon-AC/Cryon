@@ -113,7 +113,7 @@ is confirmed.
 | BadPacketsC | a pitch beyond +-90 (only judged when the last one was within), a `C09` slot outside 0-8, an attack or (from 2026-12-22) a right click (`INTERACT`/`INTERACT_AT`) on its own entity | `setAngles` clamps the pitch; `currentItem` is 0-8; `getMouseOver` never returns the camera entity |
 | BadPacketsD | a `C05`/`C06` rotation equal to the last one sent, or a `C09` to the slot of the last `C09` | `onUpdateWalkingPlayer` sends a rotation only when it differs from `lastReportedYaw/Pitch`; `syncCurrentPlayItem` sends a slot only when it differs from `currentPlayerItem` |
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position. 1.21.2+: not in ticks only the tick end may have sent (the world loads after a join or respawn, a camera on another entity, death: `docs/CLIENT-1.9.md`) |
-| BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
+| BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; since 1.19.3 a rider's sprint is its tick's last packet, behind the look, so one of them is the tick before's; 0 on all traces, see `wtap.md` |
 
 **BadPacketsC for 1.9+ clients (2026-12-22): a click on an entity the client was not sent.** A crosshair only picks
 what is in the client's world, so an attack or right click on an entity id fails if that id's first spawn is written
@@ -155,7 +155,7 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
 client after the server. Not judged while riding (no 0.2 scaling there). A block whose `C08` was sent before the client
-processed a server packet that ends it (slot set, `S09`, respawn) counts until the client answered the transaction before
+processed a server packet that ends it (slot set, `S09`, also to the slot in hand, respawn) counts until the client answered the transaction before
 that packet (`SureUse`, 2026-12-25; it did not count at all before). One failure per block, so a NoSlow that keeps sprint
 fails once per block-hit, and so does NoItemRelease, whose sprint starts again when the key is up. A failure weighs 2, a
 judged tick removes 0.0005 (until 2026-12-25 0.05), threshold 2.5: the second one is confirmed.

@@ -4,6 +4,9 @@ import com.rajozost.anticheat.core.blocks.ClickEffects;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.PistonMove;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import java.util.List;
+import java.util.UUID;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
@@ -31,9 +34,6 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.world.StructureGrowEvent;
 
-import java.util.List;
-import java.util.UUID;
-
 /**
  * Every block event of the server, also cancelled ones (the client may have shown them before the server undid them):
  * {@link RecentChanges} for the drains' views, {@link PistonCells} and {@link PistonMoveLog} for pistons, and the
@@ -41,13 +41,15 @@ import java.util.UUID;
  */
 final class BlockChangeListener implements Listener {
 
+    private final NumericBlocks numbers;
     private final SessionRegistry sessions;
     private final RecentChanges recent;
     private final PistonCells pistonCells;
     private final PistonMoveLog pistonMoves;
 
-    BlockChangeListener(SessionRegistry sessions, RecentChanges recent, PistonCells pistonCells,
+    BlockChangeListener(NumericBlocks numbers, SessionRegistry sessions, RecentChanges recent, PistonCells pistonCells,
                         PistonMoveLog pistonMoves) {
+        this.numbers = numbers;
         this.sessions = sessions;
         this.recent = recent;
         this.pistonCells = pistonCells;
@@ -55,7 +57,6 @@ final class BlockChangeListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    @SuppressWarnings("deprecation") // 1.8 ids
     public void onPlace(BlockPlaceEvent event) {
         Block placed = event.getBlock();
         Session placer = event instanceof BlockMultiPlaceEvent ? null : sessions.get(event.getPlayer().getUniqueId());
@@ -69,12 +70,12 @@ final class BlockChangeListener implements Listener {
         }
         if (placer != null) {
             // The placer's own client predicted this block itself (BlockSync.blockPlaced): PredictionA still knows it.
-            int replaced = event.getBlockReplacedState().getTypeId();
+            int was = numbers.state(event.getBlockReplacedState());
+            int replaced = was >> 4;
             recent.markBy(placed, event.getPlayer().getUniqueId(), System.nanoTime(),
                     ClickEffects.airLike(replaced) ? 0 : -1);
-            BlockState was = event.getBlockReplacedState();
             placer.blockSync().placeConfirmed(placed.getX(), placed.getY(), placed.getZ(),
-                    ClickEffects.airLike(replaced), replaced << 4 | (was.getRawData() & 0xF));
+                    ClickEffects.airLike(replaced), was);
             return;
         }
         mark(placed);
@@ -86,12 +87,11 @@ final class BlockChangeListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
-    @SuppressWarnings("deprecation") // 1.8 ids
     public void onBreak(BlockBreakEvent event) {
         // The breaker's own dig is tracked per client (BlockSync.blockDug): PredictionA still knows its two states.
         // Other players know the block before the break (the event comes first).
         Block block = event.getBlock();
-        int before = event.isCancelled() || block.getTypeId() == 0 ? -1 : state(block);
+        int before = event.isCancelled() || numbers.id(block) == 0 ? -1 : state(block);
         recent.markBy(block, event.getPlayer().getUniqueId(), System.nanoTime(), before);
     }
 
@@ -127,7 +127,6 @@ final class BlockChangeListener implements Listener {
      * handled the change; the clicker's own is {@link #beforeInteract}'s.
      */
     @EventHandler(priority = EventPriority.MONITOR)
-    @SuppressWarnings("deprecation") // 1.8 ids
     public void onInteract(PlayerInteractEvent event) {
         Block block = event.getClickedBlock();
         if (block == null || event.getAction() != Action.RIGHT_CLICK_BLOCK) {
@@ -136,16 +135,16 @@ final class BlockChangeListener implements Listener {
         Player player = event.getPlayer();
         UUID clicker = player.getUniqueId();
         long now = System.nanoTime();
-        int id = block.getTypeId();
+        int id = numbers.id(block);
         if (ClickEffects.activatable(id) && event.useInteractedBlock() != org.bukkit.event.Event.Result.DENY
                 && (!player.isSneaking() || event.getItem() == null)) {
             Block target = block;
-            int state = id << 4 | (block.getData() & 0xF);
+            int state = id << 4 | numbers.data(block);
             int act = ClickEffects.activation(state, true, false);
             if (act == ClickEffects.KEEPS && (state & 8) != 0 && (id == 64 || id >= 193 && id <= 197)) {
                 // A wooden door's upper half: the lower half flips.
                 target = block.getRelative(BlockFace.DOWN);
-                state = target.getTypeId() << 4 | (target.getData() & 0xF);
+                state = numbers.id(target) << 4 | numbers.data(target);
                 act = ClickEffects.activation(state, false, true);
             }
             if (act == ClickEffects.TOGGLES || act == ClickEffects.EATS) {
@@ -153,7 +152,7 @@ final class BlockChangeListener implements Listener {
                 return;
             }
         }
-        if (ClickEffects.inert(event.getItem() == null ? 0 : event.getItem().getTypeId())
+        if (ClickEffects.inert(numbers.item(event.getItem()))
                 && !ClickEffects.activatable(id)) {
             return;
         }
@@ -253,7 +252,6 @@ final class BlockChangeListener implements Listener {
      * ({@link PistonCells}); PredictionA follows each client through the move by its {@code S24}. The wall checks
      * keep the cells unsettled for the whole window ({@link RecentChanges#markPiston}).
      */
-    @SuppressWarnings("deprecation") // 1.8 ids
     private void piston(Block piston, List<Block> blocks, BlockFace direction, boolean extending, boolean sticky,
             boolean cancelled) {
         long now = System.nanoTime();
@@ -312,10 +310,9 @@ final class BlockChangeListener implements Listener {
         }
     }
 
-    @SuppressWarnings("deprecation") // 1.8 ids
-    private static int state(Block block) {
-        int id = block.getTypeId();
-        return BlockShapes.dataMatters(id) ? id << 4 | (block.getData() & 0xF) : id << 4;
+    private int state(Block block) {
+        int id = numbers.id(block);
+        return BlockShapes.dataMatters(id) ? id << 4 | numbers.data(block) : id << 4;
     }
 
     /** {@code EnumFacing} index as the piston's metadata holds it, -1 for a face a piston cannot have. */

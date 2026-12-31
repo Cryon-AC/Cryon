@@ -142,8 +142,19 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
         }
         ends.add(player);
         serverEndSeq = player.latency().sentSequence();
+        mayEnd(serverEndSeq);
+    }
+
+    /** The client's own switch may have ended the use the tick before, and this {@code S09} hides it. */
+    @Override
+    public void onServerSlot(PlayerContext player) {
+        mayEnd(player.latency().sentSequence());
+    }
+
+    /** The current use is not sure any more once the client answered transaction {@code seq}. */
+    private void mayEnd(long seq) {
         if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
-            useEndSeq = serverEndSeq;
+            useEndSeq = seq;
         }
     }
 
@@ -155,9 +166,7 @@ public final class AutoBlockChecks extends CheckFamily implements PlayerContext.
         // The flag byte of an earlier release (or of any flag change before the server read the C08) ends the use on
         // the client, which then clicks again without a release while the key is held.
         serverEndSeq = player.latency().sentSequence();
-        if (useKind != ConnectionEvents.USE_NONE && useEndSeq == Long.MAX_VALUE) {
-            useEndSeq = serverEndSeq;
-        }
+        mayEnd(serverEndSeq);
     }
 
     @Override

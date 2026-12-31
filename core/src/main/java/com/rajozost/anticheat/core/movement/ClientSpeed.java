@@ -193,8 +193,19 @@ public final class ClientSpeed {
      * long as the server's sprint-on S20 has not arrived), so both values are possible ({@link #sprintEither}).
      */
     public void tick(long acked, boolean sprinting, boolean echoMayStop, boolean echoMayStart) {
+        tick(acked, acked, sprinting, echoMayStop, echoMayStart);
+    }
+
+    /**
+     * As {@link #tick(long, boolean, boolean, boolean)}; {@code saidAcked}: what the client had answered when it said
+     * that it sprints or stopped. A 1.9+ client may have said so in a tick it left out, and have processed a snapshot
+     * since, which put the server's sprint modifier in the place of its own.
+     */
+    public void tick(long acked, long saidAcked, boolean sprinting, boolean echoMayStop, boolean echoMayStart) {
         this.acked = acked;
+        boolean after = false;
         while (size > 0 && pSeq[head] < acked) {
+            after = pSeq[head] >= saidAcked;
             promoteFirst();
         }
         if (echoMayStop && lastSprinting && !sprinting) {
@@ -210,7 +221,7 @@ public final class ClientSpeed {
                 // Maybe the copied flag announced: the next change is the client's own.
                 entity = false;
             } else {
-                own = true;
+                own = !after;
             }
         }
         lastSprinting = sprinting;

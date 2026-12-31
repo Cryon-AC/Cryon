@@ -44,6 +44,11 @@ public final class LootSimulation {
         public int chestSlots = 27;
         /** The potions of the own inventory instead of a chest: 3 to 8 at a time, until none are left. */
         public boolean refill = false;
+        /**
+         * With {@link #refill}: throws out all but the potions, a stack a click. The drop key does nothing over an empty
+         * slot, so a sweep wastes no click.
+         */
+        public boolean throwsOut = false;
         /** Share of the inventory's slots that hold a potion; of the others, half hold something else. */
         public double potions = 1.0;
         /**
@@ -51,6 +56,20 @@ public final class LootSimulation {
          * after the other), when a potion is under the cursor; else after the way there. 0: the player looks first.
          */
         public double rollMs = 0;
+        /** ms from the inventory key to the first click of a refill, and from the last one to the close. */
+        public int firstMinMs = 250;
+        public int firstMaxMs = 550;
+        public int closeMinMs = 100;
+        public int closeMaxMs = 100;
+        /** The same for a chest, from the moment it shows. */
+        public int chestFirstMinMs = 300;
+        public int chestFirstMaxMs = 600;
+        public int chestCloseMinMs = 200;
+        public int chestCloseMaxMs = 200;
+        /** A module waits this many ms more for each slot of the way. */
+        public double msASlot = 0;
+        /** Share of slots before which a module clicks an empty one on purpose. */
+        public double misses = 0;
         /** Number keys instead of shift-clicks. */
         public boolean numberKeys = false;
         public int minItems = 5;
@@ -144,24 +163,25 @@ public final class LootSimulation {
         fill();
         x = 4;
         y = cfg.chestSlots / 18;
-        double now = shown + 300 + r.nextInt(300);
+        double now = shown + between(cfg.chestFirstMinMs, cfg.chestFirstMaxMs);
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
-        ticksUntil(now + 200);
-        out.clientCloseWindow(at(now + 200), window);
-        return now + 200;
+        now += between(cfg.chestCloseMinMs, cfg.chestCloseMaxMs);
+        ticksUntil(now);
+        out.clientCloseWindow(at(now), window);
+        return now;
     }
 
     private double refill(double start) {
         out.clientStatus(at(runs(tickEnd)), ConnectionEvents.STATUS_OPEN_INVENTORY);
-        room = 3 + r.nextInt(6);
-        if (next() < 0) {
+        room = cfg.throwsOut ? 100 : 3 + r.nextInt(6);
+        while (next() < 0) {
             for (int i = 0; i < stacks.length; i++) {
                 stacks[i] = r.nextDouble() < cfg.potions ? POTION : r.nextBoolean() ? ITEMS[r.nextInt(7)] : -1;
             }
         }
         x = 4;
         y = -1;
-        double now = start + 250 + r.nextInt(300);
+        double now = start + between(cfg.firstMinMs, cfg.firstMaxMs);
         if (cfg.rollMs > 0) {
             // The cursor starts on the first row's middle slot.
             y = 0;
@@ -170,9 +190,14 @@ public final class LootSimulation {
             now = runs(tickEnd) + cfg.rollMs * (0.5 + 0.5 * r.nextDouble()) + (way > 0 ? way(way) : 0);
         }
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
-        ticksUntil(now + 100);
-        out.clientCloseWindow(at(now + 100), 0);
-        return now + 100;
+        now += between(cfg.closeMinMs, cfg.closeMaxMs);
+        ticksUntil(now);
+        out.clientCloseWindow(at(now), 0);
+        return now;
+    }
+
+    private int between(int min, int max) {
+        return min + (max > min ? r.nextInt(max - min) : 0);
     }
 
     private void fill() {
@@ -195,12 +220,20 @@ public final class LootSimulation {
                 hangsFrom = now + r.nextInt(200);
                 hangsUntil = hangsFrom + 100 + r.nextInt(300);
             }
+            if (cfg.misses > 0 && r.nextDouble() < cfg.misses) {
+                int empty = r.nextInt(stacks.length);
+                if (stacks[empty] < 0) {
+                    click(now, empty);
+                    now += between(cfg.minDelayMs, cfg.maxDelayMs + 1);
+                }
+            }
             click(now, slot);
             x = slot % 9;
             y = slot / 9;
             slot = next();
             if (slot >= 0) {
                 now += cfg.style == Style.STEALER ? cfg.minDelayMs + r.nextInt(cfg.maxDelayMs - cfg.minDelayMs + 1)
+                        + cfg.msASlot * Math.hypot(slot % 9 - x, slot / 9 - y)
                         : way(Math.hypot(slot % 9 - x, slot / 9 - y));
             }
         }
@@ -221,7 +254,7 @@ public final class LootSimulation {
         int best = -1;
         double least = Double.MAX_VALUE;
         for (int s = 0; s < stacks.length; s++) {
-            if (stacks[s] < 0 || room == 0 || cfg.refill && stacks[s] != POTION) {
+            if (stacks[s] < 0 || room == 0 || cfg.refill && cfg.throwsOut == (stacks[s] == POTION)) {
                 continue;
             }
             double cost;
@@ -292,15 +325,18 @@ public final class LootSimulation {
     }
 
     private void click(double now, int slot) {
+        if (cfg.throwsOut && (stacks[slot] < 0 || stacks[slot] == POTION)) {
+            return;
+        }
         ticksUntil(now);
         long nanos = at(runs(tickEnd));
         out.clientClickAction(nanos, action++);
         boolean moves = room > 0 && stacks[slot] >= 0;
         if (cfg.stacks) {
-            out.clientClickedItem(nanos, moves ? stacks[slot] : -1);
+            out.clientClickedItem(nanos, moves && !cfg.throwsOut ? stacks[slot] : -1);
         }
         out.clientWindowClick(nanos, cfg.refill ? 0 : window, cfg.refill ? 9 + slot : slot,
-                cfg.numberKeys ? room % 9 : 0, cfg.numberKeys ? 2 : 1);
+                cfg.throwsOut ? 1 : cfg.numberKeys ? room % 9 : 0, cfg.throwsOut ? 4 : cfg.numberKeys ? 2 : 1);
         if (moves) {
             stacks[slot] = -1;
             room--;

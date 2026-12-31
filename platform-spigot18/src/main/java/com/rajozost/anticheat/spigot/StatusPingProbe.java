@@ -1,6 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketListener;
+import com.github.retrooper.packetevents.event.PacketListenerCommon;
+import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
@@ -9,6 +12,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -59,9 +63,12 @@ final class StatusPingProbe implements PacketListener, Listener {
     private final SessionRegistry sessions;
     private final CheckService checks;
     private final boolean bungee;
+    /** False on a modern server: {@link OldClients} asks for those of its 1.8 clients, the only ones judged on them. */
+    private final boolean joinPingsHere;
     private final GuardFile guardFile;
     private PeerGuard guard;
     private BukkitTask classifier;
+    private PacketListenerCommon listener;
     private volatile boolean addressBroken;
     private volatile Method socketAddress;
 
@@ -75,18 +82,14 @@ final class StatusPingProbe implements PacketListener, Listener {
         this.plugin = plugin;
         this.sessions = sessions;
         this.checks = checks;
-        this.bungee = GuardFile.behindBungee();
+        this.bungee = ClientVersions.behindProxy();
+        this.joinPingsHere = sessions.engine().protocol() == Protocols.V1_8;
         this.guardFile = new GuardFile(plugin, "shared-game-addresses.txt");
-    }
-
-    /** False behind BungeeCord/Velocity: the proxy answers the server list, not this server. */
-    boolean active() {
-        return guard != null;
     }
 
     void start() {
         if (bungee) {
-            plugin.getLogger().info("PingSpoofE: bungeecord is on in spigot.yml, the proxy answers the server list:"
+            plugin.getLogger().info("PingSpoofE: the players come through a proxy, which answers the server list:"
                     + " not judged");
             return;
         }
@@ -97,10 +100,14 @@ final class StatusPingProbe implements PacketListener, Listener {
                     + " judged and no proof of direct connections is needed. Test servers only.");
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        listener = PacketEvents.getAPI().getEventManager().registerListener(this, PacketListenerPriority.MONITOR);
         classifier = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::classify), 100L, 100L);
     }
 
     void stop() {
+        if (listener != null) {
+            PacketEvents.getAPI().getEventManager().unregisterListener(listener);
+        }
         if (classifier != null) {
             classifier.cancel();
         }
@@ -113,8 +120,8 @@ final class StatusPingProbe implements PacketListener, Listener {
     public void onPacketSend(PacketSendEvent event) {
         if (guard != null && event.getPacketType() == PacketType.Play.Server.JOIN_GAME) {
             User user = event.getUser();
-            if (joinPings.size() < MAX_OPEN) {
-                event.getTasksAfterSend().add(() -> joinPings.begin(user, System.nanoTime()));
+            if (joinPingsHere) {
+                event.getTasksAfterSend().add(() -> joined(user));
             }
             return;
         }
@@ -129,6 +136,13 @@ final class StatusPingProbe implements PacketListener, Listener {
             }
         }
         open.put(event.getUser(), now);
+    }
+
+    /** Event loop: the client plays, and is in no world yet or was put into it this moment. */
+    void joined(User user) {
+        if (guard != null && joinPings.size() < MAX_OPEN) {
+            joinPings.begin(user, System.nanoTime());
+        }
     }
 
     @Override

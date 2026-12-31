@@ -7,10 +7,12 @@ import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalAuraChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
@@ -115,7 +117,8 @@ public final class ModernGates {
         if (check == AutoTotemChecks.class) {
             return older >= Protocols.V1_11;
         }
-        if (check == TotemBaitChecks.class || check == CrystalBaitChecks.class || check == AnchorBaitChecks.class) {
+        if (check == TotemBaitChecks.class || check == SpareTotemChecks.class || check == CrystalBaitChecks.class
+                || check == AnchorBaitChecks.class) {
             return showsLookalikes(client, server);
         }
         if (check == AnchorAuraChecks.class) {
@@ -124,6 +127,9 @@ public final class ModernGates {
         if (check == ClickPointChecks.class) {
             // It has the blocks it was made with.
             return client >= Protocols.V1_11 && (blocks || !proxied);
+        }
+        if (check == HorseJumpChecks.class) {
+            return Protocols.sendsTickEnd(client) || server < Protocols.V1_21_2; // else its keys come at any time
         }
         if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class) {
             return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap

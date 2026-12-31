@@ -48,7 +48,6 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Client-to-server packets into the core. Registered at the lowest priority so it sees every packet the client sent,
@@ -61,8 +60,6 @@ final class InboundBridge implements PacketListener {
     private final FailureLog failures;
 
     private final CheckService checks;
-    /** The server engine (item lookups, dig targets): one implementation per server, inlined by the JIT. */
-    private final ServerEngine engine;
     private volatile ClientVersions versions;
 
     void setVersions(ClientVersions versions) {
@@ -70,10 +67,9 @@ final class InboundBridge implements PacketListener {
     }
 
     private final ClientMessages messages;
-    /** Connections that logged in and have no session yet ({@link #beforeJoin}); removed at the first packet with one. */
-    private final ConcurrentHashMap<User, BeforeJoin> beforeJoin = new ConcurrentHashMap<>();
+    private final BeforeJoin beforeJoin = new BeforeJoin();
 
-    /** PingSpoofF's join keep-alives; null behind BungeeCord or before the plugin has started it. */
+    /** PingSpoofF's join keep-alives; null before the plugin has started it. */
     private volatile StatusPingProbe statusProbe;
 
     void setStatusProbe(StatusPingProbe probe) {
@@ -84,7 +80,6 @@ final class InboundBridge implements PacketListener {
         this.sessions = sessions;
         this.checks = checks;
         this.failures = failures;
-        this.engine = sessions.engine();
         this.messages = new ClientMessages((name, summary) -> checks.logClient(name, summary), (session, details) -> {
             ClientVersions v = versions;
             if (v != null) {
@@ -116,9 +111,12 @@ final class InboundBridge implements PacketListener {
             }
         }
         Session session = sessions.create(event.getUser(), entityId);
-        Object player = event.getPlayer();
-        if (player instanceof org.bukkit.entity.Player) {
-            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) player);
+        if (session.user() instanceof WireUser) {
+            ((WireUser) session.user()).player = joined;
+        }
+        if (joined instanceof org.bukkit.entity.Player) {
+            UnseenJoin.tell(sessions, session, (org.bukkit.entity.Player) joined);
+            JoinedPlayer.keep(event.getUser().getChannel(), joined);
         }
     }
 
@@ -135,47 +133,9 @@ final class InboundBridge implements PacketListener {
         return !mode.known() || mode.possibly(GameModeTracker.CREATIVE);
     }
 
-    /**
-     * Network thread, before the session exists: the server's PLAY handler takes packets from the moment the login
-     * ends, the session starts in {@code PlayerJoinEvent}. Crasher judges what it can without one: at most
-     * {@link CrasherChecks#BEFORE_JOIN_PACKETS} packets (chat and tab completion within CrasherE's bursts), no window
-     * click the client never sends, no book edit or sign update (the client is not in the world yet). True if the
-     * packet was dropped (with CrasherA's/B's mitigation); counted either way and reported when the session starts.
-     */
-    private boolean beforeJoin(PacketReceiveEvent event, PacketTypeCommon type) {
-        BeforeJoin b = beforeJoin.get(event.getUser());
-        if (b == null) {
-            return false;
-        }
-        boolean flood;
-        boolean invalid = false;
-        synchronized (b) {
-            b.packets++;
-            if (type == PacketType.Play.Client.CHAT_MESSAGE) {
-                b.chats++;
-            } else if (type == PacketType.Play.Client.TAB_COMPLETE) {
-                b.tabs++;
-            }
-            flood = b.packets > CrasherChecks.BEFORE_JOIN_PACKETS || b.chats > CrasherChecks.BEFORE_JOIN_CHATS
-                    || b.tabs > CrasherChecks.BEFORE_JOIN_TABS;
-            if (!flood) {
-                if (type == PacketType.Play.Client.CLICK_WINDOW) {
-                    WrapperPlayClientClickWindow click = new WrapperPlayClientClickWindow(event);
-                    invalid = !CrasherChecks.validClick(click.getSlot(), click.getButton(),
-                            click.getWindowClickType().ordinal());
-                } else if (type == PacketType.Play.Client.UPDATE_SIGN) {
-                    invalid = true;
-                } else if (type == PacketType.Play.Client.PLUGIN_MESSAGE) {
-                    invalid = BookPayloads.isBook(new WrapperPlayClientPluginMessage(event).getChannelName());
-                }
-            }
-            if (flood) {
-                b.flood++;
-            } else if (invalid) {
-                b.invalid++;
-            }
-        }
-        return flood && drop(event, null, CheckType.CRASHER_A) || invalid && drop(event, null, CheckType.CRASHER_B);
+    /** Network thread: what this connection sends from here to its session is judged. */
+    void loggedIn(User user) {
+        beforeJoin.loggedIn(user);
     }
 
     /** Keeps a packet that failed {@code rule} from the server, if the rule may; {@code session} null: not begun yet. */
@@ -190,20 +150,15 @@ final class InboundBridge implements PacketListener {
         return true;
     }
 
-    /** Packets of one connection before its session exists ({@link #beforeJoin}). */
-    private static final class BeforeJoin {
-        int packets;
-        int chats;
-        int tabs;
-        int flood;
-        int invalid;
-    }
-
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
-        beforeJoin.remove(event.getUser());
-        messages.forget(event.getUser());
+        left(event.getUser());
         sessions.remove(event.getUser());
+    }
+
+    void left(User user) {
+        beforeJoin.left(user);
+        messages.forget(user);
     }
 
     @Override
@@ -233,10 +188,11 @@ final class InboundBridge implements PacketListener {
             if (type == PacketType.Login.Client.LOGIN_START) {
                 // A login under this instance: its PLAY packets before the session are judged (not those of players
                 // already online at a /reload, who get no session).
-                beforeJoin.putIfAbsent(event.getUser(), new BeforeJoin());
+                loggedIn(event.getUser());
                 return;
             }
-            if (type instanceof PacketType.Play.Client && !beforeJoin.isEmpty() && beforeJoin(event, type)) {
+            CheckType failed = beforeJoin.failed(event, type);
+            if (failed != null && drop(event, null, failed)) {
                 return;
             }
             messages.read(event, type, null);
@@ -247,13 +203,7 @@ final class InboundBridge implements PacketListener {
         }
         messages.handOver(session);
         long now = System.nanoTime();
-        if (!beforeJoin.isEmpty()) {
-            BeforeJoin dropped = beforeJoin.remove(event.getUser());
-            CrasherChecks c = session.check(CrasherChecks.class);
-            if (dropped != null && c != null && (dropped.flood > 0 || dropped.invalid > 0)) {
-                c.onBeforeJoin(session.context(), dropped.flood, dropped.invalid);
-            }
-        }
+        beforeJoin.handOver(session);
         ConnectionEvents sink = session.sink();
         session.joinFirst(now);
         CrasherChecks crasher = session.check(CrasherChecks.class);
@@ -466,7 +416,7 @@ final class InboundBridge implements PacketListener {
             sink.clientBlockPlace(now, face);
             Vector3i clicked = place.getBlockPosition();
             ItemStack placeItem = place.getItemStack().orElse(null);
-            ClientBlockChanges.placed(session, engine.heldItemId(event.getPlayer(), session.heldSlot()),
+            ClientBlockChanges.placed(session, session.engine().heldItemId(event.getPlayer(), session.heldSlot()),
                     clicked.getX(), clicked.getY(), clicked.getZ(), face, cursorBytes,
                     placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getType().getId(ClientVersion.V_1_8),
                     placeItem == null || placeItem.isEmpty() ? 0 : placeItem.getLegacyData(), now);
@@ -534,7 +484,7 @@ final class InboundBridge implements PacketListener {
                             action == DiggingAction.FINISHED_DIGGING);
                     mayBreak = action == DiggingAction.FINISHED_DIGGING
                             || session.context().gameMode().possibly(GameModeTracker.CREATIVE)
-                            || engine.mayBreakAtOnce((org.bukkit.entity.Player) player,
+                            || session.engine().mayBreakAtOnce((org.bukkit.entity.Player) player,
                                     session.context().hand().heldSlot(), state, hasteLevel(session),
                                     session.context().protocol());
                     if (state >= 0 && ClickedBlocks.unpickable(state >>> 4)
@@ -569,6 +519,7 @@ final class InboundBridge implements PacketListener {
      */
     private void useItem(Session session, ConnectionEvents sink, long now, Object player, ItemStack carried) {
         int slot = session.heldSlot();
+        ServerEngine engine = session.engine();
         int used = engine.heldItem(player, slot);
         int kind = engine.itemUse(player, slot);
         boolean other = false;
@@ -590,6 +541,7 @@ final class InboundBridge implements PacketListener {
     /** {@link ServerEngine#digTarget}, sure of the block by what the client was sent ({@link DugCells}). */
     private int digTarget(Session session, ConnectionEvents sink, long now, org.bukkit.entity.Player player, Vector3i at,
                           boolean finished) {
+        ServerEngine engine = session.engine();
         boolean sure = session.dugCells.dug(at, engine.blockAt(player, at), finished);
         return engine.digTarget(sink, now, player, session.context().protocol(),
                 session.context().hand().heldSlot(), at, sure);

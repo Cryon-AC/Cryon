@@ -98,7 +98,7 @@ detected by class.
 | `prevent-collision` | true | No player push for 1.9+ | PredictionA (`ModernBlocks.VIA_NO_PUSH`) |
 | `emulate-negative-jump-boost` | true | 1.20.5+: negative jump boost emulated | PredictionA jump (G6) |
 | `fix-1_21-placement-rotation` | true | The `C06` before each 1.21+ use | handled |
-| `packet-limiter` | on, 800/s | Via kicks a flood before any check sees it | Crasher (none) |
+| `packet-limiter` | on, 800/s, 200/s over 5 s | Via kicks a flood before any check sees it. It counts what it makes of a packet too, so an answer to our transactions counts twice before 1.17 | Crasher (none); `ViaPacketLimit` keeps our own answers out of it |
 
 **The 1.21.11 item pick** (decompiled 1.21.11). With `attack_range` on the item in use or in the main hand,
 `LocalPlayer.raycastHitResult` picks with `AttackRange.getClosesetHit`: a ray from the eye along `getHeadLookAngle()`
@@ -169,6 +169,7 @@ from a screen.
 | AutoTotem, AutoArmor, Refill, inventory cleaner | Window 0 clicked with no screen open | RefillA, InventoryWalkC (1.21.2+), RefillB (1.9+) | Yes (2026-12-22) |
 | AutoTotem: opens the inventory for a tick and swaps a totem | The cursor starts in the middle of the window; the mouse needs time to a slot | RefillB (1.21.2+) | Needs a modern server (#752) |
 | AutoTotem, Offhand, AutoDoubleHand: a new totem in a hand within 2 ticks of a pop, or always as many ticks after it | None; a hand needs 3 ticks and is not that regular | AutoTotemA | Needs a modern server (#372) |
+| AutoTotem, Offhand: looks for a totem by the item, whatever it waits | None; a hand sees no difference to a look-alike | AutoTotemB, AutoTotemC (1.21.2+) | Needs a modern server (#816, #940) |
 | MaceKill: a fall made up in the tick of the hit | One movement packet a tick | PacketOrderF (1.21.2+), TimerA | Needs a modern server (#754) |
 | MaceKill over several ticks: up in one, back in the next | Movement no input gives | PredictionA | Needs a modern server (#754) |
 | MaceKill: a landing not told, so two falls add up | On the ground where the move ends on it | GroundSpoofB, PredictionA | Needs a modern server (#754) |

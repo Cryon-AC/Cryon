@@ -86,6 +86,34 @@ class ModernHitSelectTest {
         }
     }
 
+    /** HitSelectC: a module that takes the hits of the damage pause away and keeps their swings. */
+    @Test
+    void swingsWithoutTheirHitFail() {
+        everywhere((client, network, where) -> {
+            HitSelectChecks checks = new HitSelectChecks(CheckConfig::defaults, v -> { });
+            ModernClient c = new ModernClient(client, 20.0F, network[0], network[1], 1, checks);
+            int next = 0;
+            int sinceLanded = 100;
+            for (int i = 0; i < 1600; i++) {
+                c.begin();
+                sinceLanded++;
+                if (--next <= 0) {
+                    next = interval(c, 12.0D);
+                    if (sinceLanded >= 10) {
+                        sinceLanded = 0;
+                        c.attack();
+                    } else {
+                        c.swing();
+                    }
+                }
+                end(c, false);
+            }
+            // Not judged on a modern server, where the ends of digs are inferred.
+            assertEquals(client.server == Protocols.V1_8, checks.violations(CheckType.HITSELECT_C) > 0, where + " "
+                    + checks.cancelled());
+        });
+    }
+
     @Test
     void modulesFailOnEveryRelease() {
         everywhere((client, network, where) -> {
@@ -117,6 +145,7 @@ class ModernHitSelectTest {
                         end(c, stands && i / 200 % 2 == 0);
                     }
                     assertEquals(0, checks.failures(), hand[0] + " ticks " + (stands ? "standing " : "") + where);
+                    assertEquals(0L, checks.cancelled(), where);
                     judged[2] = Math.max(judged[2], checks.bestOnTime());
                     judged[0] += checks.samples();
                     judged[1] += checks.inexactSamples();

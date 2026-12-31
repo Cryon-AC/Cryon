@@ -21,11 +21,15 @@ import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPatternChecks;
 import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.packetorder.PacketOrderChecks;
 import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
@@ -34,6 +38,7 @@ import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
 import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
@@ -130,6 +135,7 @@ class CorpusTest {
             CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B,
             CheckType.NUKER_A, CheckType.NUKER_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,
+            CheckType.BLOCKHIT_B,
             CheckType.CHESTSTEALER_A, CheckType.CHESTSTEALER_B, CheckType.AUTOPOT_B,
             CheckType.AUTOPOT_C, CheckType.FASTBOW_B, CheckType.REFILL_A, CheckType.TICKBASE_A,
             CheckType.TICKBASE_B, CheckType.CRASHER_A, CheckType.CRASHER_B, CheckType.CRASHER_C, CheckType.CRASHER_D,
@@ -139,7 +145,7 @@ class CorpusTest {
             CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
     /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
     private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_I,
-            CheckType.FAKELAG_D, CheckType.KILLAURA_I);
+            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.KILLAURA_I);
 
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
             : StrictnessSettings.DEFAULTS;
@@ -412,9 +418,13 @@ class CorpusTest {
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
         AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate, swords);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
+        ChestPatternChecks chestPattern = new ChestPatternChecks(cfg, rate);
+        ClosedWindowChecks closedWindow = new ClosedWindowChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
         RefillPaceChecks refillPace = new RefillPaceChecks(cfg, rate);
+        RefillPatternChecks refillPattern = new RefillPatternChecks(cfg, rate);
+        RefillFillChecks refillFill = new RefillFillChecks(cfg, rate);
         FastBowChecks fastBow = new FastBowChecks(cfg, rate);
         TickBaseChecks tickBase = new TickBaseChecks(cfg, rate);
         BacktrackWaitChecks backtrackWait = new BacktrackWaitChecks(cfg, rate);
@@ -431,6 +441,7 @@ class CorpusTest {
         ModernRefillChecks modernRefill = new ModernRefillChecks(cfg, rate);
         InventoryChecks inventory = new InventoryChecks(cfg, rate);
         BlockHitChecks blockHit = new BlockHitChecks(cfg, rate);
+        BlockTimingChecks blockTiming = new BlockTimingChecks(cfg, rate);
         // Traces carry no deaths, game modes or mobs: every other player counts as cover.
         EntityWallChecks entityWalls = new EntityWallChecks(cfg, rate);
         // WallA/WallC and the hit gate, on traces with blocks only (from 2026-11-17).
@@ -576,9 +587,13 @@ class CorpusTest {
             ctx.addListeners(packetOrder);
             ctx.addListeners(autoBlock);
             ctx.addListeners(stealer);
+            ctx.addListeners(chestPattern);
+            ctx.addListeners(closedWindow);
             ctx.addListeners(autoPot);
             ctx.addListeners(refill);
             ctx.addListeners(refillPace);
+            ctx.addListeners(refillPattern);
+            ctx.addListeners(refillFill);
             ctx.addListeners(fastBow);
             ctx.addListeners(tickBase);
             ctx.addListeners(backtrackWait);
@@ -588,6 +603,7 @@ class CorpusTest {
             ctx.addListeners(hitSelect);
             ctx.addListeners(velocityHit);
             ctx.addListeners(blockHit);
+            ctx.addListeners(blockTiming);
             ctx.addListeners(keyedJump);
             ctx.addListeners(keyedWalk);
             ctx.addListeners(modernRefill);
@@ -673,9 +689,9 @@ class CorpusTest {
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
-                autoBlock, stealer, autoPot, refill, refillPace, fastBow, tickBase, backtrackWait,
+                autoBlock, stealer, chestPattern, closedWindow, autoPot, refill, refillPace, refillPattern, refillFill, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
-                modernRefill, inventory, blockHit, entityWalls, walls}) {
+                modernRefill, inventory, blockHit, blockTiming, entityWalls, walls}) {
             check.rules(rule -> {
                 failed[rule.type.ordinal()] += rule.failures();
                 raised[rule.type.ordinal()] += rule.violations();

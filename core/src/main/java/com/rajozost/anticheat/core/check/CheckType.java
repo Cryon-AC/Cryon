@@ -639,6 +639,10 @@ public enum CheckType {
             "Held packets back so that its sword block stayed up on the server: through a hit, or between "
                     + "its own hits (AutoBlock).",
             Rule.of(2.5D, 0.002D, 0.0D).statistical()),
+    /** A sword block that starts the same number of ticks after every hit the player takes. */
+    BLOCKHIT_B("BlockHit", "B", "blocked exactly as many ticks after every hit it took (AutoBlock)",
+            "Its sword block starts exactly as many ticks after every hit it takes, as no hand can (AutoBlock).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Silent through every hurt-resistance span after its hits, then clicked exactly when the target could be hurt
      * again.
@@ -661,6 +665,10 @@ public enum CheckType {
             "Stood by a player without clicking, got hit and clicked within 1 tick, far more often than "
                     + "its own pauses end so (waits for the first hit).",
             Rule.of(2.5D, 1.0D, 0.0D).statistical()),
+    /** A swing without its attack at a player the client's mouse-over certainly held. */
+    HITSELECT_C("HitSelect", "C", "swung at a player in its crosshair without hitting",
+            "Clicks at a player in its crosshair swing the arm but send no hit, as if something chose which hits count.",
+            Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
      * A fishing rod reeled in within a tick of the client hearing the bite, again and again (AutoFish).
      *
@@ -857,6 +865,22 @@ public enum CheckType {
     /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
             "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Chest after chest with the same times: opened to first click, click to click, last click to close. */
+    CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
+            "Took the same time for every step in its chests, chest after chest.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** A click in a window that is not open on the client: never opened, or closed before the click. */
+    CHESTSTEALER_F("ChestStealer", "F", "clicked in a window that is not open",
+            "Clicked in a chest or menu that was already closed.",
+            Rule.of(2.5D, 0.05D, 0D).noMitigation()),
+    /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
+    REFILL_D("Refill", "D", "refilled with the same times every time",
+            "Took the same time for every step of its refills, refill after refill.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Potions taken by the mouse passing over them, faster or with fewer wasted clicks than a clicker (inventory fill). */
+    REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
+            "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
@@ -1110,6 +1134,15 @@ public enum CheckType {
                     + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own "
                     + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
+    /**
+     * The look meets one point of the opponent's body, to within 3 cm, however far it has to turn up or down for it.
+     *
+     * <p>AimQ: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_Q("Aim", "Q", "aim stayed on one exact point of the opponent, however far it had to turn up or down",
+            "The aim came to the same point of the opponent's body (the eyes, the middle) to within 3 cm, again and again, "
+                    + "however far it had to turn up or down for it. Catches auras and aimbots that aim at a fixed point.",
+            Rule.of(Rule.EVIDENCE)),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "
                     + "one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.",
@@ -1297,6 +1330,11 @@ public enum CheckType {
     AUTOTOTEM_B("AutoTotem", "B", "refilled a totem that only looked wrong to a program",
             "Puts a new totem in an off hand that already shows one, whenever that one is a look-alike which only a "
                     + "program can tell from a real totem (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** 1.21.2+: the spare totems are look-alikes in half of the fights' pops, at random; a module then finds none. */
+    AUTOTOTEM_C("AutoTotem", "C", "refilled after a pop only with totems that a program can tell from look-alikes",
+            "Has a new totem in hand soon after a pop while its spare totems are real, and late or not at all whenever they "
+                    + "are look-alikes which only a program can tell from them (bait).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /** Modern servers: a right click on a block whose point, hand or prediction number the game never sends. */
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",

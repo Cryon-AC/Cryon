@@ -1,5 +1,10 @@
 # BlockHit
 
+| Check | Fails | Targets |
+|---|---|---|
+| BlockHitA | the client held its packets so that its sword block stayed up | AutoBlock with Blink or FakeLag |
+| BlockHitB | the block starts exactly as many ticks after every hit taken | AutoBlock on the own hurt time |
+
 ## BlockHitA: held packets that keep a sword block up on the server
 
 **The cheat.** The server halves the damage on a player blocking with a sword, and decides it when the hit lands. A
@@ -116,6 +121,61 @@ frame takes far more than 120 ms longer at every hit.
 **Trace tip.** A trace of a client with an AutoBlock (`/ac trace <player>` while it fights with a sword), and one of a
 legit block-hitter on a line that loses packets, can validate both.
 
+## BlockHitB: blocks that start as many ticks after every hit taken (2026-12-31, #931)
+
+**The cheat.** The player can be hurt again 10 ticks after a hit. An AutoBlock reads the client's own hurt time and lifts the
+sword a set time before it runs out, so that the next hit is halved, and lets it down in time for its own next click. It
+holds no packets, and every packet order is a hand's.
+
+**What gives it away.** The block starts in the same tick after every hit. A hand blocks after its own clicks, answers a
+hit or aims at the next one, and is off by 25 ms (one standard deviation) at the very best: the same tick again in 0.68 of the
+cases, if the press is aimed at the middle of the tick. The rule takes 0.7 for a hand and 0.92 for a module.
+
+**Rule** (`BlockTimingChecks`). One sample per hit taken: the first block that starts after it, up to 12 ticks later. The
+ticks from the hit to the block are compared with those seen last. The same again (2 ticks or more) adds ln(0.92 / 0.7),
+any other ln(0.08 / 0.3), never below 0; at 0 the ticks are learned anew. `Evidence` reports at a million to one, and two
+reports confirm: about 60 blocks in a row, fewer than one miss in six.
+
+| Left out | Why |
+|---|---|
+| The client may have handled the knockback in either of two ticks | The count has to be certain |
+| Two ticks up to the block came within 20 ms (one frame, jitter); another tick than expected still counts against a module | The same (`TickGrid`) |
+| Nobody certainly within 2.8 blocks before and after the expected tick | A module waits for its range, and then its block comes later. Asked whatever became of the block, so it favours nobody |
+| A block less than 8 ticks after the one before | A button pressed all the time falls in with hits every 10 ticks: at 10 presses a second every fifth comes 500 ms after the last |
+| A block after one that a server packet ended | The client begins it again by itself while the key is held |
+
+O(1) per packet and at most two scans of the tracked players per hit taken, no allocation. Alerts and `violations.log` only.
+
+**Measured (simulated,** `HurtBlockSimulation`: five-minute fights, an opponent that hits every 10-13 ticks and is pushed
+off and runs in again; 10-190 ms, 12-200 fps, 200 fights a row).
+
+| Hand | Flagged | Most evidence (13.8 reports) |
+|---|---|---|
+| Aims 150-395 ms after each hit, 20 ms off | 0 of 800 | 7.0 |
+| ... 25 ms off | 0 of 800 | 5.2 |
+| ... 35 or 50 ms off | 0 of 1,600 | 2.2 |
+| ... 15 ms off, which no hand is after a third of a second | 13 of 800, all at 200 fps | 36.1 |
+| Blocks 25 ms off after its own hits, 6-40 clicks a second, both players hitting at every chance | 0 of 1,000 | 4.4 |
+| Presses the block 2-20 times a second, 5 or 10 % uneven | 0 of 2,800 | 3.8 |
+
+| AutoBlock, 40 fights a row | Flagged | First flag (median) |
+|---|---|---|
+| 3 ticks after the hit; 10, 50, 100 (jitter 15) and 200 ms | 160 of 160 | 60-67 s |
+| 5 ticks | 160 of 160 | 99-111 s |
+| 7 ticks | 159 of 160 | 193-229 s |
+| 5 ticks, does nothing about half of the hits | 40 of 40 | 195 s |
+| 5 ticks, 1-3 ticks late for one hit in ten | 32 of 40 | 206 s |
+| ... for one in five | 0 of 40 | - |
+
+The later the block, the more often the opponent stands out of reach by then in this simulation.
+
+**Real traces.** 0 failures on all recordings (10 blocks after a hit taken).
+
+**Known false positives (theoretical).** A block pressed by a machine: a clicker set to exactly 2 presses a second against
+an opponent that hits every 10 ticks (51 of 200 fights at 1 % unevenness).
+
+**Trace tip.** `/ac trace <player>` of a hand that block-hits against someone who hits back for some minutes.
+
 ## 1.9+ clients (from 2026-12-22)
 
 They block with what ViaVersion gives them (a shield up to 1.21.3, the sword from 1.21.4; `docs/checks/autoblock.md`)
@@ -128,3 +188,6 @@ everywhere; six ordinary blocks through a hit with 30 ms of jitter never fail. N
 
 Rule 2 judges clients from 1.21.2 on, which send something every tick: simulated as 1.21.11 it flags the same AutoBlocks
 as on 1.8.9, after as long.
+
+BlockHitB judges every release (`BlockTimingChecksTest`, 1.9-1.21.11 with and without the tick end, 60 ms): a module is
+flagged, a hand is not. A client that skips idle ticks is judged by its clock (`TickGrid`).

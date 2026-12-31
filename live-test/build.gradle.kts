@@ -14,7 +14,7 @@ val helper = sourceSets.create("helper")
 dependencies {
     "implementation"(project(":core"))
     "implementation"(testFixtures(project(":core"))) // HumanHand, and the modern client's view of other players
-    "testImplementation"(project(":replay")) // reads the traces the modern server records
+    "implementation"(project(":replay")) // reads the traces the server records
     "helperCompileOnly"("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
     "helperCompileOnly"(files(pluginJar)) // Cryon's API as another plugin gets it (docs/API.md)
 }
@@ -33,7 +33,7 @@ tasks.named<Test>("test") {
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.modernJava", "live.server", "live.client", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.lateSwords", "live.lasthit.client", "live.trigger.client", "live.trigger.seconds", "live.humans.seconds", "live.humans.seed", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.flight.seconds", "live.flight.seed", "live.wall.seconds", "live.wall.seed", "live.pvp.seconds", "live.fps", "live.serverArgs", "live.rough.ways", "live.velocity", "live.crash.plain", "live.crash.modern")
+    listOf("live.java", "live.modernJava", "live.modern", "live.server", "live.client", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.lateSwords", "live.lasthit.client", "live.trigger.client", "live.trigger.seconds", "live.humans.seconds", "live.humans.seed", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.flight.seconds", "live.flight.seed", "live.wall.seconds", "live.wall.seed", "live.pvp.seconds", "live.fps", "live.serverArgs", "live.rough.ways", "live.velocity", "live.crash.plain", "live.crash.modern")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
@@ -94,6 +94,7 @@ dependencies {
     "clientImplementation"(project(":core"))
     "clientImplementation"(testFixtures(project(":core"))) // the packets of AutoTotemB's look-alike totem
     "clientImplementation"(sourceSets["main"].output)
+    "clientImplementation"(project(":replay"))
     "clientImplementation"("org.ow2.asm:asm-commons:9.8")
     "clientImplementation"(platform("org.junit:junit-bom:5.10.3"))
     "clientImplementation"("org.junit.jupiter:junit-jupiter")

@@ -1076,6 +1076,16 @@ final class SimScenarios {
                     c.minDelayMs = 200;
                     c.maxDelayMs = 250;
                 }));
+        s.add(loot("sim-cheststealer-same-times", "cheat", "ChestStealerE", "ChestStealer that waits longer for a far slot and"
+                + " opens and closes after the same time", 759, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 60;
+                    c.maxDelayMs = 100;
+                    c.msASlot = 40;
+                    c.misses = 0.1;
+                    c.chestFirstMaxMs = 300;
+                }));
         s.add(automation("sim-disabler-sprint", "cheat", "WTapB", "Disabler, sprint mode: C0B START_SPRINTING every tick", 340,
                 Activity.IDLE, Module.DISABLER_SPRINT, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-sprint-toggle", "cheat", "BadPacketsF", "Disabler, sprint toggle: STOP and START_SPRINTING every tick", 341,
@@ -1117,6 +1127,58 @@ final class SimScenarios {
                     c.rollMs = 50;
                     c.numberKeys = true;
                     c.order = LootSimulation.Order.NEAREST;
+                }));
+        s.add(refill("sim-refill-same-times", "cheat", "RefillD", "Refill that waits 250 ms, takes a potion every 200 ms and closes,"
+                + " always the closest next", 756, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.NEAREST;
+                    c.minDelayMs = 200;
+                    c.maxDelayMs = 200;
+                    c.firstMinMs = 250;
+                    c.firstMaxMs = 250;
+                }));
+        s.add(refill("sim-refill-fill", "cheat", "RefillE", "Inventory fill: takes each potion the mouse passes at 60 slots a"
+                + " second", 757, c -> {
+                    c.style = LootSimulation.Style.DRAG;
+                    c.sweepSpeed = 60;
+                    c.potions = 1.0;
+                    c.order = LootSimulation.Order.SNAKE;
+                }));
+        s.add(refill("sim-inventory-cleaner", "cheat", "RefillC", "InventoryCleaner that throws a stack out every 50-100 ms, in any"
+                + " order", 761, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.5;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 50;
+                    c.maxDelayMs = 100;
+                }));
+        s.add(refill("sim-inventory-same-times", "cheat", "RefillD", "opens its inventory for a stack or two, each time as fast", 762,
+                c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.93;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.firstMaxMs = 300;
+                }));
+        s.add(refill("sim-legit-throws-sweep", "legit", "-", "12 presses of the drop key a second while the mouse sweeps over the"
+                + " rows", 763, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0;
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 12;
+                    c.sweepSpeed = 25;
+                }));
+        s.add(refill("sim-refill-clicker-unlimited", "cheat", "RefillE", "a clicker of 80 a second over the potions", 760, c -> {
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 80;
+                    c.sweepSpeed = 14;
+                    c.order = LootSimulation.Order.SNAKE;
+                }));
+        s.add(refill("sim-legit-refill-clicker", "legit", "-", "holds a clicker of 12 a second over the potions", 758, c -> {
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 12;
+                    c.sweepSpeed = 14;
+                    c.order = LootSimulation.Order.SNAKE;
                 }));
         s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
                 c -> {
@@ -1494,6 +1556,7 @@ final class SimScenarios {
                 }));
 
         s.addAll(SwapScenarios.all());
+        s.addAll(ChargedFightScenarios.all());
         s.addAll(CoverageScenarios.all());
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.

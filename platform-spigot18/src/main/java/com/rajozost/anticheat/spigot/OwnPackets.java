@@ -35,6 +35,7 @@ final class OwnPackets implements Unanswered.Answer {
     private static final int PROBE_CAPACITY = 128;
     /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
     private static final long PROBE_ID_BASE = -1_000_000_000L;
+    private static final int PROBE_ID_MASK = 0xFFFFF;
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
 
@@ -187,7 +188,7 @@ final class OwnPackets implements Unanswered.Answer {
             return null;
         }
         lastProbeNanos = now;
-        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & 0xFFFFF);
+        long id = PROBE_ID_BASE - (probeCounter.getAndIncrement() & PROBE_ID_MASK);
         synchronized (probes) {
             probes[probeNext] = id;
             probeNext = (probeNext + 1) % PROBE_CAPACITY;
@@ -207,8 +208,26 @@ final class OwnPackets implements Unanswered.Answer {
         return eventLoop;
     }
 
+    /** Any thread: how many answers we have asked the client for, transactions and probes. */
+    int asked() {
+        return transactionCounter.get() + probeCounter.get();
+    }
+
+    /** Whether {@code id} is one of our transactions'. Other plugins' pings are not ours to answer for. */
+    static boolean transactionId(int id) {
+        return id < 0 && id >= -32767;
+    }
+
+    /** Whether {@code id} is one that {@link #probePacket} gives out. */
+    static boolean probeId(long id) {
+        return id <= PROBE_ID_BASE && id >= PROBE_ID_BASE - PROBE_ID_MASK;
+    }
+
     /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */
     boolean takeProbe(long id) {
+        if (id >= 0) {
+            return false; // the server's own: ViaBackwards counts them from 0 for a 1.8 client
+        }
         synchronized (probes) {
             for (int i = 0; i < PROBE_CAPACITY; i++) {
                 if (probes[i] == id) {

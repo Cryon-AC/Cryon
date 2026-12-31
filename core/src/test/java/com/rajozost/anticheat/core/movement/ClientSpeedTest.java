@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.movement;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,6 +23,22 @@ class ClientSpeedTest {
         assertFalse(s.sprintEither(true));
         s.tick(1, false, false);
         assertFalse(s.sprintEither(false), "setSprinting(false) removed the modifier");
+    }
+
+    @Test
+    void aSnapshotAfterTheStopOfATickLeftOutBringsTheModifierBack() {
+        for (long said : new long[] {4, 5, 6}) {
+            ClientSpeed s = new ClientSpeed();
+            s.tick(0, false);
+            s.tick(0, true);
+            s.attributes(5, ClientSpeed.DEFAULT_BASE, new long[] {ClientSpeed.SPRINT.getMostSignificantBits()},
+                    new long[] {ClientSpeed.SPRINT.getLeastSignificantBits()}, new double[] {0.3F}, new int[] {2});
+            // It had answered transaction `said` when it stopped, and 8 at the end of the next tick it sent.
+            s.tick(8, said, false, false, false);
+            assertEquals(said <= 5, s.sprintEither(false), "" + said);
+            s.tick(9, said, false, false, false);
+            assertEquals(said <= 5, s.sprintEither(false), "" + said);
+        }
     }
 
     @Test

@@ -21,6 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=velocityprobe -Dlive.java=... # `/cryon probe <player> velocity`
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
@@ -31,6 +32,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=versions -Dlive.java17=...    # 1.7.10-1.21.4: mobs, digging, chests, teleports
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.modern=true -Dlive.modernJava=...      # the 1.8.9 bots on Paper 1.21.11
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=40  # its CPU
 ```
@@ -43,6 +45,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
 | `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21; 25 for 26.x) |
 | `live.server` | 1.21.11 | the modern server, 1.20.1 to 26.4.1 (`ModernServer`; commands of newer releases are said in the older ones' words, `before1205`): on another than 1.21.11 the bots, 1.21.11 clients, play through ViaVersion and ViaBackwards (`LiveModernBlocksTest`, `LiveModernPhaseTest`, `LiveModernWallTest`, `LiveModernMoveTest`) |
+| `live.modern` | false | a scenario of 1.8.9 bots on the server of `live.server`, through ViaVersion, ViaBackwards and ViaRewind: the main one, `shield`, `lasthit`, `trigger`, `automine`, `blinkin`, `watch`, `api`, `velocityprobe` and `recording` |
 | `live.client` | 1.21.11 | 1.21.3, 1.21.1, 1.20.6, 1.20.4, 1.19.4 or 1.19.2: the bots speak and move as that release's client (`Dialect`, `LiveModernMoveTest`) |
 | `live.velocity` | false | with one of those two: ViaVersion and ViaBackwards run on a Velocity in front of the server (Java 25, `VelocityProxy`) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |
@@ -388,7 +391,8 @@ Found by these bots (2026-12-22), all fixed with a regression test:
 
 `LiveHumansTest` has no list of known false flags: any confirmed flag on a legit bot fails the run. The report then
 holds what the bot's trace has around its first confirmed flags (`FlagWindow`): moves, transactions, own velocities,
-teleports and block changes.
+teleports and block changes. On modern servers `LiveModernMoveTest` and `LiveGameTest` do the same, from a legit
+player's first flag on, confirmed or not.
 
 ### Bad lines and slow computers (`-Dlive.scenario=rough`)
 
@@ -536,7 +540,7 @@ Report: `live-test/build/live/live-modern-report.md`.
 
 1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
 floor: seven with hands (crystals, crystals with a sword in between, anchors at two speeds, totems with keys, totems in the
-inventory, a sword against another player) and ten as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
+inventory, a sword against another player) and eleven as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
 
 | Client | Module | Must flag |
 |---|---|---|
@@ -549,6 +553,7 @@ inventory, a sword against another player) and ten as modules do. The hands may 
 | FastTotem | swap key in the tick that sees the pop | AutoTotemA |
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
+| PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
 | Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
 
 Both with a sword must have been shown KillAuraP's invisible players, and keep none.

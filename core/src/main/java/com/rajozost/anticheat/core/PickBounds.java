@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.combat.AttackGeometry;
 import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.combat.AttackResult;
+import com.rajozost.anticheat.core.combat.PickView;
 import com.rajozost.anticheat.core.self.GameModeTracker;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
@@ -101,20 +102,26 @@ final class PickBounds {
     /**
      * True if the mouse-over of the tick this flying packet ends ({@code yaw}/{@code pitch} its rotation) certainly held
      * player {@code entityId}: every legitimate look enters its box within 3.0 ({@link AttackGeometry#certainlyPicked}).
-     * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded or
-     * unspawned target). Call before the flying packet moves the attacker or the entities. {@code oneTick}: as
-     * {@link AttackQueue#resolve}; without it the eye of a client that skips idle ticks is not exact.
+     * False whenever that is not sure (no exact eye, a teleport, riding, spectator or another camera, a degraded target,
+     * one that is not spawned yet or may be removed already, or one the eye may stand in). Call before the flying packet moves the attacker or the
+     * entities. {@code oneTick}: as {@link AttackQueue#resolve}; without it the eye of a client that skips idle ticks is
+     * not exact.
      */
     boolean certainlyPicked(int entityId, float yaw, float pitch, boolean oneTick) {
         TrackedPlayer target = entities.get(entityId);
-        if (target == null || target.degraded() || !target.spawnedOnClient(owner.latency().ackedSequence())
+        if (target == null || target.degraded() || target.destroyWritten()
+                || !target.spawnedOnClient(owner.latency().ackedSequence())
                 || !eyeKnown() || !self.hasLook() || owner.anyRiding(entityId) || owner.camera().cameraAwayThisTick()) {
             return false;
         }
         attacker.startSpan(yaw, pitch, oneTick);
         attacker.pose();
-        boolean picked = geometry.eyeSlack().exact(self.positionExact()) && attacker.against(target) == 0.0D
-                && geometry.certainlyPicked(attacker.look(attacker.eye()), target, AttackResult.SURVIVAL_REACH);
+        boolean picked = geometry.eyeSlack().exact(self.positionExact()) && attacker.against(target) == 0.0D;
+        if (picked) {
+            PickView view = attacker.look(attacker.eye());
+            picked = geometry.minPointDistance(view, target) > 0.0D
+                    && geometry.certainlyPicked(view, target, AttackResult.SURVIVAL_REACH);
+        }
         attacker.endSpan();
         return picked;
     }

@@ -38,9 +38,11 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | KeepSprint | LBn FDP RV | corpus `keepsprint-*` | KeepSprintA/B | ✅ |
 | SuperKnockback, WTap, MoreKB (Packet, WTap, SprintTap) | LB LBn FDP RV | `sim-wtap-module-*`, `wtap-*` | WTapA-E | ✅ |
 | HitSelect | RV VS | `sim-hitselect-10`, `hitselect-10` | HitSelectA/B | ✅ |
+| HitSelect that keeps the swings of the hits it takes away | not in the lists read | `sim-hitselect-swing-only` | HitSelectC | ✅ |
 | AutoClicker (jitter, butterfly, drag, "human") | LB LBn RV VS AU MT | `sim-autoclicker-*`, `clicker-*` | AutoClickerA-J | ✅ |
 | BlockHit, AutoBlock (legit) | RV VS | `sim-legit-blockhit-*`, `wtap-blockhit` | AutoBlockA/B; a plain block after the hit is what a hand does | ✅ |
 | AutoBlock that holds packets (blink, lag) so the block stays up | not in the lists read | `sim-autoblock-*`, `autoblock-*` | BlockHitA, FakeLagD | ✅ red team #426 |
+| AutoBlock on the own hurt time (blocks right before the next hit can land) | not in the lists read | `sim-autoblock-hurt-time-*` | BlockHitB | ✅ |
 | AntiBot, Teams (target filters) | all | none: a target filter sends nothing | - | - |
 | AutoPot, AutoHeal, AutoGapple, AutoPotion | LB FDP RV VS AU WU MT | `sim-autopot`, `sim-autopot-spread` | AutoPotB, C, D, PacketOrderC, BadPacketsK | ✅ |
 | AutoSoup, AutoHead | LB FDP WU | `sim-autosoup` | PacketOrderC, D | ✅ |

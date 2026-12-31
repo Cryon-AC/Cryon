@@ -10,9 +10,12 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -25,6 +28,7 @@ import com.rajozost.anticheat.core.check.hitselect.HitSelectChecks;
 import com.rajozost.anticheat.core.check.interact.BlockClickChecks;
 import com.rajozost.anticheat.core.check.interact.ClickCoverChecks;
 import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
+import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
@@ -42,6 +46,7 @@ import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
@@ -77,7 +82,8 @@ public final class ModernCheckSet {
         ClientBlocks blocks();
 
         /** Whoever deals the items these judge adds them; nothing to judge without. */
-        default void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals, AnchorBaitChecks anchors) {
+        default void addBaits(TotemBaitChecks totems, SpareTotemChecks spares, CrystalBaitChecks crystals,
+                              AnchorBaitChecks anchors) {
         }
     }
 
@@ -190,6 +196,9 @@ public final class ModernCheckSet {
         if (gates.judges(VehicleChecks.class)) {
             host.add(new VehicleChecks(config, sink)); // the boats and mounts these clients move themselves
         }
+        if (gates.judges(HorseJumpChecks.class)) {
+            host.add(new HorseJumpChecks(config, sink)); // how long they held the key for a mount's jump
+        }
         if (digs != null) {
             // Every dig timed by the server's own items and blocks, and the attributes and effects the client had.
             host.add(digs);
@@ -221,7 +230,8 @@ public final class ModernCheckSet {
             host.add(new AutoTotemChecks(config, sink));
         }
         if (gates.judges(TotemBaitChecks.class)) {
-            host.addBaits(new TotemBaitChecks(config, sink), new CrystalBaitChecks(config, sink),
+            TotemBaitChecks offhand = new TotemBaitChecks(config, sink);
+            host.addBaits(offhand, new SpareTotemChecks(config, sink, offhand), new CrystalBaitChecks(config, sink),
                     new AnchorBaitChecks(config, sink));
         }
         if (gates.judges(AnchorAuraChecks.class)) {
@@ -258,7 +268,10 @@ public final class ModernCheckSet {
         // Walking behind a window is PredictionA's, which knows every surface, wing and current. Turning is not.
         host.add(new InventoryTurnChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
+        host.add(new RefillFillChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.
         host.add(new FastBowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));

@@ -9,7 +9,10 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
@@ -40,7 +43,9 @@ import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
+import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
+import com.rajozost.anticheat.core.check.refill.RefillPatternChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -193,9 +198,13 @@ public final class CheckSet {
         host.add(new AutoBlockChecks(config, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         host.add(new RefillChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
+        host.add(new RefillPatternChecks(config, sink));
+        host.add(new RefillFillChecks(config, sink));
         // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
         host.add(new FastBowChecks(config, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
@@ -205,6 +214,8 @@ public final class CheckSet {
         host.add(new WTapChecks(config, sink));
         // Blocking through hits during an own-packet hold, then release and attack in the burst; O(1) per packet.
         host.add(new BlockHitChecks(config, sink));
+        // Sword blocks counted from the hit the player took; O(1) per packet.
+        host.add(new BlockTimingChecks(config, sink));
         // Silence through the hurt-resistance span after landed hits, then a click right when it ends; O(branches)
         // per tick while a sample is open.
         host.add(new HitSelectChecks(config, sink));
@@ -289,6 +300,7 @@ public final class CheckSet {
         // a silence of every packet for a client that skips idle ticks; HitSelectA/B on exact ages.
         host.add(new WTapChecks(config, sink));
         host.add(new BlockHitChecks(config, sink));
+        host.add(new BlockTimingChecks(config, sink));
         host.add(new HitSelectChecks(config, sink));
         // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
         addKillAura(new KillAuraChecks(config, sink, host.camera(), swordBlocks));
@@ -327,15 +339,19 @@ public final class CheckSet {
     private void viaInventory(int protocol) {
         host.add(new InventoryChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         if (Protocols.announcesInventory(protocol)) {
             host.add(new RefillChecks(config, sink));
+            host.add(new RefillPatternChecks(config, sink));
         } else {
             // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
             // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.
             host.add(new ModernRefillChecks(config, sink));
         }
         host.add(new RefillPaceChecks(config, sink));
+        host.add(new RefillFillChecks(config, sink));
         host.add(new FastBowChecks(config, sink));
         // Reactions to a bite and the death screen's delay by time (idle and dead 1.9+ clients send no flying
         // packets), the riding jump by the keys ViaVersion repeats.

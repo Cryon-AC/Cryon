@@ -62,6 +62,10 @@ final class UseCheck {
         meals.end(player, fromServer, tick);
     }
 
+    void onServerSlot() {
+        use.slotSet();
+    }
+
     void onServerFlag(PlayerContext player, boolean using) {
         use.flag(player, using);
     }
