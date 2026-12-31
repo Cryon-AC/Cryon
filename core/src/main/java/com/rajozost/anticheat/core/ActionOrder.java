@@ -53,8 +53,8 @@ public final class ActionOrder {
      */
     void action(int kind) {
         actionsThisTick++;
-        if (kind == ORDER_ENTITY_ACTION && player.protocol() >= Protocols.V1_19_3 && player.selfPossiblyRiding()) {
-            return; // LocalPlayer.tick: a rider sends its look, its vehicle's place and only then its sprint
+        if (kind == ORDER_ENTITY_ACTION && sprintsLast()) {
+            return;
         }
         if (afterMovement < 0 && player.ends().moved()) {
             afterMovement = kind;
@@ -70,9 +70,19 @@ public final class ActionOrder {
         }
     }
 
-    /** A sneak or sprint {@code C0B}: sent from onUpdateWalkingPlayer, after every click of the tick (reference M3). */
-    void entityAction() {
-        entityActionThisTick = true;
+    /** LocalPlayer.tick since 1.19.3: a rider sends its look, its vehicle's place and only then its sprint. */
+    private boolean sprintsLast() {
+        return player.protocol() >= Protocols.V1_19_3 && player.selfPossiblyRiding();
+    }
+
+    /**
+     * A sneak or sprint {@code C0B}: sent from onUpdateWalkingPlayer, after every click of the tick (reference M3). A
+     * rider's sprint comes after the look that ended its tick here: the clicks after it are the next tick's.
+     */
+    void entityAction(boolean sprint) {
+        if (!sprint || !sprintsLast()) {
+            entityActionThisTick = true;
+        }
     }
 
     /** What the client had answered when it last said that it sprints, or no longer does. */

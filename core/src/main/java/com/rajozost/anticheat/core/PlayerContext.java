@@ -709,7 +709,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.action(ActionOrder.ORDER_ENTITY_ACTION);
         if (action == ACTION_START_SNEAKING || action == ACTION_STOP_SNEAKING
                 || action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING) {
-            order.entityAction();
+            order.entityAction(action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING);
             clicks.disarm();
         }
         if (action == ACTION_START_GLIDING && modernSelf != null) {
