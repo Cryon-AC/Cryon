@@ -35,6 +35,7 @@ class LiveGameTest {
             new String[] {"soul_sand", "", "ice"}[(int) (SEED % 3L)]);
     private static final Pattern TICKS = Pattern.compile("client tick (\\d+),");
     private static final Pattern HITS = Pattern.compile("hits judged (\\d+)");
+    private static final Pattern RIDDEN = Pattern.compile("judged against blocks: .*VehicleA (\\d+)");
     private static final Pattern JUDGED = Pattern.compile("judged against blocks: .*PredictionA (\\d+)");
     /** Of a client's ticks PredictionA judges at least so many: the rest are boats, and pushes by mobs and players. */
     private static final double LEAST_JUDGED = 0.4D;
@@ -203,8 +204,8 @@ class LiveGameTest {
         long ticks = number(TICKS, said);
         long judged = number(JUDGED, said);
         long hits = number(HITS, said);
-        report.append(String.format("- %s (%s): %d ticks, %d judged by PredictionA, %d hits%n", name,
-                SEATS.get(name) == null ? "local" : SEATS.get(name), ticks, judged, hits));
+        report.append(String.format("- %s (%s): %d ticks, %d judged by PredictionA, %d by VehicleA, %d hits%n", name,
+                SEATS.get(name) == null ? "local" : SEATS.get(name), ticks, judged, Math.max(0L, number(RIDDEN, said)), hits));
         if (ticks < MINUTES * 60 * 20 * 0.7D || judged < LEAST_JUDGED * ticks || hits < LEAST_HITS) {
             problems.add(name + " hardly played: " + ticks + " ticks, " + judged + " judged, " + hits + " hits");
         }

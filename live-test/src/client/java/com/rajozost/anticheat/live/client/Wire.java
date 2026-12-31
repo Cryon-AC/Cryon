@@ -64,8 +64,19 @@ final class Wire {
             if (!early.offer(protocol, player.pendingTeleports(), now, position, x, y, z, look, yaw, pitch, ground)) {
                 player.clientFlying(now, position, x, y, z, look, yaw, pitch, ground);
             }
+        } else if (name.startsWith("ServerboundMoveVehiclePacket")) {
+            vehicle(now, packet);
         } else if (name.startsWith("ServerboundPlayerCommandPacket")) {
-            action(now, Reach.get(packet, "action").toString());
+            String action = Reach.get(packet, "action").toString();
+            if (action.equals("START_RIDING_JUMP")) {
+                player.clientRidingJump(now, (Integer) Reach.get(packet, "data"));
+            } else {
+                action(now, action);
+            }
+        } else if (name.startsWith("ServerboundPlayerInputPacket") && protocol < Protocols.V1_21_2) {
+            // A rider's.
+            player.clientSteerVehicle(now, (Float) Reach.get(packet, "xxa"), (Float) Reach.get(packet, "zza"),
+                    (Boolean) Reach.get(packet, "isJumping"), (Boolean) Reach.get(packet, "isShiftKeyDown"));
         } else if (name.startsWith("ServerboundPlayerInputPacket")) {
             input(now, Reach.get(packet, "input"));
         } else {
@@ -100,6 +111,16 @@ final class Wire {
         }
     }
 
+    /** A record from 1.21.2 on, of one from 26.3 on. */
+    private void vehicle(long now, Object told) throws ReflectiveOperationException {
+        Object packet = Reach.field(told.getClass(), "movingTo") != null ? Reach.get(told, "movingTo") : told;
+        double[] at = Reach.field(packet.getClass(), "position") != null ? RealClient.numbers(Reach.get(packet, "position"))
+                : new double[] {(Double) Reach.get(packet, "x"), (Double) Reach.get(packet, "y"),
+                    (Double) Reach.get(packet, "z")};
+        player.clientVehicleMove(now, at[0], at[1], at[2], (Float) Reach.get(packet, "yRot"),
+                (Float) Reach.get(packet, "xRot"));
+    }
+
     private void action(long now, String action) {
         switch (action) {
             case "PRESS_SHIFT_KEY":
@@ -114,6 +135,8 @@ final class Wire {
                 break;
             case "STOP_SPRINTING":
                 player.clientEntityAction(now, ConnectionEvents.ACTION_STOP_SPRINTING);
+                break;
+            case "STOP_RIDING_JUMP":
                 break;
             case "START_FALL_FLYING":
                 player.clientEntityAction(now, ConnectionEvents.ACTION_START_GLIDING);
