@@ -21,6 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=humans -Dlive.java=...        # human-like legit bots, corpus
