@@ -70,8 +70,11 @@ public final class ActionOrder {
         }
     }
 
-    /** LocalPlayer.tick since 1.19.3: a rider sends its look, its vehicle's place and only then its sprint. */
-    private boolean sprintsLast() {
+    /**
+     * LocalPlayer.tick since 1.19.3: a rider sends its look, its vehicle's place and only then its sprint, so that one
+     * belongs to the tick before. Also while it is not known whether the client still rides.
+     */
+    public boolean sprintsLast() {
         return player.protocol() >= Protocols.V1_19_3 && player.selfPossiblyRiding();
     }
 
