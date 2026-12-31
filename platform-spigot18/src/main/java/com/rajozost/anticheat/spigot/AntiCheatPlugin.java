@@ -314,9 +314,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         OldClients oldClients = old == engine ? null
                 : new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick, statusProbe);
-        if (oldClients != null) {
-            takeBack.add(oldClients::stop);
-        }
+        takeBack.add(oldClients == null ? () -> { } : oldClients::stop);
         MineBaitService mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
         takeBack.add(mineBaits::stop);
