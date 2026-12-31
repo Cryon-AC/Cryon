@@ -14,6 +14,11 @@ confirmed. One single fast click can be a click pressed right before the window 
 furnace, hopper ...) is judged. Plugin menus from NPCs (`C02` interact), commands or items in the air have no block
 click and open at once, so a fast first click there is no proof (false flag on an NPC menu, the owner 2026-11-22).
 
+**Under the cursor (2026-12-31).** The cursor starts in the middle of every window that opens (`CursorStart`), in a chest of
+27 between its last row and the player's first. A clicker that is on, or a finger that already moves, takes the slot there
+at once. A first click under 45.5 pixels (2.5 slots) from it is not judged, one up to 63 weighs 0.6. Only for chests, whose
+layout is known; any slot of another container counts as far.
+
 **First click before the answer (2026-12-20, red team).** Until then a first click that arrived before the client
 answered the transaction after the `S2D` was skipped, and the window was then done: a stealer that clicks as soon as
 it handles the window and answers the transaction after its clicks (or whose answer simply came in a later frame) was

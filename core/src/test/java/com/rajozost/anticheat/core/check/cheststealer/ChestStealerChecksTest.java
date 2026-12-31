@@ -82,6 +82,35 @@ class ChestStealerChecksTest {
         return raised.stream().filter(v -> v.confirmed).count();
     }
 
+    /** Six chests of 27 whose first click comes in the next tick, on this slot. */
+    private long firstClicks(int slot) {
+        raised.clear();
+        for (int i = 0; i < 6; i++) {
+            ctx.clientBlockPlace(t, 2);
+            ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+            ctx.serverChestSlots(t, 27);
+            ctx.serverOpenWindow(t, window);
+            transaction();
+            tick();
+            answer();
+            shift(slot);
+            tick();
+            ctx.clientCloseWindow(t, window);
+            tick();
+        }
+        return raised.stream().filter(v -> v.check == CheckType.CHESTSTEALER_A && v.confirmed).count();
+    }
+
+    @Test
+    void aClickAtOnceUnderTheCursorIsAFinger() {
+        // The cursor starts between the chest's last row and the player's first one.
+        assertEquals(0L, firstClicks(22));
+        assertEquals(0L, firstClicks(31));
+        assertEquals(6L, checks.nearFirstClicks() / 2);
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertEquals(4L, firstClicks(0));
+    }
+
     @Test
     void aPluginsMenuIsNotJudged() {
         assertEquals(0L, stealer(true));

@@ -23,7 +23,7 @@ creative.
 
 ## RefillB: first click too soon after opening
 
-**Rule.** A click at most 1 client tick and at most 110 ms after `C16`, on a slot the mouse had no time to get to.
+**Rule** (`CursorStart` has the ways). A click at most 1 client tick and at most 110 ms after `C16`, on a slot the mouse had no time to get to.
 `MouseHelper.ungrabMouseCursor` puts the cursor in the middle of the window whenever a screen opens: on the upper edge
 of slot 13, the middle of the first row. A player who presses the inventory key and a number key right after each other,
 or has a clicker on, takes the potion there at once, every time. So by the way from the cursor's start to the slot:
