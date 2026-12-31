@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
+import com.rajozost.anticheat.core.check.autototem.TotemPopTrial;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.crystalaura.CrystalBaitChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -224,6 +225,7 @@ final class CheckRegistry {
                 session.register(anchors).setTable(session.register(new AnchorBait(session, cfg, watch)));
             }
         }, gates(session, false), cfg, sink).add(session.protocol());
+        session.register(new TotemPopTrial()).setTable(session.keep(new FakePops(session, watch)));
         session.keepModernCombat(session.check(CombatChecks.class));
     }
 

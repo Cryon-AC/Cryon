@@ -113,7 +113,7 @@ A player sees a totem either way. A module that asks for the item finds none and
 - **Staff can ask at once:** `/cryon probe <player> totem` deals 16 look-alikes, in a fight or not, and says how many were
   replaced and after how many ticks. The player needs a totem in the off hand and another in the hotbar, keeps the real one
   all along and sees nothing but an item that dips. A module with a fixed delay is certain after it; one that waits for a pop
-  shows in a fight only (AutoTotemC).
+  shows with [pops only that player sees](#pops-staff-can-show-a-player).
 - A click in a window restarts the wait, and nothing is written for 10 server ticks: a client moves a click's items itself,
   and one of ours could stay on the screen in a slot the server has empty. If one was on its way during the click, the server
   writes the whole inventory once more.
@@ -234,3 +234,25 @@ at the pop or at the empty off hand, with 0, 1-3, 3-6, 4-12 and 8-20 random tick
 
 A player with a single spare totem whose mod counts totems by the item, and who waits at nearly every pop at which it shows
 none. What a player can notice without a report: such a counter jumps, and the item's id shows with advanced tooltips (F3+H).
+
+# Pops staff can show a player
+
+`/cryon probe <player> totem pop` is no check, but a test staff asks for, on every modern server and for every client with an
+off hand (1.11+). `/cryon probe <player> totem` does the same for clients that cannot be given look-alikes (before 1.21.2).
+
+The player's client is told of 5 totem pops that did not happen: the animation, and an empty off hand. They come 3-7 seconds
+apart, at moments drawn by lot, and never right after the player used the off hand or with a totem in the main hand, which
+would pop first. The server's inventory is never touched, so a deadly hit still pops the real totem. When the player has put a
+new one there, or after 2 seconds, its client gets the server's inventory again. The player sees the pops, as in a fight.
+
+- **Certain:** 4 of 5 answers within 2 ticks and 140 ms of the client having the pop. A hand needs over 150 ms from the
+  picture, and it cannot foresee these pops.
+- Otherwise staff reads how many ticks each answer took. That proves nothing by itself: a module can wait as long as a hand.
+  AutoTotemA and C count these pops as well, since the client cannot tell them apart.
+
+| Simulator (5-150 ms one way, 0-10 ms jitter) | Certain |
+|---|---|
+| Hands from 150 ms +/- 20 to 220 ms +/- 40, by the keys and in the open inventory | 0 of 80,000 |
+| Module, 0-2 ticks after the pop or the empty off hand | 100 % |
+| Module, 0-3 random ticks | 62 % |
+| Module, 3 ticks and more | none; staff sees the ticks |

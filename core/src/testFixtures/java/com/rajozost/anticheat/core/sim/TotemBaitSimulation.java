@@ -303,6 +303,22 @@ public final class TotemBaitSimulation {
         }
     }
 
+    /** The client sees its totem pop, the server keeps it (the plugin's {@code FakePops}); false without a spare one. */
+    public boolean fakePop() {
+        if (!off || !more()) {
+            return false;
+        }
+        pops++;
+        sink.serverTotemPop(nanos());
+        sink.serverOffhandTotem(nanos(), 0);
+        down(() -> {
+            popped = true;
+            gets(0);
+        });
+        transaction();
+        return true;
+    }
+
     private void swap() {
         sink.clientOffhand(nanos(), ConnectionEvents.OFFHAND_SWAP, bar[slot] ? ConnectionEvents.ITEM_TOTEM : 0,
                 ConnectionEvents.USE_NONE, 0, 0, 0, 0);

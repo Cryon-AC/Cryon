@@ -23,7 +23,10 @@ public final class TotemFighter extends PvpPlayer {
          * A module that wakes at the pop and never looks at the off hand: it swaps 2-8 ticks later if it finds a totem in the
          * hotbar, by the item. If it finds none, its player does it by hand.
          */
-        MODULE_POPS
+        MODULE_POPS;
+
+        /** It fights with a sword in the first slot, and has totems in the others only. */
+        public final boolean sword = name().startsWith("MODULE_") && !name().equals("MODULE_INVENTORY");
     }
 
     /** Until the server has carried out a swap: a hit before that would kill. */
@@ -199,7 +202,7 @@ public final class TotemFighter extends PvpPlayer {
 
     /** A sword in the first slot. */
     private boolean armed() {
-        return way == Way.MODULE_LOOKS || way == Way.MODULE_POPS;
+        return way.sword;
     }
 
     /** Open, swap, close. */

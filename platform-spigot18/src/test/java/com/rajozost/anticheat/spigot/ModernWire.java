@@ -353,6 +353,8 @@ final class ModernWire {
         final int protocol;
         int mainHand;
         int offHand;
+        /** The main inventory's items; null: the same as in the hand. */
+        Integer bag;
         int use;
         /** A stack of one item with nothing of its own, by slot; null: nothing is plain. */
         int[] plain;
@@ -426,7 +428,7 @@ final class ModernWire {
 
         @Override
         public int heldItemId(Object bukkitPlayer, int heldSlot) {
-            return heldSlot == SLOT_OFFHAND ? offHand : mainHand;
+            return heldSlot == SLOT_OFFHAND ? offHand : heldSlot >= 9 && bag != null ? bag : mainHand;
         }
 
         @Override

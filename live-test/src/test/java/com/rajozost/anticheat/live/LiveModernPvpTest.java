@@ -94,7 +94,7 @@ class LiveModernPvpTest {
         totemNames.add(name);
         StringBuilder items = new StringBuilder("weapon.offhand with totem_of_undying");
         for (int i = 0; i < 9; i++) {
-            items.append(",hotbar.").append(i).append(i == 0 && (way == TotemFighter.Way.MODULE_LOOKS || way == TotemFighter.Way.MODULE_POPS)
+            items.append(",hotbar.").append(i).append(i == 0 && way.sword
                     ? " with diamond_sword" : " with totem_of_undying");
         }
         for (int i = 0; i < 27; i++) {
@@ -236,9 +236,18 @@ class LiveModernPvpTest {
             }
             Thread.sleep(POP_MS);
         }
+        Thread.sleep(1500L);
+        Map<String, String> says = new LinkedHashMap<>();
         if (ModernServer.chosen().hasItemModels()) {
-            probe(server, problems);
+            says.put("LegitTotem", "nothing replaces its totem");
+            says.put("SlowTotem", "AutoTotem. ");
+            probe(server, "totem", says, problems);
         }
+        server.command("item replace entity LegitInventory hotbar.0 with air"); // a totem in the main hand would pop first
+        says.clear();
+        says.put("LegitInventory", "no answer faster than a hand. It had a new totem after 5 of 5");
+        says.put("FastTotem", "AutoTotem. ");
+        probe(server, "totem pop", says, problems);
         fighters.values().forEach(f -> f.stop.run());
         Thread.sleep(1500L);
         triggers.forEach((name, f) -> {
@@ -257,15 +266,15 @@ class LiveModernPvpTest {
         Thread.sleep(1000L);
     }
 
-    /** {@code /cryon probe <player> totem} with nobody hurt: the module answers the look-alikes, the hand sees none. */
-    private static void probe(TestServer server, List<String> problems) throws Exception {
-        Map<String, String> says = new LinkedHashMap<>();
-        says.put("LegitTotem", "nothing replaces its totem");
-        says.put("SlowTotem", "AutoTotem. ");
-        Thread.sleep(1500L);
+    /**
+     * {@code /cryon probe <player> <what>} with nobody hurt: the module answers the look-alikes and the hand sees none; at
+     * a pop that only its client sees the hand is slower than the module.
+     */
+    private static void probe(TestServer server, String what, Map<String, String> says, List<String> problems)
+            throws Exception {
         int from = server.output(0).size();
         for (String name : says.keySet()) {
-            server.command("cryon probe " + name + " totem");
+            server.command("cryon probe " + name + " " + what);
         }
         for (int i = 0; i < PROBE_SECONDS && !says.isEmpty(); i++) {
             Thread.sleep(1000L);

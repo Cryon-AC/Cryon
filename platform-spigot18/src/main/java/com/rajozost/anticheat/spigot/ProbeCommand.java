@@ -44,7 +44,7 @@ final class ProbeCommand {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
             sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|automine|lasthit|totem|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), automine = a fake block behind the player while it digs, lasthit = a fake guard in front of the player for 14 s, totem = totems in the off hand that only a program can tell from real ones (invisible, 15-60 s), velocity = small hop"
+                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), automine = a fake block behind the player while it digs, lasthit = a fake guard in front of the player for 14 s, totem [pop] = totems in the off hand that only a program can tell from real ones (invisible, 15-60 s; pop, and clients before 1.21.2: totem pops only the player sees), velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;
         }
@@ -72,11 +72,7 @@ final class ProbeCommand {
                         + ": it sees a guard in front of it that is about to die (result in 15 s).");
             }
         } else if (kind.equals("totem")) {
-            problem = totems.force(target, session, sender);
-            if (problem == null) {
-                sender.sendMessage(ChatTheme.PREFIX + "Totem probe on " + target.getName() + " started: " + TotemProbe.DEALS
-                        + " look-alikes in the off hand (result in 15-60 s).");
-            }
+            problem = totems.force(target, session, sender, args.length >= 4 && args[3].equalsIgnoreCase("pop"));
         } else {
             problem = velocityProbe == null ? "only on a 1.8.8 server" : velocityProbe.force(target, sender);
             if (problem == null) {

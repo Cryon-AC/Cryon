@@ -38,7 +38,7 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 final class ModernOutboundBridge implements PacketListener {
 
     /** {@code EntityEvent.TALISMAN_ACTIVATE}. */
-    private static final int TOTEM_POP = 35;
+    static final int TOTEM_POP = 35;
 
     private final SessionRegistry sessions;
     private final FailureLog failures;

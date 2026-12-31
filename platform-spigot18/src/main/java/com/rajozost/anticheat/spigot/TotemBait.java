@@ -85,7 +85,7 @@ final class TotemBait implements TotemBaitChecks.Table, PlayerContext.WindowList
     /** The server writes the whole inventory, or the client is in a new world. */
     void allSent(long now) {
         filled = player != null && covered();
-        if (filled && told) {
+        if (filled && (told || allowed())) {
             shows(false, ConnectionEvents.TOTEM_SHOWN, now);
         } else {
             over(now);
