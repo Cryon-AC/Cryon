@@ -145,7 +145,7 @@ final class InputSearch {
         p.airSprinting = WordStarts.idles(p, client.lastSprinting);
         p.sneaking = sneak;
         p.flying = false;
-        p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
+        p.moveSpeed = client.idleSpeed(t, sprint);
         p.jumpBoost = t.jumpBoost;
         p.own = t.own;
         p.trig = trig;
@@ -388,7 +388,7 @@ final class InputSearch {
 
     /** {@link #trial} against the closest input so far: the same place, maybe not the same state. */
     private void ties(BlockStates w, ClientTick t, double score, boolean surer) {
-        ties.near(trial, score <= looseSlack);
+        ties.near(trial, score <= looseSlack || client.motionSlack >= Margins.MAX_SLACK); // any, if not known at all
         if (trial.uncertain && score <= bestScore + Margins.LANDED) {
             tieUncertain = true;
         } else if (score < bestScore - Margins.LANDED) {

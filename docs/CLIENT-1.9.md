@@ -526,7 +526,7 @@ Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17
 on modern servers (#307).
 The rules of the motion are in `SpecialMotion` (`core/movement`). On a modern server's blocks the engine plays all of
 them tick for tick as the clients themselves do
-([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1206-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
+([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1165-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
 and riptide equal
 Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`SpecialMotionOracleTest`,
 [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md)).

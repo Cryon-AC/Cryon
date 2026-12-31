@@ -221,7 +221,7 @@ maps each server state (its global id) to the state the client in question colli
 - **Clients of another release** (built, phase 6): the same table. A newer client has every block of the server, and an
   older one is shown one of its own for each: ViaBackwards' mapping data says which, ViaVersion's which of the server's
   blocks that one is (`ShownByVia` asks both, once per release at startup). A block is to every release what it is to the
-  server, but for five that a release changed (`ServerBlockReader.release`: pink petals' outline and the chorus flower's
+  server, but for some that a release changed (`ServerBlockReader.release`: the end portal's outline in 1.17, pink petals' outline and the chorus flower's
   sides in 1.20.2, the dragon head's outline in 26.3; honey's sides and the water in copper grates in 26.4), for which the table has both. `ClientView` puts the two together, and
   all that reads the server's packets or its world for a client goes through its view (`PacketBlocks.seenBy`). Checked
   with ViaVersion's own data in all 156 pairs of the releases from 1.20.6 to 26.4.1; `clientOracleTest` compares the
@@ -238,6 +238,13 @@ second later at the earliest. ViaBackwards on the proxy tells a 1.21.6+ server b
 1.21.2 sneaks: late, and nothing of a short tap (`SelfState.sneakLate`). Clicks are then tried from both eye heights, and
 PredictionA tries a tick with the key held and not, in it and in the one before (`StartSearch.turn`). Experimental;
 requires more testing.
+
+**Clients before 1.17** know no ping. ViaBackwards on the server answers ours in their place, at once, unless it is told to
+pass them on as the window transactions these clients answer (`handle-pings-as-inv-acknowledgements`, or the system
+property that `ModernEngine` sets before the first player joins, as Grim does): it then takes ids that fit into a short, which ours
+do. ViaBackwards on a proxy cannot be told from here, so nobody knows what such a client has: only the checks that need no
+answer judge it (`ModernGates.answers`). Their world has 256 blocks: what the server has below y 1 and from 256 on is
+unknown to them (`Protocols.seesHeight`).
 
 **Reading the world.** Bukkit's `getBlockData` allocates a wrapper per call. The modern reader binds
 `MethodHandle`s once at startup to the vanilla level (`ServerLevel.getChunkSource().getChunkNow`, the chunk sections,
@@ -401,3 +408,4 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): the anti-ESP without its names (`ModernShield`, `docs/checks/anti-esp.md`) | `ModernShieldTest`: the bytes of six server releases; `LiveModernShieldTest`: a second client learns nothing of a player who is hurt, healed and under effects |
 | | Built (2026-12-30): NoSlow and KillAuraE for shields, crossbows, tridents and a plugin's own items, by the server's flag byte (`USE_HELD`), and no use is sure while an item is on cooldown (`docs/CLIENT-1.9.md`, "On a modern server") | `ModernItemUseTest`: 0 failures behind a shield for six client and server pairs, NoSlow in 26 to 60 % of its ticks; `ItemCooldownsTest`; live, the runner who does not slow behind its shield is set back |
 | | Built (2026-12-30): clients from 1.17 on, by the same translation (`Protocols.followedOnModern`), those before 1.19 with blocks of their own (`ClientBlocks.keeps`) | Mojang's own 1.17.1 to 1.19.4, tick for tick: 0 differences (`docs/PHYSICS-ORACLE.md`); `ClientBlocksTest`: 300 seeds without a wrong block; 1.19.4, 1.19.2, 1.18.2 and 1.17.1 bots on Paper 1.20.4 to 26.4.1 (`LiveModernMoveTest` and the other modern live tests) |
+| | Built (2026-12-31): clients from 1.16.2 on, whose answers ViaBackwards is told to pass on (3.5, "Clients before 1.17") | Mojang's own 1.16.5, tick for tick: 0 differences; 18 bots on Paper 1.21.11 and 26.4.1 (`-Dlive.client=1.16.5`): 0 flags for the honest ones, every cheat of `LiveModernMoveTest` caught |

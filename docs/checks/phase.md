@@ -236,7 +236,7 @@ of every block it has (`BlockTable`), as the client sees them (`ClientBlocks`, `
   A move that fails from the last position is judged from those places too (`PredictionWorld.returns`).
 - A dig that breaks its block at once on the client is one the server may refuse: it may still have the player in the air or,
   from 2026-12-29, under water (`WorldReader.breaks`). Until the answer the block may then be gone.
-- Not judged: clients before 1.17, blocks whose shape depends on more than their state, and
+- Not judged: clients before 1.16.2, blocks whose shape depends on more than their state, and
   players that were online when the plugin was enabled.
 
 Measured: `ModernPhaseTest` lets a player with the 1.21.11 client's own collision code walk, jump, fall, crawl, dig and

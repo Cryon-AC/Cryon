@@ -76,6 +76,7 @@ public final class TestServer implements Closeable {
     private boolean oldDataFolder;
     public static final String OLD_MARKER = "moved-from-anticheat189.txt";
     /** JVM options of this server, before {@code -jar}. */
+    private String layers = "";
     private final List<String> jvmArgs = new ArrayList<>();
     private Process process;
     private BufferedWriter stdin;
@@ -129,6 +130,12 @@ public final class TestServer implements Closeable {
     }
 
     /** One more JVM option for the server. */
+    /** What its flat world is made of ({@code generator-settings}). */
+    TestServer layers(String json) {
+        layers = json;
+        return this;
+    }
+
     public TestServer jvmArg(String arg) {
         jvmArgs.add(arg);
         return this;
@@ -303,6 +310,7 @@ public final class TestServer implements Closeable {
                 "server-ip=" + address,
                 "server-port=" + port,
                 "level-type=FLAT",
+                "generator-settings=" + layers,
                 "generate-structures=false",
                 "spawn-protection=0",
                 "spawn-monsters=" + mobs,

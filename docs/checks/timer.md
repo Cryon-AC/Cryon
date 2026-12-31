@@ -584,15 +584,15 @@ A client handles packets and runs ticks on one thread, and what its answers prov
 (`Protocols.handlesPacketsAsTheyCome`). On 1.14+ the frame's ticks may also catch up what the frame before worked on its
 packets, at most ten ticks, and only if a chunk, a new world or a window was written since the last tick's answer
 (`PlayerContext.hadToLoad`): the real 1.21.11 client (`LiveGameTest`) needed 100 ms and more for the screen of its first
-chest. In the first ten seconds after its first answer any packet may be long work (`LatencyTracker.warmUpSequence`):
-the game's code runs for the first time. Measured inside the real 1.21.11 client on a computer with too much to do, from
-the clock its frame read to its last packet (19 joins, 2026-12-31): the first frame took 0.6 to 2.5 s, and 19 more in
-the next seven seconds 41 to 165 ms, eight of them over 100. TimerA first allowed none of it, then at most 100 ms, and
-failed once more in the daily run (`TimerBusyClientTest.theFirstSecondsOfAGameAreNotAFastTimer`). BlinkB and TickBase
-ask the same. For the whole game it cost detection (`MaceKillTest`, `IdlePacketTest`), and an hour of real clients never
-needed it later. The first frame that answers is due ten ticks when it begins and more for the time it works on the new
-world, so the game starts with both: a 1.21.11 client on a slow computer worked 137 ms there and failed once, a second
-after its join (`aLongFirstFrameIsNotAFastTimer`, 2026-12-31). Nothing changes on 1.8-1.13.
+chest. In the first ten seconds after its first answer anything can take long, since the game's code runs for the first time.
+Measured inside the real 1.21.11 client on a computer with too much to do, from the clock its frame read to its last
+packet (19 joins, 2026-12-31): the first frame took 0.6 to 2.5 s, and 19 more in the next seven seconds 41 to 165 ms.
+Ticks and pictures are as slow there, and the answers do not show which of them it was. Allowing the work on packets
+alone still failed the real client in the daily runs, so TimerA starts ten seconds after the first answer of a
+1.14+ client (`LatencyTracker.warmsUp`, `TimerBusyClientTest.aGameThatWarmsUpIsNotAFastTimer`, 2026-12-31). A timer that
+is on by then fails as fast as before. BlinkB and TickBase take any packet for long work in that time
+(`warmUpSequence`). For the whole game that cost detection (`MaceKillTest`, `IdlePacketTest`), and an hour of real
+clients never needed it later. Nothing changes on 1.8-1.13.
 On modern servers the core hears of chunks (`traceChunk`, by `BlockFeed`) from 2026-12-30.
 
 On **1.7** all that a tick does can take that time, so no answer counts for the frame it came in (`TurnedFrames`). The

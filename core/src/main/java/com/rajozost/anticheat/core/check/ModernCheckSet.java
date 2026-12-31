@@ -123,7 +123,7 @@ public final class ModernCheckSet {
     private void fights() {
         if (gates.judges(CombatChecks.class)) {
             // Reach, Hitbox and Misplace with the release's geometry, the server's own reach attribute and every player's
-            // pose and scale, on positions as exact as the server sends them. Clients before 1.17 are not judged yet, and neither
+            // pose and scale, on positions as exact as the server sends them. Clients before 1.16.2 are not judged yet, and neither
             // are hits on mobs.
             host.add(new CombatChecks(config, sink));
             // The verdict on each hit, which a 1.21.2+ client's wait for at the end of their tick (HitHold).

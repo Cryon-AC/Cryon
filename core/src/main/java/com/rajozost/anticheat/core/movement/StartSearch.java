@@ -303,13 +303,20 @@ final class StartSearch {
         if (!landed && (other & ~body & Body.SWIMS) != 0) {
             otherBody(w, t, other & ~Body.POSE | body & Body.POSE);
         }
+        if (!landed && (other & ~body & Body.SWIMS) != 0 && search.start.airSprinting
+                && (search.start.start == null || !search.start.start.inWater)) {
+            otherBody(w, t, other & ~(Body.POSE | Body.SWIMS) | body & Body.POSE); // its eyes were in the water, it left it
+        }
         search.start.body = body;
     }
 
     private void otherBody(BlockStates w, ClientTick t, int body) {
         search.start.body = body;
-        from.swimShown |= search.search(w, t, from.options);
-        landed |= from.swimShown;
+        // A position left out is near where either of them ends.
+        boolean shows = t.exact || search.bestScore > search.looseSlack;
+        boolean here = search.search(w, t, from.options);
+        from.swimShown |= here && shows;
+        landed |= here;
     }
 
     /** Every input from {@link InputSearch#start}, walking and flying if the client may have done either. */

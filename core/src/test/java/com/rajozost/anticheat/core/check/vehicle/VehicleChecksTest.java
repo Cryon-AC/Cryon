@@ -475,7 +475,7 @@ class VehicleChecksTest {
     @Test
     void fasterTicksAreTimerA() {
         mount();
-        ride(40);
+        ride(220); // the game has warmed up
         assertEquals(0, timer.violations(CheckType.TIMER_A));
         for (int i = 0; i < 200; i++) {
             ride(1);

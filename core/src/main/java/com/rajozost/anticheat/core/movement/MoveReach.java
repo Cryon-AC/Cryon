@@ -172,6 +172,15 @@ final class MoveReach {
     }
 
     /**
+     * 1.14-1.18.1: whether a tick from a motion not known, as after the pull of a rod, ended in a corner, which keeps
+     * the x motion ({@link Protocols#cornerKeepsX}): the client goes on with it once it is past the wall.
+     */
+    boolean cornerHides(ClientTick t, TickStart from) {
+        return from.motionSlack >= Margins.MAX_SLACK && Protocols.cornerKeepsX(t.protocol)
+                && (~start.walls.faces(t.x, t.y, t.z) & (WallProbe.FACE_X | WallProbe.FACE_Z)) == 0;
+    }
+
+    /**
      * 1.14-1.18.1: whether {@link InputSearch#start} stands against a wall, where a corner may keep the x motion of
      * the keys.
      */
