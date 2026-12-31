@@ -187,6 +187,7 @@ main sections:
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
 | `last-hit` | The last-hit trap (KillAuraL): who is tested, who is a guard. |
 | `velocity-probe` | Decoy probe for Velocity. |
+| `arrow-path-blocker` | Ends the line of mods that draw where an arrow will hit ([experimental](docs/checks/arrow-path.md)). |
 | `kernel-tcp` | Kernel TCP reading for BacktrackH, BlinkG/H and PingSpoofC/D. |
 | `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |
 | `punishment` | Auto-ban (off by default), simple or weighted mode, ban command, ban waves. |

@@ -471,13 +471,13 @@ public final class Session {
         return check;
     }
 
-    /** Reach/Hitbox of a 1.9+ client ({@link #modernCombat()}). */
     /** The copy of a guard this client is or was last shown (KillAuraL): late hits on it still arrive. */
     private volatile LastHitCopy lastHitCopy;
     private volatile LastHitDummy lastHitDummy;
 
     /** KillAuraP's trap on this client. */
     final TriggerBait triggerBait = new TriggerBait(this);
+    final ArrowPathBlocker arrowPath = new ArrowPathBlocker(this);
 
     LastHitCopy lastHitCopy() {
         return lastHitCopy;
