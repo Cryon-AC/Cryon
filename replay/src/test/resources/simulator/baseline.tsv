@@ -49,7 +49,7 @@ aimassist-vape-adaptive-closest.actrace	cheat	AimP=2
 killaura-vape-angle25-aimassist.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitboxA=4
 backtrack-drip-delay100-alfa-03.actrace	cheat	AimP=1 AutoClickerJ=8 BacktrackA=43
 backtrack-drip-delay100-newkb-alfa-04.actrace	cheat	BacktrackA=27
-backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=3 RefillB=2
+backtrack-india-delay100-range2.01-3.25.actrace	cheat	AimP=1 BacktrackC=3 RefillB=1
 blink-vape-outgoing-alfa.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
 blink-vape-bidirectional-alfa.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9
 lagrange-drip-delay100-alfa.actrace	cheat	AimP=1 AutoClickerD=42 AutoClickerI=38 KnockbackDelayE=35
@@ -424,6 +424,7 @@ sim-legit-refill-fast	legit	-
 sim-refill-slow	cheat	RefillC=17
 sim-refill-instant	cheat	ChestStealerB=108 RefillC=44
 sim-legit-refill-frames-hang	legit	-
+sim-legit-refill-keys	legit	-
 sim-legit-pots-flick	legit	-
 sim-autopot-held	cheat	AutoPotD=51
 sim-refill-fixed-action	cheat	BadPacketsS=94

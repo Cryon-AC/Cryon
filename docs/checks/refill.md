@@ -23,11 +23,24 @@ creative.
 
 ## RefillB: first click too soon after opening
 
-**Rule.** First click at most 1 client tick and at most 110 ms after `C16` (like ChestStealerA): the screen opens in the
-C16 tick, the mouse starts in the middle, and a human needs 150 ms+ to see and hit a slot.
+**Rule.** A click at most 1 client tick and at most 110 ms after `C16`, on a slot the mouse had no time to get to.
+`MouseHelper.ungrabMouseCursor` puts the cursor in the middle of the window whenever a screen opens: on the upper edge
+of slot 13, the middle of the first row. A player who presses the inventory key and a number key right after each other,
+or has a clicker on, takes the potion there at once, every time. So by the way from the cursor's start to the slot:
 
-**Buffer.** A failure adds 1, a slower first click subtracts 1. Threshold 2.5: the third fast opening in a row is
-confirmed. A click pressed right before the screen appeared lands once.
+| Way | Slots | Weight |
+|---|---|---|
+| under 45.5 pixels (2.5 slots) | 11-15, 20-24, 31 | none: a hand, unless a farther slot follows as fast |
+| up to 63 (3.5 slots) | 10, 16, 19, 25, 29, 30, 32, 33 | 0.6: five in a row are confirmed |
+| farther, armour, crafting, or any slot in the `C16`'s own tick | the rest | 1: three in a row |
+
+**Buffer.** Any other opening with a click subtracts 1. Threshold 2.5.
+
+**2026-12-31.** Until then every first click that soon failed, wherever it was, and a player quick on the keys or with a
+clicker was confirmed in the third refill (reported from a server). `RefillChecksTest.quickHandsPass` (240 players of 150
+refills, the first press 10-80 ms after the inventory key, number keys and shift-clicks): 0 failures of any refill or
+chest rule confirmed. `anAutoclickerOnWhileTheInventoryOpensPasses`: 8-20 clicks a second, the mouse in full flight as the
+screen opens, up to 60 slots a second: 0 of 700 confirmed.
 
 ## RefillC: far slots as fast as near ones (2026-12-28)
 
