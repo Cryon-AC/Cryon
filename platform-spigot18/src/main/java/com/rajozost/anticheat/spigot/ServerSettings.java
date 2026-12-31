@@ -89,19 +89,7 @@ public final class ServerSettings {
         // On before and off after everything else changes, so that nothing acts by half-read settings.
         boolean watch = readWatchOnly(values);
         watchOnly |= watch;
-        List<Long> steps = new ArrayList<>();
-        for (Object o : values.getList("punishment.escalation", new ArrayList<>())) {
-            try {
-                steps.add(Math.max(0L, Long.parseLong(String.valueOf(o).trim())));
-            } catch (NumberFormatException e) {
-                plugin.getLogger().warning("punishment.escalation: '" + o + "' is not a number of minutes; skipped.");
-            }
-        }
-        long[] nextEscalation = new long[steps.size()];
-        for (int i = 0; i < nextEscalation.length; i++) {
-            nextEscalation[i] = steps.get(i);
-        }
-        escalation = nextEscalation;
+        escalation = readEscalation(values);
         cancelHits = values.getBoolean("mitigation.cancel-hits", true);
         cancelHitsNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, values.getLong("mitigation.cancel-hits-ms",
                 DEFAULT_CANCEL_HITS_MS)));
@@ -160,6 +148,22 @@ public final class ServerSettings {
         }
         shield = nextShield;
         watchOnly = watch;
+    }
+
+    private long[] readEscalation(FileConfiguration values) {
+        List<Long> steps = new ArrayList<>();
+        for (Object o : values.getList("punishment.escalation", new ArrayList<>())) {
+            try {
+                steps.add(Math.max(0L, Long.parseLong(String.valueOf(o).trim())));
+            } catch (NumberFormatException e) {
+                plugin.getLogger().warning("punishment.escalation: '" + o + "' is not a number of minutes; skipped.");
+            }
+        }
+        long[] nextEscalation = new long[steps.size()];
+        for (int i = 0; i < nextEscalation.length; i++) {
+            nextEscalation[i] = steps.get(i);
+        }
+        return nextEscalation;
     }
 
     /** Anything but on or off (a typo) counts as on: the owner meant to change something, and on harms nobody. */
