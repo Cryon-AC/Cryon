@@ -78,6 +78,7 @@ final class DecoyHits {
 
     private void facts() {
         pick.reset();
+        attacker.against(null);
         pick.reachLimit = attacker.reach(-1L);
         geometry.eyeFacts(attacker.look(attacker.eye(hit)), pick);
     }

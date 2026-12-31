@@ -97,6 +97,7 @@ final class AttackQueue {
     /** A {@code C02} attack arrived: numbers and dates it. */
     void onArrival(long nanos) {
         attackSerial++;
+        attacker.arriving(nanos);
         held.onArrival(nanos, !owner.skipsTicks());
     }
 
@@ -225,6 +226,7 @@ final class AttackQueue {
         double reach = attacker.reach(-1L);
         attacker.startSpan(self.yaw(), self.pitch(), false);
         attacker.pose();
+        attacker.against(tracked(a.target));
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
         geometry.evaluate(look(a), target, geometry.border(), reach, r);
         r.reachLimit = reach;
@@ -247,6 +249,7 @@ final class AttackQueue {
         double reach = held.heldOften() ? freshReach : attacker.reach(-1L);
         geometry.setSpear(attacker.spearExtra(reach, a.freshSeq));
         TrackedPlayer target = tracked(a.target);
+        attacker.against(target);
         // A mob beyond the model's cap: only the box of its server positions is known (ReachB, like DEGRADED).
         MobHulls.Hull hull = target == null ? owner.mobHulls().get(a.target) : null;
         r.mob = hull != null || target != null && entities.get(a.target) == null;

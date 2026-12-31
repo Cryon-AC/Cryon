@@ -305,7 +305,7 @@ final class OutboundBridge implements PacketListener {
                 event.setCancelled(true);
                 return;
             }
-            if (setSlot(event, sink, now, session.context())) {
+            if (setSlot(event, sink, now, session)) {
                 // It ends an item use on the client: the answer right behind it tells whether a C08 was sent before it.
                 schedulePostTransaction(event, session);
             }
@@ -315,7 +315,7 @@ final class OutboundBridge implements PacketListener {
             if (sword != null) {
                 sword.rewritten(event);
             }
-            windowItems(event, sink, now);
+            windowItems(event, sink, now, session);
             if (!newer) {
                 schedulePostTransaction(event, session);
             }
@@ -595,14 +595,23 @@ final class OutboundBridge implements PacketListener {
      * same item ({@code AttackCharge}), and a use sent before the client has another one is not of it ({@code SureUse}).
      * True if it replaces the stack in hand of a client up to 1.8.9.
      */
-    private static boolean setSlot(PacketSendEvent event, ConnectionEvents sink, long now, PlayerContext player) {
+    private static boolean setSlot(PacketSendEvent event, ConnectionEvents sink, long now, Session session) {
+        PlayerContext player = session.context();
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         try {
             int windowId = ByteBufHelper.readByte(buf);
             int slot = ByteBufHelper.readShort(buf);
-            if (windowId == 0 && slot >= ItemKeys.HOTBAR_FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
-                hotbarStack(buf, new WireStack(), sink, now, slot);
+            if (windowId > 0) {
+                session.items.otherWindow();
+            } else if (windowId == 0 && slot >= OwnItems.FIRST_SLOT && slot <= ItemKeys.HOTBAR_LAST_SLOT) {
+                int at = ByteBufHelper.readerIndex(buf);
+                session.items.slot(slot, ByteBufHelper.readShort(buf) == OwnItems.ARROW,
+                        player.latency().sentSequence());
+                if (slot >= ItemKeys.HOTBAR_FIRST_SLOT) {
+                    ByteBufHelper.readerIndex(buf, at);
+                    hotbarStack(buf, new WireStack(), sink, now, slot);
+                }
             }
             sink.serverSetSlot(now, windowId, slot);
             return windowId == 0 && slot == ItemKeys.HOTBAR_FIRST_SLOT + player.hand().heldSlot()
@@ -615,7 +624,7 @@ final class OutboundBridge implements PacketListener {
     /**
      * 1.8 S30: unsigned byte window id, short count, then the stacks. What window 0's hotbar holds comes first.
      */
-    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now) {
+    private static void windowItems(PacketSendEvent event, ConnectionEvents sink, long now, Session session) {
         Object buf = event.getByteBuf();
         int start = ByteBufHelper.readerIndex(buf);
         int windowId;
@@ -625,10 +634,15 @@ final class OutboundBridge implements PacketListener {
                 int slots = Math.min(ByteBufHelper.readShort(buf), ItemKeys.HOTBAR_LAST_SLOT + 1);
                 WireStack stack = new WireStack();
                 boolean readable = true;
+                long arrows = 0L;
                 for (int slot = 0; slot < slots && readable; slot++) {
                     readable = slot < ItemKeys.HOTBAR_FIRST_SLOT ? stack.readable(buf)
                             : hotbarStack(buf, stack, sink, now, slot);
+                    arrows |= readable && slot >= OwnItems.FIRST_SLOT && stack.id == OwnItems.ARROW ? 1L << slot : 0L;
                 }
+                session.items.window(arrows, readable, session.context().latency().sentSequence());
+            } else {
+                session.items.otherWindow();
             }
         } finally {
             ByteBufHelper.readerIndex(buf, start);

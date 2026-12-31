@@ -98,6 +98,11 @@ public interface ServerEngine {
     /** What using the held item does ({@code ConnectionEvents.USE_*}); as {@link #heldItem}. */
     int itemUse(Object bukkitPlayer, int heldSlot);
 
+    /** A 1.8.8 server: a shot with the held bow takes the player's last arrow. As {@link #heldItem}. */
+    default boolean lastArrow(Object bukkitPlayer, int heldSlot) {
+        return false;
+    }
+
     /**
      * Writes {@link ConnectionEvents#digTarget} for a dig START or FINISH at {@code p} before the server handles it;
      * returns the block state the server's world holds there ({@code id << 4 | data}), -1 if not known. {@code client}:

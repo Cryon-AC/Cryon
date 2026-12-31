@@ -75,6 +75,8 @@ public final class AttackGeometry {
     private boolean nativeItems;
     /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
     private boolean idleTicks;
+    /** {@link #setPush}. */
+    private double push;
 
     /**
      * Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults.
@@ -129,6 +131,14 @@ public final class AttackGeometry {
      */
     public void setHiddenTick() {
         idleTicks = true;
+    }
+
+    /**
+     * For the next evaluations: the client may show itself or the target this much off, as a piston moves both after the
+     * tick has sent its position. 0: no piston.
+     */
+    public void setPush(double push) {
+        this.push = push;
     }
 
     /** The eye heights the client may have now. */
@@ -260,9 +270,12 @@ public final class AttackGeometry {
         return Math.max(0.0D, Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - REACH_SLACK - item.margin());
     }
 
-    /** The omission slack of the attacker's eye: 0 for an exact position, else the movement threshold. */
+    /**
+     * The omission slack of the attacker's eye: 0 for an exact position, else the movement threshold; and what a piston
+     * may have moved it by ({@link #setPush}).
+     */
     public double omissionSlack(boolean positionExact) {
-        return exact(positionExact) ? 0.0D : omittedRadius;
+        return (exact(positionExact) ? 0.0D : omittedRadius) + push;
     }
 
     /**

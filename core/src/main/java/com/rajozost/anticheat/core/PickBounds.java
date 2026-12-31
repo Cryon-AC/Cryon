@@ -58,6 +58,7 @@ final class PickBounds {
         double extra = attacker.spearExtra(limit, -1L);
         limit += extra > 0.0D ? extra + ItemPick.SPEAR_MARGIN : 0.0D;
         attacker.pose();
+        attacker.against(target);
         boolean rides = owner.anyRiding(entityId);
         if (hull != null) {
             return rides ? Double.NaN : attacker.hullDistance(hull) - limit;
@@ -83,6 +84,7 @@ final class PickBounds {
             return Double.NaN;
         }
         attacker.pose();
+        attacker.against(target);
         attacker.takeSpear();
         geometry.eyes().lowEyes(SwimPose.LYING); // in any pose, as HitPointQueue.judge
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
@@ -111,7 +113,7 @@ final class PickBounds {
         }
         attacker.startSpan(yaw, pitch, oneTick);
         attacker.pose();
-        boolean picked = geometry.exact(self.positionExact())
+        boolean picked = geometry.exact(self.positionExact()) && attacker.against(target) == 0.0D
                 && geometry.certainlyPicked(attacker.look(attacker.eye()), target, AttackResult.SURVIVAL_REACH);
         attacker.endSpan();
         return picked;
