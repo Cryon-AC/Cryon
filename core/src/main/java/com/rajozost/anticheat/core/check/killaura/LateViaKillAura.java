@@ -73,6 +73,13 @@ public final class LateViaKillAura implements AttackListener, PlayerContext.Tick
     }
 
     @Override
+    public void onServerSlot(PlayerContext player) {
+        if (ready()) {
+            checks.onServerSlot(player);
+        }
+    }
+
+    @Override
     public void onServerUseFlag(PlayerContext player, boolean using) {
         if (ready()) {
             checks.onServerUseFlag(player, using);

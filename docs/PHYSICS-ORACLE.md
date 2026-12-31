@@ -272,7 +272,10 @@ packet as the decompiled `NetHandlerPlayClient` does, in order, before its next 
 direction and new keys on the same tick at random, which by chance looks like a movement fix.
 
 `ITEMS` adds what the client does with its hand and what the server does to it (use, drop, switch, `S2F`, `S30`, `S09`,
-`S06`; 17 sets of events in all), `noSlowIsFlagged` plays the same client without the slowdown, and
+`S06`; 17 sets of events in all). Every shot wears the bow, so its `S2F` ends draws that go on under a held key, and
+AutoBlockA/B, KillAuraE and BadPacketsG judge these runs too (`docs/checks/autoblock.md`, 2026-12-31).
+`noSlowIsFlagged` plays the same client without the slowdown, `clicksDuringAUseAreFlagged` one that clicks on while it
+uses an item, and
 `ignoredSetbacksFail` one that answers a setback and goes on from its old place ("Round 3c").
 
 `BLIND` takes every block away from the engine for 1-8 ticks now and then, half the times with a setback meanwhile, so that
