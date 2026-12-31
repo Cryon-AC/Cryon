@@ -231,6 +231,10 @@ public final class LootSimulation {
         int last = -1;
         double step = cfg.style == Style.DRAG ? 1000 / cfg.fps : 1;
         for (int pass = 0; pass < 5 && next() >= 0; pass++) {
+            if (pass > 0 && cfg.order == Order.SNAKE) {
+                // From the last row's end back to the first slot, without a click.
+                now += 1000 * Math.hypot(8, cfg.chestSlots / 9 - 1) / (2 * cfg.sweepSpeed);
+            }
             for (int row = 0; row < cfg.chestSlots / 9; row++) {
                 boolean back = cfg.order == Order.SNAKE && row % 2 == 1;
                 double speed = cfg.sweepSpeed * (1 + 0.2 * r.nextGaussian());

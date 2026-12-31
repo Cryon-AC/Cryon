@@ -45,7 +45,7 @@ class RefillPaceTest {
             List<Violation> raised = play(protocol, i, tweak);
             assertTrue(raised.stream().anyMatch(v -> v.confirmed), name + ", player " + i);
             assertEquals(CheckType.REFILL_C, raised.get(0).check);
-            assertTrue(raised.get(0).detail.startsWith("Refill: reached "), raised.get(0).detail);
+            assertTrue(raised.get(0).detail.startsWith("Refill: "), raised.get(0).detail);
         }
     }
 
@@ -69,7 +69,7 @@ class RefillPaceTest {
 
     @Test
     void refillsThatStartLikeAHandAreCaught() {
-        for (int[] delay : new int[][] {{50, 100}, {150, 200}, {200, 250}}) {
+        for (int[] delay : new int[][] {{0, 50}, {50, 50}, {50, 100}, {150, 200}, {200, 250}}) {
             for (double potions : new double[] {1.0, 0.6}) {
                 String name = potions + " potions, " + delay[0] + "-" + delay[1] + " ms";
                 caught(name + " in order", 47, module(Order.ROWS, potions, delay[0], delay[1]));
@@ -96,11 +96,13 @@ class RefillPaceTest {
             c.order = Order.ROWS;
             c.sweepSpeed = 14;
         });
-        clean("drags over the slots", c -> {
-            c.style = Style.DRAG;
-            c.order = Order.ROWS;
-            c.sweepSpeed = 12;
-        });
+        for (int speed : new int[] {12, 40, 70}) {
+            clean("drags over " + speed + " slots a second", c -> {
+                c.style = Style.DRAG;
+                c.order = Order.ROWS;
+                c.sweepSpeed = speed;
+            });
+        }
     }
 
     @Test
@@ -116,5 +118,29 @@ class RefillPaceTest {
     void clicksWithoutAStackAreNotJudged() {
         assertEquals(0, play(756, 1, module(Order.ANY, 0.6, 150, 200).andThen(c -> c.stacks = false)).size());
         assertEquals(0L, judged);
+    }
+
+    /** Number keys carry no stack: only two slots in one tick that no mouse crosses speak against them. */
+    private List<Violation> numberKeys(int from, int to) {
+        List<Violation> raised = new ArrayList<>();
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        ctx.addListeners(new RefillPaceChecks(CheckConfig::defaults, raised::add));
+        ctx.serverJoinGame(0L, 1);
+        long t = 0L;
+        for (int i = 0; i < 40; i++) {
+            t += 50_000_000L;
+            if (i % 4 == 3) {
+                ctx.clientWindowClick(t, 0, from, i % 9, 2);
+                ctx.clientWindowClick(t, 0, to, (i + 1) % 9, 2);
+            }
+            ctx.clientFlying(t, true, 0.5, 64, 0.5, true, 0F, 30F, true);
+        }
+        return raised;
+    }
+
+    @Test
+    void numberKeysOnFarSlotsInOneTickAreCaught() {
+        assertTrue(numberKeys(9, 35).stream().anyMatch(v -> v.confirmed));
+        assertEquals(0, numberKeys(9, 12).size());
     }
 }

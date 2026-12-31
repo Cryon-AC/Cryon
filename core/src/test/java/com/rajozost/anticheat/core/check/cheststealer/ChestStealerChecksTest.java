@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.cheststealer;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -238,9 +239,11 @@ class ChestStealerChecksTest {
         }
         tick();
         open(4);
+        tick();
         for (int s = 0; s < 4; s++) {
             shift(s + 5);
         }
+        tick();
         tick();
         assertEquals(2, count(CheckType.CHESTSTEALER_B));
         assertTrue(raised.stream().filter(v -> v.check == CheckType.CHESTSTEALER_B).skip(1).findFirst().get().confirmed);
@@ -312,12 +315,14 @@ class ChestStealerChecksTest {
     @Test
     void doubleClickExcuseNeedsOneItem() {
         open(4);
+        tick();
         // A double click on an emptied slot, then a burst of different items: a release moves one item only.
         shift(3, 4);
         shift(3, -1);
         for (int s = 10; s < 16; s++) {
             shift(s, 264 + s);
         }
+        tick();
         tick();
         assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
@@ -417,6 +422,7 @@ class ChestStealerChecksTest {
     void excusedTickStillCountsOtherItems() {
         // A release of cobblestone, then four other items in that tick: those are not the release.
         open(4);
+        tick();
         shift(3, 4);
         shift(3, -1);
         shift(9, 4);
@@ -424,6 +430,7 @@ class ChestStealerChecksTest {
         for (int s = 20; s < 24; s++) {
             shift(s, 260 + s);
         }
+        tick();
         tick();
         assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
@@ -499,6 +506,7 @@ class ChestStealerChecksTest {
     void releaseIsTheMostCommonItemWhateverTheOrder() {
         // Two butterfly presses read before the release in a hitched frame: two other items, then five cobblestone.
         open(4);
+        pickUp(26, 4);
         shift(20, 264);
         shift(21, 265);
         for (int s = 0; s < 15; s += 3) {
@@ -506,6 +514,10 @@ class ChestStealerChecksTest {
         }
         tick();
         assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+        close();
+        open(4);
+        pickUp(26, 4);
+        tick();
         // A stealer that takes one item's slots and four more in a tick: the four fail, in any order.
         shift(22, 266);
         shift(1, 5);
@@ -515,6 +527,7 @@ class ChestStealerChecksTest {
         shift(7, 5);
         shift(25, 269);
         tick();
+        tick();
         assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
 
@@ -522,9 +535,11 @@ class ChestStealerChecksTest {
     void fourDifferentItemsInATickFail() {
         // No two clicks share an item, so no release: four slots fail as before.
         open(4);
+        tick();
         for (int s = 0; s < 4; s++) {
             shift(s + 1, 300 + s);
         }
+        tick();
         tick();
         assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
@@ -547,5 +562,74 @@ class ChestStealerChecksTest {
         assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
         assertEquals(1, count(CheckType.CHESTSTEALER_C), raised.toString());
         assertFalse(CheckConfig.defaults().get(CheckType.CHESTSTEALER_C).alerts);
+    }
+
+    /** A refill without delay: every potion in one tick, and no double-click before it. */
+    private void refill(int potions) {
+        window = 0;
+        ctx.clientStatus(t, ConnectionEvents.STATUS_OPEN_INVENTORY);
+        for (int i = 0; i < 6; i++) {
+            tick();
+        }
+        for (int s = 0; s < potions; s++) {
+            shift(9 + 2 * s, 373);
+        }
+        tick();
+        tick();
+        ctx.clientCloseWindow(t, 0);
+        tick();
+    }
+
+    @Test
+    void refillInOneTickIsNoDoubleClick() {
+        refill(4);
+        refill(8);
+        assertEquals(2, count(CheckType.CHESTSTEALER_B), raised.toString());
+        assertTrue(raised.get(1).confirmed);
+    }
+
+    @Test
+    void aStackOnTheCursorIsForgottenWhenTheWindowCloses() {
+        open(4);
+        pickUp(26, 4);
+        close();
+        refill(6);
+        assertEquals(1, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void pressesOfAFrameThatHungPass() {
+        for (int w = 0; w < 5; w++) {
+            open(4);
+            tick();
+            // 300 ms without a frame: five presses, one every 60 ms, are read at once.
+            t += 250 * MS;
+            for (int s = 0; s < 5; s++) {
+                shift(9 + s, 300 + s);
+            }
+            tick();
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
+    }
+
+    @Test
+    void aDragOverTheWindowIsSpreadOverTicks() {
+        // Mouse Tweaks: every slot the mouse passes, slow at the ends of the row.
+        for (int w = 0; w < 5; w++) {
+            open(4);
+            tick();
+            int slot = 9;
+            for (int n : new int[] {2, 5, 2}) {
+                for (int i = 0; i < n; i++, slot++) {
+                    shift(slot, 300 + slot);
+                }
+                tick();
+            }
+            tick();
+            close();
+        }
+        assertEquals(0, count(CheckType.CHESTSTEALER_B), raised.toString());
     }
 }

@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SlotPace;
+import com.rajozost.anticheat.core.check.StackRelease;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -25,8 +26,14 @@ public final class ChestStealerChecks extends CheckFamily
     static final int FAST_MS = 110;
     /** Fewest distinct shift-clicked slots in one tick that fail ChestStealerB (before the margin). */
     static final int BURST_SLOTS = 4;
-    /** 250 ms double-click time, generously in client ticks. */
-    static final int DOUBLE_CLICK_TICKS = 6;
+    /**
+     * As many where the ticks before and after took slots too : a mouse that flicks over the window with a
+     * mod that takes each slot it passes (Mouse Tweaks) is spread over ticks, a stealer without delay is not.
+     */
+    private static final int SWEEP_SLOTS = 8;
+    /** A frame that hung reads all its presses at once: one more slot for each of these ms, {@link #HUNG_SLOTS} at most. */
+    private static final long HUNG_NANOS = 50_000_000L;
+    private static final int HUNG_SLOTS = 10;
     /** A container block opens in the server tick that handles the click; a second covers a lagging server. */
     static final int OPEN_AFTER_CLICK_MS = 1000;
     /** ChestStealerA before the answer: the longest reaction the S2D's send time allows, in ms. One client tick. */
@@ -73,7 +80,15 @@ public final class ChestStealerChecks extends CheckFamily
     private long lastBlockClickNanos = Long.MIN_VALUE;
 
     // ChestStealerB
-    private long tick;
+    private final StackRelease release = new StackRelease();
+    /** Distinct slots shift-clicked in the tick before, and in the one before that. */
+    private int slotsBefore;
+    private int slotsEarlier;
+    /** The tick before took this many over the limit and waits for the tick after it, or 0; its slots and release. */
+    private int over;
+    private int overSlots;
+    private int overReleased;
+    private long lastTickNanos = Long.MAX_VALUE;
     /** This tick's distinct shift-clicked slots and the first stack each carried ({@link #NO_STACK} for none). */
     private final int[] slots = new int[TICK_CLICKS];
     private final int[] slotItems = new int[TICK_CLICKS];
@@ -82,10 +97,6 @@ public final class ChestStealerChecks extends CheckFamily
     private boolean slotsOverflowed;
     /** A shift-click this tick came without its item record (a trace from before 2026-11-23). */
     private boolean unknownItems;
-    // Old traces only: two shift-clicks on one slot within DOUBLE_CLICK_TICKS excuse the next burst.
-    private int lastShiftSlot = OUTSIDE;
-    private long lastShiftTick = Long.MIN_VALUE;
-    private boolean doubleClickArmed;
 
     // ChestStealerC: counted clicks per client tick over the last RATE_TICKS ticks.
     private final int[] rateRing = new int[RATE_TICKS];
@@ -154,6 +165,7 @@ public final class ChestStealerChecks extends CheckFamily
 
     @Override
     public void onOpenInventory(PlayerContext player, long nanos) {
+        release.close();
         endRateWindow();
     }
 
@@ -161,6 +173,9 @@ public final class ChestStealerChecks extends CheckFamily
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         endRateWindow();
         pace.close();
+        if (!fromServer) {
+            release.close();
+        }
         closedSeq = fromServer && window > 0 ? player.latency().sentSequence() : -1;
         window = -1;
         if (closedSeq >= 0) {
@@ -193,6 +208,7 @@ public final class ChestStealerChecks extends CheckFamily
             openSeq = -1;
             ticksSinceOpen = -1;
         }
+        release.click(slot, mode);
         boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
         int item = player.window().clickedItem();
         judgePace(player, pace.click(player, windowId, slot, mode, item, nanos));
@@ -202,12 +218,7 @@ public final class ChestStealerChecks extends CheckFamily
         }
         if (item == PlayerContext.NO_ITEM) {
             unknownItems = true;
-            if (button == 0 && slot == lastShiftSlot && tick - lastShiftTick <= DOUBLE_CLICK_TICKS) {
-                doubleClickArmed = true;
-            }
         }
-        lastShiftSlot = slot;
-        lastShiftTick = tick;
         for (int i = 0; i < slotCount; i++) {
             if (slots[i] == slot) {
                 if (!hasStack(slotItems[i]) && hasStack(item)) {
@@ -381,23 +392,16 @@ public final class ChestStealerChecks extends CheckFamily
     public void onClientTick(PlayerContext player, long nanos) {
         pace.tick(player, nanos);
         int count = slotCount;
+        int clicked = count;
         int releaseClicks = 0;
         int released = 0;
-        if (count >= 2 && !slotsOverflowed) {
-            int release = NO_ITEM_RELEASE;
-            if (unknownItems) {
-                if (doubleClickArmed) {
-                    // Old trace: the clicks cannot be told apart, the armed burst is excused whole.
-                    doubleClickArmed = false;
-                    release = PlayerContext.NO_ITEM;
-                }
-            } else {
-                release = releaseItem(count);
-            }
-            if (release != NO_ITEM_RELEASE) {
+        if (count >= 2 && !slotsOverflowed && release.possible()) {
+            // Old traces: the clicks cannot be told apart, the burst is excused whole.
+            int item = unknownItems ? PlayerContext.NO_ITEM : releaseItem(count);
+            if (item != NO_ITEM_RELEASE) {
                 int others = 0;
                 for (int i = 0; i < count; i++) {
-                    if (hasStack(slotItems[i]) && slotItems[i] != release) {
+                    if (hasStack(slotItems[i]) && slotItems[i] != item) {
                         others++;
                     }
                 }
@@ -406,42 +410,62 @@ public final class ChestStealerChecks extends CheckFamily
                 int kept = Math.min(rateThisTick, rateItems.length);
                 for (int i = 0; i < kept; i++) {
                     int it = rateItems[i];
-                    if (it != OTHER_CLICK && (!hasStack(it) || it == release)) {
+                    if (it != OTHER_CLICK && (!hasStack(it) || it == item)) {
                         releaseClicks++;
                     }
                 }
             }
         }
+        release.endTick();
+        int hung = (int) Math.min(HUNG_SLOTS, Math.max(0L, nanos - lastTickNanos - HUNG_NANOS) / HUNG_NANOS);
+        lastTickNanos = nanos;
         slotCount = 0;
         slotsOverflowed = false;
         unknownItems = false;
         if (ticksSinceOpen >= 0 && ++ticksSinceOpen > 200) {
             ticksSinceOpen = -1;
         }
-        tick++;
         if (player.camera().cameraAwayThisTick()) {
             rateThisTick = 0;
             releaseClicks = 0;
         }
         boolean oneTick = spans.next(player);
         judgeRate(player, releaseClicks, player.skipsTicks() ? player.spans().skippedBeforeTick() : 0);
-        if (count == 0 || player.camera().cameraAwayThisTick() || !oneTick) {
-            return;
-        }
+        judgeBurst(player, count, released, clicked, hung, !player.camera().cameraAwayThisTick() && oneTick);
+    }
+
+    /**
+     * ChestStealerB: {@code count} slots of the tick beside a release of {@code released}, {@code clicked} with it;
+     * {@code hung}: slots a frame that hung may have added.
+     */
+    private void judgeBurst(PlayerContext player, int count, int released, int clicked, int hung, boolean known) {
         CheckSettings s = settings(CheckType.CHESTSTEALER_B);
-        if (!s.enabled || count < 2) {
+        if (over > 0 && slotsEarlier + clicked == 0 && s.enabled) {
+            failBurst(player, s, over, overSlots, overReleased);
+        }
+        over = 0;
+        slotsEarlier = slotsBefore;
+        slotsBefore = clicked;
+        if (!known || !s.enabled || count < 2) {
             return;
         }
-        int limit = BURST_SLOTS + (int) s.margin;
-        if (count >= limit) {
-            burst.fail(player, s, sink, count - limit + 1, released == 0
-                    ? String.format("shift-clicked %d%s different slots in one tick", count,
-                            count == slots.length ? "+" : "")
-                    : String.format("shift-clicked %d different slots in one tick besides a release of %d", count,
-                            released));
-        } else {
+        int limit = BURST_SLOTS + (int) s.margin + hung;
+        int sweep = limit + SWEEP_SLOTS - BURST_SLOTS;
+        if (count >= sweep) {
+            failBurst(player, s, count - limit + 1, count, released);
+        } else if (count < limit) {
             burst.pass(s);
+        } else {
+            over = count - limit + 1;
+            overSlots = count;
+            overReleased = released;
         }
+    }
+
+    private void failBurst(PlayerContext player, CheckSettings s, int magnitude, int count, int released) {
+        burst.fail(player, s, sink, magnitude, released == 0
+                ? String.format("shift-clicked %d%s different slots in one tick", count, count == TICK_CLICKS ? "+" : "")
+                : String.format("shift-clicked %d different slots in one tick besides a release of %d", count, released));
     }
 
     // ---- results ---------------------------------------------------------------------------------------------------
