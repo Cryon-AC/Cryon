@@ -40,8 +40,16 @@ first still fails (`ChestStealerChecksTest.aChestOpenedTwiceCountsFromTheFirstWi
 click in the new screen at once (mode 0, button 1). Such a first click is not judged and ends the window's judgement;
 stealers take items with left or shift clicks. `ChestStealerChecksTest.rightClickSpamIntoTheOpenedWindowIsNotJudged`.
 
-**Known remainder:** a plugin menu opened by right-clicking a block (e.g. a sign) is still judged on left and shift
-first clicks.
+## Plugin menus are not judged (2026-12-31)
+
+An item in an NPC's menu, a shop, a crate or a kit selector is a button. The `S2D` of such a window looks like a chest's, so
+the server says whose it is: `WindowKinds` reads the inventory of every `InventoryOpenEvent` (`CraftInventoryCustom` is what
+`Bukkit.createInventory` makes) and tells the core right before the `S2D` (`serverWindowKind`, trace record 131). A to D
+judge no click in one. A window without that event came from a plugin's own packet and is a menu as well, once the server
+has named one window. The player's own inventory is still judged. Traces from before judge every window, as before.
+
+Loot chests that are a plugin's own windows are not judged either; `chest-stealer-in-menus: true` in `config.yml` turns
+that around. Tests: `ChestStealerChecksTest.aPluginsMenuIsNotJudged`, `WindowKindsTest`.
 
 ## ChestStealerB: shift-click burst
 

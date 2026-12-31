@@ -229,9 +229,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
 
         getServer().getPluginManager().registerEvents(new ItemUseFix(checks, sessions), this);
-        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(fishBaits, this);
+        listenOnEveryServer(fishBaits);
         getServer().getPluginManager().registerEvents(versionGate, this);
 
         staff.start(mainTick);
@@ -269,6 +268,12 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private void startApi() {
         mainTick.add(Perf.Part.OTHER, checks.apiEvents()::drain);
         ApiService.register(this, sessions);
+    }
+
+    private void listenOnEveryServer(FishBaitService fishBaits) {
+        getServer().getPluginManager().registerEvents(fishBaits, this);
+        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
+        getServer().getPluginManager().registerEvents(new WindowKinds(checks, sessions), this);
     }
 
     /**
@@ -309,9 +314,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
-        getServer().getPluginManager().registerEvents(new FishHooks(sessions), this);
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
-        getServer().getPluginManager().registerEvents(fishBaits, this);
+        listenOnEveryServer(fishBaits);
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         staff.start(mainTick);

@@ -66,6 +66,7 @@ public final class ServerSettings {
     private volatile boolean blinkSetback = true;
     private volatile boolean swordBlockFix = true;
     private volatile boolean itemUseFix = true;
+    private volatile boolean chestStealerInMenus;
     private volatile boolean swordWearWaits = true;
     private volatile String banCommand = DEFAULT_BAN_COMMAND;
     private volatile long banMinutes = DEFAULT_BAN_MINUTES;
@@ -140,6 +141,7 @@ public final class ServerSettings {
         cancelLaggedHits = values.getBoolean("mitigation.cancel-lagged-hits", true);
         swordBlockFix = values.getBoolean("mitigation.sword-block-fix", true);
         itemUseFix = values.getBoolean("mitigation.item-use-fix", true);
+        chestStealerInMenus = values.getBoolean("chest-stealer-in-menus", false);
         swordWearWaits = values.getBoolean("mitigation.sword-wear-waits", true);
         String command = values.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
@@ -211,6 +213,11 @@ public final class ServerSettings {
     /** End a meal, drink or bow draw the server goes on with when the player attacks in it. */
     public boolean itemUseFix() {
         return itemUseFix && !watchOnly;
+    }
+
+    /** ChestStealer judges the windows plugins make too ({@link WindowKinds}). */
+    public boolean chestStealerInMenus() {
+        return chestStealerInMenus;
     }
 
     /** Send the wear of a sword after its block instead of in it ({@link WornSword}). */

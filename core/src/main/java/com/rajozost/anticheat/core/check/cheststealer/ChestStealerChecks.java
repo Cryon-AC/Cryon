@@ -54,6 +54,9 @@ public final class ChestStealerChecks extends CheckFamily
     private final SlotPace pace = new SlotPace();
     private final TickSpans spans = new TickSpans();
 
+    /** The plugin's menu that is open, or -1: its items are buttons, and nothing in it is judged. */
+    private int menu = -1;
+
     // ChestStealerA
     private int window = -1;
     /** Transaction written before the S2D the client has not answered past yet, or -1. */
@@ -114,9 +117,10 @@ public final class ChestStealerChecks extends CheckFamily
                 && nanos - lastBlockClickNanos <= OPEN_AFTER_CLICK_MS * MS;
         lastBlockClickNanos = Long.MIN_VALUE;
         endRateWindow();
-        pace.open(windowId, 0, player.window().chestSlots());
-        if (!fromBlock) {
-            // NPC, command or item menu: not a container block, not judged.
+        menu = player.window().menu() ? windowId : -1;
+        pace.open(windowId, 0, menu >= 0 ? 0 : player.window().chestSlots());
+        if (!fromBlock || menu >= 0) {
+            // NPC, command or item menu, or one behind a sign or crate: not a container block, not judged.
             window = -1;
             openSeq = -1;
             ticksSinceOpen = -1;
@@ -159,6 +163,7 @@ public final class ChestStealerChecks extends CheckFamily
         if (!fromServer) {
             release.close();
         }
+        menu = -1;
         closedSeq = fromServer && window > 0 ? player.latency().sentSequence() : -1;
         window = -1;
         if (closedSeq >= 0) {
@@ -192,6 +197,9 @@ public final class ChestStealerChecks extends CheckFamily
             ticksSinceOpen = -1;
         }
         release.click(slot, mode);
+        if (windowId == menu) {
+            return;
+        }
         boolean shift = mode == MODE_SHIFT && slot != OUTSIDE && slot >= 0;
         int item = player.window().clickedItem();
         judgePace(player, pace.click(player, windowId, slot, mode, item, nanos));

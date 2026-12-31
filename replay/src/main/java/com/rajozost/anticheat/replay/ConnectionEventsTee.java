@@ -644,6 +644,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverWindowKind(long nanos, boolean menu) {
+        first.serverWindowKind(nanos, menu);
+        second.serverWindowKind(nanos, menu);
+    }
+
+    @Override
     public void serverChestSlots(long nanos, int slots) {
         first.serverChestSlots(nanos, slots);
         second.serverChestSlots(nanos, slots);

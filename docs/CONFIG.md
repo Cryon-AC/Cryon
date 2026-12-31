@@ -251,6 +251,14 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | --- | --- | --- | --- |
 | `client-blocks` | `true` | PredictionA, Phase, Wall and Interact read the blocks each 1.8 client has (experimental); boolean. Restart required. | `AntiCheatPlugin` |
 
+## `chest-stealer-in-menus`
+
+[ChestStealer](checks/cheststealer.md).
+
+| Key | Shipped default | Meaning and range | Runtime reader |
+| --- | --- | --- | --- |
+| `chest-stealer-in-menus` | `false` | ChestStealer also judges windows plugins make (NPC menus, shops, crates); boolean. | `ServerSettings` |
+
 ## `local-network-test`
 
 [Network](NETWORK.md).

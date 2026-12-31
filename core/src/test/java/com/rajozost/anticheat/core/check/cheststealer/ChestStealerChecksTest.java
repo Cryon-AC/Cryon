@@ -60,6 +60,43 @@ class ChestStealerChecksTest {
         openWindow(ticks);
     }
 
+    /** Everything a stealer does, three times, in a window of this kind (null: the server did not say). */
+    private long stealer(Boolean menu) {
+        raised.clear();
+        for (int i = 0; i < 3; i++) {
+            if (menu != null) {
+                ctx.serverWindowKind(t, menu);
+            }
+            ctx.serverChestSlots(t, 54);
+            open(0);
+            for (int slot = 0; slot < 54; slot++) {
+                shift(slot * 31 % 54);
+                if (slot % 6 == 5) {
+                    tick();
+                }
+            }
+            tick();
+            ctx.clientCloseWindow(t, window);
+            tick();
+        }
+        return raised.stream().filter(v -> v.confirmed).count();
+    }
+
+    @Test
+    void aPluginsMenuIsNotJudged() {
+        assertEquals(0L, stealer(true));
+        assertTrue(raised.isEmpty(), raised.toString());
+        assertTrue(stealer(false) > 0L);
+        // The server names every window it opens itself: this one came from a plugin's own packet.
+        assertEquals(0L, stealer(null));
+        assertTrue(stealer(false) > 0L);
+    }
+
+    @Test
+    void withoutWindowKindsEveryWindowIsJudged() {
+        assertTrue(stealer(null) > 0L);
+    }
+
     /** A window the server opens; {@link #open} clicks a block first. */
     private void openWindow(int ticks) {
         ctx.serverOpenWindow(t, window);
