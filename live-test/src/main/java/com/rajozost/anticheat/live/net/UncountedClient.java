@@ -3,16 +3,16 @@ package com.rajozost.anticheat.live.net;
 import java.io.IOException;
 
 /** 1.18.2's and 1.17.1's: its digs and clicks have no numbers, and mobs come with a packet of their own. */
-final class UncountedClient extends EarlierClient {
+class UncountedClient extends EarlierClient {
 
     static final int PROTOCOL = 758;
     static final int PROTOCOL_1_18 = 757;
     static final int PROTOCOL_1_17_1 = 756;
 
     private static final boolean OLDEST = Connection.BOTS == PROTOCOL_1_17_1;
-    private static final int ADD_MOB = 0x02;
-    private static final int ADD_PLAYER = 0x04;
-    private static final int DIG = 0x1A;
+    static final int ADD_MOB = 0x02;
+    static final int ADD_PLAYER = 0x04;
+    private static final int DIG = 0x28;
     private static final int CLICK_BLOCK = 0x2E;
     private static final int CLICK = 0x2F;
 
@@ -25,7 +25,7 @@ final class UncountedClient extends EarlierClient {
             {OLDEST ? 0x61 : 0x62, 0x23}, {OLDEST ? 0x63 : 0x64, UPDATE_ATTRIBUTES}, {OLDEST ? 0x64 : 0x65, EFFECT}};
     /** What the bots send: the id here and there. */
     private static final int[][] WRITES = {{TELEPORT_CONFIRM, 0x00}, {0x19, 0x0D}, {0x1B, 0x0F}, {MOVE, 0x11},
-            {MOVE_LOOK, 0x12}, {LOOK, 0x13}, {ON_GROUND, 0x14}, {0x28, DIG}, {PLAYER_COMMAND, 0x1B}, {0x2C, 0x1D},
+            {MOVE_LOOK, 0x12}, {LOOK, 0x13}, {ON_GROUND, 0x14}, {DIG, 0x1A}, {PLAYER_COMMAND, 0x1B}, {0x2C, 0x1D},
             {0x34, 0x25}, {0x3C, 0x2C}, {USE_ITEM_ON, CLICK_BLOCK}, {USE_ITEM, CLICK}, {CLIENT_INFORMATION, 0x05},
             {CUSTOM_PAYLOAD, 0x0A}};
 
@@ -33,12 +33,12 @@ final class UncountedClient extends EarlierClient {
     private static final int PLAYER = 111;
     private static final int ROCKET = 28;
 
-    private UncountedClient() {
-        super(READS, WRITES, PLAYER, ROCKET, ADD_PLAYER, false);
+    UncountedClient(int[][] reads, int[][] writes, int playerType, int rocketType) {
+        super(reads, writes, playerType, rocketType, ADD_PLAYER, false);
     }
 
     static UncountedClient ofTheBots() {
-        return new UncountedClient();
+        return new UncountedClient(READS, WRITES, PLAYER, ROCKET);
     }
 
     @Override
@@ -49,7 +49,7 @@ final class UncountedClient extends EarlierClient {
         // Its look, and the last number, that says whose it is, or a mob's motion.
         int entity = in.readVarInt();
         Buf out = new Buf().writeVarInt(entity).writeUuid(in.readUuid());
-        out.writeVarInt(in.readVarInt() == ROCKET && wire() != ADD_MOB ? ROCKET_HERE : 0);
+        out.writeVarInt(in.readVarInt() == rocketType && wire() != ADD_MOB ? ROCKET_HERE : 0);
         spawned(entity, false);
         doubles(in, out, 3);
         in.skip(wire() == ADD_MOB ? 3 : 2);
@@ -71,9 +71,14 @@ final class UncountedClient extends EarlierClient {
         for (int biomes = in.readVarInt(); biomes > 0; biomes--) {
             in.readVarInt();
         }
+        return sections(has.length == 0 ? 0L : has[0], in, out);
+    }
+
+    /** Only those that hold something, by bit; without biomes. */
+    static Buf sections(long has, Buf in, Buf out) {
         out.writeVarInt(in.readVarInt());
         for (int s = 0; s < SECTIONS; s++) {
-            if (has.length > 0 && (has[0] & 1L << s) != 0L) {
+            if ((has & 1L << s) != 0L) {
                 out.writeShort(in.readShort());
                 container(in, out, 8);
             } else {
@@ -86,13 +91,16 @@ final class UncountedClient extends EarlierClient {
 
     @Override
     void write(int id, Buf payload, Wire to) throws IOException {
-        super.write(id, payload, (there, in) -> to.write(there, uncounted(there, in)));
+        int dig = there(DIG);
+        super.write(id, payload, (there, in) -> to.write(there, there == dig ? digging(in) : click(there, in)));
     }
 
-    private static Buf uncounted(int there, Buf in) {
+    private static Buf digging(Buf in) {
+        return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeByte(in.readByte());
+    }
+
+    private static Buf click(int there, Buf in) {
         switch (there) {
-            case DIG:
-                return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeByte(in.readByte());
             case CLICK_BLOCK:
                 return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeVarInt(in.readVarInt())
                         .writeFloat(in.readFloat()).writeFloat(in.readFloat()).writeFloat(in.readFloat())

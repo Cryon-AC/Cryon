@@ -130,10 +130,13 @@ public final class OldItems {
 
     /**
      * {@code MultiPlayerGameMode.useItem}: where it stands and looks goes first, not with the item. The bots write their
-     * place after the packet.
+     * place after the packet. 1.16.5 sends the item alone.
      */
     static Buf use(Buf in, int moveLook, Dialect.Wire to) throws IOException {
         Buf out = new Buf().writeVarInt(in.readVarInt()).writeVarInt(in.readVarInt());
+        if (Connection.BOTS < UncountedClient.PROTOCOL_1_17_1) {
+            return out;
+        }
         float yaw = in.readFloat();
         float pitch = in.readFloat();
         to.write(moveLook, new Buf().writeDouble(in.readDouble()).writeDouble(in.readDouble()).writeDouble(in.readDouble())

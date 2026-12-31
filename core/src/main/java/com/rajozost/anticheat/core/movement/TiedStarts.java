@@ -88,11 +88,17 @@ final class TiedStarts {
         }
     }
 
+    /** What was learned from a tick that may have begun in another place or body. */
+    void either(BlockStates w, ClientTick t, boolean landed) {
+        eitherPlace(w, t, landed);
+        eitherBody(w, t, landed);
+    }
+
     /**
      * The motion learned from a tick whose client may have been put back before it ({@link ClientTick#back}): from the
      * other place the same keys leave another one, which is a start of the next tick too.
      */
-    void eitherPlace(BlockStates w, ClientTick t, boolean landed) {
+    private void eitherPlace(BlockStates w, ClientTick t, boolean landed) {
         if (!landed || !t.back || t.reset || !from.fuzzy && !t.noJudge || from.others == 0 || client.altStartCount > 0) {
             return;
         }
@@ -108,6 +114,29 @@ final class TiedStarts {
         start.x = x;
         start.y = y;
         start.z = z;
+        otherStart(t, fits);
+    }
+
+    /**
+     * The motion learned from a tick that began with a swim or without one ({@link Body#SWIM_UNSEEN}): in the other body
+     * the same keys leave another one, as where a swimmer beside a wall climbs out and one that stands does not.
+     */
+    private void eitherBody(BlockStates w, ClientTick t, boolean landed) {
+        int body = search.start.body;
+        if (!landed || !from.fuzzy || from.swimShown || client.altStartCount > 0
+                || (chosen.startBody & Body.SWIM_UNSEEN) == 0) {
+            return;
+        }
+        search.start.body = Body.other(chosen.startBody);
+        search.start.start = null;
+        boolean fits = correct(w, t) <= search.looseSlack;
+        search.start.body = body;
+        search.start.start = null;
+        otherStart(t, fits);
+    }
+
+    /** {@link InputSearch#phase} is a start of the next tick too, if it {@code fits} and has another motion. */
+    private void otherStart(ClientTick t, boolean fits) {
         double d = fits ? TieEnds.divergence(client.state, search.phase) : 0.0D;
         if (d == 0.0D) {
             return;

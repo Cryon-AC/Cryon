@@ -149,7 +149,7 @@ final class ServerPacketBlocks implements PacketBlocks {
                 return BlockStates.UNKNOWN;
             }
             int id = ServerBlocks.id(sections, lowest, x, y, z);
-            return block ? stateOfBlock(id) : view.state(id);
+            return block ? stateOfBlock(id) : view.state(id, y);
         } catch (RuntimeException e) {
             // The main thread was making room for one more block in the section (MissingPaletteEntryException and others).
             return BlockStates.UNKNOWN;

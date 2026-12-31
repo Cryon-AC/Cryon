@@ -37,6 +37,11 @@ public enum ModernServer {
 
     private static final String URL = "https://fill-data.papermc.io/v1/objects/";
     /** The release of the bots, that of a server here, 1.19.4, 1.19.2, 1.18.2 or 1.17.1. */
+    private static final int LOWEST = -64;
+    /** Where a player stands on a flat world. */
+    private static final int FLAT = LOWEST + 4;
+    /** And on that of the bots: the world of a client before 1.17 begins at 0. */
+    static final int GROUND = Connection.BOTS < Protocols.V1_17 ? 20 : FLAT;
     private static final String CLIENT = System.getProperty("live.client", V1_21_11.release);
     private static final boolean VELOCITY = Boolean.getBoolean("live.velocity");
     private static final Pattern SETBACKS = Pattern.compile("setbacks (\\d+) \\(.*");
@@ -160,10 +165,14 @@ public enum ModernServer {
         Path java = Paths.get(System.getProperty("live.modernJava",
                 Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         TestServer server = plain(dir.resolve(name + suffix()), cache, java, Paths.get(System.getProperty("live.plugin")))
-                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=-60")
+                .jvmArg("-Dcryon.modernServer=true").jvmArg("-Dlive.spawn.y=" + GROUND)
                 .helper(Paths.get(System.getProperty("live.helper"))).dialect(this::command);
         if (ofTheBots()) {
             return server;
+        }
+        if (GROUND != FLAT) {
+            server.layers("{\"layers\":[{\"block\":\"bedrock\",\"height\":1},{\"block\":\"dirt\",\"height\":"
+                    + (GROUND - LOWEST - 2) + "},{\"block\":\"grass_block\",\"height\":1}],\"biome\":\"plains\"}");
         }
         if (bots() == V1_21_3 && compareTo(V26_3) >= 0) {
             server.nextVia(cache);

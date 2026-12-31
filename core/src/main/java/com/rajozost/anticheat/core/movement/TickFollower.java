@@ -108,10 +108,10 @@ final class TickFollower {
         ties.keep(w, t, plainLanded, exactStart);
         webs.settle(w, client, t, search.start, chosen.end);
         ties.boots(w, t, plainLanded, exactStart);
-        ties.eitherPlace(w, t, plainLanded && exactStart);
+        ties.either(w, t, plainLanded && exactStart);
         WordStarts.learned(w, client, from, t, verdict.offset <= Margins.LANDED);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
-                && Protocols.cornerKeepsX(t.protocol)) {
+                && Protocols.cornerKeepsX(t.protocol) || search.reach.cornerHides(t, from)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
             // have moved the player without its motion, which the correction would then learn as motion.
             client.settle = 0;
@@ -283,9 +283,10 @@ final class TickFollower {
             // A flight only along a floor it did not touch (no vertical motion): else its corrected one is learned.
             retry(w, t);
         }
-        // Slime turns a fall around with its whole speed, of which the sent position hides what the floor took
-        // (and slows the walk by the speed): not known unless the tick before was followed as well, and hid no jump.
-        boolean bounce = search.trial.bounced && !pinned
+        // Slime turns a fall around with its whole speed, of which the floor took some, and slows the walk: not known
+        // unless the tick before was followed, and hid no jump. Or a tick left out before it made some of the move.
+        boolean hides = client.settle < Margins.SETTLED && t.ghosts != 0 && verdict.offset > Margins.LANDED
+                && verdict.offset <= verdict.tolerance || search.trial.bounced && !pinned
                 && (client.settle <= 1 || from.motionSlack >= Margins.MAX_SLACK);
         client.state.copyFrom(search.trial);
         client.state.box.stayed(search.start, t);
@@ -304,7 +305,7 @@ final class TickFollower {
                 && !from.mixedBlocks && dig.touched == 0
                 && movedFreely(w, t);
         // From one of the states the last tick may have left, exactly: as known as before that tick.
-        client.settle = bounce ? 0 : exactStart && (pinned || shown) ? Margins.SETTLED : exactStart ? client.settle
+        client.settle = hides ? 0 : exactStart && (pinned || shown) ? Margins.SETTLED : exactStart ? client.settle
                 + 1 : 1;
         if (client.settle >= Margins.SETTLED) {
             client.motionSlack = 0.0D;
@@ -314,7 +315,7 @@ final class TickFollower {
         } else {
             double before = Math.max(from.motionSlack, client.motionSlack);
             client.motionSlack = loose(w, t, dy);
-            if (bounce) {
+            if (hides) {
                 client.motionSlack = Math.min(Margins.MAX_SLACK, client.motionSlack + before);
             }
         }
@@ -476,17 +477,16 @@ final class TickFollower {
      * its start. Not after a teleport that kept a motion not known: a cobweb from before it may have taken that.
      */
     private boolean movedFreely(BlockStates w, ClientTick t) {
-        if (!groundShown || t.ghosts != 0 || client.resetUnsure && t.resetKeeps != 0 || search.start.onGround != client.lastReportedGround
-                || search.trial.onGround != t.onGround
+        if (!groundShown || t.ghosts != 0 || client.resetUnsure && t.resetKeeps != 0
+                || search.start.onGround != client.lastReportedGround || search.trial.onGround != t.onGround
                 || search.trial.uncertain || search.trial.bounced || search.trial.bumped && !search.trial.floorOnly
-                        || search.trial.flying || search.start.flying
-                || search.start.inWeb || search.trial.inWeb || search.start.inWater || search.start.inLava
-                        || search.trial.inWater || search.trial.inLava
+                || search.trial.flying || search.start.flying || search.start.inWeb || search.trial.inWeb
+                || search.start.inWater || search.start.inLava || search.trial.inWater || search.trial.inLava
                 || search.trial.onLadder || blocks.endsOnLadder(search.trial)
-                        || Surroundings.liquidWithin(w, search.start, client.posSlack)
-                || client.liftsNear(w, client.posSlack) || search.trial.walls.wallsAhead(w, search.start) != 0
-                || search.start.sneaking
-                        && (search.reach.edgeMayHold(w, t) || client.posSlack > 0.0D && !shifts.openFloor(w))) {
+                || Surroundings.liquidWithin(w, search.start, client.posSlack) || client.liftsNear(w, client.posSlack)
+                || search.trial.walls.wallsAhead(w, search.start) != 0
+                || search.start.sneaking && (search.reach.edgeMayHold(w, t)
+                || client.posSlack > 0.0D && !shifts.openFloor(w))) {
             return false;
         }
         return (search.trial.wantedY <= 0.0D || !search.trial.walls.touchesCeiling(w))

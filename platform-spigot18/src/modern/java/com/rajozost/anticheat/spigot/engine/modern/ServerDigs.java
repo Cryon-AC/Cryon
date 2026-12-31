@@ -14,6 +14,7 @@ import org.bukkit.inventory.ItemStack;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.function.ToIntFunction;
 
 import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
 import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.find;
@@ -59,8 +60,9 @@ final class ServerDigs {
     private static final MethodHandle AS_ITEM = asItem()
             .asType(MethodType.methodType(Object.class, Object.class, Object.class, int.class));
 
-    /** {@link ToolBlocks#freeSince} of each block. */
-    private static final int[] FREE_SINCE = freeSince();
+    /** {@link ToolBlocks} of each block. */
+    private static final int[] FREE_SINCE = since(ToolBlocks::freeSince);
+    private static final int[] HARD_SINCE = since(ToolBlocks::hardSince);
     private static final Enchantment EFFICIENCY = Enchantment.getByKey(NamespacedKey.minecraft("efficiency"));
 
     private ServerDigs() {
@@ -95,6 +97,7 @@ final class ServerDigs {
             block = ServerBlocks.block(shown);
             hardness = (float) GET_HARDNESS.invokeExact(state, level,
                     ServerBlocks.position(at.getX(), at.getY(), at.getZ()));
+            hardness = client < HARD_SINCE[block] ? 0.0F : hardness;
             speed = (float) GET_SPEED.invokeExact(item, state);
             boolean tool = (boolean) IS_TOOL.invokeExact(item, state);
             if (shown != id) {
@@ -147,14 +150,14 @@ final class ServerDigs {
         }
     }
 
-    private static int[] freeSince() {
+    private static int[] since(ToIntFunction<String> release) {
         try {
             Object blocks = constant("net.minecraft.core.registries.BuiltInRegistries", "BLOCK");
             MethodHandle name = find("net.minecraft.world.level.block.Block", "getDescriptionId",
                     "java.lang.String");
             int[] since = new int[ServerBlocks.block(ServerBlocks.STATES.length - 1) + 1];
             for (Object block : (Iterable<?>) blocks) {
-                since[ServerBlockReader.blockOf(block)] = ToolBlocks.freeSince(((String) name.invoke(block))
+                since[ServerBlockReader.blockOf(block)] = release.applyAsInt(((String) name.invoke(block))
                         .substring("block.minecraft.".length()));
             }
             return since;
