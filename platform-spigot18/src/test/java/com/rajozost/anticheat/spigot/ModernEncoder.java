@@ -24,6 +24,7 @@ import com.github.retrooper.packetevents.wrapper.play.server.*;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerProjectilePower;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.movement.ClientSpeed;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -75,6 +76,8 @@ final class ModernEncoder implements InvocationHandler {
     private final ModernWire wire;
     private final Random r;
     private final long offset;
+    /** Whether the client says itself which keys it holds. */
+    private final boolean tellsKeys;
     /** Whether the client ends each tick with a packet the server has. */
     private final boolean tickEnds;
     /** Whether the next use has the rotation of the event before it. */
@@ -119,6 +122,7 @@ final class ModernEncoder implements InvocationHandler {
         // The checks read the system clock when a session begins; the simulation's starts at 0.
         this.offset = System.nanoTime();
         this.tickEnds = clientProtocol >= Protocols.V1_21_2 && wire.serverProtocol >= Protocols.V1_21_2;
+        this.tellsKeys = clientProtocol >= Protocols.V1_21_2;
         this.useNamesRotation = Protocols.useNamesRotation(clientProtocol, wire.serverProtocol);
         if (record) {
             wire.session.recorders.setTraceSink(events((proxy, method, args) -> {
@@ -918,7 +922,11 @@ final class ModernEncoder implements InvocationHandler {
     private void action(long t, int action) {
         boolean keysSneak = wire.serverProtocol >= Protocols.V1_21_6;
         if (keysSneak && action < 2) {
-            return; // the keys of PLAYER_INPUT say it
+            if (!tellsKeys) { // ViaBackwards makes the keys of an older client's sneak; the others' said it
+                in(PacketType.Play.Client.PLAYER_INPUT, t,
+                        b -> b.writeByte(action == ConnectionEvents.ACTION_START_SNEAKING ? InputKeys.SHIFT : 0));
+            }
+            return;
         }
         int id = action == ConnectionEvents.ACTION_OPEN_HORSE_INVENTORY ? 7 : action;
         in(PacketType.Play.Client.ENTITY_ACTION, t, b -> {

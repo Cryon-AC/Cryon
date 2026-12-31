@@ -152,7 +152,7 @@ final class SimScenarios {
         s.add(new Scenario("sim-legit-jump-hits", "legit", "-", "-", "jumps and hits, 40 ms, jitter 15",
                 TimingScenarios.FALL_SCOPE, out -> TimingScenarios.slowFalls(out, 404, 1.0D)));
         s.add(new Scenario("sim-criticals-timer-0.8", "cheat", "CriticalsC", "-",
-                "game at 0.8x on the way down, caught up on the ground (Slinky)", TimingScenarios.FALL_SCOPE,
+                "game at 0.8x on the way down, caught up on the ground", TimingScenarios.FALL_SCOPE,
                 out -> TimingScenarios.slowFalls(out, 405, 0.8D)));
         s.add(new Scenario("sim-legit-knockback-hits", "legit", "-", "-", "9 cps by hand, faster after each knockback",
                 TimingScenarios.KNOCKBACK_HIT_SCOPE, out -> TimingScenarios.hitsInTheKnockbackTick(out, 406, 9, 0)));
@@ -321,34 +321,34 @@ final class SimScenarios {
                     c.cheat = NetworkSimulation.Cheat.FAKELAG;
                     c.cheatMs = 300;
                 }));
-        s.add(network("sim-blink-600", "cheat", "BlinkD", "holds all own packets 600 ms every 4 s (Slinky)", 23,
+        s.add(network("sim-blink-600", "cheat", "BlinkD", "holds all own packets 600 ms every 4 s", 23,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 600;
                     c.blinkHoldsKeepAlives = true;
                 }));
         s.add(network("sim-blink-600-every-8s", "cheat", "BlinkD",
-                "holds all own packets 600 ms every 8 s (Slinky)", 27,
+                "holds all own packets 600 ms every 8 s", 27,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 600;
                     c.blinkEveryMs = 8_000;
                     c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-1000", "cheat", "BlinkF", "holds all own packets 1 s every 4 s (Slinky)", 24,
+        s.add(network("sim-blink-1000", "cheat", "BlinkF", "holds all own packets 1 s every 4 s", 24,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 1000;
                     c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-2000", "cheat", "BlinkE", "holds all own packets 2 s every 4 s (Slinky)", 25,
+        s.add(network("sim-blink-2000", "cheat", "BlinkE", "holds all own packets 2 s every 4 s", 25,
                 c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 2000;
                     c.blinkHoldsKeepAlives = true;
                 }));
-        s.add(network("sim-blink-vape-300", "cheat", "BlinkB",
-                "holds own packets but keep-alive answers 300 ms every 4 s (Vape)", 26, c -> {
+        s.add(network("sim-blink-keepalives-300", "cheat", "BlinkB",
+                "holds own packets but keep-alive answers 300 ms every 4 s", 26, c -> {
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 300;
                 }));
@@ -361,7 +361,7 @@ final class SimScenarios {
                     c.blinkHoldsKeepAlives = true;
                 }));
         s.add(network("sim-blink-both-150ms", "cheat", "BlinkF",
-                "holds the line both ways 0.95-1.25 s, drawn per blink, every 4 s (Slinky Both), 150 ms ping", 37, c -> {
+                "holds the line both ways 0.95-1.25 s, drawn per blink, every 4 s (Blink both ways), 150 ms ping", 37, c -> {
                     c.down.baseMs = c.up.baseMs = 75;
                     c.cheat = NetworkSimulation.Cheat.BLINK;
                     c.cheatMs = 1250;
@@ -657,7 +657,7 @@ final class SimScenarios {
                     c.clickJitterMs = 15;
                 }));
         s.add(network("sim-autoclicker-bounded-60-150ms", "cheat", "AutoClickerH",
-                "Clicker drawing each delay uniformly from 60-150 ms (Vape Extra-like bounds), fights of 60 and 35 s", 55,
+                "Clicker drawing each delay uniformly from 60-150 ms (bounded random), fights of 60 and 35 s", 55,
                 c -> {
                     c.clicker = NetworkSimulation.Clicker.BOUNDED;
                     c.fights = new long[][]{{10_000, 70_000}, {80_000, 115_000}};
@@ -674,7 +674,7 @@ final class SimScenarios {
                     c.burstOffMs = 4000;
                 }));
         s.add(network("sim-autoclicker-drop-15-20cps", "cheat", "AutoClickerJ",
-                "Clicker drawing 50-67 ms plus a 75-130 ms drop on 12 % of the clicks (Vape Extra+ 15-20 CPS), fights of 60 and 35 s",
+                "Clicker drawing 50-67 ms plus a 75-130 ms drop on 12 % of the clicks (15-20 CPS), fights of 60 and 35 s",
                 56, c -> {
                     c.clicker = NetworkSimulation.Clicker.DROP;
                     c.fights = new long[][]{{10_000, 70_000}, {80_000, 115_000}};
@@ -728,7 +728,7 @@ final class SimScenarios {
                     c.attackReach = 3.0D;
                 }));
         s.add(network("sim-bypass-selective-backtrack-250", "cheat", "-",
-                "as above, 250 ms (Drip Delay 250)", 63, c -> {
+                "as above, 250 ms (backtrack-cheat-03)", 63, c -> {
                     c.strafeHalfWidth = 3.0D;
                     c.cheat = NetworkSimulation.Cheat.SELECTIVE_BACKTRACK;
                     c.cheatMs = 250;
@@ -809,7 +809,7 @@ final class SimScenarios {
                     c.rightClickChance = 0.15;
                 }));
         s.add(combat("sim-reach-movedbox-0.14-blockhit", "cheat", "ReachA,ReachD,-HitboxA,-HitboxB,-HitboxD,"
-                + "-MisplaceA,-MisplaceB", "reach by a box moved 0.14 towards the player (Drip Lite), block-hits on 15 %"
+                + "-MisplaceA,-MisplaceB", "reach by a box moved 0.14 towards the player, block-hits on 15 %"
                 + " of ticks, 40 ms", 86, 40, 15, c -> {
                     c.boxShift = 0.14;
                     c.rightClickChance = 0.15;
@@ -1109,6 +1109,13 @@ final class SimScenarios {
                 + " 100-400 ms", 754, c -> {
                     c.bitsPerSecond = 12;
                     c.hangs = 0.1;
+                }));
+        s.add(refill("sim-legit-refill-keys", "legit", "-", "refills with number keys (10 bits a second), the first pressed 25-50 ms"
+                + " after the inventory key", 755, c -> {
+                    c.bitsPerSecond = 10;
+                    c.rollMs = 50;
+                    c.numberKeys = true;
+                    c.order = LootSimulation.Order.NEAREST;
                 }));
         s.add(throwing("sim-legit-pots-flick", "legit", "-", "200 splash potions, the mouse down and up in 80 ms each", 752,
                 c -> {

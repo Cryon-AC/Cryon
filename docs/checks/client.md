@@ -95,7 +95,7 @@ Until that arrives, at most 2 s after the session's first tick, the session's vi
   Not judged: KeepSprint (the attack speed ViaVersion writes on the proxy is not known here).
 - Unknown: kicked by `kick-unknown`.
 
-On a modern server the client is first taken for one of the server's own release, and any other release from 1.17 on is
+On a modern server the client is first taken for one of the server's own release, and any other release from 1.16.2 on is
 judged by its own rules a second after the naming (`docs/design/multi-server-version.md`, 3.5).
 
 The startup log names the setup it found (`Client versions: ...`: ViaVersion on this server, behind a proxy, or no
@@ -145,7 +145,7 @@ connection) and handed to the check with the first packet.
 
 ## Default lists
 Brands and mods are names of known 1.8 cheat clients/mods (wurst, liquidbounce, sigma, vape, xray, freecam, ...).
-Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats (Vape in Lunar/Forge) change neither brand,
+Channels: `wdl|` and `wdl:` (World Downloader) and the same cheat names. Injected cheats change neither brand,
 mods nor channels, so they are caught by the other checks, not here. The lists are a start; add what the server wants
 to ban.
 

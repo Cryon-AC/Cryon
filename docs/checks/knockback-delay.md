@@ -6,7 +6,7 @@ rate, `LateTicks`: D); judged on the network thread from
 
 ## Idea
 
-Knockback Delay (Slinky: Distance on target 2-8, Chance, Max delay 50-1000 ms; only in the air, looking at a player,
+Knockback Delay (up to about a second; often only in the air, looking at a player,
 mouse pressed, holding a weapon) keeps the player's old motion for a while after it is hit, so it can keep comboing.
 A client that holds only the `S12` lets the transactions around it through and fails PredictionA (the velocity was
 certainly applied once the next transaction was answered, and the move does not show it). To pass those it has to hold
@@ -76,8 +76,8 @@ lag can hold a knockback's pair, whose two answers go out milliseconds apart (th
 
 **Measured:** `KnockbackDelayChecksTest`: 1 s holds on 4 % and 8 % of the knockbacks (5 minutes, 10 seeds each) all
 confirmed; a lossy line (200-1,200 ms stalls every 5-40 s, 20 seeds) and the random-hold line of the other tests: 0
-failures, lowest tail 10^-3 or higher. Traces (175): Slinky 200 ms 22 / 21, Slinky 500 ms 23 / 22,
-Vape 200-250 19 / 18, Vape 25-75 1 / 0; 0 on every legit trace.
+failures, lowest tail 10^-3 or higher. Traces (175): knockbackdelay-cheat-01 22 / 21, knockbackdelay-cheat-02 23 / 22,
+knockbackdelay-cheat-04 19 / 18, knockbackdelay-cheat-05 1 / 0; 0 on every legit trace.
 
 ## KnockbackDelayD: ticks slowed after the knockback (2026-12-20)
 
@@ -210,27 +210,27 @@ With these, every knockback-delay trace fails both checks (failures / confirmed)
 
 | Trace | KnockbackDelayA | KnockbackDelayB |
 |-------|-----------------|-----------------|
-| slinky-200ms | 22/21 | 21/20 |
-| slinky-500ms | 23/22 | 22/21 |
-| slinky-25ms | 38/36 | 59/57 |
-| vape-200-250 | 17/15 | 15/13 |
-| vape-25-75 | 28/27 | 27/26 |
-| vape-0-50 | 21/19 | 26/24 |
+| knockbackdelay-cheat-01 | 22/21 | 21/20 |
+| knockbackdelay-cheat-02 | 23/22 | 22/21 |
+| knockbackdelay-cheat-03 | 38/36 | 59/57 |
+| knockbackdelay-cheat-04 | 17/15 | 15/13 |
+| knockbackdelay-cheat-05 | 28/27 | 27/26 |
+| knockbackdelay-cheat-06 | 21/19 | 26/24 |
 
 The tables below were measured with the earlier limits.
 
 ## Measured
 
-Slinky Knockback Delay (Bravo1, 2026-10-24, ~18 ms, Chance 100, corpus):
+Knockback Delay on every knockback (~18 ms, corpus):
 
 | Trace | Knockbacks | Held 50+ ms (A) | Held 15+ ms (B) | A failed/confirmed | B failed/confirmed |
 |-------|-----------|-----------------|-----------------|--------------------|--------------------|
-| Max delay 200 ms | 27 | 24 (182-207 ms) | 24 | 22/21 | 11/10 |
-| Max delay 500 ms | 35 | 25 (~500 ms) | 25 | 23/22 | 7/6 |
-| Max delay 25 ms (setting assumed from the onsets) | 63 | 0 | 60 (6-45 ms, median 25) | 0/0 | 53/51 |
+| knockbackdelay-cheat-01 | 27 | 24 (182-207 ms) | 24 | 22/21 | 11/10 |
+| knockbackdelay-cheat-02 | 35 | 25 (~500 ms) | 25 | 23/22 | 7/6 |
+| knockbackdelay-cheat-03 | 63 | 0 | 60 (6-45 ms, median 25) | 0/0 | 53/51 |
 
-In the 500 ms trace the other 10 knockbacks arrived while a hold was still running (onset about -100 ms: v was held
-too), so they are not counted either way. The holds match the setting to a few ms: Slinky holds for exactly Max delay.
+In `-02` the other 10 knockbacks arrived while a hold was still running (onset about -100 ms: v was held
+too), so they are not counted either way. The holds are equal to within a few ms.
 
 Every other trace in `/mnt/project-files/traces` and the corpus (2026-10-25): **0 failures** in A and B, 0 held
 knockbacks; at most 14 of 137 slowed (Clumsy Lag 75), never 8 of 10. Only traces
@@ -238,8 +238,8 @@ recorded since the own-velocity recording have knockbacks (the older legit corpu
 
 | Traces | Knockbacks | Held | Onset p99 / max | Failed |
 |--------|-----------|------|-----------------|--------|
-| 15 velocity traces 2026-10-22 (legit and velocity tests, 16 ms and Clumsy Lag 75) | 1,766 | 0 | 7-138 / 285 ms | 0 |
-| Backtrack/LagRange traces (alfa, Drip) | 321 | 5 | 73 / 82 ms | 0 |
+| 15 velocity traces (legit and velocity tests, 16 ms and Clumsy Lag 75) | 1,766 | 0 | 7-138 / 285 ms | 0 |
+| Backtrack/LagRange traces | 321 | 5 | 73 / 82 ms | 0 |
 
 The 285 ms onset (Clumsy Lag 75) was not held: the ticks stalled too. LagRange holds 5 of 181 knockbacks but never 3
 of 10.
@@ -248,15 +248,15 @@ Synthetic (`KnockbackDelayChecksTest`, wire model with 15-40 ms each way): holds
 and of 150 ms on half of them, are confirmed; a client frozen 250 ms on every knockback, a clean connection and 20
 seeds of a bad connection (holds of 60-400 ms every 0.5-3.5 s, 2 min each) never fail.
 
-Vape v4 Knockback Delay (Bravo1, 2026-10-25, Chance 100, Air/Ground delay as a range, corpus):
+Knockback Delay with a random delay per knockback (corpus):
 
 | Trace | Knockbacks | Held 15 ms+ | Longest | KnockbackDelayA | KnockbackDelayB |
 |-------|-----------:|------------:|--------:|----------------:|----------------:|
-| knockbackdelay-vape-200-250 | 46 | 21 | 294 ms | 17 / 15 | 2 / 0 |
-| knockbackdelay-vape-25-75 | 35 | 30 | 121 ms | 28 / 27 | 16 / 15 |
-| knockbackdelay-vape-0-50 | 34 | 28 | 147 ms | 20 / 18 | 21 / 19 |
+| knockbackdelay-cheat-04 | 46 | 21 | 294 ms | 17 / 15 | 2 / 0 |
+| knockbackdelay-cheat-05 | 35 | 30 | 121 ms | 28 / 27 | 16 / 15 |
+| knockbackdelay-cheat-06 | 34 | 28 | 147 ms | 20 / 18 | 21 / 19 |
 
-(failures / confirmed.) Vape draws a delay from the range per knockback, so 0-50 still holds most knockbacks long
+(failures / confirmed.) This module draws a new delay per knockback, so `-06` still holds most knockbacks long
 enough for both checks.
 
 ## Transaction right before the velocity (2026-12-19)
@@ -287,7 +287,7 @@ and v+1 in different frames. Now v goes out in the velocity's own flush. Live te
 
 ## Still needed
 
-Legit fights with knockback at 16 ms and with Clumsy, and Vape with a lower Chance. KnockbackDelayD: legit fights on
+Legit fights with knockback at 16 ms and with Clumsy, and a module that only holds some of them. KnockbackDelayD: legit fights on
 a weak PC (low FPS in fights), and a real timer-around-knockback cheat.
 
 1.9+ in duels, `KnockbackDelayChecksTest`: 1.12.2/1.20.1 with and without

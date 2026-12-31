@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernPvpTest {
 
     private static final long SECONDS = Long.getLong("live.pvp.seconds", 90L);
-    private static final int Y = -60;
+    private static final int Y = ModernServer.GROUND;
     private static final int X = 300;
     /** Between two fighters. */
     private static final int APART = 40;

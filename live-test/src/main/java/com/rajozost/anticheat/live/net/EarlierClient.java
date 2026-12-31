@@ -58,7 +58,7 @@ class EarlierClient extends NbtClient {
         return Connection.BOTS == PROTOCOL ? new EarlierClient(READS, WRITES, PLAYER, ROCKET, 0x03, true)
                 : Connection.BOTS == PROTOCOL_1_19_2
                 ? new EarlierClient(READS_1_19_2, WRITES, PLAYER_1_19_2, ROCKET_1_19_2, 0x02, false)
-                : UncountedClient.ofTheBots();
+                : Connection.BOTS == ConfirmingClient.PROTOCOL ? new ConfirmingClient() : UncountedClient.ofTheBots();
     }
 
     /** Its login: the name, up to 1.19.2 no key for its chat, that it has an id, and that; before 1.19 the name alone. */
@@ -78,10 +78,14 @@ class EarlierClient extends NbtClient {
     void joined(Wire to) throws IOException {
         to.write(there(CUSTOM_PAYLOAD), new Buf().writeString("minecraft:brand").writeString("vanilla"));
         Buf settings = new Buf().writeString("en_us").writeByte(4).writeVarInt(0).writeBoolean(true).writeByte(0x7F)
-                .writeVarInt(1).writeBoolean(false);
-        // Whether the server may list it: since 1.18.
-        to.write(there(CLIENT_INFORMATION), Connection.BOTS < UncountedClient.PROTOCOL_1_18 ? settings
-                : settings.writeBoolean(true));
+                .writeVarInt(1);
+        if (Connection.BOTS >= UncountedClient.PROTOCOL_1_17_1) {
+            settings.writeBoolean(false); // whether its texts are filtered
+        }
+        if (Connection.BOTS >= UncountedClient.PROTOCOL_1_18) {
+            settings.writeBoolean(true); // whether the server may list it
+        }
+        to.write(there(CLIENT_INFORMATION), settings);
     }
 
     @Override

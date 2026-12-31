@@ -58,7 +58,7 @@ class BeamWallsTest {
                 new WallGeometry.Scratch());
     }
 
-    /** the owner's wall (2026-10-26): stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. */
+    /** A test wall: stone x -26..-24 at z = -1 and x = -25 at z = 0, y 60..62, on a floor. */
     private void ownerWall() {
         fill(-26, 60, -1, -24, 62, -1);
         fill(-25, 60, 0, -25, 62, 0);

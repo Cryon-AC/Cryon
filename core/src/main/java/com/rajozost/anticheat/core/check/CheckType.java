@@ -198,12 +198,11 @@ public enum CheckType {
      *
      * <p>VelocityE judges every knockback on the ground (decay per knockback without a failure). Margin is the most
      * early jumps per exact jump reset among the last 50 that still fails: 0, since 0.05 flagged a simulated human who
-     * jump-resets 60 % exactly once in 300 sessions (Drip Legit: 1 early jump in 46 resets). See {@code
+     * jump-resets 60 % exactly once in 300 sessions ({@code velocity-cheat-01}: 1 early jump in 46 resets). See {@code
      * docs/checks/velocity.md}.
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)",
-            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module, "
-                    + "e.g. Drip Legit).",
+            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module).",
             Rule.of(2.5D, 0.1D, 0.0D).noMitigation()),
     /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
@@ -301,10 +300,10 @@ public enum CheckType {
             Rule.of(2.5D, 0.5D, 9.0D).mitigates().bans()),
     /**
      * At 10+ clicks per second, a slow click gap two or more ticks above the usual one is as common as the gap a tick
-     * shorter, and not one gap is 1-3 ticks longer: a random delay with a bounded drop (Vape Extra/Extra+).
+     * shorter, and not one gap is 1-3 ticks longer: a random delay with a bounded drop.
      *
      * <p>AutoClickerJ judges every 10 click intervals (decay per judgement). Margin is the number of shelf-and-cliff
-     * judgements in a row from which each one fails (legit corpus and archive: 0; Vape Extra+ 7-21).
+     * judgements in a row from which each one fails (legit corpus and archive: 0; recorded clickers 7-21).
      */
     AUTOCLICKER_J("AutoClicker", "J", "slow click gaps that stop dead at a fixed longest gap",
             "Slow click gaps that stop dead at one longest gap: a random delay with a fixed drop.",
@@ -389,7 +388,7 @@ public enum CheckType {
                     + "behind stopped ticks).",
             Rule.of(2.5D, 0.25D, 6.0D).lagSensitive().noMitigation()),
     /**
-     * Yaw turned away 2-5 ticks before the hit and back in its tick (Vape HitFlick).
+     * Yaw turned away 2-5 ticks before the hit and back in its tick (HitFlick).
      *
      * <p>KnockbackDisplaceB: a turned yaw held 2-5 ticks before the hit.
      */
@@ -844,12 +843,12 @@ public enum CheckType {
             "Clicked in its inventory without having opened it.",
             Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
-     * First click in the own inventory faster than a human reacts to it opening.
+     * A slot of the own inventory clicked before the mouse could get there from the middle of the screen.
      *
-     * <p>RefillB: as ChestStealerA, the third fast first click in a row is confirmed.
+     * <p>RefillB: three in a row are confirmed, five where a flick may just reach the slot.
      */
-    REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
-            "Clicked in the inventory at most one tick after it opened, three times in a row.",
+    REFILL_B("Refill", "B", "clicked a slot before the mouse could reach it from where the inventory opens",
+            "Clicked a slot away from the cursor at most one tick after the inventory opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
     /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
@@ -1209,12 +1208,12 @@ public enum CheckType {
             Rule.of(Rule.HIT_POINT).statistical()),
     /**
      * A right click's hit point lies on the target's box moved towards the attacker (a Reach module that moves the box
-     * instead of lengthening the ray, Drip Lite), outside the vanilla box, where only such a move or a grown box puts
+     * instead of lengthening the ray), outside the vanilla box, where only such a move or a grown box puts
      * it.
      */
     REACH_D("Reach", "D", "block-hit point on the target's box moved towards the player (box-moving reach)",
             "A block-hit's hit point lies on the target's hitbox moved closer to the player (reach that "
-                    + "moves the box, Drip Lite).",
+                    + "moves the box).",
             Rule.of(Rule.HIT_POINT).statistical()),
     /**
      * WallA's or WallC's proof holds once blocks the 1.8.9 look ray stops on that are not full cubes count too (slabs,

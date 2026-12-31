@@ -37,7 +37,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## On a modern server (2026-12-30)
 
-From 1.20 on all three judge 1.17+ clients. A look the client sent before its join event is not known: a teleport
+From 1.20 on all three judge 1.16.2+ clients. A look the client sent before its join event is not known: a teleport
 right after the join may turn it to the one it had, and then no tick sends it (`SelfState.endTick`; bots on Paper 1.21.1
 failed AutoPotB with every use until 2026-12-30).
 
@@ -58,7 +58,7 @@ None known. Run against all corpus traces (`CorpusTest`, ping 0-300 ms, jitter a
 traces): AutoPotB 0 failures on 1,111 item uses
 (no excursion with an exact return). Unit tests: `AutoPotChecksTest`. Alerts only (ban-vl 0).
 
-**Missing:** cheat traces with AutoPot/AutoSoup (Vape, Drip, Slinky) with and without "silent rotation", and a legit
+**Missing:** cheat traces with AutoPot/AutoSoup with and without "silent rotation", and a legit
 trace with fast manual pot PvP (scroll + right-click as fast as possible).
 
 ## AutoPotC: heals faster than a human reacts, over all sessions (2026-12-19)

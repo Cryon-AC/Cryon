@@ -77,9 +77,7 @@ final class FastTicks {
         }
         tickTime = clock;
         catchUp = length.scaled(CATCH_UP_NANOS);
-        long work = Protocols.handlesPacketsAsTheyCome(protocol) ? catchUp : 0L;
-        frameBegins(clock, answer, work);
-        catchUp += work; // it was due ten ticks when it began, and is due more for its work
+        frameBegins(clock, answer, 0L);
     }
 
     /** A right click on an entity before the tick's flying packet. */

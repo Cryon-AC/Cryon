@@ -40,7 +40,7 @@ objects) only when a step changes. The 5 variants of every check's settings are 
 ## Measured (simulator, 2026-12-19)
 
 0 changes on legit and pending traces. More flags on cheat traces where another family already flagged:
-`killaura-vape-360` AutoClickerA 0 -> 9, `sim-autoclicker-20cps` AutoClickerA 0 -> 48, TickBase/Timer bypass patterns
+`killaura-cheat-01` AutoClickerA 0 -> 9, `sim-autoclicker-20cps` AutoClickerA 0 -> 48, TickBase/Timer bypass patterns
 TimerA 0 -> 38 and 0 -> 8 (`sim-bypass-tickbase-future-1`, `sim-bypass-timerrange`; 0 and 3 since the frame floor of
 2026-12-22, timer.md). `-Dadaptive.off=true` replays
 without it.

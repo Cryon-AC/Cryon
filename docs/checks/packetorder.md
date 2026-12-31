@@ -269,12 +269,12 @@ and its click after another action of the tick failed.
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot
 cause either, since TCP keeps the order and a tick's packets stay between its two flying packets. Wanted: Nuker and
-FastBreak (packet mode) traces, and an aura + Scaffold trace (Vape/Slinky).
+FastBreak (packet mode) traces, and an aura + Scaffold trace.
 
 ## Researched and dropped (2026-12-04)
 
 - **Attack position in the tick**: time from an attack to its tick's flying packet. Vanilla
-  is mostly 0-7 ms (median 0-0.1 ms); Vape KeepSprint traces show medians of 3-7 ms, but legit players under jitter
+  is mostly 0-7 ms (median 0-0.1 ms); KeepSprint traces show medians of 3-7 ms, but legit players under jitter
   reach the same, so it cannot be judged without false positives.
 - **Aim reaction lag** (cross-correlation of yaw turns with the target's own angular motion, lags 0-8 ticks): legit
   players peak anywhere from lag 1 to 6 and so do the aim traces; no separation.

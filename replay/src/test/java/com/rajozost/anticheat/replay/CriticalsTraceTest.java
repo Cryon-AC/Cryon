@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Real legit traces with packet criticals added: before an attack made while the client last reported itself on the
  * ground, the extra position packets of a criticals cheat are inserted (at the last reported position, onGround=false),
- * at most once per {@code delay} like the "maximum delay" of the Slinky Packets mode. BadPacketsL (a second
+ * at most once per {@code delay} like the "maximum delay" of the Packets mode. BadPacketsL (a second
  * position in one tick) or TimerA (more ticks than time) must confirm every mode.
  */
 class CriticalsTraceTest {

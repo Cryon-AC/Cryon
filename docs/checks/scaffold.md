@@ -83,7 +83,7 @@ in one tick count once. +1 per snapped click tick, `decay` (0.25) per calm one, 
 close together confirm; one flick-clutch (look down, place, look up in one tick each) does not.
 
 **Measured.** All 175 traces (corpus and project folder): 98 click ticks judged, 0 snaps. Over every tick of play
-(as if each tick had a click, 445,000 ticks): the pattern with 20+ degrees occurs only in cheat traces (Vape HitFlick,
+(as if each tick had a click, 445,000 ticks): the pattern with 20+ degrees occurs only in cheat traces (HitFlick,
 a killaura snap) and in `legit-hitflick-delta002` (a human doing deliberate flicks: 10 in 739 ticks, no block clicks).
 So a human who flick-places three blocks in a row can fail it: a known risk until bridging/clutch traces exist.
 

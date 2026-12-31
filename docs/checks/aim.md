@@ -11,17 +11,17 @@ target are AimH; jump-to-target-and-back is KillAuraG (`docs/checks/killaura.md`
 
 Measured on the same traces (combat = an attack within 10 ticks):
 
-- **Pitch held still while the yaw moves** (assists that only pull horizontally): Vape 1.2-1.5 % of combat yaw turns,
+- **Pitch held still while the yaw moves** (assists that only pull horizontally): the recorded assist 1.2-1.5 % of combat yaw turns,
   legit 1.4-33 %. No separation.
-- **Small turns towards the centre** (1-2 mouse steps while near the target): towards the centre 56-64 % for Vape,
+- **Small turns towards the centre** (1-2 mouse steps while near the target): towards the centre 56-64 % for the recorded assist,
   42-67 % for legit. No separation.
-- **Share of tiny turns** (1-2 mouse steps of all combat turns): Vape 10-19 %, legit 3-12 % (alfa at low sensitivity
+- **Share of tiny turns** (1-2 mouse steps of all combat turns): the recorded assist 10-19 %, legit 3-12 % (alfa at low sensitivity
   12 %). Promising only against the player's own calm baseline; needs traces with calm play and AimAssist from one
   player.
-- **Sensitivity from the GCD in combat vs outside** for Vape: identical (it adds whole mouse counts). No separation.
+- **Sensitivity from the GCD in combat vs outside** for the recorded assist: identical (it adds whole mouse counts). No separation.
 
 **Fitts' law (2026-12-17, not built).** Throughput of target acquisitions (index of difficulty per second): legit
-6.1-9.1 bit/s, Vape AimAssist 7.1 / 9.8 / 12.8 with only 5-19 acquisitions per trace (the assist keeps the crosshair
+6.1-9.1 bit/s, AimAssist 7.1 / 9.8 / 12.8 with only 5-19 acquisitions per trace (the assist keeps the crosshair
 near the player). The pure AimAssist trace sits inside the legit range. Details: `docs/research/motor-coupling.md`.
 
 ## AimH: turns that are a fixed share of the angle left (2026-12-05)
@@ -38,7 +38,7 @@ yaw was at least 5 degrees off the player's centre and that turned towards it jo
 target changes, riding or spectator.
 
 **Measured (202 traces, 2026-12-05):** 17,562 judged turns, **0 failures**. Longest run of legit traces 3, of all
-traces 4. Vape AimAssist is not proportional (runs of 3). **Simulated** (`AimAssistTest`, player strafing at 0.15
+traces 4. AimAssist is not proportional (runs of 3). **Simulated** (`AimAssistTest`, player strafing at 0.15
 block a tick 2 blocks from the target, turns rounded to whole mouse steps): a fixed share 0.3 fails, a share drawn from
 0.28-0.32 each tick fails, shares of 0.1-0.7 with up to 4 mouse counts of noise pass.
 
@@ -95,7 +95,7 @@ of two, and a hand can seem fastest at once. A server rotation, riding, spectato
 | Moves | At full speed | Most in 12 | AimH |
 |---|---|---|---|
 | Real, 48 traces without an aim cheat (legit, network, reach and velocity tests) | 1 of 204 | 1 | 0 failures |
-| Real, Vape HitFlick 180 degrees / a snapping aura / Vape AimAssist | 9 of 25 / 3 of 4 / 2 of 7 | 6 / 3 / 2 | 0 (short traces) |
+| Real, hitflick-cheat-04 / a snapping aura / AimAssist | 9 of 25 / 3 of 4 / 2 of 7 | 6 / 3 / 2 | 0 (short traces) |
 | Simulated hand (`AuraSimulation`), 10 profiles (20-240 FPS, 1-3 opponents), 24 sessions of 10 minutes each | 1-13 % | 3 | 0 of 240 sessions |
 | The 14 hands of #305, fitted to the legit corpus, against the same moving opponents, 30-240 FPS, 12 sessions of 10 minutes each | 0-8 % | 6 (the fastest hand at 30 FPS; the others up to 4) | 0 of 840 sessions |
 | Simulated aura, random share 0.2-0.4 to 0.5-1.0, wandering, random or multipoint aim | 63-87 % | 12 | confirmed in 142 of 144 sessions of 10 minutes, half of them within 4 |
@@ -147,12 +147,12 @@ A scripted bot of the live test that aims with a capped speed fails too. Its rec
 ## AimJ and AimO: now part of AimP (2026-12-22)
 
 AimJ (2026-12-08) compared the correlation of the turn with the target's moves 0-1 and 3-5 ticks earlier over 400 combat
-ticks. It saw strong assists that turn at once (Vape AimAssist 0.44, limit 0.30, legit at most 0.27), but not weak or
+ticks. It saw strong assists that turn at once (AimAssist 0.44, limit 0.30, legit at most 0.27), but not weak or
 delayed ones. AimO (2026-12-21, #123) was the yaw that tracks while the pitch stays frozen. AimP finds everything both
 found and says it in one flag; see AimP below. The IDs are never reused.
 
 **Generic distribution statistics measured first and not built.** On combat yaw turns over 200-tick windows (422
-legit windows, 19 legit traces; aim cheats: Vape KillAura/AimAssist, alfa's aura, Slinky through walls):
+legit windows, 19 legit traces; aim cheats: KillAura/AimAssist, a snapping aura, an aura through walls):
 
 | Statistic | Legit range (min-max) | Aim cheats (median per trace) |
 |---|---|---|
@@ -202,7 +202,7 @@ or a target change breaks the run; the fit keeps its sums. Alerts only, ban-vl 0
 | Traces | Share minus momentum (largest window) | AimM |
 |---|---|---|
 | Every `legit-*` trace and every cheat trace without an aim cheat (alfa, delta002, Charli, Bravo1, 15-340 ms, loss, bad wifi) | -0.20 (`legit-drop4-delta002`), -0.21 (`legit-delta002-badwifi`) | 0 failures |
-| Vape AimAssist (`aimassist-vape-adaptive-closest`, `killaura-vape-angle25-aimassist`) | -0.22 / -0.23 | 0 (the hand keeps moving, the assist adds to it) |
+| AimAssist (`aimassist-cheat-01`, `killaura-cheat-08`) | -0.22 / -0.23 | 0 (the hand keeps moving, the assist adds to it) |
 | `reach-via-foxtrotplayer` (1.9+ client through ViaVersion; judged as 1.21.9 from 2026-12-22: 1 failure, `docs/CLIENT-1.9.md`) | 0.30 | 2 failures |
 | `KillAuraSimulation` legit hand at every profile (stutters, cinematic camera, zoom, teleports, 400 FPS, 8-25 FPS with a stutter every 2 s, 10 seeds) | 0.05 (18 FPS), -0.31 at 120 FPS | 0 failures |
 | `KillAuraSimulation` assist over the frames, share 0.25-1.0, noise 0-3 degrees | 0.25-0.94 | confirmed in 5/5 seeds within 69-105 s (share 0.3 without noise 4/5) |
@@ -351,7 +351,7 @@ fighting to the first confirmation by any Aim or KillAura rule):
 
 Legit: 0 failures of the pitch rule on the fitted hands, on all corpus and archive traces (highest 1.5, and 4.4 on
 `legit-player-lag75-190ms`, see below) and on the 2,219 players of the public recordings (54,762 windows, highest 4.8).
-The AimAssist trace (`aimassist-vape-adaptive-closest`) now fails both on the yaw and the pitch, and is confirmed.
+The AimAssist trace (`aimassist-cheat-01`) now fails both on the yaw and the pitch, and is confirmed.
 
 Recorded traces, yaw: every legit trace stays at 3.8 or below except two of 2026-10, `legit-player-lag75-190ms` (6.7) and
 `legit-player-lag150-330ms` (8.6), which fail one window each, unconfirmed (`?AimP` in `corpus.tsv`). Eight traces of

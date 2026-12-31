@@ -27,13 +27,14 @@ class IdleTapTest {
     private final PlayerPhysics client = new PlayerPhysics();
     private final MovementPredictor predictor = new MovementPredictor();
     private final ClientTick t = new ClientTick();
+    private float speed = 0.1F;
 
     private void move(int forward, int strafe, boolean sprint, boolean sneak) {
         client.airSprinting = client.sprinting;
         client.crouched = client.sneaking;
         client.sprinting = sprint;
         client.sneaking = sneak;
-        client.moveSpeed = sprint ? (float) (0.1D * 1.3D) : 0.1F;
+        client.moveSpeed = sprint ? (float) (speed * 1.3D) : speed;
         client.tick(FLOOR, forward, strafe, false, false);
         client.endPose(FLOOR);
     }
@@ -46,8 +47,10 @@ class IdleTapTest {
         t.y = client.y;
         t.z = client.z;
         t.onGround = client.onGround;
-        t.walkSpeed = 0.1F;
-        t.sprintSpeed = (float) (0.1D * 1.3D);
+        t.walkSpeed = t.effectAlt ? 0.1F : speed;
+        t.sprintSpeed = (float) (t.walkSpeed * 1.3D);
+        t.altWalkSpeed = speed;
+        t.altSprintSpeed = (float) (speed * 1.3D);
         predictor.tick(FLOOR, t);
     }
 
@@ -84,6 +87,49 @@ class IdleTapTest {
         assertEquals(0.0D, predictor.offset(), predictor.tolerance(), "walked " + walked + " keys " + keys + " held "
                 + held + " still " + still + (sprint ? " sprint" : "") + (sneak ? " sneak" : ""));
         return true;
+    }
+
+    /**
+     * Walks, then holds other keys for {@code held} ticks, of which only the last is sent. The server's new speed comes
+     * with the last one, or with the first and it is not known whether it came.
+     */
+    private boolean faster(int walked, int keys, int held, boolean first) {
+        client.x = 0.5D;
+        client.y = 1.0D;
+        client.z = 0.5D;
+        client.onGround = true;
+        for (int i = 0; i < walked; i++) {
+            move(-1, 1, false, false);
+            sent(0);
+        }
+        for (int i = 0; i < held; i++) {
+            if (i > 0 && !near()) {
+                return false;
+            }
+            speed = first || i == held - 1 ? 0.12F : speed;
+            move(keys / 3 - 1, keys % 3 - 1, false, false);
+        }
+        t.effectAlt = first;
+        sent(held - 1);
+        assertTrue(predictor.judged());
+        assertEquals(0.0D, predictor.offset(), predictor.tolerance(),
+                "walked " + walked + " keys " + keys + " held " + held + (first ? " from the first" : ""));
+        return true;
+    }
+
+    @Test
+    void theSpeedChangesBetweenTwoPackets() {
+        for (boolean first : new boolean[] {false, true}) {
+            int hidden = 0;
+            for (int walked = 4; walked < 16; walked++) {
+                for (int keys = 0; keys < 9; keys++) {
+                    for (int held = 2; held < 4; held++) {
+                        hidden += new IdleTapTest().faster(walked, keys, held, first) ? 1 : 0;
+                    }
+                }
+            }
+            assertTrue(hidden > 5, "hidden " + hidden);
+        }
     }
 
     private static int taps(boolean sprint, boolean sneak) {

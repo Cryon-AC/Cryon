@@ -32,13 +32,16 @@ final class ClientView {
         return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
-    /** Null for a client whose blocks are not known: before 1.17. */
+    /** Null for a client whose blocks are not known: before 1.16.2, or before 1.17 through a proxy. */
     static ClientView of(int client, int server) {
         if (!Protocols.followedOnModern(client)) {
             return null;
         }
         int[][] via = client < server ? ShownByVia.of(client, server, ServerBlocks.STATES.length) : null;
         if (client < server && via == null) {
+            if (client < Protocols.V1_17) {
+                return null;
+            }
             via = NewerBlocks.of(client, ServerBlocks.STATES.length); // it came through a proxy
         }
         short[] states = ServerBlocks.STATES.clone();
@@ -56,6 +59,11 @@ final class ClientView {
             seen[id] = shown[id] >= 0 && shown[id] < states.length ? states[shown[id]] : (short) BlockStates.UNKNOWN;
         }
         return new ClientView(client, seen, shown, via[1]);
+    }
+
+    /** As {@link #state(int)}, at that height. */
+    int state(int id, int y) {
+        return Protocols.seesHeight(protocol, y) ? state(id) : BlockStates.UNKNOWN;
     }
 
     /** The table's state for a block state id, as the server's packets and its world carry them. */

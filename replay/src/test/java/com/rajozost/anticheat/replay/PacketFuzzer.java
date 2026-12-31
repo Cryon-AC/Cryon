@@ -1263,6 +1263,8 @@ final class PacketFuzzer {
     /** {@code handleRespawn}: a new world and a new player, which knows of the old one what the packet keeps. */
     private void clientNewWorld(int kept) {
         chunksHere = false;
+        boolean sprinted = deadHoldingKeys ? sentSprint : p.sprinting;
+        boolean sneaked = deadHoldingKeys ? sentSneak : p.sneaking;
         deadHoldingKeys = false;
         if (kept == KEEPS_ALL) {
             tickTimer.newLevel(); // another dimension; after a death it is the same one
@@ -1284,8 +1286,8 @@ final class PacketFuzzer {
         p.onGround = false;
         // 1.16+ createPlayer(..., wasShiftKeyDown, wasSprinting): the new player ends the old one's with its first tick.
         boolean keepsKeys = Protocols.respawnKeepsKeys(protocol, kept);
-        sentSprint = keepsKeys && p.sprinting;
-        sentSneak = keepsKeys && p.sneaking;
+        sentSprint = keepsKeys && sprinted;
+        sentSneak = keepsKeys && sneaked;
         if (!Protocols.respawnKeepsInput(protocol, kept)) {
             sentKeys = 0;
         }
@@ -2051,9 +2053,9 @@ final class PacketFuzzer {
      * use carries the rotation: on an older server ViaVersion writes the packet, where the client last said it was.
      */
     private void useRotation(long at) {
-        if (protocol < Protocols.V1_21) {
+        if (Protocols.useSendsPosition(protocol)) {
             send(at, Pk.useRotation(p.x, p.y, p.z, yaw, pitch, p.onGround));
-        } else if (server < Protocols.V1_21 && !Double.isNaN(sentX)) {
+        } else if (Protocols.useCarriesRotation(protocol) && server < Protocols.V1_21 && !Double.isNaN(sentX)) {
             send(at, Pk.useRotation(viaX, viaY, viaZ, yaw, pitch, viaGround));
             viaPair = true;
         }

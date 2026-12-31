@@ -29,4 +29,9 @@ public final class ToolBlocks {
                         ? Protocols.V1_21_4 : 0;
         }
     }
+
+    /** The release that made the block harder than nothing, 0 for all others: before it, it breaks at once. */
+    public static int hardSince(String block) {
+        return block.startsWith("infested_") ? Protocols.V1_17 : 0;
+    }
 }

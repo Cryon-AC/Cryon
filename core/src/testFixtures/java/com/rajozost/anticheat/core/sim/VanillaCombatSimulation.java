@@ -81,7 +81,7 @@ public final class VanillaCombatSimulation {
         /** 1.13+: the player swims: it sprints, with its eyes 0.4 above its feet. */
         public boolean swimming;
         /**
-         * Box-moving reach (Drip Lite style): the mouse-over ray hits the target's box moved this much horizontally
+         * Box-moving reach (some Reach modules): the mouse-over ray hits the target's box moved this much horizontally
          * towards the viewer, while the target keeps its position, so hit points are relative to the unmoved target.
          */
         public double boxShift = 0.0;

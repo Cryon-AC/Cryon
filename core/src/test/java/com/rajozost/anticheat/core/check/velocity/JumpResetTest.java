@@ -104,7 +104,7 @@ class JumpResetTest {
 
     @Test
     void jumpResetModuleFails() {
-        // Drip Legit: jumps in the knockback tick about half the time, never early.
+        // A jump reset module: jumps in the knockback tick about half the time, never early.
         Random r = new Random(1);
         long[] res = run(k -> r.nextBoolean() ? 0 : null);
         assertTrue(res[2] >= 20, "resets " + res[2]);

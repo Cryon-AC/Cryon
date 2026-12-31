@@ -36,58 +36,26 @@ Testers with the permission `cryon.report` can also send the last minutes of the
 
 ## 4. Record traces
 
-1. Type `/ac trace <playername>` for the player who is testing (e.g. yourself). Chat confirms that the recording runs.
-2. Play legit for about 10 seconds first, so the check knows the player.
-3. Turn the hack on in the hack client with **one** setting, and play 1-2 minutes (combat, clicking, moving, depending
-   on the check).
-4. Type `/ac trace <playername>` again. Chat writes `Trace stopped for ...: 62 s, 1240 ticks, 310 swings, 95 digging, ...`.
+1. Type `/ac trace <playername>` for the player. Chat confirms that the recording runs.
+2. Play 1-2 minutes of what the check judges (combat, clicking, moving).
+3. Type `/ac trace <playername>` again. Chat writes `Trace stopped for ...: 62 s, 1240 ticks, 310 swings, 95 digging, ...`.
    Check the numbers: if they show 0 swings or 0 digging although you clicked or mined, the recording is empty. That
    happens if you typed the command twice (so it was stopped) or recorded the wrong player.
-5. To test another setting, start a new trace. One setting per trace.
 
 **Trace from join:** if the player is not online, arm the trace with `/ac trace <playername>`. It starts with the
 player's next join, from the first packet (login teleport, chunks and the first ticks). Stop it as usual with
 `/ac trace <playername>`, or when the player logs out. The command again before the player joins cancels it.
 
-Legit traces (without hacks) are just as important: they show whether the check gives **false flags**. Only use
+Legit traces are just as important as cheat traces: they show whether the check gives **false flags**. Only use
 players you know play legit, preferably with high ping (Clumsy lag 150-300 ms, a little packet drop).
-
-Feel free to take a screenshot of the alerts in chat, or write down what you saw.
 
 ## 5. Find the file
 
-The files are on the server in:
+The files are in `plugins/Cryon/traces/` on the server. With `upload` set up in `config.yml` (`docs/TELEMETRY.md`),
+every stopped trace is sent to the server owner's private repository by itself within a few minutes (`/ac upload`).
 
-```
-plugins/Cryon/traces/
-```
-
-They are named e.g. `012_Bravo1-20261024-183000.actrace`. Fetch them with your FTP/file manager from the host.
-
-**Automatic upload:** when `upload` is set up in `config.yml` (see `docs/TELEMETRY.md`), every stopped trace is sent
-to the private data repository by itself within a few minutes (`/ac upload` shows it). Then skip steps 6 and 7 and just
-write in the project chat which trace number it was and what happened (legit/cheat, client, module, settings).
-
-## 6. Rename the file
-
-Put a short explanation in front of the name, so Claude knows what happened:
-
-```
-(cheat-vape-reach-3.25)012_Bravo1-20261024-183000.actrace
-(legit-delta002-lag150)013_delta002-20261024-184500.actrace
-```
-
-Always write: **legit** or **cheat**, the client's name, the module and the settings. Without settings Claude cannot
-know what is being measured.
-
-## 7. Send to Claude
-
-1. Select the files, right-click and choose **Compress to ZIP** (Windows: "Send to > Compressed folder").
-2. Open the project **AntiCheat 1.8.9** in Claude and drag the zip file into the chat.
-3. Write in the same message which check it was about and what you saw (e.g. "ReachA gave 3 red alerts, Vape reach
-   3.25").
-
-Claude answers with what the check caught and whether there were false flags.
+A raw trace names the player: do not post it publicly. How to report a false flag: [REPORT.md](REPORT.md); a bypass:
+[SECURITY.md](../SECURITY.md).
 
 ## If something goes wrong
 
@@ -99,6 +67,8 @@ Claude answers with what the check caught and whether there were false flags.
 ## For Claude
 Read a trace with the summary first: `docs/TRACE-SUMMARY.md`. Many at once: `docs/RECORDING.md`, "Report".
 
+## Names
+
 **Before a trace goes into the repository** (corpus, archive or any other folder under `replay/src/test/resources`):
 the repository is public, so the header names the player by a pseudonym and carries no account UUID. Give a new
 player a new NATO pseudonym in `TracePrivacyTest.PSEUDONYMS` (never the account name), rename the file if it names the
@@ -107,3 +77,8 @@ player, and rewrite the header:
 That sets the name (also in a `recorded by` comment) and a UUID derived from the pseudonym; the records stay byte for
 byte. `TracePrivacyTest` fails on any trace that is not pseudonymized that way. Raw traces stay in the private data
 repository.
+
+The file name says what the trace shows, nothing about where it comes from: `<module>-cheat-NN.actrace` for a cheat (the
+next free number), `legit-<what the player does>-NN.actrace` otherwise. No account name, date, client, version or setting in
+the name, the manifest's notes, comments or docs; describe what the packets show ("holds of 182-207 ms"). Refer to the
+trace by its name.

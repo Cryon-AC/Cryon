@@ -299,7 +299,23 @@ public final class Protocols {
      * Whether the client is judged on a modern server as the server's own release is, through ViaBackwards.
      */
     public static boolean followedOnModern(int client) {
-        return client >= V1_17;
+        return client >= V1_16_2;
+    }
+
+    /**
+     * Whether what the server has at height {@code y} is what the client has there: the world of one before 1.17 goes from 0
+     * up to 255, and ViaBackwards may put bedrock at its bottom ({@code bedrock-at-y-0}).
+     */
+    public static boolean seesHeight(int client, int y) {
+        return client >= V1_17 || y > 0 && y < 256;
+    }
+
+    /**
+     * Whether ViaBackwards answers a modern server's transactions in the client's place, unless it is told to send them on
+     * as the ones that such a client knows ({@code handlePingsAsInvAcknowledgements}).
+     */
+    public static boolean viaMayAnswer(int client) {
+        return client < V1_17;
     }
 
     /**
@@ -545,14 +561,14 @@ public final class Protocols {
 
     /**
      * The id of the serverbound {@code PLAYER_COMMAND} packet in the protocol of a client that says there when it
-     * sneaks, known for 1.17 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
+     * sneaks, known for 1.16.2 to 1.21.1, whose word ViaBackwards passes on late ({@code ViaInputTap}); otherwise -1.
      */
     public static int sneakPacketId(int protocol) {
-        if (protocol < V1_17 || protocol >= V1_21_2) {
+        if (protocol < V1_16_2 || protocol >= V1_21_2) {
             return -1;
         }
         if (protocol < V1_19_4) {
-            return protocol < V1_19 ? 0x1B : protocol == V1_19_1 ? 0x1E : 0x1D;
+            return protocol < V1_17 ? 0x1C : protocol < V1_19 ? 0x1B : protocol == V1_19_1 ? 0x1E : 0x1D;
         }
         return protocol < V1_20_2 ? 0x1E : protocol < V1_20_3 ? 0x21 : protocol < V1_20_5 ? 0x22 : 0x25;
     }

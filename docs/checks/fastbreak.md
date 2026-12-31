@@ -92,7 +92,7 @@ before (`BlockFeed.usedOn`).
 
 ## Modern servers (2026-12-29, #307)
 
-Experimental, 1.17+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
+Experimental, 1.16.2+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
 itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
 speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
 client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
@@ -170,7 +170,7 @@ bound.
 
 ## Traces
 
-Bravo1, 2026-10-25, ~15 ms, FastMine (corpus, `fastbreak-*`):
+~15 ms, FastMine (corpus, `fastbreak-cheat-*`):
 
 | Trace | Setting | Tool / block | Breaks judged | Failed | Ticks (vanilla) |
 |---|---|---|---|---|---|

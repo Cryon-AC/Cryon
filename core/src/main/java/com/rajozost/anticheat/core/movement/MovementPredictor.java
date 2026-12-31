@@ -261,8 +261,7 @@ public final class MovementPredictor extends PredictedTick {
         if (Protocols.newerThan18(t.protocol)) {
             // What the client takes from this tick into the next: a teleport keeps its on-ground, keys, pose and
             // the cobweb or lava it touched.
-            client.lastSprinting = t.sprinting;
-            client.lastSneaking = t.sneaking;
+            client.ran(t);
             client.state.poses.skipped(dig, t.x, t.y, t.z, t.sneaking, t.sprinting);
         }
     }
@@ -377,9 +376,7 @@ public final class MovementPredictor extends PredictedTick {
             teleports.maybeAnswered(t);
         }
         follower.ownTick = !t.reset && !t.maybeAnswer && !chosen.end.uncertain;
-        client.lastReportedGround = t.onGround;
-        client.lastSprinting = t.sprinting;
-        client.lastSneaking = t.sneaking;
+        client.ran(t);
     }
 
     /**
@@ -394,7 +391,7 @@ public final class MovementPredictor extends PredictedTick {
             return;
         }
         int differ = search.ties.any & ~search.ties.all;
-        boolean open = from.fuzzy && t.sprinting && p.inWater && verdict.offset > Margins.LANDED
+        boolean open = from.fuzzy && t.sprinting && (verdict.offset > Margins.LANDED || !t.exact)
                 && Protocols.modernCollision(t.protocol);
         if (open && ((p.body & Body.SWIMS) != 0
                 // One that swam before the tick swims on.

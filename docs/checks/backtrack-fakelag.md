@@ -16,7 +16,7 @@ attack. Only native 1.8.x clients are checked.
 | BacktrackI | Backtrack of any kind that is on in fights or around own hits, from about 10 ms up | keep-alives or answers come later in the fights than in the calm play around them, right after own hits than between them, or among hits than in the breaks, by more than an honest player's computer adds (4, 2 and 4 ms), with a chance of one in a billion over all fights |
 | FakeLagE | FakeLag of any kind that is on in fights or lets go for own hits, from about 10 ms up | the same where the player's own ticks come later too, or right before own hits |
 | FakeLagA | FakeLag, LagRange, Blink (client sits on its own packets and releases them in a burst) | the 3rd *outbound* combat hold within 20 s, longer than the line's own calm lateness and beyond what 2.5x the player's calm hold rate gives by chance |
-| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, Vape, Drip LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls or just before them (LagRange, TickBase of one tick), far more often than around as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
+| FakeLagD | FakeLag/Blink that flushes on an own attack (LiquidBounce, LagRange, HitFlick + Blink); LagRange, holding packets or putting the client to sleep; an aura in a client that froze | stall after stall ends in a burst whose only attack is in its last tick, far more often than the player's own clicking explains (binomial tail ≤ 1e-5 over the last 16 or 32 stalls); or the target comes into reach during the stalls or just before them (LagRange, TickBase of one tick), far more often than around as many ticks of the fight at any other time (chance ≤ 1e-4 over the last 64); or an attack is proven to be behind the first tick of its frame |
 
 ## Model
 
@@ -31,7 +31,7 @@ client's flying packets kept arriving with no gap over 110 ms, and where the hol
 began by more than one tick plus 50 ms. The uplink was undisturbed, so the delay was on the way *in*: the client held
 the server's packets (transactions travel in the same stream as entity moves, so they are held with them). The tick-gap
 rule removes client frame hitches: a client that stalls for H ms delays both its answers and its next flying packet by
-H ms, so its "hold" exceeds its tick gap only by the line's jitter. This rule was added after a Vape Hitboxes trace
+H ms, so its "hold" exceeds its tick gap only by the line's jitter. This rule was added after a Hitboxes trace
 showed ~60 ms hitches with 105-110 ms tick gaps. From 2026-12-22 a combat hold must also outlast what the client's own
 frames explain, see "BacktrackA and slow frames".
 
@@ -54,22 +54,22 @@ combat time, the rest is calm time; holds that start out of combat are calm hold
 with τ = 120 s. A combat hold is judged only when the player has at least 5 s of calm time and
 `combat holds / combat time >= ratio x (calm holds + 1) / (calm time + 10 s)`. The prior (one hold per 10 s) keeps a
 short calm without holds from making every combat hold suspicious, so the baseline is usable after 5 s instead of 10 s
-(Vape Backtrack 0-100 in a 56 s trace with 6 s of calm was never judged with 10 s). Ratio: 4 for BacktrackA (3 fails
-delta002 twice with the shorter calm), 3 for FakeLagA (4 loses Drip FakeLag Flush, LagRange and Vape FakeLag
+(backtrack-cheat-04 in a 56 s trace with 6 s of calm was never judged with 10 s). Ratio: 4 for BacktrackA (3 fails
+delta002 twice with the shorter calm), 3 for FakeLagA (4 loses fakelag-cheat-04, LagRange and FakeLag
 Dynamic). Legit Clumsy Drop 4% (alfa, 21 Oct) holds as often in combat as out of it (ratio 1.0): 0 failures, 83
 without the baseline.
 
 **Steady holds (BacktrackA).** A cheat holds for its configured delay every time; a bad connection holds for whatever
 the loss costs. When the last 6 combat holds each lasted 3+ answers and their excess differs by at most 15 ms, the
-ratio is 1.5 instead of 4. Drip Backtrack also holds while the target is in range without an attack (calm holds), which
+ratio is 1.5 instead of 4. Backtrack also holds while the target is in range without an attack (calm holds), which
 kept its ratio at 2-3 (alfa, 22 Oct: holds of 76-90 ms on a 15 ms floor). Legit bad-connection traces never show 6
 steady holds in a row (their excess ranges 50-500 ms), but a line that only loses packets or whose ping jumps far can,
 see "BacktrackA, heavy ticks, lost packets and jitter".
 
 Steady holds also skip the 5 s of calm time (2026-10-29): the prior (one hold per 10 s) stands in for the calm rate, so
-a player who fights from the first second with a fixed delay is judged at the 6th steady hold. Drip Backtrack 100
+a player who fights from the first second with a fixed delay is judged at the 6th steady hold. backtrack-cheat-02
 with vanilla-like KB (alfa, 59 s) is now confirmed after 12 s instead of 30 s (27 / 26 failures instead of 7 / 6);
-Drip LagRange 302 also fails BacktrackA (40 / 39, a cheat trace). Every legit trace: still 0.
+lagrange-cheat-02 also fails BacktrackA (40 / 39, a cheat trace). Every legit trace: still 0.
 
 **Long holds and shared lines (BacktrackA, 2026-12-24).** The line remembers 128 attacks (before 16): a hold longer
 than 16 attacks could not find the attack it began with, counted as calm and raised the player's calm rate. And with 10 s
@@ -93,7 +93,7 @@ the prior alone, which a stream passes at once. `SteadyHolds` now keeps its own 
   one of a fixed length.
 - How often they come at rest is known from a few holds only, so the number in a fight is judged as **negative binomial**
   (chance under 0.5 % at 1.5 times the rate at rest). Little rest proves little.
-- With less than 10 s of rest and no such hold in it, the prior stands in as before (Drip Backtrack 100 above), but the
+- With less than 10 s of rest and no such hold in it, the prior stands in as before (backtrack-cheat-02 above), but the
   row's length must be that of more than a third of the fight's holds: among very many of any length, six in a row are
   alike by chance.
 
@@ -116,7 +116,7 @@ confirmed. Every failure is reported.
 
 The design (§5.B) planned BacktrackA as a reordering test (transactions answered before held entity moves). None of
 the real Backtrack traces reorder: replaying them with the strict transaction brackets gives 100% legitimate hits
-for every cheat, because Vape and Drip hold the transactions together with the entity moves. That is why the checks
+for every cheat, because the recorded cheats hold the transactions together with the entity moves. That is why the checks
 judge timing, and why Reach cannot see these cheats (the client really had only the old position).
 
 Idea sources: Grim's transaction-based latency handling and the "combat-correlated latency" signal from design §5.B.
@@ -132,14 +132,14 @@ Grim is GPL; ideas only, no code copied.
 | legit, delta002 on bad wifi (spikes 60-300 ms) | ~10 ms | 0 / 0 | 0 / 0 | none |
 | legit, alfa 11 min no lag; alfa hitting AFK players | low | 0 / 0 | 0 / 0 | none |
 | legit, Clumsy 190-330 ms (5 traces) | 75-315 ms | not judged | not judged | none |
-| Vape Backtrack, Latency 1-100 | ~6 ms | 103 / 102 | 0 | 163 s |
-| Drip Backtrack, Delay 100 | ~10 ms | 17 / 16 | 0 | 18 s |
-| Drip Backtrack, Delay 250 | ~10 ms | 19 / 18 | 0 | 51 s |
-| Drip Backtrack, Delay 100, alfa (22 Oct, 143 s) | ~15 ms | 40 / 39 (5 / 4 before steady holds) | 0 | 25 s |
-| Drip Backtrack, Delay 100, vanilla-like KB, alfa (59 s) | ~14 ms | 7 / 6 (0 before) | 0 | 30 s |
-| Drip LagRange, Delay 300 | ~15 ms | 0 | 5 / 4 | 63 s |
-| Drip FakeLag, Static 200, Legit mode + Flush on hit | ~9 ms | 0 | 8 / 7 | 29 s |
-| Vape FakeLag, Dynamic 300 | ~8 ms | 5 / 4 | 2 / 1 | 27 s (BacktrackA) |
+| backtrack-cheat-01 | ~6 ms | 103 / 102 | 0 | 163 s |
+| backtrack-cheat-02 | ~10 ms | 17 / 16 | 0 | 18 s |
+| backtrack-cheat-03 | ~10 ms | 19 / 18 | 0 | 51 s |
+| backtrack-cheat-05 (143 s) | ~15 ms | 40 / 39 (5 / 4 before steady holds) | 0 | 25 s |
+| backtrack-cheat-06 (59 s) | ~14 ms | 7 / 6 (0 before) | 0 | 30 s |
+| lagrange-cheat-01 | ~15 ms | 0 | 5 / 4 | 63 s |
+| fakelag-cheat-04 | ~9 ms | 0 | 8 / 7 | 29 s |
+| fakelag-cheat-02 | ~8 ms | 5 / 4 | 2 / 1 | 27 s (BacktrackA) |
 
 The baseline costs speed: a cheater is caught after enough calm time has been seen and the combat rate stands out,
 typically 20-60 s into fighting instead of 5-10 s. All other corpus traces: 0 failures in both checks.
@@ -189,7 +189,7 @@ only fail less than the old one. O(1) per packet, a few long operations; no allo
 | 40, 50, 60, 80, 150 ms, jitter 5 and 12 | all 160 | all 160 |
 | 100 and 150 ms by a client that fights at 20 / 16 / 12 fps | all 192 | all 192 |
 
-Corpus and archive: every cheat trace keeps its failures except Drip LagRange 302 (3 → 2): 4 of its 48 holds lasted only
+Corpus and archive: every cheat trace keeps its failures except lagrange-cheat-02 (3 → 2): 4 of its 48 holds lasted only
 as long as the tick gap beside them (54-112 ms at gaps of 54-102 ms), which a 10-20 fps client shows too. What the rule
 gives up is the band where a hold and a slow frame look the same, below about one tick. In the worst case measured (40
 runs per length) 20 / 30 / 40 / 50 ms are caught in 17 / 28 / 33 / 38 runs, 36 / 40 / 40 / 40 before, and 55 ms and more
@@ -246,11 +246,11 @@ and no hole of the red team's lag attacks moves. Real traces, failures / confirm
 
 | Trace | As recorded, before | Now | After 40 s of walking, before | Now |
 |---|---|---|---|---|
-| Drip Backtrack 100 | 8 / 6 | 0 / 0 | 15 / 14 | 14 / 13 |
-| Drip Backtrack 100, alfa | 39 / 38 | 33 / 32 | 55 / 54 | 48 / 47 |
-| Drip Backtrack 100, vanilla-like KB | 27 / 26 | 27 / 26 | 30 / 29 | 30 / 29 |
-| Vape FakeLag, Dynamic 300 (FakeLagC catches it) | 2 / 1 | 0 / 0 | 5 / 4 | 5 / 4 |
-| Vape Backtrack 100, Drip LagRange 302, all others | | unchanged | | unchanged |
+| backtrack-cheat-02 | 8 / 6 | 0 / 0 | 15 / 14 | 14 / 13 |
+| backtrack-cheat-05 | 39 / 38 | 33 / 32 | 55 / 54 | 48 / 47 |
+| backtrack-cheat-06 | 27 / 26 | 27 / 26 | 30 / 29 | 30 / 29 |
+| fakelag-cheat-02 (FakeLagC catches it) | 2 / 1 | 0 / 0 | 5 / 4 | 5 / 4 |
+| backtrack-cheat-01, lagrange-cheat-02, all others | | unchanged | | unchanged |
 
 The first one starts in its fight and holds for just as long as a lost packet would on its line, so it needs the calm
 time that every player on a server has had before a fight (`LagWarmup`, which `CorpusTest` replays every trace with).
@@ -308,7 +308,7 @@ brings the held ticks first and the late answers after them, also in one row. Pa
 order they were written: answer, tick, answer, tick. A stall counts only if its late answers come in at least 2 rows with
 a flying packet between them. An answer is late if it was due (sent + floor) more than 25 ms, and twice what this
 player's answers usually take above the floor, before the stall ended. What a later slow frame delays was not due then
-and does not count, so the answers can be read for 250 ms after the stall: Drip's LagRange lets its queue go in parts
+and does not count, so the answers can be read for 250 ms after the stall: LagRange lets its queue go in parts
 about 50 ms apart. A freeze in calm play no longer raises the calm rate either.
 
 | Legit, five-minute sessions with seven fights | Before: failed / confirmed | Now |
@@ -332,7 +332,7 @@ calm second is over 150 ms late (as for BacktrackE's window). On a bad line:
 - the calm rate is only known from a few stalls, so the chance is negative binomial, as for BacktrackB.
 
 On any other line nothing changed: a FakeLag that also holds in calm play makes calm seconds late too, but its answers
-between the holds are on time (`fakelag-drip-static200-legit-flush`: 22 failures, 21 confirmed, as before).
+between the holds are on time (`fakelag-cheat-04`: 22 failures, 21 confirmed, as before).
 
 | Five minutes, confirmed sessions | Before | Now |
 |---|---|---|
@@ -429,8 +429,8 @@ Tests: `FightHoldsTest`, `InboundHoldsTest.aLineThatLostNothingBeforeTheFightIsN
 
 ## BacktrackB
 
-BacktrackA needs fighting and a calm baseline, so it is slow (Vape Backtrack: 165 s) and blind to a client that holds
-incoming packets while it is not attacking (Slinky Blink "In", no attacks: 0 failures). BacktrackB judges the share of
+BacktrackA needs fighting and a calm baseline, so it is slow (Backtrack: 165 s) and blind to a client that holds
+incoming packets while it is not attacking (Blink "In", no attacks: 0 failures). BacktrackB judges the share of
 time, not the link to combat. It uses BacktrackA's inbound holds (answers 50 ms+ above the floor, ticks smooth, the
 hold longer than any tick gap in it, floor at most 80 ms) and adds up those of 150 ms or more that began in the last
 10 s of a fight. It fails at the end of a hold when they are 3 or more, add up to 750 ms (+ `margin`), and the player's
@@ -459,32 +459,32 @@ of its next holds, and the second failure confirmed. Now the holds of a failure 
 3 new ones: two rare moments within about a minute. Computed for the line above, 40,000 honest fights of 2.5 minutes:
 confirmed in 0.04-0.08 % of them (1 % before); on a line that holds twice as often in 0.3-0.6 % (5 % before). A window
 held for more than half its time counts as two failures: a lossy line holds for a tenth of it, and a Blink of 2 s has
-only four holds in one (`blink-slinky-in-2.0s`: confirmed at the fourth, as before).
+only four holds in one (`blink-cheat-04`: confirmed at the fourth, as before).
 
 The price, for a simulated Backtrack 150 that holds on every hit (32 fights a line): 31 confirmed as before on two good
 lines, 5 s later; on one with 35 ms of jitter and 2 % loss 25 instead of 30, 27 s later (BacktrackH confirms all 32). Every
 recording in the corpus that needs BacktrackB is still confirmed. Two that other rules confirm no longer are by BacktrackB:
-`lagrange-drip-delay302` and `knockbackdelay-vape-200-250`.
+`lagrange-cheat-02` and `knockbackdelay-cheat-04`.
 
 | Simulated, 5 minutes | Fixed limit | Chance |
 |---|---|---|
 | Legit fights on 8 lines with jitter and 2-6 % loss: sessions with a failure | 242 of 1,680 | 4 |
 | ... confirmed | 139 | 1 |
-| Vape Backtrack, Latency 100 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
+| backtrack-cheat-01 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
 
 The Backtrack rules together catch the same cheats as before in the corpus and the simulator. Requires more testing.
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
-| Slinky Blink In 0.5 s (no attacks) | 5262 ms | 0 since 2026-11-17 (was 18 / 17) | | never |
-| Slinky Blink In 2.0 s | 9543 ms | 9 / 8 | 10 s | never |
-| Vape Backtrack, Latency 1-100 | 2033 ms | 55 / 53 | 56 s | 165 s |
-| Vape Backtrack, Latency 0-100 | 2434 ms | 29 / 28 | 10 s | 55 s |
-| Drip Backtrack, Delay 250 | 1852 ms | 28 / 27 | 22 s | 23 s |
-| Drip LagRange, Delay 302 | 1897 ms | 9 / 8 | 13 s | 14 s |
-| Slinky Knockback Delay 200 / 500 ms | 2301 / 5092 ms | 6 / 5, 23 / 22 | 33 s, 6 s | |
-| Vape Knockback Delay 200-250 | 2203 ms | 8 / 7 | 7 s | |
-| Drip Backtrack, Delay 100 (holds 66-110 ms) | 0 | 0 | | BacktrackA catches it |
+| blink-cheat-03 (no attacks) | 5262 ms | 0 since 2026-11-17 (was 18 / 17) | | never |
+| blink-cheat-04 | 9543 ms | 9 / 8 | 10 s | never |
+| backtrack-cheat-01 | 2033 ms | 55 / 53 | 56 s | 165 s |
+| backtrack-cheat-04 | 2434 ms | 29 / 28 | 10 s | 55 s |
+| backtrack-cheat-03 | 1852 ms | 28 / 27 | 22 s | 23 s |
+| lagrange-cheat-02 | 1897 ms | 9 / 8 | 13 s | 14 s |
+| knockbackdelay-cheat-01 / -02 | 2301 / 5092 ms | 6 / 5, 23 / 22 | 33 s, 6 s | |
+| knockbackdelay-cheat-04 | 2203 ms | 8 / 7 | 7 s | |
+| backtrack-cheat-02 (holds 66-110 ms) | 0 | 0 | | BacktrackA catches it |
 | every legit trace (corpus, velocity, autoclicker, fastbreak, noslow) | at most 1036 ms | 0 | | |
 
 The table is from the fixed limit. Known false-positive risk: a line that gets worse just as the fight starts. Raise
@@ -494,15 +494,14 @@ The table is from the fixed limit. Known false-positive risk: a line that gets w
 before it began, or during it. Live false positives the same day: Charli walking alone (~20 ms ping, 150-400 ms
 downlink holds about once a second for 4 s, 1.9 s held in 10 s: confirmed BacktrackB) and alfa standing with the
 downlink held 0.8-4.8 s. Bad wifi looks exactly like Blink In, and out of combat a held downlink gains nothing.
-Cost: Slinky Blink In 0.5 s while only walking is no longer caught (0 / 0); Blink In 2.0 s still is (3 / 2, the trace
-has hits); every Backtrack, LagRange and Knockback Delay trace is unchanged (Vape Latency 1-100: 53 / 52 instead of
+Cost: blink-cheat-03 while only walking is no longer caught (0 / 0); blink-cheat-04 still is (3 / 2, the trace
+has hits); every Backtrack, LagRange and Knockback Delay trace is unchanged (backtrack-cheat-01: 53 / 52 instead of
 55 / 53). Both live traces are in the corpus as legit (`legit-charli-walking-downlink-holds`,
 `legit-alfa-standing-downlink-lag`).
 
 ## BacktrackC
 
-Added 2026-11-09 after the owner recorded a live cheater (india, Backtrack Delay 100, Min range 2.01, Max range
-3.25; `backtrack-india-delay100-range2.01-3.25`). That Backtrack holds rarely and briefly: 17 holds in 63 s, each
+Added 2026-11-09 for `backtrack-cheat-07`. That Backtrack holds rarely and briefly: 17 holds in 63 s, each
 one batch of transactions answered 40-105 ms above an 8 ms floor. BacktrackB needs holds of 150 ms+; Reach sees nothing
 (transactions are held with the entity moves, longest hit 2.98). What gives it away is *when* it holds:
 
@@ -529,7 +528,7 @@ the second within ~25 s confirms. No calm baseline is needed. At most 100 shifts
 
 | Trace | BacktrackC | First failure | First confirmed |
 |---|---|---|---|
-| india, Backtrack Delay 100, range 2.01-3.25 (63 s, 289 hits) | 3 / 2 | 40.6 s | 46.0 s |
+| backtrack-cheat-07 (63 s, 289 hits) | 3 / 2 | 40.6 s | 46.0 s |
 | every other recording (all legit incl. bad wifi, Clumsy lag/drop, high ping; all cheats) | 0 | | |
 
 **Before.** Until 2026-12-25 it failed at the 3rd hit-triggered hold in 30 s when those were 25% of all held batches. That
@@ -601,9 +600,9 @@ refused for it; until then such a view returned -1 and the hit was not judged at
 
 | Real traces | Hits refused |
 |---|---|
-| Vape Backtrack Latency 100 | 12 of 684 (7 before the k-th slowest calm second) |
-| Drip LagRange Delay 300 / 302 | 24 of 253 / 5 of 280 |
-| Vape FakeLag Dynamic 300 | 10 of 309 |
+| backtrack-cheat-01 | 12 of 684 (7 before the k-th slowest calm second) |
+| lagrange-cheat-01 / -02 | 24 of 253 / 5 of 280 |
+| fakelag-cheat-02 | 10 of 309 |
 | every legit trace (corpus + 175 project traces, incl. bad wifi, Clumsy drop and lag) | 0 (`CorpusTest` asserts it) |
 
 Most real Backtrack traces were recorded against players standing still or walking straight at the attacker, where
@@ -650,7 +649,7 @@ A lost segment on a slow line holds everything behind it for a round trip plus t
 |---|---|
 | every legit trace (Clumsy lag 75 / 150 / 340, drop 3 %, 200 ms for 25 min, delta002 and alfa on lag 75) | 0 (`CorpusTest`) |
 | the same after 40 s of calm walking on a clean line first, so Clumsy starts with the first fight (the "bad line only in fights" case) | legit-player-lag-340ms 30, legit-player-lag75-drop3 5, legit-player-lag75-190ms 2 |
-| cheat traces on a slow line (Vape Reach/Hitbox/KillAura on Clumsy lag 75) | 0: none of them holds the target back |
+| cheat traces on a slow line (Reach/Hitbox/KillAura on Clumsy lag 75) | 0: none of them holds the target back |
 
 No Backtrack trace on a slow line exists yet.
 
@@ -721,12 +720,12 @@ the hit: legit hits read as held. Two changes:
 Packet fuzzer (#63, 300 vanilla seeds): 20 failures on 11 seeds (7 confirmed, 9 on uplink stalls) → 10 on 5 seeds
 (5 confirmed): 2 downlink stalls (unconfirmed) and 3 uplink stalls of 598-740 ms at 88-182 ms floors, beyond two
 retransmission timeouts (the fuzzer draws 200-800 ms at any floor); `PacketFuzzTest.KNOWN` allows 5 seeds (was 11).
-After main's CriticalsC/D changes (#82), `fakelag-vape-dynamic300` also loses 4 of its 22 CriticalsD flags with E's
+After main's CriticalsC/D changes (#82), `fakelag-cheat-02` also loses 4 of its 22 CriticalsD flags with E's
 3 fewer (adaptive strictness); it stays caught by FakeLagB/C. Live lag test (`LiveLagTest`, 300 ms ± 30, 2 % of reads held 200-400 ms, 5 min):
 `LagTwinHitter6` failed 3 times (1 confirmed); its trace is in the archive
-(`live-lag-029_LagTwinHitter6-20261221-144101`) and now fails once, unconfirmed (a downlink stall: the hit came
-before 15 answers in the same burst). Simulator: Vape Backtrack Latency 100 11 → 8 failures, LagRange 300/302 24/5 →
-17/4, Vape FakeLag Dynamic 300 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 69,
+(`live-lag-LagTwinHitter6`) and now fails once, unconfirmed (a downlink stall: the hit came
+before 15 answers in the same burst). Simulator: backtrack-cheat-01 11 → 8 failures, lagrange-cheat-01/-02 24/5 →
+17/4, fakelag-cheat-02 11 → 8, `sim-backtrack-on-hit-300` 185 → 151, `sim-blink-2000` 73 → 69,
 `sim-blink-600-every-8s` 10 → 9, `sim-fakelag-300` 176 → 0 (still caught by FakeLagA and BlinkD);
 legit `sim-legit-net-300ms-loss` 5 → 1. Corpus 0 legit refused.
 
@@ -791,7 +790,7 @@ sessions at 150 / 173 / 200 ms on a 20 ms line, 33 / 85 / 100 % at 220 / 250 / 3
 
 Packet fuzzer: 0 failures of BacktrackE on 4,800 legit connections (3,000 of 1.8.x, 1,800 of every other version; 31 of
 1,300 before). Simulator: each cheat loses the first, now quiet, failures
-(`backtrack-vape-latency100` 29 → 28, `lagrange-drip-delay300` 11 → 9); `lagrange-drip-delay302`,
+(`backtrack-cheat-01` 29 → 28, `lagrange-cheat-01` 11 → 9); `lagrange-cheat-02`,
 `sim-blink-600-every-8s` and `sim-blink-both-150ms` lose E's 2-4 failures and stay caught by FakeLagA, BlinkD and
 BlinkF; `sim-legit-net-300ms-loss` 1 → 0. Hit validation refuses a hit on a held
 view whatever its weight here, except the ones right after catching up (above).
@@ -887,7 +886,7 @@ not believed in five cases that a full line brings about by itself:
 - *Ticks look later than the answers*: the last answer came up to a tick ago, and a tick waits for its frame. They may be 150
   ms later now, not 50.
 - *One upload is one pause* also where the kernel cannot tell, or another machine acknowledges for the player's. Not after
-  everything that waited came at once (`TickDue.emptiedNanos`): what follows is the next pause, as with Drip's LagRange.
+  everything that waited came at once (`TickDue.emptiedNanos`): what follows is the next pause, as with LagRange.
 
 | BacktrackE failures behind a proxy (network simulator, 5 s of upload every 9 s, 4 seeds, ~2,200 hits) | Before | Now |
 |---|---|---|
@@ -913,10 +912,10 @@ verbose` counts the hits aimed at a world over a second old apart ("of backtrack
 
 ## FakeLagC
 
-Added 2026-11-16. Vape FakeLag Dynamic 300 sends its ticks at ~12 per second for up to 15 s while its backlog grows
+Added 2026-11-16. fakelag-cheat-02 sends its ticks at ~12 per second for up to 15 s while its backlog grows
 (transactions answered up to 7.4 s late), with no gap over 230 ms. FakeLagA needs a stall of 150 ms+ ending in a burst,
 FakeLagB a floor the answers keep touching, BadPacketsB 10 s; it was only confirmed after 33 s (BacktrackA). What gives
-it (and Vape Blink) away: the server's keep-alives are answered within ~8 ms the whole time. Vape lets keep-alives
+it (and Blink) away: the server's keep-alives are answered within ~8 ms the whole time. It lets keep-alives
 through its queue so the player is not kicked.
 
 **Why that is impossible for a vanilla client.** The server writes keep-alives and transactions in one TCP stream, so
@@ -944,20 +943,20 @@ ping and frame rate tried (20 to 150 ms, 15 and 60 fps), and so are held transac
 
 | Trace | FakeLagC | First confirmed | Before |
 |---|---|---|---|
-| Vape FakeLag Dynamic 300 | 33 / 32 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
-| Vape Blink Outgoing | 7 / 6 | 12.8 s | BlinkB 12.8 s |
-| Vape Blink Bi-Directional | 9 / 8 | 11.6 s | BlinkB 11.6 s |
+| fakelag-cheat-02 | 33 / 32 | 3.6 s | BacktrackA 33 s, FakeLagA 100 s |
+| blink-cheat-01 | 7 / 6 | 12.8 s | BlinkB 12.8 s |
+| blink-cheat-02 | 9 / 8 | 11.6 s | BlinkB 11.6 s |
 | every other trace (155 distinct: corpus + project traces, legit incl. high ping 200-340 ms, Clumsy lag and drop, bad wifi; all other cheats) | 0 | | |
 
 Measured on all traces: in every legit trace at most 1 flying packet ever arrives between a keep-alive answer and the
-answer to a transaction written before it. Drip, Slinky and Vape Backtrack hold keep-alives
+answer to a transaction written before it. The other recorded clients hold keep-alives
 with everything else, so FakeLagC does not see them.
 
 Offline the traces only have the server's keep-alives (every 2 s). Live, the plugin also writes its own keep-alive at
 least every 250 ms while FakeLagC is enabled (since 2026-11-16; answers are dropped before the server sees them, ~4
 small packets a second per player), plus BlinkB's probes every 100 ms during a silence. So a hold that lets
-keep-alives through is judged ~8 times as often as in the traces: Vape FakeLag Dynamic should confirm within a second
-or two of its first hold, and a Vape Backtrack/Blink hold of 150 ms+ is seen whenever it happens instead of only when a
+keep-alives through is judged ~8 times as often as in the traces: fakelag-cheat-02 should confirm within a second
+or two of its first hold, and a Backtrack/Blink hold of 150 ms+ is seen whenever it happens instead of only when a
 2 s keep-alive falls inside it.
 
 Known false-positive risks: none measured. In theory a client mod that answers keep-alives at once but queues its game
@@ -996,9 +995,9 @@ threshold 2.5. Pure order and counting, so it works at any floor, also above 80 
 
 | Traces / simulation | Judged stalls | Hits | FakeLagD |
 |---|---|---|---|
-| Vape HitFlick 90 + Blink | 54 | 49 | 40 / 39 |
-| Drip LagRange Delay 100 / 302 | 72 / 38 | 5 / 5 | 0 (mostly 1-2 tick bursts; FakeLagB, BlinkD) |
-| Slinky Blink Out 0.25 s, disable on attack | 12 | 2 | 0 (BlinkD, FakeLagA) |
+| hitflick-cheat-03 | 54 | 49 | 40 / 39 |
+| lagrange-cheat-03 / -02 | 72 / 38 | 5 / 5 | 0 (mostly 1-2 tick bursts; FakeLagB, BlinkD) |
+| blink-cheat-08 | 12 | 2 | 0 (BlinkD, FakeLagA) |
 | Legit corpus and archive (285 stalls; most: Clumsy lag 75 + drop 3 %: 4 of 168, lag 340 ms: 2 of 86) | 285 | 6 | 0 |
 | Null calibration: 576 simulations, loss 3/5/8 %, pings 10-150 ms, random and fixed 3-10 CPS clickers | 45,118 | 1,798 | 0 (smallest tail 0.012) |
 | `FlushChecksTest`: legit (clean, 3/8 % loss, Wi-Fi bursts, uplink holds 150-600 ms, freezes, 4/15 fps, fixed 3-10 CPS) | | | 0 |
@@ -1061,7 +1060,7 @@ reference M6). Only 1.8 clients: 1.7 answers inside its ticks, and 1.9+ is not v
 | Late attack, closest attack in those 75 (1,624 bursts, 350 attacks behind a burst's first tick) | | 62 ms short of the proof |
 | Same, simulated legit clients (5,445 bursts, 166 attacks) | | 48 ms short |
 | LagRange laid over 30 real fights (stalls of 100 ms+ only, 2026-12-22): 100 / 150 / 200 / 300 / 400 ms | flag after 12 / 13 / 14 / 15 / 20 | 26 / 25 / 26 / 23 / 19 of 30 fights, after 38 / 47 / 54 / 70 / 75 s of fighting |
-| Vape HitFlick 90 + Blink; all other real cheat traces | | 40 / 39 as before; unchanged |
+| hitflick-cheat-03; all other real cheat traces | | 40 / 39 as before; unchanged |
 
 Holds that do not wait for the target are FakeLagA's and the Blink checks'. Known false-positive risks: a client whose
 frame rate drops just as an opponent it already fights comes back into reach, again and again (traces: 169 of 2,171
@@ -1070,7 +1069,7 @@ about 30 ns and 0.1 B a tick more on the corpus's legit traces; O(1) per tick, O
 
 ## Constant FakeLag (research, 2026-11-16)
 
-Drip FakeLag Static 200 and Vape FakeLag Latency 300 delay every outgoing packet, keep-alives included, by a constant
+fakelag-cheat-03 and fakelag-cheat-01 delay every outgoing packet, keep-alives included, by a constant
 amount from the first second of the trace. On the wire that is the same as a player with 200-300 ms ping: one-way delays
 cannot be measured without a shared clock, and the round trip is all the server has. The one physical difference is
 that the delay is only upstream and is added in the client, not on the network, so the operating system's TCP round
@@ -1083,22 +1082,22 @@ BungeeCord (`bungeecord: true`), so the backend's TCP peer is the proxy, and Spi
 
 Measured on all traces; none of them separates cheats from legit traces well enough to become a check.
 
-- **Holds tied to the target's distance** (Slinky's and Drip's Backtrack only hold inside a range band). Drip
-  Backtrack holds 7-30% of answers while the nearest player is 3-6 blocks away and ~0% under 3 blocks; Vape Backtrack
+- **Holds tied to the target's distance** (some modules only hold inside a range band). One
+  Backtrack holds 7-30% of answers while the nearest player is 3-6 blocks away and ~0% under 3 blocks; Backtrack
   holds at every distance (22-43%). But legit Clumsy Drop 4% holds more the closer the fight (alfa 22% under 3 blocks,
-  12% beyond 12), and BacktrackA already catches Drip in 12-25 s.
-- **Holds of a quantized length** (Vape Backtrack Latency 100 holds for +100 or +200 ms: 44% of its held answers sit
+  12% beyond 12), and BacktrackA already catches it in 12-25 s.
+- **Holds of a quantized length** (backtrack-cheat-01 holds for +100 or +200 ms: 44% of its held answers sit
   100-110 ms above the floor). Legit bad wifi (delta002) has its own peak at 100-120 ms (17%), most likely Wi-Fi power
   save buffering on the access point's ~102 ms beacon. Not safe.
 - **Inbound holds measured against keep-alives** (keep-alive answered at once, transaction after an inbound hold).
-  Drip, Slinky and Vape Backtrack hold keep-alives together with everything else; only 1 of 206 keep-alives in the
-  Vape Backtrack trace was overtaken. FakeLagC already judges the cases where they are not.
+  The recorded Backtracks hold keep-alives together with everything else; only 1 of 206 keep-alives in the
+  Backtrack trace was overtaken. FakeLagC already judges the cases where they are not.
 - **Where answers sit between ticks** (a FakeLag that releases its queue on the client tick glues answers to flying
   packets). Clumsy (legit lag) batches packets the same way: 27-62% of answers glued in legit high-ping traces.
 
 Public sources read: Grim issue #1080 (Backtrack: maintainers have no Backtrack check, a commenter suggests "transaction
 stale while positions continue", which is BacktrackA/B), LiquidBounce issues #5168 and #8115 (their Backtrack broke
-transaction order on target switches; Grim flags that with its order checks, BadPacketsA here), Slinky's Backtrack
+transaction order on target switches; Grim flags that with its order checks, BadPacketsA here), Backtrack
 docs (holds all incoming packets inside a target range, optionally only while the target's hurt time is low; "Disable
 on hit" for knockback), AntiFakeLag (Modrinth: burst and keep-alive timing variance, no source).
 
@@ -1120,9 +1119,9 @@ moved them to the same ground (ideas only, no Grim code):
 - **BlinkC needs the stalls back to back** (at most 3 s of play between them). Retransmission timeouts can repeat a
   length; they come with loss bursts, not right after each other the way a fixed-duration blink restarts.
 
-Result on all 230 traces: legit 0 as before; Vape Blink Outgoing BlinkB 7 (was 8, its 0.79 s blink proven 169 ms in is
-no longer judged), Bi-Directional 9; Slinky Out 1.95 s BlinkC 6; Slinky Both 2.95 s BlinkC 4. Lost: Vape blinks under
-~1 s (they move the player less than a second's walk) and Slinky Out 1.95 s now has BlinkC only.
+Result on all 230 traces: legit 0 as before; blink-cheat-01 BlinkB 7 (was 8, its 0.79 s blink proven 169 ms in is
+no longer judged), blink-cheat-02 9; blink-cheat-06 BlinkC 6; blink-cheat-05 BlinkC 4. Lost: blinks under
+~1 s (they move the player less than a second's walk) and blink-cheat-06 now has BlinkC only.
 
 **2026-11-16: BlinkB's 1 s minimum is back to 150 ms.** Looking again, the 1 s minimum protected against nothing
 BlinkB's other rules do not already rule out, and it cost every blink under a second:
@@ -1136,8 +1135,8 @@ BlinkB's other rules do not already rule out, and it cost every blink under a se
 - What flagged legit players on 2026-11-09 was most likely BlinkA (it had alerts and no proof at all); it stays log
   only.
 
-All 151 traces: legit 0 (as before). Vape Blink Outgoing BlinkB 8 (the 0.79 s blink is judged again). Live, the probes
-give a proof ~100-200 ms into every blink, so Vape-style blinks (keep-alives pass) from ~0.3 s on are caught.
+All 151 traces: legit 0 (as before). blink-cheat-01 BlinkB 8 (the 0.79 s blink is judged again). Live, the probes
+give a proof ~100-200 ms into every blink, so blinks that let keep-alives pass from ~0.3 s on are caught.
 
 ## BlinkB
 
@@ -1157,7 +1156,7 @@ loaded, a slow timer, or a blink.
 start of a frame, before that frame's ticks. A freeze in the middle of a tick gives that tick, then all the answers, then the
 ticks it owes. So when the ticks come back after 150 ms or more, BlinkB fails if one of these holds:
 
-1. **Answers held with the ticks (Vape).** Once the burst has brought an answer, a tick comes while the client still owes one
+1. **Answers held with the ticks.** Once the burst has brought an answer, a tick comes while the client still owes one
    to a transaction sent before the proving answer (`BlinkStall.owed`). The client had that transaction in the silence
    (TCP order downstream), so its game would have answered it before any of the burst's ticks.
 2. **Only the ticks held (LiquidBounce, Rise).** The answers pass, so nothing is owed. But a frame that answers 100 ms or
@@ -1180,7 +1179,7 @@ vanilla: a frame that answers with no tick due yet, a freeze, and the next frame
 between them. The second proof above asks for a frame with a tick due, and for a client whose answers to keep-alives have
 overtaken its answers to transactions 3 times: one that answers both on its network thread keeps their order.
 
-A blink is therefore flagged in the tick its held packets arrive. It cannot be flagged earlier: while Vape holds
+A blink is therefore flagged in the tick its held packets arrive. It cannot be flagged earlier: while the client holds
 everything but keep-alives, the server sees the same as with a frozen game (keep-alives answered, nothing else), and a
 legit player can freeze for seconds (dragging the window on Windows, a GC pause). Weight and buffer as BlinkA. A
 blink that BlinkB fails is not also judged by BlinkA.
@@ -1228,17 +1227,17 @@ Measured (2026-10-29, all 224 traces): 0 legit hits dropped (`CorpusTest` assert
 
 | Trace | Attacks | Dropped |
 |---|---:|---:|
-| Vape Backtrack, Latency 1-100 | 684 | 137 |
-| Vape Backtrack, Latency 0-100 | 223 | 60 |
-| Drip Backtrack, Delay 250 | 393 | 11 |
-| Drip Backtrack, Delay 100 (alfa) | 691 | 5 |
-| Drip FakeLag Static 200, legit flush | 438 | 95 |
-| Vape FakeLag Dynamic 300 | 309 | 140 |
-| Drip LagRange, Delay 100 (alfa) | 1224 | 385 |
-| Drip LagRange, Delay 300 / 302 | 253 / 280 | 122 / 73 |
-| Vape HitFlick 90 + Blink | 65 | 24 |
+| backtrack-cheat-01 | 684 | 137 |
+| backtrack-cheat-04 | 223 | 60 |
+| backtrack-cheat-03 | 393 | 11 |
+| backtrack-cheat-05 | 691 | 5 |
+| fakelag-cheat-04 | 438 | 95 |
+| fakelag-cheat-02 | 309 | 140 |
+| lagrange-cheat-03 | 1224 | 385 |
+| lagrange-cheat-01 / -02 | 253 / 280 | 122 / 73 |
+| hitflick-cheat-03 | 65 | 24 |
 
-Short Drip Backtrack holds (66-110 ms) are rarely running at the moment of a hit, so few of those hits are dropped.
+Short Backtrack holds (66-110 ms) are rarely running at the moment of a hit, so few of those hits are dropped.
 
 **BlinkA's window.** BlinkA's on-time window is mirrored (`-(floor + 100 ms)` to `+100 ms` where the tick sits one
 round trip after the transaction): it only fits round trips under ~100 ms. It is kept as published; BlinkB uses the
@@ -1246,8 +1245,8 @@ right window and covers high ping with the proof instead of the 1 s minimum.
 
 | Trace | BlinkB | BlinkA | Notes |
 |---|---|---|---|
-| Vape Blink, Outgoing only (13 stalls of 0.22-7.5 s) | 7 / 6 | 2 / 1 | the 0.79 s blink proven 169 ms into it is not judged since 2026-11-09; the 0.22, 0.30 and 0.84 s stalls had no keep-alive inside |
-| Vape Blink, Bi-Directional (10 blinks of 1.1-9.4 s) | 9 / 8 | 1 / 0 | the 1.1 s one had no keep-alive inside |
+| blink-cheat-01 (13 stalls of 0.22-7.5 s) | 7 / 6 | 2 / 1 | the 0.79 s blink proven 169 ms into it is not judged since 2026-11-09; the 0.22, 0.30 and 0.84 s stalls had no keep-alive inside |
+| blink-cheat-02 (10 blinks of 1.1-9.4 s) | 9 / 8 | 1 / 0 | the 1.1 s one had no keep-alive inside |
 | all other 119 traces: legit (high ping 200-340 ms, Clumsy lag, drop 3-4%, bad wifi), FakeLag, LagRange, Backtrack, Timer, velocity legit | 0 | 0 | no legit stall ever had a proving answer (largest lead 43 ms) |
 
 Offline the traces only have the server's own keep-alives, every 2 s, so short blinks are often without proof. Live,
@@ -1293,10 +1292,10 @@ No change to the threshold, decay, mitigation or punishment defaults.
 
 ## BlinkD
 
-Added 2026-11-16. Slinky's Blink holds *everything* (keep-alives too: none of the 56 holds in the Slinky traces let one
+Added 2026-11-16. Blink holds *everything* (keep-alives too: none of the 56 holds in the cheat traces let one
 through), so BlinkB never gets a proof, and its "Maximum duration" of 0.25-0.5 s is under BlinkC's 1 s minimum. What
 gives it away is the same as for BlinkC: it restarts right after each flush and every hold lasts its set duration
-(Slinky Out 0.5 s: 29 holds of 497-514 ms, ~0.3-1 s of play between them).
+(blink-cheat-07: 29 holds of 497-514 ms, ~0.3-1 s of play between them).
 
 **Fails when** a stall of 200 ms up to 1 s, whose burst brought at least 90% of the ticks it lasted, lasted the same
 within 8 ms as at least 5 other such stalls in the same back-to-back chain (at most 3 s of play between one stall and
@@ -1304,7 +1303,7 @@ the next, all within 30 s; from 500 ms no chain, within 60 s), while the floor i
 buffer as BlinkA (a 0.5 s blink adds 1.25, so the second failure confirms). Since 2026-12-28 a stall no longer than the floor
 + 240 ms needs 8 equal ones: one lost packet lasts that long, and a line that loses 4-5 % of them on a steady round trip
 repeats it (600 honest sessions of 10 minutes that lose 4.5 %: 13 confirmed, now 0). Blinks of 250 ms are still caught, three
-blinks later. `hitflick-vape-angle90-blink` (blinks of 200 ms) is now confirmed by FakeLagD alone. Own ring of 16 stalls, so short stalls never
+blinks later. `hitflick-cheat-03` (blinks of 200 ms) is now confirmed by FakeLagD alone. Own ring of 16 stalls, so short stalls never
 bridge or crowd out BlinkC's chain; no allocation.
 
 Why short stalls of one length are not the network: a lost uplink segment on a low-ping connection that keeps ticking
@@ -1326,11 +1325,11 @@ every 8 s (`sim-blink-600-every-8s`) 6, every legit trace unchanged (0).
 
 | Trace | BlinkD | Other lag checks |
 |---|---|---|
-| Slinky Blink Out 0.5 s (29 holds) | 24 / 22 | 0 before |
-| Slinky Blink Both 0.5 s (14 holds) | 6 / 4 | 0 before |
-| Slinky Blink Out 0.25 s, disable on attack (13 holds, some cut short) | 4 / 2 | FakeLagA 9 / 8 |
-| Vape HitFlick 90 + Blink | 5 / 3 | FakeLagA 16 / 15 |
-| Slinky Out 1.95 s, Both 2.95 s, Vape Blink | 0 (over 1 s: BlinkC / BlinkB) | |
+| blink-cheat-07 (29 holds) | 24 / 22 | 0 before |
+| blink-cheat-09 (14 holds) | 6 / 4 | 0 before |
+| blink-cheat-08 (13 holds, some cut short) | 4 / 2 | FakeLagA 9 / 8 |
+| hitflick-cheat-03 | 5 / 3 | FakeLagA 16 / 15 |
+| blink-cheat-06, -05, -01, -02 | 0 (over 1 s: BlinkC / BlinkB) | |
 | every legit trace (corpus + project traces: high ping, Clumsy lag and drop, bad wifi) | 0 | |
 
 Measured on 151 distinct traces. Legit worst case: 2 matches at 8 ms (3 at 10 ms); BlinkD needs 5. New: alerts and
@@ -1347,7 +1346,7 @@ One case did flag: a client capped to a few frames per second while unfocused (L
 FPS) stalls 250-500 ms per frame at a steady interval and brings all those ticks in each frame: BlinkD 89 failures in
 20 s (`aLowFrameRateWhileUnfocusedIsNotBlink`). BlinkD now skips a stall when an answer the server sent 100 ms+ into it
 arrived before the burst (BlinkB's proof): such a client answers the probes and transactions during the silence, while
-a blink that holds everything, or a lost uplink segment, never lets one through. All traces unchanged (Slinky 0.25 /
+a blink that holds everything, or a lost uplink segment, never lets one through. All traces unchanged (blinks of 0.25 /
 0.5 s still 24 / 6 / 4).
 
 **Above an 80 ms floor (2026-12-22).** Judged too, for stalls of the floor + 480 ms or more: longer than one lost packet
@@ -1369,7 +1368,7 @@ server, the same 210-280 ms every time at a floor of 20-80 ms. There a stall mus
 | The same, one packet per tick | 22 of 63 | 972 | 0 |
 | Senders with RACK | 0 of 84 | 0 | 0 |
 
-Every Blink in the corpus keeps its flags (HitFlick 5, Slinky 24 / 6 / 4).
+Every Blink in the corpus keeps its flags (HitFlick 5, the others 24 / 6 / 4).
 
 **One stall, one failure (2026-12-28).** A stall that fails BlinkD is not judged by BlinkB, E, F and H as well: before, a
 blink of 0.8 s every 2.8 s gave 73 failures for 41 stalls, and both counted in full. A rule that is switched off leaves
@@ -1410,7 +1409,7 @@ hundred ms, so the transactions of the rest of the outage reach the client late 
 | Simulator legit, all 17 scenarios x 6 seeds (bad wifi, loss 3-5 %, downlink holds 0.8-4.8 s, freezes 0.3-5 s, tab-out, 200 ms ping with jitter) | 0 | |
 | `oneLongBlinkThatHoldsKeepAlivesTooFailsBlinkE` (8/60/150 ms, 2.1/4/9 s) | 1 each | BlinkB 0 (no proof) |
 | `tabbingOutOrFreezingIsNotBlink`, `aLowFrameRateWhileUnfocusedIsNotBlink` | 0 | |
-| All 162 traces (corpus + project traces) | 0 | the traced blinks over 2 s are all BlinkB already (Vape) or hold the server's packets too (Slinky Both 2.95 s, BlinkC) |
+| All 162 traces (corpus + project traces) | 0 | the traced blinks over 2 s are all BlinkB already or hold the server's packets too (blink-cheat-05, BlinkC) |
 
 Known false-positive risk: one uplink segment lost four times in a row while the rest of the connection works (at 5 %
 random loss roughly once per couple of hours of play; real loss comes in bursts that delay the downlink too). The cost
@@ -1419,8 +1418,8 @@ setback, no ban (`ban-vl: 0`) until it has run live; live violations on players 
 
 ## BlinkF
 
-Added 2026-11-18 from the owner's trace `blink-eat-alfa-03` (build260, 8 ms): Slinky Blink Both, In and Out with
-changing durations. Build260 caught 3 of its 19 stalls (BlinkE). The rest fell between the checks:
+Added 2026-11-18 from `blink-eat-alfa-03` (8 ms): Blink Both, In and Out with
+changing durations. The checks of then caught 3 of its 19 stalls (BlinkE). The rest fell between the checks:
 
 - **7 Both blinks of 1.5-3.9 s**: the server's packets wait too, so every answer comes after the burst (no BlinkA/B/E),
   and no two lengths match within 10 ms (no BlinkC).
@@ -1448,9 +1447,9 @@ where the stall began.
 | Source | BlinkF | Notes |
 |---|---|---|
 | `blink-eat-alfa-03` (Both + Out, changing lengths) | 13 / 12 | BlinkE 3; together 16 of 19 stalls (missed: the first one, and two Out blinks of 361 / 466 ms) |
-| Slinky Out 1.95 s | 12 / 11 | was BlinkA (log) + BlinkC 6 |
-| Slinky Both 2.95 s | 6 / 5 | was BlinkC 4 |
-| Vape Blink Outgoing / Bi-Directional | 3 / 1 | the blinks BlinkB did not take |
+| blink-cheat-06 | 12 / 11 | was BlinkA (log) + BlinkC 6 |
+| blink-cheat-05 | 6 / 5 | was BlinkC 4 |
+| blink-cheat-01 / -02 | 3 / 1 | the blinks BlinkB did not take |
 | Simulator Blink 1500 ms | 162 | confirmed 6/6; Blink 600 ms is under the minimum |
 | All legit traces and simulator scenarios | 0 | incl. freezes 0.3-20 s, tab-out, uplink holds up to 650 ms every second |
 
@@ -1475,7 +1474,7 @@ any floor a Blink of 0.5-0.7 s of changing length passed. Both follow from what 
 
 | Source | Before | Now |
 |---|---|---|
-| `blink-slinky-out-0.5s`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11; 2 / 3 / 5 from 2026-12-28, the rest is BlinkD's |
+| `blink-cheat-07`, `sim-blink-600`, `sim-blink-600-every-8s` | BlinkF 0 / 0 / 0 (BlinkD 24 / 22 / 6) | BlinkF 26 / 25 / 11; 2 / 3 / 5 from 2026-12-28, the rest is BlinkD's |
 | `sim-blink-random-150ms` (0.65-0.85 s, drawn) / `sim-blink-both-150ms` (0.95-1.25 s, line held both ways) | 0 / 0 | 25 / 27 |
 | Every legit and pending trace among the 353 of the simulator (corpus, archive, synthetic) | 0 | 0 |
 | Simulated legit lines, 90-400 ms, 0.2-10 % loss both ways, with and without uplink bursts, 784 hours | 0 | 0 |
@@ -1496,7 +1495,7 @@ failure, steady blinks, and a failure that confirms. What is confirmed, and when
 - Corpus, archive and simulator: every BlinkF count unchanged, 0 legit.
 - A Blink failure sends a 1.8.9 player back to where the stall began, so a legit pair no longer does that either.
 
-**Server pauses (2026-11-28).** the owner failed BlinkF legit on mc-test (Oracle E2.1.Micro, 1 GB with swap): "807ms
+**Server pauses (2026-11-28).** A legit player failed BlinkF on a small slow server: "807ms
 without ticks, then 17 ticks at once, 0.8s after another such stall (3 of 4 transactions on time)". A frozen game
 cannot bring 17 ticks, but only 4 transactions were written in those 0.8 s: one server tick (that server writes ~4 a
 tick at ~10 TPS, as its trace from the same session shows). The server itself stood still (GC, swap, CPU steal) and
@@ -1519,9 +1518,9 @@ loop lagging alone does not stop the network thread reading, so it only matters 
 
 ## BlinkG (Blink In)
 
-Added 2026-11-18 from the owner's trace `BlinkSlinky22IN22` (Slinky Blink In, build with BlinkF, 8 ms floor, 95 s): 18
+Added 2026-11-18 from a recorded Blink In (8 ms floor, 95 s): 18
 holds of 1.2-9.6 s in which every transaction and keep-alive waited while the ticks kept coming every 50 ms (longest
-gap 112 ms). Nothing flagged until he attacked: Slinky releases the held packets on an attack, and BacktrackA/B judged
+gap 112 ms). Nothing flagged until the attack: the client releases the held packets on an attack, and BacktrackA/B judged
 that hold (a Blink In is a Backtrack: the client looks at an older world).
 
 **Why no Blink check saw it.** On the wire it is exactly downlink lag: the server's packets come back late, the
@@ -1530,7 +1529,7 @@ holds, the simulator's "downlink holds 0.8-4.8 s every 8 s"), so no length, rhyt
 and keep-alives are held too (no TCP-order proof like BlinkB's).
 
 **The proof is one layer down.** When the network holds the server's packets, they have not reached the client's
-machine, which acknowledges nothing: the server's kernel keeps them in the socket's send queue. When Slinky holds them,
+machine, which acknowledges nothing: the server's kernel keeps them in the socket's send queue. When a Blink holds them,
 the client's kernel received and acknowledged them at once; only the game sits on them. The plugin reads from the kernel
 which transactions the client's machine has acknowledged ("The socket samples" in `pingspoof.md`; Linux), at any ping
 since 2026-12-26 (#241). Until then only an empty send queue counted, which a server that writes in every tick hardly ever
@@ -1697,7 +1696,7 @@ trip of its last 5 complete seconds is 60 ms+ above the median of the calm secon
 for 3 s in a row. The 2nd stepped fight within 5 minutes fails and is confirmed at once. A rise in fastest round trip
 is not jitter (jitter raises the slow answers, not the fastest one), so bad wifi does not trip it unless the line is
 worse in every second of two fights. Simulator: Backtrack 100-400 caught in every seed, also on bad wifi; 0 on every
-legit scenario. Corpus: 0 on every legit trace; Drip FakeLag Static 200 with the warm-up.
+legit scenario. Corpus: 0 on every legit trace; fakelag-cheat-03 with the warm-up.
 
 ### Advantage: did the held view give the hit?
 (Since 2026-12-05 the fresh view uses BacktrackE's window, floor + 30 ms or the player's calm jitter, with 100 ms of
@@ -1705,8 +1704,8 @@ interpolation instead of 60 + 150 ms, and BacktrackE refuses such hits on floors
 Every attack now also gets a *fresh view*: where a client at its fastest round trip (+60 ms) would have seen the
 target (`TrackedPlayer.freshView`, with interpolation samples). `AttackResult.heldAdvantage()` is true when the hit is
 within reach on the view the client had but out of reach on the fresh view. Measured on the corpus, this is **not a
-gate**: Backtrack cheat traces rarely win a measurable hit this way (Vape Latency 100: 12 of 684 hits, Drip 250: 3/393,
-Drip 100: 0), while legit lag traces win more (lag-340: 43, drop3: 95). It is shown in alerts instead:
+gate**: Backtrack cheat traces rarely win a measurable hit this way (backtrack-cheat-01: 12 of 684 hits, backtrack-cheat-03: 3/393,
+backtrack-cheat-02: 0), while legit lag traces win more (lag-340: 43, drop3: 95). It is shown in alerts instead:
 
 - BacktrackA-C alerts end with "N of the last 32 held hits only legal on the held view".
 - A Reach/Hitbox alert on a hit made while the view was held 50 ms+ beyond the fastest round trip gets
@@ -1721,7 +1720,7 @@ every lag cheat caught before is caught again.
 
 ## Limitations
 
-- **Constant delay is ping.** A cheat that adds the same delay from login on (Vape FakeLag Latency, Drip FakeLag
+- **Constant delay is ping.** A cheat that adds the same delay from login on (fakelag-cheat-01, FakeLag
   Static) is indistinguishable from a player who really has that ping: the server cannot measure one-way delay.
   PingSpoofC (`pingspoof.md`) compares it with the kernel's TCP round trip on a direct connection. Reach
   still judges every hit against what the client had been sent, so the gain is limited to what real ping gives.
@@ -1731,11 +1730,11 @@ every lag cheat caught before is caught again.
   FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
 - **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
   (no Lag) is still wanted before these checks count towards punishment.
-- Vape Backtrack 1-100 is first confirmed 164 s into its trace, but its first combat hold is at 157 s: the check
-  needs ~7 s (3 holds) once the cheat holds while fighting. Vape Backtrack 0-100 (random delay, never steady) needs a
+- backtrack-cheat-01 is first confirmed 164 s into its trace, but its first combat hold is at 157 s: the check
+  needs ~7 s (3 holds) once the cheat holds while fighting. backtrack-cheat-04 (random delay, never steady) needs a
   calm baseline and is confirmed after 55 s.
 - **Fighting from the join** (no 10 s of calm yet) is no longer judged by A, B or FakeLagA; C, D and the Blink checks
-  still run. Slinky Blink In 2.0 s and Vape FakeLag Dynamic 300 are caught there only after the warm-up or by other
+  still run. blink-cheat-04 and fakelag-cheat-02 are caught there only after the warm-up or by other
   checks (FakeLagC, BadPacketsB).
 - BlinkD and FakeLagB can flag (unconfirmed) at 5-8 % loss.
 - **Bad wifi only while fighting** is the same signal as a lag cheat and cannot be told apart.
@@ -1747,7 +1746,7 @@ every lag cheat caught before is caught again.
 
 ## Selective Backtrack (target moves only, 2026-12-11)
 
-Current open-source clients (OpenMyau/Raven "BackTrack", likely Drip) hold only the target's own `S14`/`S18`/`S19`
+Current open-source clients (OpenMyau/Raven "BackTrack") hold only the target's own `S14`/`S18`/`S19`
 packets while it moves away, and let transactions, keep-alives and everything else through. Every timing check
 (BacktrackA-E, FakeLag, Blink) sees an honest connection. What stops it is the branch model: a transaction written
 after the target's move was answered, so the client must have applied that move, and a hit on the box it left fails
@@ -1756,7 +1755,7 @@ ReachA/HitboxA (and is refused by hit validation).
 Simulator (`NetworkSimulation.Cheat.SELECTIVE_BACKTRACK`, target strafing 3 blocks each way, attacks up to the shown
 3.0 edge): 250 ms holds HitboxA 75 / ReachA 38 at 20 ms, HitboxA 80 / ReachA 44 at 80 ms; 100 ms (OpenMyau default)
 only HitboxB 8. Legit on the same pattern: 0. Below ~100 ms the held box stays within the interpolation and the 0.1
-border of the box the server expects, so a single hit cannot prove it; Drip Delay 250 in the corpus never gained a hit
+border of the box the server expects, so a single hit cannot prove it; backtrack-cheat-03 in the corpus never gained a hit
 that needed the old position (its target walked straight at the player).
 
 ## BacktrackF: answers that wait for the target's next move (2026-12-15)
@@ -1785,12 +1784,12 @@ window; while the buffer holds it, the next one needs t ≥ 2.75 from 300 new pa
 |---|---|---|
 | Simulator smart Backtrack 20 / 80 / 150 ms line (chance 50 %) | 6.4 / 6.2 (20, 80 ms), 30-36 ms | 5 / 5 / 3 |
 | Simulator smart Backtrack, chance 100 % | 17.9, 67 ms | 5 |
-| Vape Backtrack 0-100 / Latency 100 | 7.1 / 6.0, 45 / 29 ms | 7 / 2 |
-| Drip LagRange 100 (alfa) / 300 (crashed) | 5.5 / 4.9, 31 / 53 ms | 2 / 2 |
-| Vape HitFlick + Blink | 6.0, 33 ms | 4 |
+| backtrack-cheat-04 / -01 | 7.1 / 6.0, 45 / 29 ms | 7 / 2 |
+| lagrange-cheat-03 / -01 | 5.5 / 4.9, 31 / 53 ms | 2 / 2 |
+| hitflick-cheat-03 | 6.0, 33 ms | 4 |
 | Legit (corpus, archive, simulator incl. bad wifi, Clumsy 75-330 ms, loss) | t up to 6.5, difference at most 12.7 ms | 0 |
 
-Legit play reaches high t with a small difference (`velocity-drip-legit-alfa` 6.5 at 10.7 ms, `legit-lag75-delta002-02`
+Legit play reaches high t with a small difference (`velocity-cheat-01` 6.5 at 10.7 ms, `legit-lag75-delta002-02`
 5.7 at 12.7 ms): with thousands of pairs a few ms of systematic difference is significant. The size of the difference
 is the rule that separates; an early version without the warm-up failed `legit-lag75-delta002-02` once at 289 pairs.
 
@@ -1799,7 +1798,7 @@ the last move) was one for the last attacked player and restarted whenever the p
 two opponents in turn lost most pairs: red team Smart Backtrack on a 150 ms line 52 ms, against two opponents hit in
 turn (`smart-backtrack-twin-150ms`) 138 ms. Now a chain is kept for each of the last 4 attacked players (every move
 of theirs updates it, a pair is made only on the current target's move): 45-52 ms. Corpus 0 legit; on the real
-cheat traces F keeps its confirmations (Vape Latency 100 2 → 3 failures, others ±1). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
+cheat traces F keeps its confirmations (backtrack-cheat-01 2 → 3 failures, others ±1). Known risk: a downlink whose delay really follows the target's movement, e.g. a server that sends far
 more for a player moving away; none of the traces shows it.
 
 **High ping and TCP stalls (2026-12-21, #176).** A legit hitter at 300 ms with TCP stalls (`LiveLagTest`
@@ -1817,8 +1816,8 @@ more for a player moving away; none of the traces shows it.
   separate clusters, so its t is kept.
 
 Over the corpus, archive and two live lag runs (24 bots each, 60 s and 5 min): legit 0 failures (lag hitters at most
-t 2.4, before 4.9). Cheat traces: Vape Backtrack Latency 100 2 → 9 failures, 0-100 7 → 6, the simulator's smart
-Backtrack 20/80/150 ms 5/5/3 unchanged. Lost: Drip LagRange 100/300 (2/2) and Vape HitFlick + Blink (4). Those hold
+t 2.4, before 4.9). Cheat traces: backtrack-cheat-01 2 → 9 failures, -04 7 → 6, the simulator's smart
+Backtrack 20/80/150 ms 5/5/3 unchanged. Lost: lagrange-cheat-03/-01 (2/2) and hitflick-cheat-03 (4). Those hold
 the *uplink* (their expected checks, FakeLagA/B and BlinkD/KnockbackDisplace, still catch them); F caught them by the
 frozen-position artefact that also flagged the legit hitter. O(1) per answer and move, no allocation.
 
@@ -1845,7 +1844,7 @@ which is the next move of up to 17 transactions, and all of them took its direct
 | 4,500 simulated minutes at 60, 150 and 300 ms, both lines losing 0.5-5 % | 50 failures, 8 confirmed | 7, none confirmed |
 | 278 legit sessions: the live test's bots (clean to 300 ms with 3 % loss), corpus, archive, simulator | 2, 1 confirmed | 2, none confirmed |
 | Of these, real players | 0 | 0 |
-| Vape Backtrack Latency 100 / 0-100 | 9 / 6 | 9 / 3 |
+| backtrack-cheat-01 / -04 | 9 / 6 | 9 / 3 |
 | Simulator smart Backtrack 20 / always / 16 fps / 80 / 150 ms | 5 / 5 / 5 / 5 / 3 | 5 / 5 / 4 / 5 / 2 |
 | Red team, smart Backtrack 80 / 150 / twin 150 ms line | 33.4 / 54.9 / 31.0 ms | 33.5 / 54.9 / 32.1 ms |
 
@@ -1856,7 +1855,7 @@ failure now empties the window, and the one that confirms it needs t 2.5 from 30
 | Traces | One sliding window | Now |
 |---|---|---|
 | 207 legit fights of the live test's bots, 689,000 pairs (9.5 hours of hitting) | 3 fail | 3 fail, none confirmed |
-| Vape Backtrack Latency 100 / 0-100 | 9 / 3 failures | 5 / 2, both confirmed |
+| backtrack-cheat-01 / -04 | 9 / 3 failures | 5 / 2, both confirmed |
 | Simulator smart Backtrack 20 / always / 16 fps / 80 / 150 ms | 5 / 5 / 4 / 5 / 2 | 3 / 3 / 3 / 3 / 2, all confirmed |
 
 A t of 2.5 from an empty window comes up in one of 12 legit fights (17 of 207), so alone it proves nothing: it only counts
@@ -1881,9 +1880,9 @@ with moves 4-80 s away from them: both keep their own rhythm, and no link is lef
 | Of these, how often a second failure follows within 1,000 pairs | 2.6 % | 0.15 % |
 | 900 simulated legit sessions of 5 minutes, 60-300 ms, 0.5-5 % loss: fail | 2 | 0 |
 | Simulated smart Backtrack at 20-150 ms, 0-1 % loss, 120 sessions: confirmed | 44 | 48 |
-| Vape Backtrack Latency 100 / 0-100 (failures) | 5 / 2 | 2 / 0 |
+| backtrack-cheat-01 / -04 (failures) | 5 / 2 | 2 / 0 |
 
-The 56 s of Vape 0-100 hold too few causes: its t is 2.9 at the end. That Backtrack holds at random instead of waiting for
+The 56 s of backtrack-cheat-04 hold too few causes: its t is 2.9 at the end. That Backtrack holds at random instead of waiting for
 the target's next move, which is the other Backtrack checks' job.
 
 ### BacktrackF's second rule: only what comes after the moves is held (2026-12-22, #336)

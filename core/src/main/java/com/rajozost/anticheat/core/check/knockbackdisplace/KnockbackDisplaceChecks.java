@@ -31,7 +31,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
     /** KnockbackDisplaceB: ticks before the hit that still count as holding the turned yaw. */
     static final double HOLD_TOLERANCE = 20.0D;
     /**
-     * KnockbackDisplaceB: longest hold of the turned yaw before the hit, in ticks. Vape holds 2-5; a legit hitflick
+     * KnockbackDisplaceB: longest hold of the turned yaw before the hit, in ticks. A HitFlick holds 2-5; a legit hitflick
      * (looking away, then snapping onto the target and clicking in one tick) held it 6-8.
      */
     static final int MAX_HOLD_TICKS = 5;
@@ -285,7 +285,7 @@ public final class KnockbackDisplaceChecks extends CheckFamily implements Attack
         // C: from 1.11 the flicked yaw is not the aim when the attack's tick is the one that sent the yaw after it
         // (proven one tick).
         boolean judgeC = headYaw || player.spans().oneTick();
-        // The turned yaw may have been held for some ticks before the hit (Vape HitFlick): the yaw before the flick is
+        // The turned yaw may have been held for some ticks before the hit (HitFlick): the yaw before the flick is
         // the first one further back that is not near the yaw of the hit.
         int hold = 1;
         while (hold < historyCount && usable[slot(hold + 1)]
