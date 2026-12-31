@@ -52,6 +52,32 @@ final class OwnPlayerRecords {
                         in.readFloat(), in.readUnsignedByte(), in.readInt());
                 break;
             default:
+                vehicle(in, type, nanos, sink);
+        }
+    }
+
+    /** The boat or mount the player moves itself. */
+    private static void vehicle(DataInputStream in, byte type, long nanos, ConnectionEvents sink) throws IOException {
+        switch (type) {
+            case TraceFormat.SERVER_VEHICLE:
+                sink.serverVehicle(nanos, in.readInt(), in.readUnsignedByte(), in.readFloat(),
+                        in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat(), in.readDouble());
+                break;
+            case TraceFormat.CLIENT_VEHICLE_MOVE:
+                sink.clientVehicleMove(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_VEHICLE_MOVE:
+                sink.serverVehicleMove(nanos, in.readDouble(), in.readDouble(), in.readDouble(),
+                        in.readFloat(), in.readFloat());
+                break;
+            case TraceFormat.SERVER_VEHICLE_MOTION:
+                sink.serverVehicleMotion(nanos, in.readInt(), in.readDouble(), in.readDouble(), in.readDouble());
+                break;
+            case TraceFormat.SERVER_VEHICLE_TELEPORT:
+                sink.serverVehicleTeleport(nanos, in.readInt());
+                break;
+            default:
                 throw new IOException("unknown record type " + type);
         }
     }

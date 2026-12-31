@@ -59,6 +59,13 @@ abstract class KeyframeRecords extends TraceRecords {
     }
 
     @Override
+    public void serverVehicle(long nanos, int entityId, int kind, float width, float height, float speed, float step,
+                              float jump, double gravity) {
+        super.serverVehicle(nanos, entityId, kind, width, height, speed, step, jump, gravity);
+        keyframe.onVehicle(entityId, kind, width, height, speed, step, jump, gravity);
+    }
+
+    @Override
     public void serverMovementSpeed(long nanos, double base, long[] uuidMost, long[] uuidLeast, double[] amounts,
                                     int[] operations) {
         super.serverMovementSpeed(nanos, base, uuidMost, uuidLeast, amounts, operations);

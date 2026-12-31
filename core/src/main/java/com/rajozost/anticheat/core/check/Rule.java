@@ -78,6 +78,12 @@ public final class Rule {
     static final CheckSettings HIT_POINT = new CheckSettings(true, true, 2.01D, 0.01D, 0.0D);
 
     /**
+     * VehicleA-B: exact physics; a failure weighs 2, the third within half a minute is confirmed. margin = blocks per
+     * tick.
+     */
+    static final CheckSettings VEHICLE = new CheckSettings(true, true, 5.0D, 0.005D, 0.001D);
+
+    /**
      * CrystalAuraA, AnchorAuraA, AutoTotemA, AutoToolC, ChestStealerD, RefillC, AutoPotD: a failure (weight 2) is
      * {@link Evidence} no hand has; two confirm.
      */

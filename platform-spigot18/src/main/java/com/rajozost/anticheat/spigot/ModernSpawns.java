@@ -16,11 +16,13 @@ import java.util.Map;
 final class ModernSpawns {
 
     private final EntityBoxes boxes;
+    private final VehicleTypes vehicles;
     /** What {@link ConnectionEvents#serverSpawnFireball} calls the fireballs that can be picked, or not, as on 1.8. */
     private final Map<EntityType, Integer> fireballs = new HashMap<>();
 
     ModernSpawns(int serverProtocol, ServerEngine engine) {
         this.boxes = new EntityBoxes(serverProtocol, engine.entitySizes());
+        this.vehicles = new VehicleTypes(serverProtocol, engine.entitySizes());
         fireball(engine, EntityTypes.FIREBALL, Fireballs.LARGE);
         fireball(engine, EntityTypes.SMALL_FIREBALL, Fireballs.SMALL);
         fireball(engine, EntityTypes.WITHER_SKULL, Fireballs.WITHER_SKULL);
@@ -60,6 +62,7 @@ final class ModernSpawns {
             }
             return;
         }
+        session.vehicles.spawned(spawn.getEntityId(), vehicles.of(spawn.getEntityType()));
         sink.serverEntitySpawn(now, spawn.getEntityId(), kind, at.getX(), at.getY(), at.getZ());
         if (kind != -1) {
             session.bodySizes.spawned(sink, now, spawn.getEntityId(), spawn.getEntityType(), at, boxes,

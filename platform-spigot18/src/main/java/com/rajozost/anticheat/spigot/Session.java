@@ -182,7 +182,9 @@ public final class Session {
     }
 
     /** Modern servers: who rides what for this client. Network thread only. */
-    private final Riders riders = new Riders();
+    final Riders riders = new Riders();
+    /** A modern server's: what this client may ride, and what it does ride. Network thread. */
+    final Vehicles vehicles = new Vehicles();
     /** A modern server's: the client's own scale and reach. Network thread. */
     final OwnAttributes ownAttributes = new OwnAttributes();
     /** A modern server's: how large those are that may push this client. Network thread. */
@@ -192,10 +194,6 @@ public final class Session {
     /** The fishing hooks it sees on a modern server. */
     final RodHooks hooks = new RodHooks();
     final UsedItem used = new UsedItem();
-
-    Riders riders() {
-        return riders;
-    }
 
     /** Flying packets that wait for the next one. Network thread. */
     final HeldPackets held = new HeldPackets(this);

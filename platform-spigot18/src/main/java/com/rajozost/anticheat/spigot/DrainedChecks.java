@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.nuker.NukerChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 
@@ -16,6 +17,7 @@ import com.rajozost.anticheat.core.check.wall.WallChecks;
  */
 final class DrainedChecks {
     volatile PredictionChecks prediction;
+    volatile VehicleChecks vehicle;
     volatile PhaseChecks phase;
     volatile WallChecks walls;
     volatile EntityWallChecks entityWalls;
@@ -38,6 +40,8 @@ final class DrainedChecks {
     private void set(Class<?> type, Object check) {
         if (type == PredictionChecks.class) {
             prediction = (PredictionChecks) check;
+        } else if (type == VehicleChecks.class) {
+            vehicle = (VehicleChecks) check;
         } else if (type == PhaseChecks.class) {
             phase = (PhaseChecks) check;
         } else if (type == WallChecks.class) {

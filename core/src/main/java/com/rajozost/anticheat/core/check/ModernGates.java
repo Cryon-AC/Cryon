@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
+import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -79,7 +80,7 @@ public final class ModernGates {
                 || check == AntiFireballChecks.class) {
             return Protocols.followedOnModern(client);
         }
-        if (check == PredictionChecks.class) {
+        if (check == PredictionChecks.class || check == VehicleChecks.class) {
             return blocks && entities && Translation.follows(client, server)
                     && !(proxied && (Translation.makesAttributes(client, server) || Protocols.answersApart(client, server)));
         }

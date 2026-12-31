@@ -177,7 +177,7 @@ final class CheckRegistry {
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
             + " InteractA, B and D-F, ScaffoldD-F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
             + " FastBowB, AutoPot, AutoMine, AutoFish, AntiFireball,"
-            + " PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
+            + " VehicleA-C, PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 
     /** A modern server: the checks of {@link ModernCheckSet}. */
     static void attachModern(Session session, Supplier<CheckConfig> cfg, ViolationSink sink, Supplier<ClientRules> clients,

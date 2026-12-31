@@ -1,0 +1,67 @@
+# Vehicles a player rides, by server and client version
+
+Read in Mojang's own code: server 1.8.8, client 1.16.5, 1.20.1, 1.21.1, 1.21.4, 1.21.5, 1.21.6, 1.21.8-1.21.11,
+26.1, 26.2, 26.3, 26.4 and 26.4.1, and ViaVersion 5.13.1.
+
+## Who moves the vehicle
+
+| Server | Client | Boat | Horse, donkey, mule, pig, strider | Minecart |
+|---|---|---|---|---|
+| 1.8.8 | any (1.9+ through ViaVersion) | server | server | server |
+| 1.20.5+ | any | the client that steers it | the client that steers it | server |
+
+On a 1.8.8 server a riding client sends its look and its keys (`C05`, `C0C`), and the server moves the vehicle. A 1.9+
+client also sends `MOVE_VEHICLE` and `PADDLE_BOAT`, which ViaVersion drops. So no client can fly a boat or speed a horse
+there; what a rider does decide is judged by HorseJumpA, BadPacketsP and BadPacketsR ([horsejump.md](checks/horsejump.md)).
+
+On a modern server the client that steers a vehicle runs its physics and sends where it ended. The server checks only the
+length of the move and whether it ended in a block. VehicleA-C judge it ([vehicle.md](checks/vehicle.md)).
+
+## One tick of a riding client (`LocalPlayer.tick`, 1.21.1)
+
+1. The vehicle ticks: keys, physics, move. A boat sends `PADDLE_BOAT`.
+2. The rider ticks: one flying packet with the look, the keys (1.21.2+: only when they change), then one `MOVE_VEHICLE`
+   with the vehicle's place if this client steers it.
+
+So a tick has exactly one flying packet and at most one `MOVE_VEHICLE` after it, and a faster game also sends more
+flying packets, which Timer counts.
+
+`ClientboundMoveVehicle` puts the vehicle back: the client moves it there, keeps its motion, and answers at once with
+`MOVE_VEHICLE`, before the next flying packet. A client that does not steer at that moment drops it.
+`ClientboundSetEntityMotion` replaces the vehicle's motion.
+
+## Boat (`Boat.floatBoat`, `controlBoat`; equal in every release read)
+
+Per tick, before the move: `motion = (x * f, y - 0.04, z * f)`, then a push along the new yaw.
+
+- `f`: 0.9 in air and on water, 0.45 under water, on land the mean slipperiness of the blocks below (0.6 for most,
+  0.98 ice, 0.989 blue ice). No drag in the tick it comes from air into water, where its height snaps to the surface.
+- Push: 0.04 forward, -0.005 back, 0.035 for both, 0.005 turning on the spot, 0 without a key.
+- In water it is lifted; on land nothing lifts it, and it takes no step (step height 0).
+
+## Horse, donkey, mule, pig, strider (`LivingEntity.aiStep`, `travelRidden`, `travel`)
+
+- Start of the tick: up to 1.21.4 the motion times 0.98 (a client did that to every mob; from 1.21.5 on not to one it
+  steers), and an axis below 0.003 stops.
+- In air: a push of at most a tenth of its speed, the move, then drag 0.91 sideways and `(y - 0.08) * 0.98` down.
+- On the ground: a push of at most `speed * 0.216 / slip³`, drag `slip * 0.91`. "On the ground" is what the move before
+  found, so the drag of a tick belongs to the ground of the move before it.
+- In water drag 0.8 to 0.96 and a push of 0.02; a strider stands on lava as on a block.
+- Currents push boats and mounts 0.014 a tick (lava less). Step height 1.
+- A ridden horse jump: up by the jump strength, and up to 0.4 forward, on the ground only.
+- Speed: the `movement_speed` attribute; a pig times 0.225, a strider times 0.55, each up to 2.15 times that boosted.
+
+## From 1.21.2 on
+
+- **Teleport** (`ClientboundTeleportEntity`; older clients drop it for a vehicle they steer): it sets place and motion.
+  Up to 64 blocks away the vehicle glides there over three ticks while the client steers on; farther it is there at once
+  and the client answers with `MOVE_VEHICLE`, as it does to `ClientboundMoveVehicle`.
+- **A new ride** no longer ends such a glide: for its first three ticks a boat or mount may still move to where the server
+  last had it.
+- From 26.3 on `MOVE_VEHICLE` carries where the vehicle glides to, not where it is (`movingTo`).
+- Motions arrive in lower precision from 1.21.9 on (`LpVec3`); the decoded value is the client's.
+
+## From 26.2 on
+
+- Attributes `bounciness`, `air_drag_modifier` and `friction_modifier`: they change how a mount falls and
+  slides. Beds and shelf mushrooms (26.3) bounce what lands on them, as slime does.

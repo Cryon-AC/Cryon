@@ -304,7 +304,17 @@ public final class TraceFormat {
      */
     public static final byte SOCKET_SAMPLE = 99;
 
-    // 100-103 are taken: vehicle records of 2026-12-22 that no server ever wrote.
+    /**
+     * {@code int entityId, byte kind, float width, height, speed, step, jump, double gravity} (from 2026-12-31; 100 to 103 were
+     * kept free since 2026-12-22). See {@code ConnectionEvents.serverVehicle}.
+     */
+    public static final byte SERVER_VEHICLE = 100;
+    /** {@code double x, y, z, float yaw, pitch}. See {@code ConnectionEvents.clientVehicleMove}. */
+    public static final byte CLIENT_VEHICLE_MOVE = 101;
+    /** {@code double x, y, z, float yaw, pitch}. See {@code ConnectionEvents.serverVehicleMove}. */
+    public static final byte SERVER_VEHICLE_MOVE = 102;
+    /** {@code int entityId, double x, y, z}. See {@code ConnectionEvents.serverVehicleMotion}. */
+    public static final byte SERVER_VEHICLE_MOTION = 103;
 
     /**
      * {@code byte slot}: the hotbar stack in the {@code S2F} or {@code S30} that follows has Knockback (from
@@ -390,6 +400,8 @@ public final class TraceFormat {
     public static final byte SERVER_ENTITY_PUSHES = -128;
     /** {@code int entityId, float halfWidth} (from 2026-12-30). See {@code ConnectionEvents.serverEntityBoat}. */
     public static final byte SERVER_ENTITY_BOAT = -127;
+    /** {@code int entityId} (from 2026-12-31). See {@code ConnectionEvents.serverVehicleTeleport}. */
+    public static final byte SERVER_VEHICLE_TELEPORT = -126;
 
     private TraceFormat() {
     }

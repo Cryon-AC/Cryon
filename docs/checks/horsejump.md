@@ -1,4 +1,4 @@
-# HorseJumpA (and why there is no BoatFly or vehicle speed check)
+# HorseJumpA (and why a 1.8.8 server needs no BoatFly check)
 
 Code: `core/.../check/horsejump/HorseJumpChecks` (`PlayerContext.VehicleListener`, `TickListener`). New check: alerts
 and `violations.log` only, nothing is punished (ban-vl 0).
@@ -16,7 +16,7 @@ cheat therefore cannot move the vehicle on a 1.8.8 server; it only moves the cli
 `S18`/`S15` packets correct. The input values themselves are clamped by the client
 (`MovementInput`: -1..1, times 0.98) and the server multiplies them into its own vehicle physics, so an over-large value
 only matters for a horse, and the horse's speed comes from its attribute, not the input. There is nothing to judge.
-A modern server (1.20+) lets the client move the vehicle: see [vehicle.md](vehicle.md).
+A modern server (1.20.5+) lets the client move the vehicle: VehicleA-C, [vehicle.md](vehicle.md).
 
 The one thing the riding client decides itself is the horse jump power.
 

@@ -30,6 +30,7 @@ import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPl
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPong;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientTeleportConfirm;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientUseItem;
+import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientVehicleMove;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -211,8 +212,16 @@ final class ModernInboundBridge implements PacketListener {
             // world, and joins it again (a new session) once it is configured. What is held goes before it.
             session.hitHold().release(event.getUser().getChannel(), null, false);
             sessions.remove(event.getUser());
-        } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
+        } else {
+            others(event, type, session, now);
+        }
+    }
+
+    private void others(PacketReceiveEvent event, PacketTypeCommon type, Session session, long now) {
+        if (type == PacketType.Play.Client.KEEP_ALIVE) {
             keepAlive(event, session, now);
+        } else if (type == PacketType.Play.Client.VEHICLE_MOVE) {
+            session.vehicles.moved(new WrapperPlayClientVehicleMove(event), session.context(), session.sink(), now);
         } else {
             messages.read(event, type, session);
         }
@@ -437,6 +446,8 @@ final class ModernInboundBridge implements PacketListener {
         int action = action(packet.getAction());
         if (action != -1) {
             sink.clientEntityAction(now, action);
+        } else if (packet.getAction() == WrapperPlayClientEntityAction.Action.START_JUMPING_WITH_HORSE) {
+            sink.clientRidingJump(now, packet.getJumpBoost());
         }
     }
 

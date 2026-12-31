@@ -31,7 +31,7 @@ public enum Check {
 
     MOVEMENT("Movement", "Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall,"
             + " NoSlow, KeepSprint, less knockback, ladders and mounts.", "Prediction", "Jump", "GroundSpoof",
-            "HorseJump"),
+            "HorseJump", "Vehicle"),
     PHASE("Phase", "Moves into or through blocks (Phase, NoClip, VClip).", "Phase"),
     INVENTORY_WALK("InventoryWalk", "Walks, turns or sprints with an inventory open.",
             "InventoryWalk"),
@@ -52,7 +52,7 @@ public enum Check {
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
             + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoTotem"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",
-            "BadPackets", "PacketOrder"),
+            "BadPackets", "PacketOrder", "VehicleC"),
     CRASHER("Crasher", "Sends packets that only exist to lag or crash the server.", "Crasher"),
     CLIENT("Client", "Joined with a forbidden or disguised client.", "Client");
 

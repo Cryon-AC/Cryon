@@ -86,7 +86,7 @@ final class ModernOwnPlayer {
                 break;
             case ENTITY_EFFECT:
             case REMOVE_ENTITY_EFFECT:
-                if (mayBeOwn(event, session)) {
+                if (mayBeOwn(event, session) || session.vehicles.mount(EspShield.peekEntityId(event))) {
                     effect(event, session, type == PacketType.Play.Server.ENTITY_EFFECT, now);
                 }
                 break;
@@ -123,12 +123,16 @@ final class ModernOwnPlayer {
 
     private static void velocity(PacketSendEvent event, Session session, long now) {
         boolean flies = ModernEntities.flies(event, session);
-        if (!flies && !mayBeOwn(event, session)) {
+        if (!flies && !mayBeOwn(event, session) && !session.vehicles.carries(EspShield.peekEntityId(event))) {
             return;
         }
         WrapperPlayServerEntityVelocity velocity = new WrapperPlayServerEntityVelocity(event);
         if (velocity.getEntityId() == session.context().selfEntityId()) {
             motion(event, session, false, velocity.getVelocity(), now);
+        } else if (session.vehicles.carries(velocity.getEntityId())) {
+            Vector3d v = velocity.getVelocity();
+            session.sink().serverVehicleMotion(now, velocity.getEntityId(), v.getX(), v.getY(), v.getZ());
+            OutboundBridge.schedulePostTransaction(event, session);
         } else if (flies) {
             Vector3d v = velocity.getVelocity();
             session.sink().serverFireballMotion(now, velocity.getEntityId(), false, v.getX(), v.getY(), v.getZ());
@@ -180,6 +184,7 @@ final class ModernOwnPlayer {
             entity = effect.getEntityId();
             type = effect.getPotionType();
         }
+        session.vehicles.effect(session.context(), session.sink(), now, entity, type, given ? amplifier + 1 : 0);
         int id = type == null ? 0 : type.getId(EFFECT_IDS) + 1;
         if (id <= 0 || entity != session.context().selfEntityId()) {
             return; // 0: newer than 1.20.5, and moves nobody

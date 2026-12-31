@@ -73,6 +73,8 @@ final class ModernEntities {
             case ENTITY_METADATA:
             case UPDATE_ATTRIBUTES:
             case PROJECTILE_POWER:
+            case ENTITY_EQUIPMENT:
+            case VEHICLE_MOVE:
                 return true;
             default:
                 return false;
@@ -90,29 +92,23 @@ final class ModernEntities {
                 break;
             case DESTROY_ENTITIES: {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
-                session.riders().removed(sink, now, ids);
+                session.riders.removed(sink, now, ids);
                 session.bodySizes.removed(ids);
+                session.vehicles.removed(session.context(), sink, now, ids);
                 sink.serverDestroyEntities(now, ids);
                 OutboundBridge.schedulePostTransaction(event, session);
                 break;
             }
             case SET_PASSENGERS: {
                 WrapperPlayServerSetPassengers riders = new WrapperPlayServerSetPassengers(event);
-                if (session.riders().set(session.context(), sink, now, riders.getEntityId(), riders.getPassengers())) {
+                if (session.riders.set(session.context(), sink, now, riders.getEntityId(), riders.getPassengers())) {
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
+                session.vehicles.riders(session.context(), sink, now, riders.getEntityId(), riders.getPassengers());
                 break;
             }
             case ENTITY_METADATA:
-                if (follows(event, session)) {
-                    metadata(event, session, now);
-                } else if (session.bodySizes.changes(EspShield.peekEntityId(event))) {
-                    size(event, session, now);
-                } else if (EspShield.peekEntityId(event) == session.lastRocket) {
-                    rocket(event, session, now);
-                } else if (session.hooks.has(EspShield.peekEntityId(event))) {
-                    session.hooks.metadata(event, session.context().selfEntityId());
-                }
+                fields(event, type, session, sink, now);
                 break;
             case UPDATE_ATTRIBUTES:
                 if (moves(event, session)) {
@@ -128,9 +124,34 @@ final class ModernEntities {
                     OutboundBridge.schedulePostTransaction(event, session);
                 }
                 break;
+            case ENTITY_EQUIPMENT:
+                if (session.vehicles.mount(EspShield.peekEntityId(event))) {
+                    session.vehicles.sent(event, type, session.context(), sink, now);
+                }
+                break;
+            case VEHICLE_MOVE:
+                session.vehicles.sent(event, type, session.context(), sink, now);
+                OutboundBridge.schedulePostTransaction(event, session);
+                break;
             default:
                 moved(event, type, session, sink, now);
                 break;
+        }
+    }
+
+    /** The metadata of whoever the core follows. */
+    private static void fields(PacketSendEvent event, PacketType.Play.Server type, Session session, ConnectionEvents sink,
+                               long now) {
+        if (follows(event, session)) {
+            metadata(event, session, now);
+        } else if (session.bodySizes.changes(EspShield.peekEntityId(event))) {
+            size(event, session, now);
+        } else if (EspShield.peekEntityId(event) == session.lastRocket) {
+            rocket(event, session, now);
+        } else if (session.hooks.has(EspShield.peekEntityId(event))) {
+            session.hooks.metadata(event, session.context().selfEntityId());
+        } else if (session.vehicles.mount(EspShield.peekEntityId(event))) {
+            session.vehicles.sent(event, type, session.context(), sink, now);
         }
     }
 
@@ -362,6 +383,10 @@ final class ModernEntities {
         boolean base = serverProtocol < Protocols.V1_21_2;
         int relative = base ? 0 : teleport.getRelativeFlags().getFullMask();
         int id = teleport.getEntityId();
+        if (!base && session.vehicles.carries(id)) {
+            session.sink().serverVehicleTeleport(now, id);
+            OutboundBridge.schedulePostTransaction(event, session);
+        }
         double[] from = session.bodySizes.at;
         if (!session.context().bodies().place(id, from)
                 && ((relative & (RELATIVE_X | RELATIVE_Y | RELATIVE_Z)) != 0 || !known(session, id))) {
@@ -416,6 +441,8 @@ final class ModernEntities {
             ModernOwnPlayer.attributes(event, session, attributes.getProperties(), now);
             return;
         }
+        session.vehicles.attributes(session.context(), session.sink(), now, attributes.getEntityId(),
+                attributes.getProperties());
         for (WrapperPlayServerUpdateAttributes.Property p : attributes.getProperties()) {
             if (p.getAttribute() == Attributes.SCALE) {
                 session.sink().serverEntityAttribute(now, attributes.getEntityId(), ConnectionEvents.ATTRIBUTE_SCALE,
