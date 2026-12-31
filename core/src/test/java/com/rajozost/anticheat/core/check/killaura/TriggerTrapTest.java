@@ -47,7 +47,7 @@ class TriggerTrapTest {
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
             KillAuraChecks others = new KillAuraChecks(CheckConfig::defaults, v -> { });
             ctx.addListeners(others);
-            trap = new TriggerTrapChecks(CheckConfig::defaults, v -> { }, others::triggerEvidence);
+            trap = new TriggerTrapChecks(CheckConfig::defaults, v -> { }, others);
             ctx.addListeners(trap);
             server = new TrapServer(ctx, trap, seed * 131L + 9);
             client.accept(server);
@@ -125,12 +125,33 @@ class TriggerTrapTest {
     void lotsHoldWhateverTheHandDoes() {
         Random random = new Random(5);
         // Eight million clicks: about eight first reports if the bound were reached, and a second one after a tenth of them.
-        assertTrue(reports(random, tick -> tick % 5 == 0) <= 9, "one click at a time");
+        assertTrue(reports(random, tick -> tick % 5 == 0, false) <= 9, "one click at a time");
         // A second click on the one the first hit is no second lot won.
-        assertTrue(reports(random, tick -> random.nextInt(3) == 0) <= 15, "two or three clicks on one trap");
+        assertTrue(reports(random, tick -> random.nextInt(3) == 0, false) <= 15, "two or three clicks on one trap");
+        // Where the client may give a hint of it, the clicks of the last tick are left out, and the others stay as rare.
+        assertTrue(reports(random, tick -> tick % 5 == 0, true) <= 9, "one click at a time, with a hint");
     }
 
-    private static int reports(Random random, IntPredicate clicks) {
+    /** From 1.9 on the attack indicator comes up at what is shown: a hand that answers it within 200 ms is no program. */
+    @Test
+    void aQuickAnswerToTheIndicatorPasses() {
+        TrapDraws draws = new TrapDraws();
+        Random random = new Random(11);
+        int shownAt = -100;
+        for (int tick = 1; tick <= 1_000_000; tick++) {
+            draws.lot(tick, 1D / 20D);
+            if (tick - shownAt > 10 && random.nextDouble() < 1D / 20D) {
+                shownAt = tick;
+            }
+            draws.tick(tick);
+            if (tick - shownAt == TrapDraws.AGES - 1) {
+                assertEquals(0, draws.click(TrapDraws.AGES - 1, false, true));
+            }
+        }
+        assertEquals(0D, draws.evidence());
+    }
+
+    private static int reports(Random random, IntPredicate clicks, boolean visible) {
         TrapDraws draws = new TrapDraws();
         int reports = 0;
         int shownAt = -1;
@@ -143,7 +164,7 @@ class TriggerTrapTest {
             draws.tick(tick);
             if (clicks.test(tick)) {
                 int age = tick - shownAt;
-                reports += draws.click(age < TrapDraws.AGES ? age : -1, false) > 0 ? 1 : 0;
+                reports += draws.click(age < TrapDraws.AGES ? age : -1, false, visible) > 0 ? 1 : 0;
             }
         }
         return reports;
