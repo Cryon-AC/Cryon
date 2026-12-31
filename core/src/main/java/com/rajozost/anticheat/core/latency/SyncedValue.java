@@ -69,6 +69,14 @@ public final class SyncedValue {
         appliedHigh = initial;
     }
 
+    /** The client set it to {@code value} itself, after every change that one that answered {@code ackedSeq} may have. */
+    public void own(double value, long ackedSeq) {
+        onAcked(ackedSeq + 1L);
+        appliedLow = value;
+        appliedHigh = value;
+        marked = Math.max(marked, value);
+    }
+
     private void drop() {
         count--;
         for (int i = 0; i < count; i++) {

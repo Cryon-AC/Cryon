@@ -76,7 +76,7 @@ final class Attacker {
         boolean low = self.sprinting() || !self.sprintKnown() || self.sprintChangedWithin(1);
         ModernSelf modern = owner.modernSelf();
         if (modern != null) {
-            boolean lying = modern.lowPosePossible(owner.latency().sentSequence());
+            boolean lying = modern.lowPosePossible();
             low |= lying;
             geometry.eyes().setLying(lying);
             geometry.eyes().setScale(modern.scale());

@@ -31,9 +31,6 @@ public final class ModernSelf {
         PLAIN[ConnectionEvents.ATTRIBUTE_SUBMERGED_MINING_SPEED] = 0.2D;
     }
 
-    /** Own pings after a glide starts in which the server's pose for it arrives (one is sent each server tick). */
-    private static final int GLIDE_ANSWER = 5;
-
     private final SyncedValue[] attributes = new SyncedValue[ConnectionEvents.ATTRIBUTES];
     private final SyncedValue scale;
     /** 1 for a pose with the low eye (gliding, swimming, crawling, a riptide spin), else 0. */
@@ -57,8 +54,11 @@ public final class ModernSelf {
     public final SelfWord word = new SelfWord();
     /** How much of the keys is left while it uses its item. */
     private float usePace = OwnTraits.PLAIN.usePace;
-    /** Own pings sent when the client last started to glide. */
-    private long glideSeq = Long.MIN_VALUE;
+    /**
+     * 1 while the client glides, else 0: from its own start on, until the server's flags say otherwise; it never ends a
+     * glide itself, not even on the ground. Applied when its tick ends, where it works out its pose.
+     */
+    private final SyncedValue glide = new SyncedValue(0.0D);
 
     public ModernSelf() {
         for (int i = 0; i < attributes.length; i++) {
@@ -127,9 +127,12 @@ public final class ModernSelf {
         return usePace;
     }
 
-    /** The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on. */
-    public void onGlide(long sentSeq) {
-        glideSeq = sentSeq;
+    /**
+     * The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on,
+     * whatever flags it had before it.
+     */
+    public void onGlide(long ackedSeq) {
+        glide.own(1.0D, ackedSeq);
         startedGlide = true;
     }
 
@@ -168,6 +171,10 @@ public final class ModernSelf {
     public void onFlags(int flags, long seqBefore) {
         this.flags = flags;
         word.onFlags(flags, seqBefore);
+        double glides = (flags & ConnectionEvents.FLAG_GLIDING) != 0 ? 1.0D : 0.0D;
+        if (glides != glide.latest()) {
+            glide.set(glides, seqBefore);
+        }
     }
 
     /** {@link ConnectionEvents#serverSelfUse}. */
@@ -194,6 +201,7 @@ public final class ModernSelf {
     public void endTick(long ackedSeq) {
         scale.onAcked(ackedSeq);
         told.onAcked(ackedSeq);
+        glide.onAcked(ackedSeq);
     }
 
     /**
@@ -215,8 +223,8 @@ public final class ModernSelf {
     }
 
     /** Whether its eye may be at the height of the low poses. */
-    public boolean lowPosePossible(long sentSeq) {
-        return lowPose.high() > 0.0D || glideSeq != Long.MIN_VALUE && sentSeq - glideSeq <= GLIDE_ANSWER;
+    public boolean lowPosePossible() {
+        return lowPose.high() > 0.0D || glide.high() > 0.0D;
     }
 
     /**
@@ -246,7 +254,7 @@ public final class ModernSelf {
      * another pose.
      */
     public double eyeScale(boolean sneaking, LatencyTracker latency) {
-        return lowPosePossible(latency.sentSequence()) || otherEyePossible(sneaking, latency.ackedSequence())
+        return lowPosePossible() || otherEyePossible(sneaking, latency.ackedSequence())
                 || !scale.sure() ? Double.NaN : scale.applied();
     }
 

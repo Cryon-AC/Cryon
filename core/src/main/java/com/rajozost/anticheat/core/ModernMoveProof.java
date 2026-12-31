@@ -75,8 +75,7 @@ final class ModernMoveProof {
     /** Nothing but its own legs moves it. */
     private boolean walks(ModernSelf own) {
         return player.selfCertainlyNotRiding() && !player.selfPossiblyRiding() && !player.abilities().possiblyMayFly()
-                && !player.pushMayBeUnseen() && !own.startedGlide()
-                && !own.lowPosePossible(player.latency().sentSequence())
+                && !player.pushMayBeUnseen() && !own.startedGlide() && !own.lowPosePossible()
                 && !self.sneaking() && !self.sneakLate() && !self.sneakChangedWithin(2);
     }
 
