@@ -218,6 +218,33 @@ class ViaHitPointChecksTest {
         }
     }
 
+    /** A spear's ray begins two blocks from the eye, maybe inside the target, and also takes one it passes by 0.125. */
+    @Test
+    void rightClicksWithASpearFailNothing() {
+        for (int[] pair : MODERN) {
+            if (!Protocols.picksWithItemRange(pair[0])) {
+                continue;
+            }
+            long hitPoints = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                String at = Protocols.name(pair[0]) + " on " + Protocols.name(pair[1]) + " at " + net[0] + "/" + net[1];
+                VanillaCombatSimulation.Config cfg = config(pair, net, 7);
+                cfg.rightClickSpear = true;
+                Run r = run(cfg);
+                hitPoints += r.hitPoints;
+                for (int i = 0; i < JUDGED.length; i++) {
+                    assertEquals(0L, r.failures[i], at + ": " + JUDGED[i] + " failed: " + r.raised);
+                }
+                assertTrue(r.raised.stream().noneMatch(v -> v.check == CheckType.KILLAURA_J), at + ": " + r.raised);
+                cfg = config(pair, net, 7);
+                cfg.rightClickSpear = true;
+                cfg.misplace = 0.05;
+                assertTrue(run(cfg).confirmed(CheckType.MISPLACE_A), at + ": misplace 0.05");
+            }
+            assertTrue(hitPoints > 200, Protocols.name(pair[0]) + ": " + hitPoints);
+        }
+    }
+
     @Test
     void cheatsOnModernServersAreCaughtFromBlockHits() {
         for (int[] pair : MODERN) {

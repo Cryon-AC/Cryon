@@ -213,6 +213,8 @@ public final class VanillaCombatSimulation {
          * and clicks: the mouse-over still has the spear's range, the attack goes out with the other weapon.
          */
         public double spearSwapChance;
+        /** Modern server, 1.21.11+: right clicks are made with a spear in the hand. */
+        public boolean rightClickSpear;
         /** The same player's cheat: a spear's ray this much longer. */
         public double spearExcess;
     }
@@ -950,6 +952,18 @@ public final class VanillaCombatSimulation {
         return itemPick(ex, ey, ez, look, real, length, null, (double) 0.1F);
     }
 
+    /** How far the client's motion takes an item's ray ({@code getKnownMovement}). */
+    private double knownAlong(Vec3 head) {
+        return Math.max(0.0D, (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y);
+    }
+
+    /** What a spear in the hand aims a right click at, null for what the look hits without one. */
+    private double[] spearClick(long frameTime, double ex, double ey, double ez, Aabb box) {
+        Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig, headYaw, cPitch, new Vec3());
+        toServerAt(frameTime, (s, n) -> s.traceUsedItem(n, ConnectionEvents.ITEM_SPEAR, 0));
+        return spearPick(ex, ey, ez, head, box, 4.5D + knownAlong(head));
+    }
+
     /** A spear's pick: its ray begins 2 blocks from the eye, its margin is 0.125 ({@code Item.Properties.spear}). */
     private static double[] spearPick(double ex, double ey, double ez, Vec3 look, Aabb real, double length) {
         return itemPick(ex + look.x * 2.0D, ey + look.y * 2.0D, ez + look.z * 2.0D, look, real, length - 2.0D, null,
@@ -1063,8 +1077,7 @@ public final class VanillaCombatSimulation {
             boolean itemStopped = false;
             if (Protocols.picksWithItemRange(cfg.protocol) && cfg.holdsItem && !modernServer()) {
                 Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig, headYaw, cPitch, new Vec3());
-                double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
-                double length = 3.0D + Math.max(0.0D, known);
+                double length = 3.0D + knownAlong(head);
                 Blocks solid = cfg.throughWalls ? null : cfg.blocks;
                 double stop = solid == null ? Double.POSITIVE_INFINITY : solid.stop(ex, ey, ez, head.x, head.y, head.z);
                 itemPoint = itemPick(ex, ey, ez, head, box, Math.min(length, stop), solid, (double) 0.1F);
@@ -1081,8 +1094,7 @@ public final class VanillaCombatSimulation {
             boolean swap = cfg.spearSwapChance > 0 && random.nextDouble() < cfg.spearSwapChance;
             if (swap) {
                 Vec3 head = LookVector.variant(Protocols.lookFormula(cfg.protocol), cfg.trig, headYaw, cPitch, new Vec3());
-                double known = (cfg.moveAccel > 0 ? cVx * head.x + cVz * head.z : 0.0D) + GROUND_MOTION_Y * head.y;
-                double[] p = spearPick(ex, ey, ez, head, box, 4.5D + Math.max(0.0D, known) + cfg.spearExcess);
+                double[] p = spearPick(ex, ey, ez, head, box, 4.5D + knownAlong(head) + cfg.spearExcess);
                 toServerAt(frameTime, (s, n) -> s.traceUsedItem(n, ConnectionEvents.ITEM_SPEAR, 0));
                 toServerAt(frameTime, (s, n) -> s.clientHeldItemChange(n, 1));
                 double sd = p == null ? -1.0D : distance(p, ex, ey, ez);
@@ -1138,6 +1150,9 @@ public final class VanillaCombatSimulation {
             }
             if (cfg.blockChance > 0 && random.nextDouble() < cfg.blockChance) {
                 useBlock(frameTime, ex, ey, ez, look, box);
+            }
+            if (cfg.rightClickSpear) {
+                itemPoint = spearClick(frameTime, ex, ey, ez, box);
             }
             if (!flyingHolding && itemPoint != null && cfg.rightClickChance > 0
                     && Intersections.pointDistance(ex, ey, ez, box) < cfg.interactReach

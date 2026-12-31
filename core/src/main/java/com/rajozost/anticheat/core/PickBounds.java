@@ -83,6 +83,7 @@ final class PickBounds {
             return Double.NaN;
         }
         attacker.pose();
+        attacker.takeSpear();
         geometry.eyes().lowEyes(SwimPose.LYING); // in any pose, as HitPointQueue.judge
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.
@@ -91,6 +92,7 @@ final class PickBounds {
                         owner.translation().hitPointRounding(x, y, z))
                 : geometry.interactPointDistance(attacker.eye(), target);
         geometry.eyes().lowEyes(SwimPose.OWN);
+        geometry.setSpear(0.0D);
         return distance - attacker.reach(-1L);
     }
 

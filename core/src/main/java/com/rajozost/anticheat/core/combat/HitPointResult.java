@@ -37,6 +37,8 @@ public final class HitPointResult {
     public double arrivalReachExcess = Double.NaN;
     /** True if the attacker's last movement packet omitted its position (the eye is within 0.03 of it). */
     public boolean attackerPositionApproximate;
+    /** The client may have picked with a spear, whose ray begins 2 blocks from the eye, maybe inside the box. */
+    public boolean spear;
     /** True if the client may be in spectator mode (a right click there is no real interaction). */
     public boolean spectatorPossible;
     /**
@@ -56,6 +58,7 @@ public final class HitPointResult {
         arrivalReachExcess = Double.NaN;
         attackerPositionApproximate = false;
         spectatorPossible = false;
+        spear = false;
         border = Aabb.COLLISION_BORDER;
         halfWidth = Aabb.PLAYER_HALF_WIDTH;
         height = Aabb.PLAYER_HEIGHT;

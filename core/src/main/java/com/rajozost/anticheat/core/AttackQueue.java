@@ -186,9 +186,9 @@ final class AttackQueue {
             }
             count = 0;
         }
-        attacker.noSpear();
         attacksSettledThrough = attackSerial;
         hitPoints.resolve(tickAcked);
+        attacker.noSpear();
         decoys.resolve();
         attacker.endSpan();
     }

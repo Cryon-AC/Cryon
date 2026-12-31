@@ -73,11 +73,16 @@ final class HitPointQueue {
      */
     void resolve(long tickAcked) {
         int n = count;
+        if (n == 0) {
+            return;
+        }
         count = 0;
+        boolean spear = attacker.takeSpear();
         for (int i = 0; i < n; i++) {
             HitPointResult r = waiting[i];
             TrackedPlayer target = entities.get(r.targetId);
             r.spectatorPossible = gameMode.possibly(GameModeTracker.SPECTATOR);
+            r.spear = spear;
             r.status = status(target, r.targetId);
             if (r.status == Status.OK) {
                 judge(r, target, tickAcked);

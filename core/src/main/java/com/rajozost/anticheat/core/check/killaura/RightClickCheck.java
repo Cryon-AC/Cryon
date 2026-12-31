@@ -51,9 +51,12 @@ final class RightClickCheck {
         // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is).
         boolean pairs = !player.legacyClient() && !player.translation().oneRightClick();
         double rounding = player.translation().hitPointRounding(x, y, z);
-        boolean madeUp = at && target != null && InteractVector.madeUp(player.protocol(), target, x, y, z, rounding,
-                !player.self().hasPosition() || HitPoints.eyeMayBeInMovedBox(player.self().baseX(),
-                        player.self().baseZ(), target));
+        // A ray may begin inside a box: a spear's does 2 blocks from the eye. MisplaceA judges such a point.
+        boolean inside = at && target != null && (!player.self().hasPosition()
+                || player.hand().spearTick() == player.self().tick()
+                || HitPoints.eyeMayBeInMovedBox(player.self().baseX(), player.self().baseZ(), target));
+        boolean madeUp = at && target != null
+                && InteractVector.madeUp(player.protocol(), target, x, y, z, rounding, inside);
         int i = count++;
         flags[i] = (at || !pairs ? 0 : NO_AT) | (madeUp ? POINT : 0) | (uses.released() ? RELEASE : 0)
                 | (uses.surely(player) ? USING : 0);

@@ -146,6 +146,12 @@ final class Attacker {
         spear = true;
     }
 
+    /** For picks of this tick, whose hit point tells what they aimed with: a spear's too if one was in the hand. */
+    boolean takeSpear() {
+        geometry.setSpear(spearExtra(reach(-1L), -1L));
+        return spear;
+    }
+
     void noSpear() {
         spear = false;
         geometry.setSpear(0.0D);

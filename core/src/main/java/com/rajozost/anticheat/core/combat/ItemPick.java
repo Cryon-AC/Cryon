@@ -83,6 +83,11 @@ public final class ItemPick {
         return spearExtra > 0.0D ? spearExtra + SPEAR_MARGIN : active ? MARGIN : 0.0D;
     }
 
+    /** What the item pick grows a box by. */
+    double border() {
+        return itemBorder;
+    }
+
     /** The box {@code tight} as the item pick grows it, for how far a look that misses it is off. */
     Aabb grown(Aabb tight) {
         return itemBox.copyFrom(tight).expand(itemBorder + AttackGeometry.REACH_SLACK);
@@ -186,10 +191,11 @@ public final class ItemPick {
 
     /**
      * How many times farther from the box's centre than the hit point (relative to the target's position) the line
-     * through both leaves the box grown by {@link #BORDER}: where the item pick entered it. 1 for a hit point that
+     * through both leaves the box grown by {@code border}: where the item pick entered it. 1 for a hit point that
      * is not on the real box ({@link HitPoints#SLACK} and {@code rounding}: the packet's), which no margin hit gives.
      */
-    static double entryScale(float hitX, float hitY, float hitZ, double rounding, double halfWidth, double height) {
+    static double entryScale(float hitX, float hitY, float hitZ, double rounding, double border, double halfWidth,
+                             double height) {
         double x = Math.abs(hitX);
         double y = Math.abs(hitY - 0.5D * height);
         double z = Math.abs(hitZ);
@@ -198,17 +204,17 @@ public final class ItemPick {
             return 1.0D;
         }
         // y / x: infinite for a hit point straight above, below or beside the centre, so that axis never bounds it.
-        return Math.min((halfHeight + BORDER) / y,
-                Math.min((halfWidth + BORDER) / x, (halfWidth + BORDER) / z));
+        return Math.min((halfHeight + border) / y,
+                Math.min((halfWidth + border) / x, (halfWidth + border) / z));
     }
 
     /**
      * The farthest that entry can be from the client's own for a hit point off by {@code rounding}: grown with the line
      * by at most {@link #entryScale} on the box's narrowest side, and by what the scale itself is off along the line.
      */
-    static double entryRounding(double rounding, double halfWidth, double height) {
+    static double entryRounding(double rounding, double border, double halfWidth, double height) {
         double least = Math.min(halfWidth, 0.5D * height);
         double farthest = Math.sqrt(2.0D * halfWidth * halfWidth + 0.25D * height * height);
-        return rounding * (least + BORDER) / least * (1.0D + farthest / least);
+        return rounding * (least + border) / least * (1.0D + farthest / least);
     }
 }

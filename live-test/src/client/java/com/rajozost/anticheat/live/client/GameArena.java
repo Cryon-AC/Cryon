@@ -35,13 +35,16 @@ final class GameArena {
         "fill -213 -60 -191 -211 -60 -189 minecraft:sweet_berry_bush[age=3]",
         "fill -208 -62 -189 -205 -61 -187 minecraft:powder_snow",
         "fill -203 -60 -188 -203 -57 -188 minecraft:scaffolding[distance=0]"};
+    /** Its player right-clicks who it fights with this: every other two nights a spear (1.21.11+), which aims its own way. */
+    private static final String POINTED = LiveGameTest.SEED % 4L >= 2L
+            && System.getProperty("live.server", "1.21.11").matches("1\\.21\\.11|26\\..*") ? "diamond_spear" : "crossbow";
     private static final int[] FULL = {0, 3, 5, 9, 12, 17, 20, 26};
     /** The hotbar as {@link GamePlayer} knows it: a sword, blocks, a pickaxe, and what it uses. */
     private static final String[] HOTBAR = {"iron_sword", "cobblestone 64", "iron_pickaxe", "cooked_beef 64", "bow",
         "snowball 16", "ender_pearl 16", "shield"};
     /** What a new game brought (the mace and the wind charge: 1.21), in the names 1.20.5 and later have for it. */
     static final String[] NEW_HOTBAR = {"mace[enchantments={density:3,wind_burst:1}]", "cobblestone 64", "iron_pickaxe",
-        "firework_rocket 64", "trident[enchantments={riptide:2}]", "wind_charge 64", "crossbow", "shield"};
+        "firework_rocket 64", "trident[enchantments={riptide:2}]", "wind_charge 64", POINTED, "shield"};
     private static final String[] NEW_ARMOR = {"armor.chest with minecraft:elytra[unbreakable={}]",
         "armor.legs with minecraft:iron_leggings[enchantments={swift_sneak:3}]",
         "armor.feet with minecraft:iron_boots[enchantments={depth_strider:3,soul_speed:2,feather_falling:4}]",

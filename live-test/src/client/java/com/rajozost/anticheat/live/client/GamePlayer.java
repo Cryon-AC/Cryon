@@ -180,7 +180,7 @@ final class GamePlayer implements Runnable {
             case SPIN -> 4;
             case WIND -> 5;
             case USE -> USED < 0 ? 3 + random.nextInt(5) : USED;
-            default -> 0;
+            default -> guards && NEW ? 6 : 0;
         });
         System.out.println("PLAYER " + mode + " at " + x(self) + " " + y(self) + " " + z(self) + " clicks " + clicks);
     }

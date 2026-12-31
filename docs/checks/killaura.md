@@ -531,7 +531,9 @@ before the `C08` block, so the server sees an entity right click, but they build
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 
 From 26.1 (the client or the server) a right click is one packet on its way, so its pair is not judged, and its hit point
-is rounded (`Translation.oneRightClick`, `docs/checks/misplace.md`).
+is rounded (`Translation.oneRightClick`, `docs/checks/misplace.md`). A spear's ray (1.21.11+) begins two blocks from the
+eye, often inside the player it is charged at, so with one in the hand MisplaceA judges a point inside the box
+(2026-12-31, `reach-hitbox.md`).
 
 A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
 tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
