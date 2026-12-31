@@ -16,10 +16,11 @@ class NumericItemIdsTest {
         PacketEventsForTests.install();
         String[] names = {"air", "diamond_sword", "bow", "glowstone", "obsidian", "white_wool", "red_wool", "oak_door",
                 "spruce_log", "oak_planks", "golden_apple", "enchanted_golden_apple", "player_head", "potion",
-                "end_crystal", "totem_of_undying", "respawn_anchor", "netherite_sword", "azalea", "no_such_item"};
+                "end_crystal", "totem_of_undying", "respawn_anchor", "wind_charge",
+                "netherite_sword", "azalea", "no_such_item"};
         int[] ids = {0, 276, 261, 89, 49, 35, 35, 324, 17, 5, 322, 322, 397, 373, 426, 449,
-                ConnectionEvents.ITEM_RESPAWN_ANCHOR, ConnectionEvents.ITEM_MODERN, ConnectionEvents.ITEM_MODERN,
-                ConnectionEvents.ITEM_MODERN};
+                ConnectionEvents.ITEM_RESPAWN_ANCHOR, ConnectionEvents.ITEM_WIND_CHARGE, ConnectionEvents.ITEM_MODERN,
+                ConnectionEvents.ITEM_MODERN, ConnectionEvents.ITEM_MODERN};
         for (int i = 0; i < names.length; i++) {
             assertEquals(ids[i], NumericItemIds.of(names[i]), names[i]);
         }

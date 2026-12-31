@@ -86,10 +86,12 @@ class ShieldBreakTest {
     }
 
     private static void hands(Consumer<Config> setup) {
+        long judged = 0L;
         for (Fight f : fights(18, 1200D, setup)) {
-            assertTrue(f.checks.judged(CheckType.KILLAURA_R) > 25L, "judged " + f.checks.judged(CheckType.KILLAURA_R));
+            judged += f.checks.judged(CheckType.KILLAURA_R);
             assertEquals("", f.toString());
         }
+        assertTrue(judged > 18L * 40L, "judged " + judged);
     }
 
     @Test

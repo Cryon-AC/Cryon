@@ -936,6 +936,7 @@ public interface ConnectionEvents {
     int ITEM_MODERN = 2000;
     int ITEM_RESPAWN_ANCHOR = 2001;
     int ITEM_SPEAR = 2002;
+    int ITEM_WIND_CHARGE = 2003;
     /** {@link #traceUsedItem}: a fishing rod (1.8's id), the only item a 1.7 or 1.8 client swings for when it is used. */
     int ITEM_FISHING_ROD = 346;
     /** {@link #traceUsedItem}: a block of glowstone, which charges a respawn anchor (1.8's id). */

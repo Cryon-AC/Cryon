@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP, KillAuraQ
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP, KillAuraQ, KillAuraR
 
 Some checks named in the measurements below are gone: [removed.md](removed.md).
 
@@ -20,6 +20,7 @@ only).
 | KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
 | KillAuraP | clicks fall on invisible players, which only this client is shown at moments drawn by lot, more often than those lots allow (triggerbot trap) | click that follows a quiet time | the evidence, ln of the odds |
 | KillAuraQ | a spear's stab before the spear was charged (modern servers, 1.21.11+) | stab | 1 |
+| KillAuraR | another item, the axe, comes into the hand the same number of ticks after the crosshair is on a raised shield, more often than a hand manages (shield breaker, modern servers) | item taken out for a shield | the evidence, ln of the odds |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -691,6 +692,42 @@ item sets the ticker back as well, which only makes a real client wait longer.
 
 A spear from a plugin or data pack that needs less than a full charge is not judged (`ModernItems.fullCharge`). Exact; threshold
 2.5, so the second is confirmed. Alerts and log only. Code: `SpearChecks`; tests: `SpearChecksTest`, `ModernSpearTest`.
+
+## KillAuraR: the axe for a raised shield (2026-12-31, #ISSUE)
+
+An axe hit breaks a shield for five seconds. A shield breaker watches the player under the crosshair and, when the shield
+is up, takes the axe out, hits and goes back to the sword. What gives it away is when the axe comes.
+
+**What the client saw.** `RaisedShields` reads which hand another player uses (metadata) and whether that hand holds a shield
+(equipment), and puts a transaction right behind the packet that raises or lowers one (`serverEntityShield`, also in the
+trace). `Shields` counts the ticks from the client's answer on, as `LivingEntity` does. A shield stops hits only from its
+sixth tick (`BlocksAttacks.blockDelayTicks`), and a program may wait for that or not.
+
+**Rule.** A chance opens in the first tick in which the crosshair is surely on one player only (`Crosshair`, as for KillAuraO)
+whose shield is up, after a tick in which it was not so: once for the raised shield, once for the shield that stops hits.
+For each number of ticks after it, 0 to 5, one kind of `Evidence` weighs "a program takes another item out then in 95 % of
+the times" against "a hand in 70 %". An item in another tick, up to 20 later or 5 before the chance, speaks for the hand. No
+other item at all says nothing: a hit with what is in the hand is nobody's fault. The first report needs odds of a million
+to one with all 12 kinds paid for, the second ten times more; the second confirms.
+
+**Why a hand cannot.** The other player chooses the moment. To answer it in the same tick in more than 70 % of the times, a hand
+would have to answer all of them, foresee none, and be off by less than 25 ms (one standard deviation). The rule still holds
+at 10 ms.
+
+Not judged: ticks in which the player uses an item itself or may have skipped one, and a target with more than one possible
+place.
+
+| Simulated duels, clients 1.20.4 to 26.2 on servers 1.20.5 to 1.21.11 (`ShieldDuel`) | KillAuraR |
+|---|---|
+| Hands of any skill: react, foresee the shield, or take the axe out with the next click, 36 hours | 0 reports, evidence below 3 of 13.8 |
+| Hands that only react, off by 20 ms, 36 hours | 0 reports, evidence below 3 of 13.8 |
+| Hands that only react, off by 10 ms, 6 hours | 0 reports |
+| The axe with the player's own click, 6 hours | 0 reports |
+| Program that waits until the shield stops hits, axe at once / 1 / 3 ticks later | confirmed in 35 of 36 duels each, after 8.4 / 9.5 / 13.5 minutes (median) |
+| Program that goes by the raised shield, axe at once / 2 ticks later | 35 and 36 of 36, 8.3 / 10.5 minutes |
+
+Alerts and log only. Code: `ShieldBreakCheck`, `ShieldReaction`, `Shields`; in the plugin `RaisedShields`. Tests:
+`ShieldBreakTest`, `ShieldsTest`, `RaisedShieldsTest`; simulator `sim19-shield-breaker`, `sim19-legit-shield-duel`.
 
 ## Alerts, buffer and confirmation
 
