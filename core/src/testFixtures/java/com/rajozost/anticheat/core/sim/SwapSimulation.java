@@ -60,6 +60,8 @@ public final class SwapSimulation {
          */
         public int macroMin = -1;
         public int macroMax = -1;
+        /** The macro runs when a tick has just ended, not within one: a key of its own starts it. */
+        public boolean afterTick;
         /** Share of clicks that miss. */
         public double misses = 0.15D;
         /** Stands still: up to 1.21.1 it sends nothing in a tick without a turn. Else it strafes, a position every tick. */
@@ -234,7 +236,9 @@ public final class SwapSimulation {
             hand(click, this::press);
         } else {
             hand(click, () -> {
-                press();
+                if (!cfg.afterTick) {
+                    press();
+                }
                 macroHit = true;
             });
         }
@@ -287,7 +291,7 @@ public final class SwapSimulation {
 
     private void tick() {
         tick++;
-        if (tick == macroAt) {
+        if (tick == macroAt && !cfg.afterTick) {
             macroStep();
         }
         syncSlot();
@@ -325,6 +329,19 @@ public final class SwapSimulation {
         }
         sinceMoved = hasPos ? 0 : sinceMoved;
         sentYaw = yaw;
+        if (cfg.afterTick) {
+            afterTick();
+        }
+    }
+
+    private void afterTick() {
+        if (macroHit) {
+            macroHit = false;
+            macroSteps = cfg.first >= 0 && !cfg.uses ? 2 : 1;
+            macroStep();
+        } else if (tick == macroAt) {
+            macroStep();
+        }
     }
 
     private double z(long tick) {
@@ -402,13 +419,13 @@ public final class SwapSimulation {
 
     /** {@code startAttack}: only a hit syncs the slot, a miss just swings. */
     private void click(boolean hit) {
-        if (macroHit && hit && !cfg.uses) {
+        if (macroHit && hit && !cfg.uses && !cfg.afterTick) {
             macroHit = false;
             macroSteps = cfg.first >= 0 ? 2 : 1;
             macroStep();
             return;
         }
-        macroHit &= cfg.uses;
+        macroHit &= cfg.uses || cfg.afterTick;
         boolean stab = cfg.spear && slot == cfg.weapon;
         if (stab) {
             syncSlot();

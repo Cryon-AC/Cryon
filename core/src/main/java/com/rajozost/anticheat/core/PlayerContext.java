@@ -1043,7 +1043,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void clientTickDone(long nanos) {
-        ends.onEnd(packetAnswers());
+        ends.onEnd(packetAnswers(), nanos);
         spans.onEnd();
         keys.endOfTick();
     }

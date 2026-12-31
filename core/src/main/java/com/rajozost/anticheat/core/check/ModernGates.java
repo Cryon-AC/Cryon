@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorAuraChecks;
 import com.rajozost.anticheat.core.check.anchoraura.AnchorBaitChecks;
 import com.rajozost.anticheat.core.check.antifireball.AntiFireballChecks;
+import com.rajozost.anticheat.core.check.autotool.TickClickChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
@@ -115,7 +116,8 @@ public final class ModernGates {
             // It has the blocks it was made with.
             return client >= Protocols.V1_11 && (blocks || !proxied);
         }
-        if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class) {
+        if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class
+                || check == TickClickChecks.class) {
             return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap
         }
         return true;

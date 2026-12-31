@@ -1200,6 +1200,14 @@ public enum CheckType {
                     + "time, as no hand can (modern servers).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
+     * 1.21.2+ clients on modern servers: a click sent when a tick had just ended, where the game never clicks ({@code
+     * Minecraft.handleKeybinds} runs right before the player's own tick).
+     */
+    AUTOTOOL_E("AutoTool", "E", "clicked right after a tick had ended, where the game never clicks",
+            "Attacks, uses items or places blocks at a moment of the client's tick in which the game itself never clicks: "
+                    + "a mod that clicks for the player (item and combat macros on modern servers).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
      * somewhere else (Misplace) or aimed along a ray it did not send.
