@@ -49,7 +49,7 @@ stealers take items with left or shift clicks. `ChestStealerChecksTest.rightClic
 
 An item in an NPC's menu, a shop, a crate or a kit selector is a button. The `S2D` of such a window looks like a chest's, so
 the server says whose it is: `WindowKinds` reads the inventory of every `InventoryOpenEvent` (`CraftInventoryCustom` is what
-`Bukkit.createInventory` makes) and tells the core right before the `S2D` (`serverWindowKind`, trace record 131). A to D
+`Bukkit.createInventory` makes) and tells the core right before the `S2D` (`serverWindowKind`, trace record 131). A to E
 judge no click in one. A window without that event came from a plugin's own packet and is a menu as well, once the server
 has named one window. The player's own inventory is still judged. Traces from before judge every window, as before.
 
@@ -192,6 +192,19 @@ the confirmed flag, median:
 
 Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`. Requires more testing.
 
+## ChestStealerE: the same times in every chest (2026-12-31)
+
+[RefillD](refill.md)'s rule (`SameTimes`) for chests, class `ChestPatternChecks`: from the client's answer to the transaction
+after the `S2D` to the first click, from click to click and to the close. The time to the first click and to the close count
+without the clicks between too, so a stealer that waits longer for a far slot, as a hand does, or clicks on empty slots on
+purpose is judged as well. Counted: chests with 3 shift-clicks or more on their own slots and nothing else, closed by the
+client. Plugin menus are not judged, nor clients that skip idle ticks.
+
+Simulated: 150-200 ms between slots, with or without a fifth of clicks on empty slots, confirmed after 41 chests; a delay by
+the way after 29 (the same opening and closing time) or 76 (random within 50 ms). 100 players of 100 chests in each of 9
+ways, hands and a clicker: 0 flags, the highest evidence 3.8 of 13.8. Tests: `RefillPatternTest`; simulator
+`sim-cheststealer-same-times`. Alerts and `violations.log` only. Requires more testing.
+
 ## 1.9+ clients (2026-12-22)
 
 A to C judge 1.9+ clients. 1.13+ clicks come between ticks and belong to the span between two flying packets. For a
@@ -205,7 +218,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## On a modern server (2026-12-30)
 
-A to D judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
+A to E judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
 so whatever those slots hold is what it moved, and one that changed no slot was on an empty slot (`ModernWindows.click`).
 That is what 1.8 says in the click itself: B and C tell a double-click release by it, D an empty slot. ViaVersion says
 of a client up to 1.16.5 that its click changed nothing: there B falls back to the double click itself and D does not judge. The size of a
@@ -226,4 +239,4 @@ fails A, B and C. ChestStealerB: 0 failures on 135 clicks
 in the own inventory in traces. Alerts only (ban-vl 0).
 
 **Missing:** a legit trace of fast chest emptying (shift-click as fast as possible, also shift double click) and
-ChestStealer traces (Vape/Drip/Slinky, delay 0 and e.g. 50-100 ms).
+ChestStealer traces (delay 0 and e.g. 50-100 ms).

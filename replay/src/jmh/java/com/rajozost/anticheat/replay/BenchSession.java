@@ -14,6 +14,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -162,6 +163,7 @@ final class BenchSession {
                 new PacketOrderChecks(CFG, out),
                 new AutoBlockChecks(CFG, out),
                 new ChestStealerChecks(CFG, out),
+                new ChestPatternChecks(CFG, out),
                 crasher,
                 new AutoPotChecks(CFG, out),
                 new RefillChecks(CFG, out),

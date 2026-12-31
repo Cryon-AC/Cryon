@@ -410,6 +410,7 @@ sim-legit-loot	legit	-
 sim-legit-loot-spam	legit	ChestStealerC=16
 sim-cheststealer-slow	cheat	ChestStealerD=28
 sim-cheststealer-slow-shuffled	cheat	ChestStealerD=13
+sim-cheststealer-same-times	cheat	ChestStealerE=9
 sim-disabler-sprint	cheat	WTapB=1198
 sim-disabler-sprint-toggle	cheat	BadPacketsF=1199
 sim-disabler-sneak	cheat	BadPacketsF=1199
@@ -425,8 +426,9 @@ sim-refill-slow	cheat	RefillC=17
 sim-refill-instant	cheat	ChestStealerB=108 RefillC=44 RefillE=77
 sim-legit-refill-frames-hang	legit	-
 sim-legit-refill-keys	legit	-
-sim-refill-same-times	cheat	RefillC=4 RefillD=42
-sim-refill-fill	cheat	ChestStealerB=3 RefillE=68
+sim-refill-same-times	cheat	RefillC=2 RefillD=39
+sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
+sim-refill-clicker-unlimited	cheat	ChestStealerC=74 RefillE=146
 sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
 sim-autopot-held	cheat	AutoPotD=51

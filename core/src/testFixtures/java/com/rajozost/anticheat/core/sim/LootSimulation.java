@@ -56,6 +56,15 @@ public final class LootSimulation {
         public int firstMaxMs = 550;
         public int closeMinMs = 100;
         public int closeMaxMs = 100;
+        /** The same for a chest, from the moment it shows. */
+        public int chestFirstMinMs = 300;
+        public int chestFirstMaxMs = 600;
+        public int chestCloseMinMs = 200;
+        public int chestCloseMaxMs = 200;
+        /** A module waits this many ms more for each slot of the way. */
+        public double msASlot = 0;
+        /** Share of slots before which a module clicks an empty one on purpose. */
+        public double misses = 0;
         /** Number keys instead of shift-clicks. */
         public boolean numberKeys = false;
         public int minItems = 5;
@@ -149,11 +158,12 @@ public final class LootSimulation {
         fill();
         x = 4;
         y = cfg.chestSlots / 18;
-        double now = shown + 300 + r.nextInt(300);
+        double now = shown + between(cfg.chestFirstMinMs, cfg.chestFirstMaxMs);
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
-        ticksUntil(now + 200);
-        out.clientCloseWindow(at(now + 200), window);
-        return now + 200;
+        now += between(cfg.chestCloseMinMs, cfg.chestCloseMaxMs);
+        ticksUntil(now);
+        out.clientCloseWindow(at(now), window);
+        return now;
     }
 
     private double refill(double start) {
@@ -166,7 +176,7 @@ public final class LootSimulation {
         }
         x = 4;
         y = -1;
-        double now = start + cfg.firstMinMs + r.nextInt(Math.max(1, cfg.firstMaxMs - cfg.firstMinMs));
+        double now = start + between(cfg.firstMinMs, cfg.firstMaxMs);
         if (cfg.rollMs > 0) {
             // The cursor starts on the first row's middle slot.
             y = 0;
@@ -175,10 +185,14 @@ public final class LootSimulation {
             now = runs(tickEnd) + cfg.rollMs * (0.5 + 0.5 * r.nextDouble()) + (way > 0 ? way(way) : 0);
         }
         now = cfg.style == Style.SPAM || cfg.style == Style.DRAG ? sweep(now) : pick(now);
-        now += cfg.closeMinMs + (cfg.closeMaxMs > cfg.closeMinMs ? r.nextInt(cfg.closeMaxMs - cfg.closeMinMs) : 0);
+        now += between(cfg.closeMinMs, cfg.closeMaxMs);
         ticksUntil(now);
         out.clientCloseWindow(at(now), 0);
         return now;
+    }
+
+    private int between(int min, int max) {
+        return min + (max > min ? r.nextInt(max - min) : 0);
     }
 
     private void fill() {
@@ -201,12 +215,20 @@ public final class LootSimulation {
                 hangsFrom = now + r.nextInt(200);
                 hangsUntil = hangsFrom + 100 + r.nextInt(300);
             }
+            if (cfg.misses > 0 && r.nextDouble() < cfg.misses) {
+                int empty = r.nextInt(stacks.length);
+                if (stacks[empty] < 0) {
+                    click(now, empty);
+                    now += between(cfg.minDelayMs, cfg.maxDelayMs + 1);
+                }
+            }
             click(now, slot);
             x = slot % 9;
             y = slot / 9;
             slot = next();
             if (slot >= 0) {
                 now += cfg.style == Style.STEALER ? cfg.minDelayMs + r.nextInt(cfg.maxDelayMs - cfg.minDelayMs + 1)
+                        + cfg.msASlot * Math.hypot(slot % 9 - x, slot / 9 - y)
                         : way(Math.hypot(slot % 9 - x, slot / 9 - y));
             }
         }

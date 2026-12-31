@@ -44,11 +44,15 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
     private static final int POTIONS = 5;
     private static final double FAST = Math.log(0.50D / 0.02D);
     private static final double SLOWER = Math.log(0.50D / 0.98D);
+    /** More clicks than any finger or common clicker: in each of two ticks in a row, on whatever slot. */
+    private static final int TOO_MANY = 2;
+    private static final int CLICKS_A_TICK = 3;
+    private static final int CLICKS = 5;
     /** A tick that came later than this may have read the presses of several. */
     private static final long HUNG_NANOS = 85_000_000L;
 
     private final SubCheck check = sub(CheckType.REFILL_E);
-    private final Evidence evidence = new Evidence(2);
+    private final Evidence evidence = new Evidence(3);
     private final StackRelease release = new StackRelease();
 
     private int tick;
@@ -61,8 +65,12 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
     /** The slot clicked last (-1: none to go by) and its tick. */
     private int slot = -1;
     private int slotTick;
-    private boolean clickedThisTick;
-    /** A frame hung, or a double-click's release may have taken the potions. */
+    private int clicksThisTick;
+    private int clicks;
+    private boolean crowdedBefore;
+    private boolean crowded;
+    private boolean hung;
+    /** A double-click's release may have taken the potions. */
     private boolean unsure;
 
     public RefillFillChecks(Supplier<CheckConfig> config, ViolationSink sink) {
@@ -99,7 +107,8 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
             slot = -1;
             return;
         }
-        clickedThisTick = true;
+        clicksThisTick++;
+        clicks++;
         boolean potion = stack == RefillChecks.POTION || stack == RefillChecks.MUSHROOM_STEW || stack == SPLASH_POTION;
         boolean fresh = potion && (taken & 1 << clicked) == 0;
         if (release.possible()) {
@@ -124,11 +133,19 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
     }
 
     private void endRefill(PlayerContext player) {
-        if (potions >= POTIONS && !unsure) {
+        if (clicks >= CLICKS && !hung) {
+            evidence.add(TOO_MANY, crowded ? FAST : SLOWER);
+        }
+        if (potions >= POTIONS && !unsure && !hung) {
             boolean fast = potions - 1 >= A_TICK * (lastPotionTick - firstTick + 1);
             evidence.add(TOO_FAST, fast ? FAST : SLOWER);
+        }
+        if (clicks > 0) {
             settle(player);
         }
+        clicks = 0;
+        crowded = false;
+        hung = false;
         taken = 0;
         potions = 0;
         slot = -1;
@@ -144,8 +161,10 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
         if (result < 0) {
             check.pass(s);
         } else if (s.enabled) {
-            check.fail(player, s, sink, 1.0D, evidence.strongest() == TOO_FAST
-                    ? String.format("Refill: took %d potions in %d ticks, again and again", potions,
+            int kind = evidence.strongest();
+            check.fail(player, s, sink, 1.0D, kind == TOO_MANY
+                    ? String.format("Refill: clicked %d times and more a tick, for ticks on end", CLICKS_A_TICK)
+                    : kind == TOO_FAST ? String.format("Refill: took %d potions in %d ticks, again and again", potions,
                             lastPotionTick - firstTick + 1)
                     : "Refill: took every potion the mouse passed, with no click beside or twice");
         }
@@ -153,10 +172,11 @@ public final class RefillFillChecks extends CheckFamily implements PlayerContext
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (clickedThisTick && nanos - lastTickNanos > HUNG_NANOS) {
-            unsure = true;
-        }
-        clickedThisTick = false;
+        hung |= clicksThisTick > 0 && nanos - lastTickNanos > HUNG_NANOS;
+        boolean many = clicksThisTick >= CLICKS_A_TICK;
+        crowded |= many && crowdedBefore;
+        crowdedBefore = many;
+        clicksThisTick = 0;
         lastTickNanos = nanos;
         release.endTick();
         tick++;

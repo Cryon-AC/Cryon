@@ -9,6 +9,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -195,6 +196,7 @@ public final class CheckSet {
         host.add(new AutoBlockChecks(config, sink));
         // First click after a container opened, shift-click bursts; O(1) per packet.
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         host.add(new RefillChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
@@ -332,6 +334,7 @@ public final class CheckSet {
     private void viaInventory(int protocol) {
         host.add(new InventoryChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         if (Protocols.announcesInventory(protocol)) {
             host.add(new RefillChecks(config, sink));

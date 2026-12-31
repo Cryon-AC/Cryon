@@ -21,6 +21,7 @@ import com.rajozost.anticheat.core.check.interact.ClickPointChecks;
 import com.rajozost.anticheat.core.check.fastbreak.FastBreakChecks;
 import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
@@ -417,6 +418,7 @@ class CorpusTest {
         PacketOrderChecks packetOrder = new PacketOrderChecks(cfg, rate);
         AutoBlockChecks autoBlock = new AutoBlockChecks(cfg, rate, swords);
         ChestStealerChecks stealer = new ChestStealerChecks(cfg, rate);
+        ChestPatternChecks chestPattern = new ChestPatternChecks(cfg, rate);
         AutoPotChecks autoPot = new AutoPotChecks(cfg, rate);
         RefillChecks refill = new RefillChecks(cfg, rate);
         RefillPaceChecks refillPace = new RefillPaceChecks(cfg, rate);
@@ -583,6 +585,7 @@ class CorpusTest {
             ctx.addListeners(packetOrder);
             ctx.addListeners(autoBlock);
             ctx.addListeners(stealer);
+            ctx.addListeners(chestPattern);
             ctx.addListeners(autoPot);
             ctx.addListeners(refill);
             ctx.addListeners(refillPace);
@@ -682,7 +685,7 @@ class CorpusTest {
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
                 knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
-                autoBlock, stealer, autoPot, refill, refillPace, refillPattern, refillFill, fastBow, tickBase, backtrackWait,
+                autoBlock, stealer, chestPattern, autoPot, refill, refillPace, refillPattern, refillFill, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,
                 modernRefill, inventory, blockHit, entityWalls, walls}) {
             check.rules(rule -> {

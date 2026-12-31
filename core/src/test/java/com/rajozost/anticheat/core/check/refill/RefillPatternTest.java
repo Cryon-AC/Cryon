@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.sim.LootSimulation;
 import com.rajozost.anticheat.core.sim.LootSimulation.Order;
 import com.rajozost.anticheat.core.sim.LootSimulation.Style;
@@ -17,7 +18,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** RefillD and RefillE against hands, clickers and modules of {@link LootSimulation}. */
+/** RefillD, RefillE and ChestStealerE against hands, clickers and modules of {@link LootSimulation}. */
 class RefillPatternTest {
 
     private static final int PLAYERS = 6;
@@ -36,11 +37,13 @@ class RefillPatternTest {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         RefillPatternChecks pattern = new RefillPatternChecks(CheckConfig::defaults, raised::add);
         RefillFillChecks fill = new RefillFillChecks(CheckConfig::defaults, raised::add);
+        ChestPatternChecks chests = new ChestPatternChecks(CheckConfig::defaults, raised::add);
+        ctx.addListeners(chests);
         ctx.addListeners(pattern);
         ctx.addListeners(fill);
         ctx.clientVersion(0, 47);
         new LootSimulation(cfg, ctx).run();
-        evidence = Math.max(pattern.patternEvidence(), fill.fillEvidence());
+        evidence = Math.max(chests.patternEvidence(), Math.max(pattern.patternEvidence(), fill.fillEvidence()));
         return raised;
     }
 
@@ -86,6 +89,88 @@ class RefillPatternTest {
             c.order = Order.SNAKE;
             c.potions = 0.6;
             c.sweepSpeed = 70;
+        });
+    }
+
+    /** Its clicks take as long as a hand's would; the way in and the way out do not change. */
+    @Test
+    void aDelayByTheWayDoesNotHideThePattern() {
+        for (int spread : new int[] {0, 50}) {
+            caught(CheckType.CHESTSTEALER_E, "delay by the way, " + spread + " ms at the ends", c -> {
+                c.refill = false;
+                c.style = Style.STEALER;
+                c.order = Order.ANY;
+                c.minDelayMs = 60;
+                c.maxDelayMs = 100;
+                c.msASlot = 40;
+                c.chestFirstMinMs = 300;
+                c.chestFirstMaxMs = 300 + spread;
+                c.chestCloseMaxMs = 200 + spread / 2;
+            });
+        }
+    }
+
+    @Test
+    void misclicksOnPurposeDoNotHideThePattern() {
+        caught(CheckType.REFILL_D, "every fifth on an empty slot", c -> {
+            c.style = Style.STEALER;
+            c.potions = 0.6;
+            c.misses = 0.2;
+            c.minDelayMs = 150;
+            c.maxDelayMs = 200;
+            c.firstMinMs = 250;
+            c.firstMaxMs = 300;
+        });
+    }
+
+    @Test
+    void aClickerWithoutALimitIsCaught() {
+        for (int speed : new int[] {12, 25}) {
+            caught(CheckType.REFILL_E, "80 clicks a second over " + speed + " slots a second", c -> {
+                c.style = Style.SPAM;
+                c.order = Order.SNAKE;
+                c.cps = 80;
+                c.sweepSpeed = speed;
+            });
+        }
+    }
+
+    @Test
+    void sameTimesInEveryChestAreCaught() {
+        for (double misses : new double[] {0, 0.2}) {
+            caught(CheckType.CHESTSTEALER_E, "150-200 ms, misses " + misses, c -> {
+                c.refill = false;
+                c.style = Style.STEALER;
+                c.order = Order.NEAREST;
+                c.misses = misses;
+                c.minDelayMs = 150;
+                c.maxDelayMs = 200;
+                c.chestFirstMinMs = 300;
+                c.chestFirstMaxMs = 350;
+            });
+        }
+    }
+
+    @Test
+    void handsInChestsPass() {
+        for (Order order : Order.values()) {
+            for (int beat : new int[] {0, 200}) {
+                clean("chests by hand " + order + ", beat " + beat, c -> {
+                    c.refill = false;
+                    c.order = order;
+                    c.beatMs = beat;
+                    c.bitsPerSecond = 12;
+                    c.chestFirstMaxMs = 400;
+                    c.chestCloseMaxMs = 300;
+                });
+            }
+        }
+        clean("a clicker over chests", c -> {
+            c.refill = false;
+            c.style = Style.SPAM;
+            c.cps = 12;
+            c.chestFirstMaxMs = 400;
+            c.chestCloseMaxMs = 300;
         });
     }
 

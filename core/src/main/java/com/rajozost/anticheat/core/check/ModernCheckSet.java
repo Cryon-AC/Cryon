@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
@@ -259,6 +260,7 @@ public final class ModernCheckSet {
         // Walking behind a window is PredictionA's, which knows every surface, wing and current. Turning is not.
         host.add(new InventoryTurnChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
+        host.add(new ChestPatternChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.

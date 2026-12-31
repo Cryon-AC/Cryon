@@ -1075,6 +1075,16 @@ final class SimScenarios {
                     c.minDelayMs = 200;
                     c.maxDelayMs = 250;
                 }));
+        s.add(loot("sim-cheststealer-same-times", "cheat", "ChestStealerE", "ChestStealer that waits longer for a far slot and"
+                + " opens and closes after the same time", 759, c -> {
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 60;
+                    c.maxDelayMs = 100;
+                    c.msASlot = 40;
+                    c.misses = 0.1;
+                    c.chestFirstMaxMs = 300;
+                }));
         s.add(automation("sim-disabler-sprint", "cheat", "WTapB", "Disabler, sprint mode: C0B START_SPRINTING every tick", 340,
                 Activity.IDLE, Module.DISABLER_SPRINT, c -> c.durationMs = 60_000));
         s.add(automation("sim-disabler-sprint-toggle", "cheat", "BadPacketsF", "Disabler, sprint toggle: STOP and START_SPRINTING every tick", 341,
@@ -1131,6 +1141,12 @@ final class SimScenarios {
                     c.style = LootSimulation.Style.DRAG;
                     c.sweepSpeed = 60;
                     c.potions = 1.0;
+                    c.order = LootSimulation.Order.SNAKE;
+                }));
+        s.add(refill("sim-refill-clicker-unlimited", "cheat", "RefillE", "a clicker of 80 a second over the potions", 760, c -> {
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 80;
+                    c.sweepSpeed = 14;
                     c.order = LootSimulation.Order.SNAKE;
                 }));
         s.add(refill("sim-legit-refill-clicker", "legit", "-", "holds a clicker of 12 a second over the potions", 758, c -> {

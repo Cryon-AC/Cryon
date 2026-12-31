@@ -855,6 +855,10 @@ public enum CheckType {
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
             "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Chest after chest with the same times: opened to first click, click to click, last click to close. */
+    CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
+            "Took the same time for every step in its chests, chest after chest.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
     REFILL_D("Refill", "D", "refilled with the same times every time",
             "Took the same time for every step of its refills, refill after refill.",
