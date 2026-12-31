@@ -32,22 +32,22 @@ final class InteractVector {
      * face, inside the vanilla box; from 1.13 on a ray that starts inside the box gives the eye itself. A point inside
      * proves nothing then.
      */
-    static boolean madeUp(int protocol, float x, float y, float z, boolean near) {
+    static boolean madeUp(int protocol, float x, float y, float z, double rounding, boolean near) {
         double border = Protocols.pickBorder(protocol);
-        if (!HitPoints.madeUp(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
+        if (!HitPoints.madeUp(x, y, z, rounding, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)) {
             return false;
         }
-        if (HitPoints.outside(x, y, z, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)
+        if (HitPoints.outside(x, y, z, rounding, border, Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT)
                 > 0.0D) {
             return true;
         }
-        return !near && !(Protocols.newerThan18(protocol) && onLowPose(protocol, y, border));
+        return !near && !(Protocols.newerThan18(protocol) && onLowPose(protocol, y, border, EPSILON + rounding));
     }
 
-    private static boolean onLowPose(int protocol, float y, double border) {
+    private static boolean onLowPose(int protocol, float y, double border, double epsilon) {
         for (double height : LOW_POSES) {
-            if (Math.abs(y - height - border) <= EPSILON
-                    || protocol >= Protocols.V1_21_11 && Math.abs(y - height - Aabb.COLLISION_BORDER) <= EPSILON) {
+            if (Math.abs(y - height - border) <= epsilon
+                    || protocol >= Protocols.V1_21_11 && Math.abs(y - height - Aabb.COLLISION_BORDER) <= epsilon) {
                 return true;
             }
         }
@@ -59,7 +59,9 @@ final class InteractVector {
      * apply them: one before 1.20.5 has no scale and shows an unscaled box, so KillAura must not judge its points on a
      * scaled target (it is not attached for them, {@code CheckRegistry.attachModern}).
      */
-    static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, boolean near) {
-        return target.sized() ? HitPoints.madeUp(x, y, z, target, near) : madeUp(protocol, x, y, z, near);
+    static boolean madeUp(int protocol, TrackedPlayer target, float x, float y, float z, double rounding,
+                          boolean near) {
+        return target.sized() ? HitPoints.madeUp(x, y, z, rounding, target, near)
+                : madeUp(protocol, x, y, z, rounding, near);
     }
 }

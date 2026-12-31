@@ -59,6 +59,7 @@ final class HitPointQueue {
         r.hitX = x;
         r.hitY = y;
         r.hitZ = z;
+        r.rounding = owner.translation().hitPointRounding(x, y, z);
         r.arrivalReachExcess = arrivalExcess;
         return true;
     }
@@ -97,12 +98,13 @@ final class HitPointQueue {
         r.border = geometry.border();
         r.halfWidth = target.halfWidth();
         r.height = target.height();
-        r.outsideBox = HitPoints.outside(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height);
+        r.outsideBox = HitPoints.outside(r.hitX, r.hitY, r.hitZ, r.rounding, r.border, r.halfWidth, r.height);
         if (r.outsideBox > 0.0D) {
-            r.movedBox = geometry.hitPoints().movedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ);
+            r.movedBox = geometry.hitPoints().movedBox(attacker.eye(), target, r.hitX, r.hitY, r.hitZ, r.rounding);
         }
         // An item's pick is told from the one box the client had.
         r.rayResidual = target.mobType() >= 0 && target.sizeChanging() && geometry.itemPick() ? 0.0D
-                : geometry.hitPoints().offRays(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ);
+                : geometry.hitPoints().offRays(attacker.look(attacker.eye()), target, r.hitX, r.hitY, r.hitZ,
+                        r.rounding);
     }
 }

@@ -530,6 +530,9 @@ before the `C08` block, so the server sees an entity right click, but they build
 3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
    KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
 
+From 26.1 (the client or the server) a right click is one packet on its way, so its pair is not judged, and its hit point
+is rounded (`Translation.oneRightClick`, `docs/checks/misplace.md`).
+
 A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
 tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
 off both boxes, it came in the tick of a release, or while a use (from 2026-12-22 also eating and drinking) from an

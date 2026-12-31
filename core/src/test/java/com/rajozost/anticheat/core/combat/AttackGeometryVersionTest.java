@@ -340,9 +340,9 @@ class AttackGeometryVersionTest {
 
     @Test
     void hitPointOutsideTheReleasesBox() {
-        assertEquals(0.0D, HitPoints.outside(0.35F, 1.0F, 0.0F, (double) 0.1F,
+        assertEquals(0.0D, HitPoints.outside(0.35F, 1.0F, 0.0F, 0.0D, (double) 0.1F,
                 Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT));
-        assertEquals(0.05D, HitPoints.outside(0.35F, 1.0F, 0.0F, 0.0D,
+        assertEquals(0.05D, HitPoints.outside(0.35F, 1.0F, 0.0F, 0.0D, 0.0D,
                 Aabb.PLAYER_HALF_WIDTH, Aabb.PLAYER_HEIGHT),
                 1.0e-4D);
     }

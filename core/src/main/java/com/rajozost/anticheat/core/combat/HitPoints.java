@@ -44,16 +44,18 @@ public final class HitPoints {
      * ({@link AttackGeometry#border()}), the box {@code getMouseOver} intersects. The hit
      * point is on that box's surface (the exit face when the eye is inside it), or inside it when the client shows a
      * smaller box (a dead or sleeping player), never outside. Rounded to the float the packet carries, less
-     * {@link #SLACK}; never below 0; infinite for a hit point that is not a finite number.
+     * {@link #SLACK} and {@code rounding} ({@code Translation.hitPointRounding}); never below 0; infinite for a hit
+     * point that is not a finite number.
      */
-    public static double outside(float hitX, float hitY, float hitZ, double border, double half, double height) {
+    public static double outside(float hitX, float hitY, float hitZ, double rounding, double border, double half,
+                                 double height) {
         if (!finite(hitX, hitY, hitZ)) {
             return Double.POSITIVE_INFINITY;
         }
         double side = half + border;
         double out = Math.max(Math.abs(hitX) - side, Math.abs(hitZ) - side);
         out = Math.max(out, Math.max(hitY - (height + border), -border - hitY));
-        return Math.max(0.0D, out - SLACK);
+        return Math.max(0.0D, out - SLACK - rounding);
     }
 
     /**
@@ -79,35 +81,38 @@ public final class HitPoints {
      * target's absolute position. Every other point is the surface of some box a client traced, the vanilla one or a
      * grown or moved one (HitboxD, ReachD).
      */
-    public static boolean madeUp(float hitX, float hitY, float hitZ, double border, double half,
-                                         double height) {
+    public static boolean madeUp(float hitX, float hitY, float hitZ, double rounding, double border, double half,
+                                 double height) {
         if (!finite(hitX, hitY, hitZ)) {
             return true;
         }
-        double out = outside(hitX, hitY, hitZ, border, half, height);
+        double out = outside(hitX, hitY, hitZ, rounding, border, half, height);
         if (out > 0.0D) {
             return out > MAX_MOVE;
         }
-        return !onSurface(hitX, hitY, hitZ, half + border, -border, height + border)
-                && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border);
+        return !onSurface(hitX, hitY, hitZ, half + border, -border, height + border, rounding)
+                && !onSurface(hitX, hitY, hitZ, DEAD_HALF_WIDTH + border, -border, DEAD_HEIGHT + border,
+                rounding);
     }
 
     /**
-     * As {@link #madeUp(float, float, float, double, double)} for a target whose pose and scale the server tells
-     * ({@link TrackedPlayer#sized}): inside the box of those, only on its surface, and anywhere in the larger box while
-     * the client may show either. {@code near}: {@link #eyeMayBeInMovedBox}.
+     * As {@link #madeUp(float, float, float, double, double, double, double)} for a target whose pose and scale the
+     * server tells ({@link TrackedPlayer#sized}): inside the box of those, only on its surface, and anywhere in the
+     * larger box while the client may show either. {@code near}: {@link #eyeMayBeInMovedBox}.
      */
-    public static boolean madeUp(float hitX, float hitY, float hitZ, TrackedPlayer target, boolean near) {
+    public static boolean madeUp(float hitX, float hitY, float hitZ, double rounding, TrackedPlayer target,
+                                 boolean near) {
         if (!finite(hitX, hitY, hitZ)) {
             return true;
         }
         double half = target.halfWidth();
         double height = target.height();
-        double out = Math.max(Math.max(Math.abs(hitX), Math.abs(hitZ)) - half, Math.max(hitY - height, -hitY));
+        double out = Math.max(Math.max(Math.abs(hitX), Math.abs(hitZ)) - half, Math.max(hitY - height, -hitY))
+                - rounding;
         if (out > SLACK) {
             return out - SLACK > MAX_MOVE;
         }
-        return !near && !target.sizeChanging() && !onSurface(hitX, hitY, hitZ, half, 0.0D, height);
+        return !near && !target.sizeChanging() && !onSurface(hitX, hitY, hitZ, half, 0.0D, height, rounding);
     }
 
     /**
@@ -127,13 +132,15 @@ public final class HitPoints {
         return false;
     }
 
-    private static boolean onSurface(double x, double y, double z, double half, double low, double high) {
-        if (!(Math.abs(x) <= half + SURFACE_EPSILON && Math.abs(z) <= half + SURFACE_EPSILON
-                && y >= low - SURFACE_EPSILON && y <= high + SURFACE_EPSILON)) {
+    private static boolean onSurface(double x, double y, double z, double half, double low, double high,
+                                     double rounding) {
+        double epsilon = SURFACE_EPSILON + rounding;
+        if (!(Math.abs(x) <= half + epsilon && Math.abs(z) <= half + epsilon && y >= low - epsilon
+                && y <= high + epsilon)) {
             return false;
         }
-        return Math.abs(Math.abs(x) - half) <= SURFACE_EPSILON || Math.abs(Math.abs(z) - half) <= SURFACE_EPSILON
-                || Math.abs(y - low) <= SURFACE_EPSILON || Math.abs(y - high) <= SURFACE_EPSILON;
+        return Math.abs(Math.abs(x) - half) <= epsilon || Math.abs(Math.abs(z) - half) <= epsilon
+                || Math.abs(y - low) <= epsilon || Math.abs(y - high) <= epsilon;
     }
 
     /**

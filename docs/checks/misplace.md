@@ -42,6 +42,10 @@ So the client tells the server exactly where its ray met the box it showed, *rel
   only. Skipped for 1.7 clients (the 1.7 protocol has no hit point). 1.9+ clients from 2026-12-22, on their release's
   pick box and look (`reach-hitbox.md`, "1.9+ hit points and edges"); a 1.13+ hit point from an eye inside the box is
   the eye and not judged.
+- From 26.1 (the client or the server) the packet carries the hit point as an `LpVec3`: 15 bits per axis of the largest
+  one rounded up, so it arrives up to 1.1e-4 from the client's own on a player. That is allowed on top of the 1e-5
+  (`Translation.hitPointRounding`). Before 2026-12-31 MisplaceA failed 87 % of the hit points of a legitimate 26.1+
+  client in the simulator (18,109 of 20,925); now none.
 - Weight `1 + min(1, magnitude / 0.25)`, threshold 2.01, decay 0.01: two failures within ~100 right clicks confirm.
   Margin 0.
 

@@ -158,6 +158,23 @@ class InteractAutoBlockTest {
         assertTrue(raised.get(0).detail.contains("without INTERACT directly after"), raised.get(0).detail);
     }
 
+    /** ViaBackwards drops an older client's INTERACT on a 26.1+ server, whose packet has it all. */
+    @Test
+    void interactAtIsAllA26ServerGets() {
+        assertEquals(0, interactAtAlone(Protocols.V1_21_11, Protocols.V26_1));
+        assertEquals(0, interactAtAlone(Protocols.V26_4, Protocols.V26_4));
+        assertEquals(1, interactAtAlone(Protocols.V1_21_11, Protocols.V1_21_11));
+    }
+
+    private static long interactAtAlone(int client, int server) {
+        InteractAutoBlockTest t = new InteractAutoBlockTest();
+        t.ctx.serverVersion(t.t++, server);
+        t.ctx.clientVersion(t.t++, client);
+        t.ctx.clientInteractEntity(t.t++, TARGET, true, -0.3F, 1.4F, 0.05F);
+        t.tick();
+        return t.failures();
+    }
+
     @Test
     void packetBetweenTheTwoFailsOnce() {
         ctx.clientInteractEntity(t++, TARGET, true, -0.4F, 1.4F, 0.05F);
@@ -250,19 +267,19 @@ class InteractAutoBlockTest {
             float fx = (float) (hit[0] - px);
             float fy = (float) (hit[1] - py);
             float fz = (float) (hit[2] - pz);
-            assertFalse(InteractVector.madeUp(Protocols.V1_8, fx, fy, fz, false), fx + " " + fy + " " + fz + " shrunk " + shrunk);
+            assertFalse(InteractVector.madeUp(Protocols.V1_8, fx, fy, fz, 0.0D, false), fx + " " + fy + " " + fz + " shrunk " + shrunk);
             checked++;
         }
         assertTrue(checked > 150_000, "checked " + checked);
         // 2026-12-20: only made-up points are KillAuraJ's; outside the box is a bigger or moved box (HitboxD, ReachD).
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 0F, 0F, false), "the target's position");
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0F, false), "the eye point");
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, false));
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, 3.5F, 1F, 0F, false), "farther out than any box reaches");
-        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.5F, 1F, 0F, false), "a box grown or moved 0.1");
-        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.54F, 1.2F, -0.1F, false), "Drip Lite reach 3.14: the box moved 0.14 closer");
-        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0.1F, true), "the eye inside a box moved towards it");
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, true));
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 0F, 0F, 0.0D, false), "the target's position");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0F, 0.0D, false), "the eye point");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, 0.0D, false));
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 3.5F, 1F, 0F, 0.0D, false), "farther out than any box reaches");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.5F, 1F, 0F, 0.0D, false), "a box grown or moved 0.1");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0.54F, 1.2F, -0.1F, 0.0D, false), "Drip Lite reach 3.14: the box moved 0.14 closer");
+        assertFalse(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0.1F, 0.0D, true), "the eye inside a box moved towards it");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, 0.0D, true));
     }
 
     /** {@code AxisAlignedBB.calculateIntercept} of 1.8.9 in doubles: the closest face point between a and b. */

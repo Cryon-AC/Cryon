@@ -85,7 +85,8 @@ final class PickBounds {
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.
         double distance = at && !geometry.itemPick()
-                ? geometry.hitPoints().distance(attacker.eye(), target, x, y, z)
+                ? geometry.hitPoints().distance(attacker.eye(), target, x, y, z,
+                        owner.translation().hitPointRounding(x, y, z))
                 : geometry.interactPointDistance(attacker.eye(), target);
         return distance - attacker.reach(-1L);
     }

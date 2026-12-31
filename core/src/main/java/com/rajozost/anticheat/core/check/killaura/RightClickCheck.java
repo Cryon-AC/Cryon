@@ -4,7 +4,6 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
-import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * KillAuraJ: a right click on an entity that vanilla does not make ("interact" auto block): not the pair {@code
@@ -49,10 +48,10 @@ final class RightClickCheck {
             return; // late: judged with its INTERACT_AT, not directly after it
         }
         TrackedPlayer target = player.entities().get(entity);
-        // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is); 26.1+ sends one packet for both, which
-        // ViaVersion splits.
-        boolean pairs = !player.legacyClient() && player.protocol() < Protocols.V26_1;
-        boolean madeUp = at && target != null && InteractVector.madeUp(player.protocol(), target, x, y, z,
+        // 1.7 sends no INTERACT_AT (ViaRewind passes its INTERACT on as it is).
+        boolean pairs = !player.legacyClient() && !player.translation().oneRightClick();
+        double rounding = player.translation().hitPointRounding(x, y, z);
+        boolean madeUp = at && target != null && InteractVector.madeUp(player.protocol(), target, x, y, z, rounding,
                 !player.self().hasPosition() || HitPoints.eyeMayBeInMovedBox(player.self().baseX(),
                         player.self().baseZ(), target));
         int i = count++;
