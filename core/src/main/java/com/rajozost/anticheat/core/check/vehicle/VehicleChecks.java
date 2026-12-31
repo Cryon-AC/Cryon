@@ -103,7 +103,7 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
             jumpBefore = jump;
             jumpLeastBefore = jump;
             gravityChanged = false;
-            words.clear();
+            words.left();
             known = 0;
         } else {
             if (kind != this.kind) {
@@ -238,7 +238,7 @@ public final class VehicleChecks extends CheckFamily implements PlayerContext.Ve
             words.dropBacks(1);
             fail(player, s, "ignored the server putting its vehicle back");
         } else {
-            if (words.overdue(acked) && words.excused()) {
+            while (words.overdue(acked) && words.excused()) {
                 words.dropBacks(1);
             }
             c.pass(s);

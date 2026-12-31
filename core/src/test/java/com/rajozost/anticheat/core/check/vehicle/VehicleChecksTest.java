@@ -515,6 +515,27 @@ class VehicleChecksTest {
         assertEquals(0L, checks.failures(CheckType.VEHICLE_C), violations.toString());
     }
 
+    /** Put back and taken off while the client is a round trip away: it answers each place before it gets off, or none. */
+    @Test
+    void answersAfterItsRideEndedPass() {
+        for (int ride = 0; ride < 20; ride++) {
+            mount();
+            ride(10);
+            double[] told = {x, y, z};
+            for (int i = 1; i <= 3; i++) {
+                player.serverVehicleMove(now, told[0] - i, told[1], told[2], yaw, 0.0F);
+            }
+            player.serverVehicle(now, -1, ConnectionEvents.VEHICLE_NONE, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0D);
+            look();
+            move(true);
+            send();
+            for (int i = 1; i <= 3 && ride % 2 == 0; i++) {
+                player.clientVehicleMove(now + 60_000L + i, told[0] - i, told[1], told[2], yaw, 0.0F);
+            }
+        }
+        none();
+    }
+
     @Test
     void moveOfAMinecartIsVehicleC() {
         player.serverVehicle(now, BOAT, ConnectionEvents.VEHICLE_NONE, 0.98F, 0.7F, 0.0F, 0.0F, 0.0F, 0.04D);

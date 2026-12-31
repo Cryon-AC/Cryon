@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.vehicle;
 
+import java.util.Arrays;
+
 /**
  * What the server told of the steered vehicle and the client has not surely handled: motions it set, and places it put the
  * vehicle back to, each answered with that place. Network thread, bounded.
@@ -21,7 +23,7 @@ final class VehicleWords {
 
     private final long[] backSeq = new long[BACKS];
     private final double[] back = new double[BACKS * 3];
-    /** Perhaps answered by a tick's own move, or dropped by a client that did not steer: no answer need follow. */
+    /** Perhaps answered by a tick's own move, or dropped by a client that did not steer or got off: no answer need follow. */
     private final boolean[] backSeen = new boolean[BACKS];
     private int backs;
     /**
@@ -30,11 +32,11 @@ final class VehicleWords {
      */
     private long backsLostSeq = Long.MIN_VALUE;
 
-    void clear() {
+    /** The client gets off, or onto another one: it may still answer what it was told before that. */
+    void left() {
         motions = 0;
         motionLostSeq = Long.MIN_VALUE;
-        backs = 0;
-        backsLostSeq = Long.MIN_VALUE;
+        Arrays.fill(backSeen, 0, backs, true);
     }
 
     void motion(long sent, double x, double y, double z) {
