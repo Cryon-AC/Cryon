@@ -58,8 +58,8 @@ final class BlockFeed implements BlockRay.Cells {
      * test ({@code LiveBlocks}, by reflection).
      */
     boolean whole;
-    /** XRayA's places, while the client has some. */
-    private OrePlaces ores;
+    /** XRayA's places, told what is sent of the blocks around them; null while the client has none. */
+    OrePlaces ores;
     private int number;
     private long usedAt;
     private boolean second;
@@ -113,11 +113,6 @@ final class BlockFeed implements BlockRay.Cells {
 
     ClientBlocks client() {
         return client;
-    }
-
-    /** From here on these are told what is sent of the blocks around them. */
-    void follow(OrePlaces ores) {
-        this.ores = ores;
     }
 
     /** The packets {@link #sent} reads. */

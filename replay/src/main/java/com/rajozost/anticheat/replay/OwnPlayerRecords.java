@@ -51,6 +51,9 @@ final class OwnPlayerRecords {
                 sink.traceBlockState(nanos, in.readUnsignedShort(), boxes(in), boxes(in), in.readFloat(), in.readFloat(),
                         in.readFloat(), in.readUnsignedByte(), in.readInt());
                 break;
+            case TraceFormat.SERVER_ORE_BAIT:
+                sink.serverOreBait(nanos, in.readByte(), in.readByte(), in.readInt(), in.readShort(), in.readInt());
+                break;
             default:
                 vehicle(in, type, nanos, sink);
         }

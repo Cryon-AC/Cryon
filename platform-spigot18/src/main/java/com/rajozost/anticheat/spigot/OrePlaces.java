@@ -130,7 +130,7 @@ final class OrePlaces {
             write(blocks, length);
             BlockFeed feed = session.blocks();
             if (feed != null) {
-                feed.follow(this);
+                feed.ores = this;
             }
             long now = System.nanoTime();
             for (int i = 0; i < count; i++) {
