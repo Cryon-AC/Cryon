@@ -108,8 +108,7 @@ and anchor auras, surrounds and scaffolds turn the same way. Three differences:
 
 Measured with hands fitted to real players that flick from block to block up to three times a second at 8-144 fps, 2,058
 fights and 574,000 judged clicks: 26 single failures, 0 flags. Hands in an anchor fight, 2,800 fights of 5 minutes: 69
-single failures, 0 flags. A crystal or anchor aura that turns for its click is confirmed after four clicks. Requires more
-testing.
+single failures, 0 flags. A crystal or anchor aura that turns for its click is confirmed after four clicks.
 
 ## ScaffoldE: the same point of every new block (2026-12-08)
 

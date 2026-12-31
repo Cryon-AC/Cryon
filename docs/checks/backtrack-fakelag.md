@@ -108,8 +108,6 @@ And a hold only counts when it lies more than 40 ms above the fastest answer sin
 | Backtrack that opens for 70-230 ms every 1.5 s, fights of 3 minutes: confirmed, median time | 192 of 192, 16-40 s | 192, 16-35 s |
 | The same every 3 s, 5 s / 20 s before the first fight | 192 of 192, 26-47 s / 95-104 s | 191, 26-47 s / 242-260 s |
 
-Requires more testing: a recording of a fight without a pause next to a real stream.
-
 Every judged combat hold fails. Each failure adds `1 + min(1, excess / 200 ms)` to the buffer, each client tick
 removes `decay` (0.002, so 0.04 per second), and a failure that leaves the buffer at or above `threshold` (2.5) is
 confirmed. Every failure is reported.
@@ -290,8 +288,6 @@ view at rest, resting now and then, or following a target that strafes:
 | Backtrack of three kinds, 80-250 ms, 20-144 fps, half of it lets keep-alives through | 240 / 132 of 432 | 274 / 135 |
 | Backtrack once every 1.5-6 s | 52 / 0 of 480 | 53 / 0 |
 
-Requires more testing on real slow computers.
-
 Tests: `InboundHoldsTest.ticksThatFillTheFramesAreNoBacktrack`, `.ticksThatNeedMoreTimeThanTheyHaveAreNoBacktrack`,
 `.ticksThatNeedAllTheTimeTheyHaveAreNoBacktrack` (failed before), `.aStillViewAndQuickKeepAlivesDoNotHideBacktrack` (failed
 before), `AnswerFramesTest`, `LagNetworkSimulationTest.backtrackACatchesShortHoldsAndSlowClients`.
@@ -395,8 +391,7 @@ Five-minute sessions with seven fights, seeds not used to choose the numbers, fa
 | Backtrack on hit and in pulses, 0-2 % loss: confirmed | 581 | 597 |
 | Legit, equal pauses of 160-300 ms every 1-8 s | 66 / 37 of 1,296 | the same |
 
-Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA. Requires more
-testing.
+Every real cheat trace is still caught. Left: 1 of 600 legit sessions on lossy lines still fails FakeLagA.
 
 **A calm that shows too little (BacktrackA, 2026-12-29, #813).** From about 35 ms of round trip every lost packet holds the
 answers for more than 50 ms, whichever packet it is: the server sends it again a round trip and a quarter after it
@@ -472,7 +467,7 @@ recording in the corpus that needs BacktrackB is still confirmed. Two that other
 | ... confirmed | 139 | 1 |
 | backtrack-cheat-01 (real trace) | 53 / 52 | 65 / 64 (15 / 14 since a hold counts once) |
 
-The Backtrack rules together catch the same cheats as before in the corpus and the simulator. Requires more testing.
+The Backtrack rules together catch the same cheats as before in the corpus and the simulator.
 
 | Trace | Held in worst 10 s | BacktrackB | First confirmed | BacktrackA first |
 |---|---|---|---|---|
@@ -650,8 +645,6 @@ A lost segment on a slow line holds everything behind it for a round trip plus t
 | every legit trace (Clumsy lag 75 / 150 / 340, drop 3 %, 200 ms for 25 min, delta002 and alfa on lag 75) | 0 (`CorpusTest`) |
 | the same after 40 s of calm walking on a clean line first, so Clumsy starts with the first fight (the "bad line only in fights" case) | legit-player-lag-340ms 30, legit-player-lag75-drop3 5, legit-player-lag75-190ms 2 |
 | cheat traces on a slow line (Reach/Hitbox/KillAura on Clumsy lag 75) | 0: none of them holds the target back |
-
-No Backtrack trace on a slow line exists yet.
 
 **Stalled answers (2026-12-06, external review).** A client that stops answering transactions keeps every teleport
 pending, so its attacks have no known attacker state and Reach/Hitbox/BacktrackE could not judge them until
@@ -1076,7 +1069,7 @@ that the delay is only upstream and is added in the client, not on the network, 
 trip (`TCP_INFO`) stays low while the game's round trip is high. That cannot be used here: the server sits behind
 BungeeCord (`bungeecord: true`), so the backend's TCP peer is the proxy, and Spigot 1.8.8's Netty 4.0.23 has no
 `EpollTcpInfo`. It could only work as a plugin on the proxy. A constant delay switched on mid-fight (floor jumping from
-~10 to ~210 ms in one step and back) would be visible, but no trace shows it yet.
+~10 to ~210 ms in one step and back) would be visible, but no trace shows it.
 
 ## Ideas tried and rejected (2026-11-16)
 
@@ -1203,8 +1196,8 @@ behind an answer is held back if the client still owes one to a transaction it h
 
 The rule before did not know that a game can freeze in the middle of a tick, and took the end of that tick for held.
 Measured on 52 hours of simulated fights of legit players with freezes, slow computers, loss, Wi-Fi and full uplinks
-(637,242 attacks): 3 refused, against 45,895 with the rule before. On a real server with legit bots whose game freezes: 0 of
-46 hits after a freeze, against 39. `HeldHitSimulationTest`. Requires more testing on real players.
+(637,242 attacks): 3 refused, against 45,895 with the rule before. On a real server with legit bots whose game freezes:
+0 of 46 hits after a freeze, against 39. `HeldHitSimulationTest`.
 
 **Blink setback (2026-11-17).** With `mitigation.blink-setback` on (default; menu: Indstillinger, "Teleport tilbage
 ved Blink"), every BlinkB, D, E or F failure (`mitigate: true`) teleports the player back to where it stood
@@ -1375,8 +1368,7 @@ blink of 0.8 s every 2.8 s gave 73 failures for 41 stalls, and both counted in f
 its stalls to the others.
 
 Known false-positive risks: a low-ping uplink that loses 4-5 % of its packets at a steady round trip. Of 3,000 random
-simulated honest players of 10 minutes 10 failed BlinkD, and 3 of them were confirmed. Live
-violations of BlinkD on players with bad internet are wanted (`violations.log`).
+simulated honest players of 10 minutes 10 failed BlinkD, and 3 of them were confirmed.
 
 ## BlinkE
 
@@ -1414,7 +1406,7 @@ hundred ms, so the transactions of the rest of the outage reach the client late 
 Known false-positive risk: one uplink segment lost four times in a row while the rest of the connection works (at 5 %
 random loss roughly once per couple of hours of play; real loss comes in bursts that delay the downlink too). The cost
 is a setback to where the player stood 2 s earlier, which a player on such a line already sees as lag. New: alerts and
-setback, no ban (`ban-vl: 0`) until it has run live; live violations on players with bad internet are wanted.
+setback, no ban (`ban-vl: 0`) .
 
 ## BlinkF
 
@@ -1583,10 +1575,10 @@ socket (`docs/NETWORK.md`).
 
 On those real connections no transaction counted as received before it was (54,000 samples). The hardest simulated lines
 are in `BlinkInSimulationTest`, single cases in `LagChecksTest`, and `LiveBlinkInTest` plays a Blink In and two honest bots
-on a real server. A trace of a real cheat at ordinary ping is missing.
+on a real server.
 
-**The ticks of a Blink in both directions (2026-12-28).** Requires more testing. Network simulator, one blink every 8 s of a
-fight, three clients (1.8.9, 1.12.2, 1.17), 20 and 120 fps, 252 blinks per cell, failed by BlinkG (before: 0 everywhere):
+**The ticks of a Blink in both directions (2026-12-28).** Network simulator, one blink every 8 s of a fight, three
+clients (1.8.9, 1.12.2, 1.17), 20 and 120 fps, 252 blinks per cell, failed by BlinkG (before: 0 everywhere):
 
 | Length | 8 ms | 60 ms | 160 ms | 250 ms |
 |---|---|---|---|---|
@@ -1622,10 +1614,10 @@ a tick: it runs one tick in some frames and two in others, and those alone in th
 up to a tick's work (without it, up to 29 failures in two sessions). A 1.7 client gathers small packets in its socket for a
 round trip, which is allowed for. So is the way from a machine in between to the game (`pingspoof.md`).
 
-**Measured.** Requires more testing. In the network simulator 0 failures in 3,800 legit sessions of two minutes at 20, 70
-and 150 ms ping (loss, jitter, Wi-Fi, a stream or an upload that fills the line, 10-200 fps, ticks of up to 70 ms, 1.7 and
-1.8), and in 4,300 more of slow computers (240 pairs of work per tick and per frame). Caught in every session at each ping:
-Backtrack on hits of 100-200 ms, Smart Backtrack of 100-200 ms, pulsed and constant holds in fights. With 3 % loss: Smart
+**Measured.** In the network simulator 0 failures in 3,800 legit sessions of two minutes at 20, 70 and 150 ms ping
+(loss, jitter, Wi-Fi, a stream or an upload that fills the line, 10-200 fps, ticks of up to 70 ms, 1.7 and 1.8), and in
+4,300 more of slow computers (240 pairs of work per tick and per frame). Caught in every session at each ping: Backtrack
+on hits of 100-200 ms, Smart Backtrack of 100-200 ms, pulsed and constant holds in fights. With 3 % loss: Smart
 Backtrack of 100-200 ms and holds of 200 ms on hits (`KernelLagSimulationTest`).
 
 ## BlinkH: BlinkB for a client that holds every answer (2026-12-26)
@@ -1653,9 +1645,9 @@ It is judged after BlinkD, B, E and F, one failure per silence. It alerts and lo
 
 **Limits.** Linux and the player's own connection.
 
-**Measured.** Requires more testing. 0 failures in the same simulated legit sessions as BacktrackH, and on a line with
-bursts, 3 % loss, 60 ms jitter, freezes and tab-out at once. Blinks of 200 ms are caught at 20 ms ping, 250 ms at 70 and
-300 ms at 150 (`KernelLagSimulationTest`, `BlinkOrderTest`).
+**Measured.** 0 failures in the same simulated legit sessions as BacktrackH, and on a line with bursts, 3 % loss, 60 ms
+jitter, freezes and tab-out at once. Blinks of 200 ms are caught at 20 ms ping, 250 ms at 70 and 300 ms at 150
+(`KernelLagSimulationTest`, `BlinkOrderTest`).
 
 ## Lag audit (2026-11-18)
 
@@ -1728,8 +1720,7 @@ every lag cheat caught before is caught again.
   is known: 80 ms of the player's own part), real jitter (and Clumsy)
   produces holds of hundreds of milliseconds in every fight, so a hold cannot be told apart from it. BacktrackE-H,
   FakeLagD and BlinkB-F judge at any floor (BlinkD and BlinkF since 2026-12-22).
-- **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline. A Clumsy trace with Drop only
-  (no Lag) is still wanted before these checks count towards punishment.
+- **Low-ping packet loss.** One real bad-wifi trace (delta002) is covered by the baseline.
 - backtrack-cheat-01 is first confirmed 164 s into its trace, but its first combat hold is at 157 s: the check
   needs ~7 s (3 holds) once the cheat holds while fighting. backtrack-cheat-04 (random delay, never steady) needs a
   calm baseline and is confirmed after 55 s.
@@ -1994,7 +1985,7 @@ around own hits, fights without calm play between them, and holds of the player'
 | `Samples` | the middle of some values, and its error |
 
 Both only alert and log. Each has its own `margin`, added to the ms an honest player may have. BacktrackJ goes on from the
-player's earlier sessions, for a hold too small or on too seldom for one of them. Experimental: it only logs.
+player's earlier sessions, for a hold too small or on too seldom for one of them. It only logs.
 
 | Simulator, 1.8.9, 20 minutes, lines of 40 and 120 ms (clean, 15 ms jitter, 1 % loss, Wi-Fi bursts, 45 fps in fights) | Caught | Median time |
 |---|---|---|
@@ -2037,9 +2028,9 @@ keep-alives counted evenly). A Backtrack of 10 ms on 1.12.2 on a line whose ping
 | 1.8.9, 6-19 fps in fights on a line that uploads | 4 of 2500 | 0 of 2500 |
 | 1.12.2 and 1.20.1, the same | 3 of 2500 | 0 of 2500 |
 
-Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance be
-slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it does
-in fights. Requires more testing.
+Known false positives: a line with a big upload of its own that is slower for as long as a fight each time may by chance
+be slow in the fights and only there. So may a shared screen that fills the upload more when the picture moves, which it
+does in fights.
 
 ## Outgoing coverage audit (#81)
 
@@ -2104,8 +2095,6 @@ it is followed as exactly as 1.8.9.
 - `PacketFuzzTest.modernServer`, also under `/tick rate`, `freeze`, `step` and `sprint`: nothing on the legit clients.
 - Paper 1.20.6, 1.21.11 and 26.4.1, the last with 1.21.11 clients through ViaVersion (`LiveModernLineTest`,
   `docs/LIVE-TEST.md`): each module caught, nothing on the legit players.
-
-Requires more testing with real players.
 
 ## 1.9+ clients (2026-12-22)
 

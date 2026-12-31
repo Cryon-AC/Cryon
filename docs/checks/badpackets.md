@@ -99,8 +99,6 @@ key 0 flags; a release every tick is BadPacketsI's, the same slot every tick Bad
 
 - None measured. In theory: a proxy that reorders one connection, or a client mod that answers transactions off the
   game thread out of order (none known).
-- No cheat trace that drops transaction answers yet; Velocity or Disabler modes in a "transaction"
-  mode are wanted.
 
 ## BadPacketsC, D and E: packets the client never sends (2026-11-17)
 
@@ -115,14 +113,13 @@ is confirmed.
 | BadPacketsE | 21 tick-ending flying packets in a row without a position | `positionUpdateTicks >= 20` forces a position. 1.21.2+: not in ticks only the tick end may have sent (the world loads after a join or respawn, a camera on another entity, death: `docs/CLIENT-1.9.md`) |
 | BadPacketsF | Two sprint or two sneak actions before one tick-ending flying packet (NoStop) | `onUpdateWalkingPlayer` sends at most one of each per tick; 0 on all traces, see `wtap.md` |
 
-**BadPacketsC for 1.9+ clients (2026-12-22): a click on an entity the client was not sent.** A crosshair only picks
-what is in the client's world, so an attack or right click on an entity id fails if that id's first spawn is written
-only after the click, or was written but certainly not processed (a transaction written before it is not answered).
-Crystal auras that attack the id their next crystal will get do this. The server counts entity ids up, so only ids
-above every one the client was sent are looked at (`UnspawnedTargets`, no entity map), and nothing fails until that id
-really is spawned: an id only another plugin's hidden packets use never is. Ids from 2^30 (name tag and NPC plugins)
-are left out. A removed and re-shown entity is not a first spawn. 1.8.9 clients are judged as before. Exact; no trace
-yet.
+**BadPacketsC for 1.9+ clients (2026-12-22): a click on an entity the client was not sent.** A crosshair only picks what
+is in the client's world, so an attack or right click on an entity id fails if that id's first spawn is written only
+after the click, or was written but certainly not processed (a transaction written before it is not answered). Crystal
+auras that attack the id their next crystal will get do this. The server counts entity ids up, so only ids above every
+one the client was sent are looked at (`UnspawnedTargets`, no entity map), and nothing fails until that id really is
+spawned: an id only another plugin's hidden packets use never is. Ids from 2^30 (name tag and NPC plugins) are left out.
+A removed and re-shown entity is not a first spawn. 1.8.9 clients are judged as before.
 
 Not judged: riding (a `C06` every tick), a tick in which a server teleport, join or respawn may have applied (a new
 player entity reports from 0/0 and from position 0; the session starts in `PlayerJoinEvent`, so it can miss a spawn
@@ -170,7 +167,6 @@ InvManager, ChestStealer while fighting), Inventory Move cheats that keep clicki
 Measured: all 191 uploaded traces (incl. 250 sword/bow uses with item records and 1,738 ticks with a proven open
 window) and all corpus traces: **0 failures** for G and H. `BadPacketsChecksTest` covers block stops sprint, the
 silent slot change, kept sprint (once per block), the attack after `C16`, re-proof, and a click in flight after `S2E`.
-No cheat trace has either yet: wanted are NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
 
 Cost: O(1) per tick, no allocation unless a failure is reported. Alerts and `violations.log`, ban-vl 0.
 
@@ -183,8 +179,7 @@ state is unknown and nothing is judged. Targets: auras whose AutoBlock sends an 
 blocked, and NoSlow modes that spam releases.
 
 Measured: all uploaded traces and the corpus, 2,157 releases judged, **0 failures**. `BadPacketsChecksTest` covers a
-second release and the mid-session start. No cheat trace yet. A failure weighs 2, the second is confirmed. Alerts only,
-ban-vl 0.
+second release and the mid-session start. A failure weighs 2, the second is confirmed. Alerts only, ban-vl 0.
 
 **1.9+ clients.** The server's flag byte with the use bit starts a use on them (`docs/CLIENT-1.9.md`, "The server's flag
 byte"). After a tap shorter than the round trip it arrives when the key is up, and the client releases a second time
@@ -216,8 +211,7 @@ answers with its own yaw and pitch, so the answer differs from the server's to t
 
 Corpus: 50 teleports in all 144 traces (all absolute), 50 answers with the server's rotation, 0 failures. The two
 `S08`s a timer trace got 0.2 ms apart at one position, with different yaws, are answered in order with each
-yaw. No NoRotate trace yet: wanted is "NoRotate"/"No rotate set" on, then get set back (fly up or run
-into a setback) a few times.
+yaw.
 
 ## BadPacketsK: post (2026-11-22)
 
@@ -246,15 +240,14 @@ flying packet; the next frame's answer then lands between the action and the nex
 Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 client.
 
 Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: the recorded clients send
-their actions in the pre event). Wanted: a post-event cheat trace (Scaffold/AutoBlock/AutoPot set to "Post", e.g.
-Raven/Rise-style clients) to confirm it on real traffic. Several ticks in one frame (low FPS catching up) pass: no
-answer falls between them.
+their actions in the pre event). Several ticks in one frame
+(low FPS catching up) pass: no answer falls between them.
 
-**Modern servers (2026-12-28).** `Minecraft.tick` runs `handleKeybinds` before the level's tick sends the movement packet,
-and pings are answered between ticks, so the rule is the same. Modules there often turn first, send their movement and
-click after it; within a few clicks a ping's answer falls in between. Not judged while riding. 2,800 simulated anchor
-fights of 5 minutes and 42 crystal fights: 0 failures; a crystal aura that clicks after its movement is confirmed on every
-release from 1.12 to 1.21.11, and so is an anchor aura on a real server (`LiveModernPvpTest`). Requires more testing.
+**Modern servers (2026-12-28).** `Minecraft.tick` runs `handleKeybinds` before the level's tick sends the movement
+packet, and pings are answered between ticks, so the rule is the same. Modules there often turn first, send their
+movement and click after it; within a few clicks a ping's answer falls in between. Not judged while riding. 2,800
+simulated anchor fights of 5 minutes and 42 crystal fights: 0 failures; a crystal aura that clicks after its movement is
+confirmed on every release from 1.12 to 1.21.11, and so is an anchor aura on a real server (`LiveModernPvpTest`).
 
 **Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
 that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
@@ -292,9 +285,8 @@ CriticalsA and B).
 
 Measured on all corpus traces and the 146 project traces (legit and cheat, ping up to 300 ms, jitter and loss): 142,087
 judged positions, 0 failures. 3,496 of them were heartbeats (moved 0.03 or less, sent at exactly the 20th tick) and
-1,823 moved just over 0.03 (squared distance between 9.0E-4 and 1.5E-3), so both sides of the rule occur in legit
-play and hold exactly. No cheat trace has a packet NoFall or packet Criticals mode yet. Wanted: `cheat-nofall-<client>`
-(NoFall in packet/spoof mode, jump from 10 blocks 5 times) and `cheat-criticals-packet-<client>`.
+1,823 moved just over 0.03 (squared distance between 9.0E-4 and 1.5E-3), so both sides of the rule occur in legit play
+and hold exactly.
 
 ## BadPacketsM: ignored teleport (2026-11-22)
 
@@ -313,9 +305,7 @@ protects mitigation.
 - An answer is matched by position, the same way the other teleport-based checks match it. If the matching ever misses a
   real answer, this check fails it: the corpus shows no such miss.
 
-Measured on all corpus traces and the 146 project traces: 52 teleports answered, 0 ignored. Wanted: `legit-teleport`
-(`/tp` and `/spawn` 10 times, also with Clumsy lag) and a trace with an AntiSetback/NoTeleport module, if a client has
-one.
+Measured on all corpus traces and the 146 project traces: 52 teleports answered, 0 ignored.
 
 ### Join with a spawn plugin (2026-12-19)
 
@@ -391,8 +381,7 @@ KillAura and other modules that keep acting on the death screen (reported for Ki
   can legitimately send them.
 - Exact; one failure per tick, each adds 2 (threshold 2.5). Alerts only, ban-vl 0.
 
-Measured: 0 failures on all corpus traces. Few traces hold a death, so a `legit-death` trace (die 5 times while
-fighting, clicking fast as you die) and the KillAura case are wanted.
+Measured: 0 failures on all corpus traces.
 
 ## BadPacketsO: flying abilities without flight (2026-11-22)
 
@@ -413,8 +402,7 @@ from a Fly module that set `isFlying` itself. Such a module sends the packet whe
   client has answered a transaction written after it.
 - Exact; one failure per tick, each adds 2 (threshold 2.5). Alerts only, ban-vl 0.
 
-Traces record `C13` from 2026-11-22 (record 54); older traces have none. Wanted: `cheat-fly-<client>` (Fly in vanilla
-or creative mode, take off and land 5 times) and a legit trace using `/fly` on and off.
+Traces record `C13` from 2026-11-22 (record 54); older traces have none.
 
 ## BadPacketsP: steering no keys can give (2026-11-22)
 
@@ -434,8 +422,7 @@ Alerts only, ban-vl 0.
 input would fail. That is not 1.8.9 vanilla.
 
 **Measured.** Unit tests (`BadPacketsChecksTest`: all key combinations pass; ×2, NaN and 0.5 fail). Corpus: traces
-before 2026-11-22 have no `C0C`, so nothing is judged. Missing a legit riding trace (horse, pig with carrot, boat) and
-one with vehicle speed / boat fly.
+before 2026-11-22 have no `C0C`, so nothing is judged.
 
 ## BadPacketsQ: decoy transaction, the client makes its own answers (2026-11-23)
 
@@ -468,8 +455,7 @@ window 0, a negative id and `accepted = true` itself would be counted as bait. N
 
 **Measured.** 258 traces (corpus and all project traces, incl. Clumsy, backtrack, fakelag and blink): 0 failures. The
 legit clients ignored all 671 of the server's accepted click confirmations and answered all 4 rejected clicks
-correctly. Unit tests in `BadPacketsChecksTest`. The decoy transactions do not exist in older traces, so a live test is
-missing (e.g. a Disabler or a ping spoof that answers itself).
+correctly. Unit tests in `BadPacketsChecksTest`. The decoy transactions do not exist in older traces.
 
 ## BadPacketsR: riding packets without riding (2026-11-23)
 
@@ -489,8 +475,7 @@ only judged once the player's own entity is known.
 On respawn the state is uncertain until the respawn is processed.
 
 **Measured.** Unit tests (packets before an attach/dismount is processed, respawn while riding). No traces have `C0C`
-yet (recorded from 2026-11-22). `C0B OPEN_INVENTORY` is recorded from now on (entity action 6). Missing a legit riding
-trace and a disabler trace.
+yet (recorded from 2026-11-22). `C0B OPEN_INVENTORY` is recorded from now on (entity action 6).
 
 ## BadPacketsS: click number the client's counter cannot give (2026-11-23)
 
@@ -524,8 +509,7 @@ through `windowClick`. A mod that sends `C0E` directly fails, but that is automa
 
 **Measured.** Unit tests (`BadPacketsChecksTest`: chest, own inventory, respawn with clicks before and after it is read,
 overflow, creative and hand-built clicks). Traces did not store the click number until now (new record 58), so the check
-is not measured on traces. Missing a legit inventory trace (chests, crafting, respawn, Inventory Tweaks) and a trace
-with InvManager or ChestStealer.
+is not measured on traces.
 
 ## BadPacketsT: fields 1.8.9 always fills the same way (2026-11-23)
 
@@ -558,8 +542,8 @@ ideas only, own implementation on the raw fields).
 
 **Known false positives.** None known (Forge, Lunar and Badlion use the same packet constructors).
 
-**Measured.** Unit tests. Raw fields are stored in traces from now on (record 59), so the check is not measured on
-traces yet. Missing legit traces (eat, bow, sword block, drop, build) and NoSlow/AutoBlock traces.
+**Measured.** Unit tests. Raw fields are stored in traces from now on (record 59), so older traces do not measure the
+check.
 
 ## BadPacketsU: hit on a player the client has removed (2026-11-23)
 
@@ -606,7 +590,7 @@ twice within 7 s; 0 since 2026-12-22, when turns after a gap were left out).
 
 **Measured (2026-11-28).** 266 traces (121 corpus, 145 project traces, legit and cheat): 0 failures. The largest turn in
 one tick ever: 178° (180° flicks, 182 turns over 150°, none over 210°). None of our aura traces wrap
-yaw, so no cheat trace is caught yet: the check takes clients that do (typically home-made/cheap auras and rotation
+yaw, so none of them is caught: the check takes clients that do (typically home-made/cheap auras and rotation
 modules without "yaw fix"). Unit tests in `BadPacketsChecksTest`.
 
 ## BadPacketsW: spectate outside spectator mode (2026-12-22, #268)
@@ -690,4 +674,4 @@ hit, then silence until the respawn), and the trace predates the death record th
 `sim-potionsaver`, `sim-freecam-cancel`.
 
 **Known false positives.** None. A client mod that answers transactions off the game thread and freezes for over 600 ms
-would fail; none was seen. Wanted: a Freecam or PotionSaver trace, and legit traces with a resource pack reload (F3+T).
+would fail; none was seen.

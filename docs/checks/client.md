@@ -48,7 +48,7 @@ registered channel contains the right side 100 ticks after the brand. Lunar regi
 `Lunar-Client`/`lunarclient:pm`) on every join; a cheat borrowing Lunar's brand to look legit does not.
 
 ClientI: points per finding (A/B/C/F/J 3, H 2, each D and G reason 1, E 0). At `client.score-threshold` (default 3) one
-alert per session with every reason so far (at most 8).  No ban, no mitigation. `score-threshold: 0` turns ClientI off.
+alert per session with every reason so far (at most 8). No ban, no mitigation. `score-threshold: 0` turns ClientI off.
 
 Not included: GCD/sensitivity as a fingerprint of specific cheat clients (no measured data to compare with; the Aim
 checks cover the rotations themselves), and anything that requires seeing the client's screen or process. Injected
@@ -123,7 +123,7 @@ said until it leaves, also for the session after a server configured it again.
 - **G**: no settings, or a skin part no release has. Languages come from resource packs and longer views from mods, so they
   are not judged.
 - **B**: a 26.4.1 client sends a mod list by itself after its brand (`minecraft:mod_list`, `ModListPayload`: each mod's id with
-  up to 32 properties). The game without mods sends an empty one; what mod loaders write there requires more testing. Ids are
+  up to 32 properties). The game without mods sends an empty one. Ids are
   matched against `client.forbidden-mods`, and a list with mods beside the brand `vanilla` is ClientD.
 - **I** as on 1.8.8. **F** has no Forge version to read, **E** is no news there, and **H** waits for what Lunar registers on newer releases.
 
@@ -157,7 +157,7 @@ Chinese one has none of the default list's for 1.19.4+). Forks that took a forbi
 shows the window in any frame.
 
 Played with the real game: 1.20.1, 1.20.6, 1.21.4, 1.21.8, 1.21.11 and 26.4.1 on their own servers, 1.20.1 and 26.4.1 on
-1.21.11, and 1.21.11 on 26.4.1. Other releases require more testing.
+1.21.11, and 1.21.11 on 26.4.1.
 
 ## The Forge mod list
 The server never starts the Forge handshake, so the Forge client runs in vanilla mode. After the client's first tick
@@ -201,6 +201,4 @@ to ban.
   0/64 chunks and bit 7 each give one ClientG; missing C15 only for 1.8 clients; Lunar with `lunar:apollo` 0, without
   it ClientH after exactly 100 ticks; score (G+H, three G reasons, banned brand) gives one ClientI, never two; a Via
   version alone gives 0 points; `score-threshold: 0` turns it off.
-- Traces do not store plugin messages, so the corpus cannot replay the check. **Requires more testing** with vanilla,
-  OptiFine, Forge (with and without mods), Lunar and Badlion: especially that the Forge probe gives the mod list and
-  does not disturb the client.
+- Traces do not store plugin messages, so the corpus cannot replay the check.

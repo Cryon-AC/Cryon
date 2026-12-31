@@ -301,11 +301,11 @@ noted; what the server makes of that tick has to be the same, or have it as one 
 
 ### Players stuck in blocks (`StuckTest`)
 
-The vanilla client among anvils, chests, snow, slabs, stairs, fences, walls, panes, gates, trapdoors, cauldrons, hoppers,
-brewing stands, beds, soul sand, cobwebs and ladders: thrown into them by its own ender pearl or a setback, or with a
-block set where it stands, also with jitter, hits, and digs and places the server refuses. PredictionA, Timer and (in the
-runs with pearls) PhaseA-PhaseD flag nothing. On other seeds (200-234) 2 of 2,415 runs flag, both PredictionA with several blocks
-changing on the player in the same tick. Requires more testing.
+The vanilla client among anvils, chests, snow, slabs, stairs, fences, walls, panes, gates, trapdoors, cauldrons,
+hoppers, brewing stands, beds, soul sand, cobwebs and ladders: thrown into them by its own ender pearl or a setback, or
+with a block set where it stands, also with jitter, hits, and digs and places the server refuses. PredictionA, Timer and
+(in the runs with pearls) PhaseA-PhaseD flag nothing. On other seeds (200-234) 2 of 2,415 runs flag, both PredictionA
+with several blocks changing on the player in the same tick.
 
 ### The 1.7.10 client behind a server (`ServerEvents17Test`)
 

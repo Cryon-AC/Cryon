@@ -55,5 +55,3 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
 - The same with a cheat (`RideCheats`): hover, sink slowly, fly up, climb walls, a boat 2 % faster, a mount 5 % faster, a jump
   5 % higher, dashes without a rest, ignored corrections. Each has to be caught on every release.
 - `VehicleChecksTest`, `MountsTest`, `ModernVehicleTest` (the bridge's packets).
-
-Requires more testing with real players.

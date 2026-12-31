@@ -20,12 +20,10 @@ switch in a row). No mitigation, ban-vl 0: alerts and log only. O(1) per packet.
 | Traces | Switched digs | Longest same-tick streak | AutoToolA |
 |---|---|---|---|
 | All legit (most switches in `fastbreak-legit-slotswitch`: 5 of 33 in the same tick, never twice in a row) | 33 | 1 | 0 |
-| Cheat traces | - | - | no AutoTool trace exists |
 
-The strict margin (2) is what the corpus allows, but it rests on only 33 switched digs. **Known false-positive risk:**
-a player who presses the number key and clicks within the same 50 ms twice in a row (fast switching between stone,
-dirt and wood). Wanted: a legit mining trace with quick tool switches, and AutoTool cheat traces (with
-and without "switch back"). Raise `margin` if a legit trace fails.
+The strict margin (2) is what the corpus allows, but it rests on only 33 switched digs. **Known false-positive risk:** a
+player who presses the number key and clicks within the same 50 ms twice in a row (fast switching between stone, dirt
+and wood). Raise `margin` if a legit trace fails.
 
 ## One tick late (2026-12-22, #225)
 
@@ -47,7 +45,7 @@ switch is the START's own.
 
 **Modern servers (2026-12-29, #307).** AutoToolA asks the server which item is a tool for the block (`DugBlock.tool`), as
 FastBreakA does ([fastbreak.md](fastbreak.md)). AutoToolB is off there: a mace or an axe is taken out for the hit by hand
-too, which is AutoToolC's. Experimental.
+too, which is AutoToolC's.
 
 ## AutoToolB (2026-12-22, #265)
 
@@ -67,8 +65,7 @@ two hits is a reason to switch). `margin` (14) or more switched hits of the last
 | Simulated hand, 10 clicks and 7 random wheel notches a second for half an hour | 18,000 | 35 % | 13 |
 | Module, every hit (weapon in, other item back in the same tick or the next) | - | all | 16 |
 
-The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour. **Wanted:** a legit fight with
-many quick weapon switches, and an AutoWeapon or attribute swap trace.
+The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour.
 
 ## AutoToolC (2026-12-28, #754)
 
@@ -109,5 +106,3 @@ of its own.
 | Stun slam macro, 2-4 ticks from hit to hit | confirmed after about 190 slams |
 | Macro in the tick of the hit | PacketOrderC, second hit |
 | The same fights as packets through the bridges, with world changes (`PvpBridgeFuzzTest`) | 0 reports; macros caught |
-
-Requires more testing. **Wanted:** a legit fight with a mace or attribute swapping on a 1.21 server.

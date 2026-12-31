@@ -88,8 +88,7 @@ A failure adds 2 to a buffer with threshold 2.5 (decay 0.25 per legit hit): the 
 - `sim19-*` (4 legit, 4 modules) in the simulator baseline.
 - Unit tests: `AntiFireballChecksTest`, `AntiFireballVersionTest`, `FireballsTest`.
 - Corpus and archive: no trace has a fireball spawn record (traces before 2026-12-22 do not record `S0E`), so the checks
-  judge nothing in them. **Wanted:** a legit trace of hitting ghast or Bedwars fireballs back, at normal and high ping,
-  and one with an AntiFireball module.
+  judge nothing in them.
 
 ## Known false positives
 

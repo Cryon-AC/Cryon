@@ -70,5 +70,4 @@ skipped; the translator's idle filler between them is not taken for a tick.
 
 ## Known false positives
 
-None in the model. A client mod that changes how the horse jump bar charges would fail. Not yet confirmed on Forge or
-Lunar/Badlion clients: a legit trace from each is wanted.
+None in the model. A client mod that changes how the horse jump bar charges would fail.

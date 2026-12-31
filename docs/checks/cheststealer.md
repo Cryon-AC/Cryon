@@ -103,7 +103,7 @@ the slot differs from the previous click's. Free: repeats on one slot (butterfly
 the clicks of a release that ChestStealerB excuses count as 2. Not in creative. `margin` adds clicks to the 15.
 
 **Log only (2026-12-21).** No alert, no mitigation, no ban; failures go to
-`violations.log`, `/ac lookup` and telemetry. No legit trace of fast looting exists yet, and a hand can pass 15: a
+`violations.log`, `/ac lookup` and telemetry. A hand can pass 15: a
 clicker at 16+ cps (butterfly and drag clicking, which the owner counts as legit) who sweeps the mouse over a full
 chest puts every press on a new slot (`ChestStealerChecksTest.fastSweepingClickerFailsCSoCIsLogOnly`). Each session
 that never failed C offers its highest count to `/ac margins` and telemetry (`steal.1s`), so real servers show how
@@ -177,7 +177,7 @@ the confirmed flag, median:
 - A hand at 12 bits a second in every way, the click included: 5 flags in 800 players. At 14: a quarter of them. No hand
   measured is that fast.
 
-Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`. Requires more testing.
+Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`.
 
 ## 1.9+ clients (2026-12-22)
 

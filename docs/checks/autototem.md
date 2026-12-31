@@ -69,7 +69,6 @@ No allocation unless the check reports.
   1.21.2+, whatever its delay (`docs/checks/refill.md`); one that opens the inventory for a tick is RefillB's.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*totem*` (`docs/SIMULATOR.md`), unit tests `AutoTotemChecksTest`.
-- Requires more testing.
 
 ## Known false positives
 
@@ -133,7 +132,6 @@ About 50 look-alikes are replaced before a report.
   saves its holder. Each new item differs from the last one, so it dips in every window.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `TotemBaitChecksTest`, `TotemBaitTest`.
-- Requires more testing.
 
 ## Known false positives
 

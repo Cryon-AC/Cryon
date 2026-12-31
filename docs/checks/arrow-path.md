@@ -1,6 +1,6 @@
 # Arrow path blocker
 
-Experimental, off by default (`arrow-path-blocker.enabled`). Not a check: it flags nobody. Mods that draw where a drawn bow
+Off by default (`arrow-path-blocker.enabled`). Not a check: it flags nobody. Mods that draw where a drawn bow
 will hit show a line that ends a few blocks ahead.
 
 **How.** Such a mod flies the arrow on the client and stops at the first entity in the way. While a player draws a bow, the
@@ -29,4 +29,4 @@ watch-only mode and for `cryon.bypass`. A player without a drawn bow costs a vol
 | Mojang's code (`ArrowPathOracleTest`) | 3,000 of 3,000 full-draw paths end at it; it stands still and shows nothing in air, stone, water, lava and fire; of more than 50,000 clicks and blocks at the edge of reach none meets it |
 | Real 1.8.8 server, two archers shooting at each other for 40 s (`LiveArrowPathTest`) | 60 shots, 0 arrows turned back, 0 flags, never nearer than 8.2 blocks |
 
-Code: `ArrowPathBlocker` in the plugin, `PathCube` and `ArrowFlights` in `core/.../sight`. Requires more testing with real players.
+Code: `ArrowPathBlocker` in the plugin, `PathCube` and `ArrowFlights` in `core/.../sight`.

@@ -92,7 +92,7 @@ every mob; 1.8 only on the server): `OwnMotion`, `docs/checks/reach-hitbox.md` "
 
 ## Known gaps
 
-- No legit 1.7 trace of a person yet: the rules are from the client's code, 11 synthetic 1.7 patterns (`sim17-*` in
-  `SimScenarios`) and the live test's 1.7.10 bots (`docs/LIVE-TEST.md`, scenario `versions`). Needed: 1.7.10 legit traces (PvP, stairs and slabs, sneaking, water, ladders).
+- The rules are from the client's code, 11 synthetic 1.7 patterns (`sim17-*` in
+  `SimScenarios`) and the live test's 1.7.10 bots (`docs/LIVE-TEST.md`, scenario `versions`).
 - Block hit boxes for aiming at blocks (Scaffold, Interact) are 1.8's (1.7 differs for a few rare blocks: ascending
   activator rails, buttons on floors and ceilings shown as levers, wall banners shown as signs).

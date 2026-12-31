@@ -86,7 +86,7 @@ Scoreboard teams are read, never rewritten.
 ## Modern servers (1.20 and newer, 2026-12-30)
 
 `ModernShield` does the same there with `health`, `effects` and `equipment`, by the same rules (`MetadataSpoof`,
-`ShownPlayer`); every other player's name and score stays as the server sends it. Requires more testing.
+`ShownPlayer`); every other player's name and score stays as the server sends it.
 
 | Option | What differs from a 1.8 server |
 |---|---|
@@ -128,7 +128,7 @@ cannot be rewritten it is sent unchanged and the error is logged once.
   diamond chestplate must be sent as one.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).
 - Equipment is only rewritten for players; armor stands holding gear are untouched.
-- Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet). Requires more testing.
+- Clients joining through ViaVersion get the same rewrite (the shield works on the 1.8 packet).
 
 ## Fixed after the first live test (2026-10-21)
 

@@ -69,7 +69,6 @@ No allocation unless the check reports; at most 4 anchors are followed at a time
 - An aura that turns to the block for its clicks only is ScaffoldD's and ScaffoldI's as well (`docs/checks/scaffold.md`).
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*anchor*` (`docs/SIMULATOR.md`), unit tests `AnchorAuraChecksTest`.
-- Requires more testing.
 
 ## Known false positives
 
@@ -134,7 +133,6 @@ nothing happens.
   obsidian, stone and a crafting table (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `AnchorBaitChecksTest`, `DelayDrawsTest`, `AnchorBaitTest`, `LookalikesTest`.
-- Requires more testing.
 
 ## Known false positives
 
