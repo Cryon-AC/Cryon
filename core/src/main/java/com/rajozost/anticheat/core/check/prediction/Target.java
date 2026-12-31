@@ -14,6 +14,8 @@ final class Target {
     double sentZ;
     boolean sentGround;
     boolean ground;
+    /** How far down a legit client falls to it in the failed tick and those it was run on. */
+    double fell;
     /** The failed tick that fixed the held target. */
     long tick;
     /** Serial of the first velocity a target that was not run on folds into its S12: every queued one. */

@@ -34,7 +34,7 @@ final class Setbacks {
     private final WrapperPlayServerMultiBlockChange.EncodedBlock[] resync =
             new WrapperPlayServerMultiBlockChange.EncodedBlock[SetbackRules.MAX_RESYNC_CELLS];
     /** x, y, z, motion x, y, z of a PredictionA setback (main thread). */
-    private final double[] setbackTarget = new double[6];
+    private final double[] setbackTarget = new double[7];
 
     private final WatchOnly watch;
 
@@ -317,7 +317,7 @@ final class Setbacks {
         double my = setbackTarget[4];
         double mz = setbackTarget[5];
         if (here.getY() == to.getY()) {
-            player.setFallDistance(SetbackRules.fallAtTarget(fallen, fromY, to.getY(), my));
+            player.setFallDistance(SetbackRules.fallAtTarget(fallen, fromY, to.getY(), setbackTarget[6]));
         }
         if (mx != 0.0D || my != 0.0D || mz != 0.0D) {
             session.packets.sendSelfVelocity(mx, my, mz);

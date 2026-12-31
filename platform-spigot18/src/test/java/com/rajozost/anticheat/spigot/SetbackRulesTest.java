@@ -160,7 +160,7 @@ class SetbackRulesTest {
         while (y > 0.5) {
             double target = y + motion;
             motion = (motion - 0.08) * 0.98;
-            fallen = SetbackRules.fallAtTarget(fallen, y, target, motion);
+            fallen = SetbackRules.fallAtTarget(fallen, y, target, y - target);
             y = target;
         }
         assertEquals(20.0 - y, fallen, 1e-4);
@@ -168,12 +168,12 @@ class SetbackRulesTest {
 
     @Test
     void aPredictionTargetTakesBackTheWayFallenTooFarAndIgnoresHeightGained() {
-        assertEquals(3.0F, SetbackRules.fallAtTarget(5.0F, 60.0, 62.0, -0.5), 1e-6);
-        assertEquals(0.0F, SetbackRules.fallAtTarget(1.0F, 60.0, 62.0, -0.5), 1e-6);
+        assertEquals(3.0F, SetbackRules.fallAtTarget(5.0F, 60.0, 62.0, 0.4), 1e-6);
+        assertEquals(0.0F, SetbackRules.fallAtTarget(1.0F, 60.0, 62.0, 0.4), 1e-6);
         // A high jump 5 blocks above the legit one, on its way up: no fall.
-        assertEquals(0.0F, SetbackRules.fallAtTarget(0.0F, 66.0, 61.0, 0.2), 1e-6);
-        // Standing (the motion gravity leaves on the ground): none either.
-        assertEquals(0.0F, SetbackRules.fallAtTarget(0.0F, 61.0, 60.0, -0.0784), 1e-6);
+        assertEquals(0.0F, SetbackRules.fallAtTarget(0.0F, 66.0, 61.0, 0.0), 1e-6);
+        // Hovering 5 blocks up, the last of them on its own account.
+        assertEquals(4.0F, SetbackRules.fallAtTarget(0.0F, 66.0, 61.0, 4.0), 1e-6);
     }
 
     @Test

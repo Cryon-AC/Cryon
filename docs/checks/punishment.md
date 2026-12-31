@@ -132,10 +132,10 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - Fall distance (#334): the 1.8.8 server counts a fall from the client's moves only, and `CraftPlayer.teleport` keeps
   the distance. The way down by setbacks counted nothing (a hovering client brought down by PredictionA landed without
   damage), and Blink's setback cleared it in mid-air. Every setback now leaves what a vanilla player would have there:
-  PredictionA's target adds the drop of the tick it ends (up: takes back the way fallen too far), Blink's the distance
+  PredictionA's target adds what a legit client falls to it (up: takes back the way fallen too far), Blink's the distance
   at the stall's start, the safe position the whole fall down to it for a player already falling
-  (`SetbackRules.fallAt*`). Limits: a target run on along a knockback adds only its last tick, and a player launched up
-  from the safe position and set back before it has fallen a block takes nothing.
+  (`SetbackRules.fallAt*`). Limit: a player launched up from the safe position and set back before it has fallen a block
+  takes nothing.
   Real server (`LiveServerTest`, CheatHover, 14 blocks down by setbacks alone): 0 damage before, now at least 8 half
   hearts, asserted for every time it lands (a setback may keep it on the platform instead).
 - TimerA and InventoryWalkA (when it may set back) judge the time or the window, not the position: confirmed in a real fall,

@@ -87,32 +87,21 @@ final class SetbackTarget {
         if (held) {
             return;
         }
-        MovementPredictor p = state.predictor;
         held = true;
         taken = false;
         beyond = state.tick.pending;
         heldAt = ring.read - 1;
         age = 0;
-        if (allowed) {
-            p.copyAllowed(run.ghost);
-            target.x = run.ghost.x;
-            target.y = run.ghost.y;
-            target.z = run.ghost.z;
-        } else {
-            p.copyPredicted(run.ghost);
-            target.x = p.predictedX();
-            target.y = p.predictedY();
-            target.z = p.predictedZ();
-        }
-        target.motionX = run.ghost.motionX;
-        target.motionY = run.ghost.motionY;
-        target.motionZ = run.ghost.motionZ;
-        target.ground = run.ghost.onGround;
+        place(allowed);
         targets++;
         // #172: a server velocity that left the queue within KNOCKBACK_TICKS (refused, cut or taken; the setback's own
         // S12 only when it carries a knockback) goes on after this tick: the target follows it over the ticks until the
         // client gets the setback (replayFrom, project).
-        run.wanted = ring.read - 1 - velocities.takenAt <= MovementPredictor.KNOCKBACK_TICKS;
+        // So does one in the air: a teleport keeps the client's on-ground flag, and it jumped from up there if it had
+        // landed when the setback came.
+        run.wanted = !target.ground
+                || ring.read - 1 - velocities.takenAt <= MovementPredictor.KNOCKBACK_TICKS;
+        target.fell = 0.0D;
         if (run.wanted) {
             run.projected++;
         }
@@ -136,12 +125,34 @@ final class SetbackTarget {
             // No state to replay from: the failed tick's end stands for the tick a legit client took it.
             target.tick -= run.takenLate();
         }
+        // The drop of the failed tick, read from the motion it left: (dy - 0.08) * 0.98.
+        target.fell = Math.max(0.0D, -(target.motionY / 0.98D + 0.08D));
         run.ghostTick = target.tick;
         // The ghost is the failed tick's end. Velocities still queued are not in its motion, but those at the head the
         // client may have taken in an earlier tick (VelocityQueue.optional: the target's motion has them). The ghost
         // applies the others when the client got them; the S12 after the S08 carries the rest (take). A target that is
         // not run on folds every queued one into that S12, as before #172.
         run.ghostNext = velocities.optional < velocities.size ? velocities.serial[velocities.optional] : queued;
+    }
+
+    /** At the end of the failed tick. */
+    private void place(boolean allowed) {
+        MovementPredictor p = state.predictor;
+        if (allowed) {
+            p.copyAllowed(run.ghost);
+            target.x = run.ghost.x;
+            target.y = run.ghost.y;
+            target.z = run.ghost.z;
+        } else {
+            p.copyPredicted(run.ghost);
+            target.x = p.predictedX();
+            target.y = p.predictedY();
+            target.z = p.predictedZ();
+        }
+        target.motionX = run.ghost.motionX;
+        target.motionY = run.ghost.motionY;
+        target.motionZ = run.ghost.motionZ;
+        target.ground = run.ghost.onGround;
     }
 
     /** Per drained tick: a teleport answer (the setback's, or any other) lets the target go, and so does time. */
@@ -255,6 +266,7 @@ final class SetbackTarget {
         out[3] = Math.abs(mx) < TargetRun.MOTION_FLOOR ? 0.0D : mx;
         out[4] = Math.abs(my) < TargetRun.MOTION_FLOOR ? 0.0D : my;
         out[5] = Math.abs(mz) < TargetRun.MOTION_FLOOR ? 0.0D : mz;
+        out[6] = target.fell;
         if (projected && run.ghostExactTick >= 0L) {
             run.sentExact.copyFrom(run.ghostExact);
             run.sentExactTick = run.ghostExactTick;

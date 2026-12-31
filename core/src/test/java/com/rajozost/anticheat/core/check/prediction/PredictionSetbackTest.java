@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.prediction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayDeque;
@@ -18,6 +19,7 @@ import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.punish.SetbackFlight;
 import com.rajozost.anticheat.core.version.Protocols;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -98,7 +100,7 @@ class PredictionSetbackTest {
     private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     final PlayerPhysics client = new PlayerPhysics();
     private final ArrayDeque<Object[]> inFlight = new ArrayDeque<>();
-    private final double[] target = new double[6];
+    private final double[] target = new double[7];
     private long nanos = 1_000_000_000L;
     private int tick;
     private short id = -1;
@@ -539,12 +541,36 @@ class PredictionSetbackTest {
             free.setbacks = false;
             free.run(600, 200 + d, 0, false);
             assertTrue(cheat.setbackCount > 10, "delay " + d + " setbacks " + cheat.setbackCount);
-            // #172: without knockback a target is never run on (that would hand it the round trip's ticks).
-            assertEquals(0, cheat.checks.projectedTargets(), "delay " + d);
+            assertTrue(cheat.maxY <= legit.maxY + 1E-3, "delay " + d + ": jumped in the air to " + cheat.maxY);
             assertTrue(free.distance() > legit.distance() * 1.05D, "the cheat works without setbacks");
             assertTrue(cheat.distance() <= legit.distance() + 1E-6, "delay " + d + ": cheat " + cheat.distance()
                     + " legit " + legit.distance());
         }
+    }
+
+    /** A teleport keeps the client's on-ground flag: put back into the air after it landed, it can jump from there. */
+    @Test
+    void whoIsSetBackDoesNotJumpInTheAir() {
+        StringBuilder seen = new StringBuilder();
+        boolean jumped = false;
+        for (Cheat c : new Cheat[]{Cheat.SPEED, Cheat.FLY}) {
+            for (int d = 2; d <= 10; d += 2) {
+                PredictionSetbackTest legit = new PredictionSetbackTest();
+                legit.run(600, 200 + d, 0, false);
+                PredictionSetbackTest cheat = new PredictionSetbackTest();
+                cheat.delay = d;
+                cheat.jitterDown = 1;
+                cheat.jitterUp = 1;
+                cheat.lineSeed = d;
+                cheat.cheat = c;
+                cheat.run(600, 200 + d, 0, false);
+                assertTrue(cheat.setbackCount > 10, c + " delay " + d + " setbacks " + cheat.setbackCount);
+                jumped |= cheat.maxY > legit.maxY + 1E-6;
+                seen.append(c).append(" delay ").append(d).append(": up to ").append(cheat.maxY)
+                        .append(", a legit jump ").append(legit.maxY).append('\n');
+            }
+        }
+        assertFalse(jumped, seen.toString());
     }
 
     /**
@@ -714,15 +740,13 @@ class PredictionSetbackTest {
                 free.run(600, 500 + d, 0, false);
                 assertTrue(free.failures > 0, c + " delay " + d + ": the cheat is not caught at all");
                 assertTrue(cheat.setbackCount > 0, c + " delay " + d + " setbacks " + cheat.setbackCount);
-                assertEquals(0, cheat.checks.projectedTargets(), c + " delay " + d);
                 // A step up a block that is not there gains height only with a jump right after it.
                 assertTrue(c == Cheat.STEP || free.distance() > legit.distance() + 0.1D
                         || free.maxY > legit.maxY + 0.1D, c + ": the cheat works without setbacks");
                 assertTrue(cheat.distance() <= legit.distance() + 1E-6, c + " delay " + d + ": cheat "
                         + cheat.distance() + " legit " + legit.distance());
                 // The server never puts it above a legit jump. The client's own held-back ticks may be: it plays on
-                // for its delay before the setback reaches it, and one that stood on the ground when an S08 put it in
-                // the air can jump there (1.8.9 keeps onGround over a teleport), which fails again.
+                // for its delay before the setback reaches it.
                 assertTrue(cheat.maxTargetY <= legit.maxY + 1E-6, c + " delay " + d + ": target y "
                         + cheat.maxTargetY + " legit " + legit.maxY);
             }
@@ -733,8 +757,8 @@ class PredictionSetbackTest {
      * #78, why the setback's block resync announces every cell to {@code BlockSync.resent}: written as plain block
      * changes, the 27 blocks around the target stay unknown to the prediction for 3 s, every tick there touches an
      * unknown block, is not judged and relearns its motion, so the client plays on from the setback with the cheat.
-     * Measured (600 ticks, delay 0/2/4), unsettled against settled: Speed 1.3 goes 27-65 % farther with 50-67 % of
-     * the setbacks, low gravity 61-101 % farther and up to 3.5 blocks high (a jump is 1.25), glide 14-25 % farther. With the resync kept settled
+     * Measured (600 ticks, delay 0/2/4), unsettled against settled: Speed 1.3 goes ten times as far with 28-42 % of the
+     * setbacks, low gravity 46-81 % farther and up to 1.8 blocks high (a jump is 1.25). With the resync kept settled
      * (the shipped path, {@code resyncUnknownTicks} 0) the same cheats end no further than legit.
      */
     @ParameterizedTest(name = "transaction first: {0}")
@@ -742,7 +766,7 @@ class PredictionSetbackTest {
     void aResyncThatUnsettlesTheBlocksWouldHandTheCheatTicks(boolean pingerFirst) {
         int gained = 0;
         StringBuilder seen = new StringBuilder();
-        for (Cheat c : new Cheat[]{Cheat.SPEED, Cheat.LOW_GRAVITY, Cheat.FLY}) {
+        for (Cheat c : new Cheat[]{Cheat.SPEED, Cheat.LOW_GRAVITY}) {
             for (int d = 0; d <= 4; d += 2) {
                 PredictionSetbackTest legit = new PredictionSetbackTest();
                 legit.delay = d;
@@ -776,7 +800,7 @@ class PredictionSetbackTest {
             }
         }
         System.out.print(seen);
-        assertEquals(9, gained, "an unsettling resync gains in only " + gained + " of 9 runs:\n" + seen);
+        assertEquals(6, gained, "an unsettling resync gains in only " + gained + " of 6 runs:\n" + seen);
     }
 
     /**

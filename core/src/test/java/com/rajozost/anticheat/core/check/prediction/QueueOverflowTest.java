@@ -107,7 +107,7 @@ class QueueOverflowTest {
 
     @Test
     void theTargetOfAFailureIsFromItsOwnTick() {
-        double[] target = new double[6];
+        double[] target = new double[7];
         x += 3.0D;
         stand(TickQueue.MAX_QUEUED);
         world.burst = true;
@@ -120,7 +120,7 @@ class QueueOverflowTest {
     /** The next target would reach a client that stands on the ground of the first: it jumps from there, in the air. */
     @Test
     void ticksFromBeforeASetbackDoNotLetItGo() {
-        double[] target = new double[6];
+        double[] target = new double[7];
         x += 3.0D;
         stand(SetbackTarget.SETBACK_HOLD_TICKS + TickQueue.LOOKAHEAD); // the server stood still
         prediction.drain(world);
