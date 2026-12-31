@@ -61,6 +61,8 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P));
     private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P));
 
+    private final BodyPointCheck bodyPoint = new BodyPointCheck(sub(CheckType.AIM_Q));
+
     private final CameraWatch camera;
     private AimTick tick = AimTick.first();
     // At the previous tick-ending flying packet.
@@ -102,7 +104,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.KILLAURA_O);
+                CheckType.KILLAURA_O, CheckType.AIM_Q);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -237,6 +239,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         frozenPitch.onTick(t, rotation.step());
         reflex.onTick(t);
         pitchReflex.onTick(t);
+        bodyPoint.onTick(t);
         turnStart.onTick(t);
         turnSpeed.onTick(t);
     }
@@ -308,6 +311,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** AimP: the sum of their scores (long-term profile; any thread). */
     public double reflexScores() {
         return reflex.scoreSum();
+    }
+
+    /** AimQ: the most that ever spoke against the hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
+    public double bodyPointEvidence() {
+        return bodyPoint.most();
     }
 
     FrozenPitchCheck frozenPitch() {

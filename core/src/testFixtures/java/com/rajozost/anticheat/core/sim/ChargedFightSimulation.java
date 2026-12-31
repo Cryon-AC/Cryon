@@ -21,8 +21,26 @@ import java.util.Random;
  */
 public final class ChargedFightSimulation {
 
-    /** A module that hits for the player. The hand aims and walks. */
+    /** A module that hits for the player. The hand walks, and aims too unless {@link #height} says where. */
     public static final class Module {
+        /**
+         * An aura: it turns onto the middle of the other player this many blocks above the feet; NaN: the hand aims. A tick
+         * closes a share of the angle left, drawn anew from {@link #shareMin} to {@link #shareMax}, turns at most
+         * {@link #most} degrees and misses by {@link #wobble} degrees (one standard deviation), {@link #steps}: in whole
+         * mouse steps.
+         */
+        public double height = Double.NaN;
+        public double shareMin = 1D;
+        public double shareMax = 1D;
+        public double most = 360D;
+        public double wobble;
+        /** Another point for every tick, up to this many blocks beside the middle. */
+        public double side;
+        public boolean steps = true;
+        /** It turns after its own move, right before that is sent, not at the start of the tick. */
+        public boolean afterMove;
+        /** The hand aims, and the aura turns for the tick of a hit alone (silent): it hits whoever is in reach. */
+        public boolean forHits;
         /** Ticks from the first one in which it may hit, drawn anew for each hit. */
         public int minDelay;
         public int maxDelay;
@@ -351,8 +369,10 @@ public final class ChargedFightSimulation {
         double step = cfg.aim.stepDeg();
         mouse.frame(now, dt, Math.toDegrees(Math.atan2(ex - tx, tz - ez)),
                 -Math.toDegrees(Math.atan2(ty + 1.1D - ey, flat)), yaw, pitch, step, counts);
-        yaw += (float) (counts[0] * step);
-        pitch = (float) Math.max(-90D, Math.min(90D, pitch - counts[1] * step));
+        if (!aims() || cfg.module.forHits) {
+            yaw += (float) (counts[0] * step);
+            pitch = (float) Math.max(-90D, Math.min(90D, pitch - counts[1] * step));
+        }
         frameOn = pick(ex, ey, ez, tx, ty, tz) <= REACH;
         if (cfg.module == null) {
             hand.frame(now, ex, ey, ez, tx, ty, tz, yaw, pitch, now - clickedAt, 20_000D / cfg.attackSpeed / 20D,
@@ -366,7 +386,37 @@ public final class ChargedFightSimulation {
         return Intersections.rayEntryDistance(ex, ey, ez, look.x, look.y, look.z, box);
     }
 
+    private boolean aims() {
+        return cfg.module != null && cfg.module.height == cfg.module.height;
+    }
+
+    /** The aura's turn. */
+    private void turn(Module m) {
+        double dx = view.x - self.x;
+        double dz = view.z - self.z;
+        double far = Math.sqrt(dx * dx + dz * dz);
+        double beside = Math.atan2(m.side * (2D * r.nextDouble() - 1D), far);
+        double wrongYaw = Math.IEEEremainder(Math.toDegrees(Math.atan2(-dx, dz) + beside) - yaw, 360D);
+        double wrongPitch = Math.toDegrees(Math.atan2(self.y + EYE - view.y - m.height, far)) - pitch;
+        double share = m.shareMin + r.nextDouble() * (m.shareMax - m.shareMin);
+        double turn = Math.hypot(wrongYaw, wrongPitch) * share;
+        share *= turn > m.most ? m.most / turn : 1D;
+        yaw += (float) whole(m, wrongYaw * share + m.wobble * r.nextGaussian());
+        pitch = (float) Math.max(-90D, Math.min(90D, pitch + whole(m, wrongPitch * share + m.wobble * r.nextGaussian())));
+    }
+
+    private double whole(Module m, double turn) {
+        double step = cfg.aim.stepDeg();
+        return m.steps ? Math.round(turn / step) * step : turn;
+    }
+
     private void tick() {
+        float handYaw = yaw;
+        float handPitch = pitch;
+        int hadHit = hits;
+        if (seen && aims() && !cfg.module.afterMove) {
+            turn(cfg.module);
+        }
         boolean on = seen && pick(self.x, self.y + EYE, self.z, view.x, view.y, view.z) <= REACH;
         if (cfg.module != null) {
             trigger(cfg.module, cfg.module.frame ? frameOn && on : on);
@@ -378,13 +428,24 @@ public final class ChargedFightSimulation {
                 }
             }
         }
+        if (aims() && cfg.module.forHits && hits == hadHit) {
+            yaw = handYaw;
+            pitch = handPitch;
+        }
         ticker++;
         place(viewBefore, new double[] {view.x, view.y, view.z});
         moves();
+        if (seen && aims() && cfg.module.afterMove) {
+            turn(cfg.module);
+        }
         if (seen) {
             view.tick();
         }
         send();
+        if (aims() && cfg.module.forHits) {
+            yaw = handYaw;
+            pitch = handPitch;
+        }
     }
 
     private void trigger(Module m, boolean on) {
