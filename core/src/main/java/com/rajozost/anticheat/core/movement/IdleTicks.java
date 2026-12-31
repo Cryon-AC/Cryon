@@ -162,10 +162,19 @@ final class IdleTicks {
 
     /** With the other sprint (1), sneak (2) or both (3) than the last tick's in those first ticks, or a jump (4). */
     private boolean ghostSearch(PlayerPhysics from, BlockStates w, ClientTick t, int trig, int first, int tap) {
-        int most = Math.min(t.ghosts, ClientTick.MAX_GHOSTS);
         if (first < 0) {
-            return idleRuns(from, w, t, trig, most, -1, client.lastSprinting);
+            return idleRuns(from, w, t, trig, Math.min(t.ghosts, ClientTick.MAX_GHOSTS), -1, client.lastSprinting);
         }
+        boolean improved = firstRuns(from, w, t, trig, first, tap, t.itemUse == 1);
+        if (t.itemUse == 2 && first != 0 && search.bestScore > Margins.LANDED) {
+            improved |= firstRuns(from, w, t, trig, first, tap, true);
+        }
+        return improved;
+    }
+
+    private boolean firstRuns(PlayerPhysics from, BlockStates w, ClientTick t, int trig, int first, int tap,
+            boolean item) {
+        int most = Math.min(t.ghosts, ClientTick.MAX_GHOSTS);
         boolean improved = false;
         idleFirst.copyFrom(from);
         for (int n = 1; n < most && search.bestScore > Margins.LANDED; n++) {
@@ -177,7 +186,7 @@ final class IdleTicks {
                 WordStarts.first(idleFirst, from, client.lastSprinting);
             }
             idleFirst.crouched = ghostPrev.sneaking;
-            idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], tap == FIRST_JUMPS, t.itemUse == 1);
+            idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], tap == FIRST_JUMPS, item);
             idleFirst.poses.endPose(w);
             search.runs.simulations++;
             // At rest with another shift key than before, the next tick starts with another pose.
@@ -185,7 +194,8 @@ final class IdleTicks {
                     || sameState(idleFirst, ghostPrev) && idleFirst.sneaking == ghostPrev.sneaking) {
                 break;
             }
-            improved |= idleRuns(idleFirst, w, t, trig, most - n, tap == 0 ? first : -1, sprint);
+            improved |= idleRuns(idleFirst, w, t, trig, most - n, tap != 0 || item && t.itemUse == 2 ? -1 : first,
+                    sprint);
         }
         return improved;
     }

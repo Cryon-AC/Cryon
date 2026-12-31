@@ -83,7 +83,6 @@ method	spigot.OutboundBridge.handleSend	350
 method	spigot.PerfCommand.perf	75
 method	spigot.ProfileCommand.lines	100
 method	spigot.ReportService.write	75
-method	spigot.ServerSettings.read	75
 method	spigot.Setbacks.askedSetback	75
 method	spigot.StaffTabs.complete	100
 method	spigot.TraceCommand.startTrace	125

@@ -8,7 +8,7 @@ import java.util.logging.Logger;
 
 /**
  * Our handlers beside ViaVersion's on this server, in the pipeline of a client that it translates: {@link ViaInputTap}
- * in front of its decoder, {@link ViaAttributeTap} behind its encoder. None behind a proxy-side ViaVersion: the server
+ * and {@link ViaPacketLimit} in front of its decoder, {@link ViaAttributeTap} behind its encoder. None behind a proxy-side ViaVersion: the server
  * sees its own protocol then.
  */
 final class ViaTaps {
@@ -22,8 +22,9 @@ final class ViaTaps {
         int server = session.engine().protocol();
         boolean input = ViaInputTap.wanted(client, server);
         boolean attributes = ViaAttributeTap.wanted(client, server);
+        boolean limit = ViaPacketLimit.wanted(client);
         Object channel = session.user().getChannel();
-        if (!input && !attributes || !(channel instanceof Channel)) {
+        if (!input && !attributes && !limit || !(channel instanceof Channel)) {
             return;
         }
         Channel ch = (Channel) channel;
@@ -34,6 +35,9 @@ final class ViaTaps {
                 }
                 if (attributes) {
                     ViaAttributeTap.add(session, ch, log);
+                }
+                if (limit) {
+                    ViaPacketLimit.add(session, ch);
                 }
             });
         } catch (RuntimeException e) {
@@ -46,7 +50,8 @@ final class ViaTaps {
         ViaInputTap input = session.inputTap;
         ViaAttributeTap attributes = session.attributeTap;
         Object channel = session.user().getChannel();
-        if (input == null && attributes == null || !(channel instanceof Channel)) {
+        boolean limit = ViaPacketLimit.wanted(session.protocol());
+        if (input == null && attributes == null && !limit || !(channel instanceof Channel)) {
             return;
         }
         session.inputTap = null;
@@ -62,6 +67,7 @@ final class ViaTaps {
             ch.eventLoop().execute(() -> {
                 remove(ch, ViaInputTap.NAME, input);
                 remove(ch, ViaAttributeTap.NAME, attributes);
+                remove(ch, ViaPacketLimit.NAME, ch.pipeline().get(ViaPacketLimit.NAME));
             });
         } catch (RuntimeException e) {
             // The event loop is shutting down (the server stops): the connection goes with it.

@@ -78,7 +78,7 @@ must follow the project migration policy.
 | `client.forbidden-brands` | `["wurst", "liquidbounce", "sigma", "jigsaw", "huzuni", "wolfram", "aristois", "novoline", "vape"]` | List of brand substrings to report; strings. | `ClientRules` |
 | `client.forbidden-mods` | `["xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce", "vape", "cheat", "meteor-client", "thunderhack", "autoaim", "autototem", "cheststealer"]` | List of mod ID substrings to report; strings. | `ClientRules` |
 | `client.forbidden-channels` | `["wdl\|", "wdl:", "wurst", "liquidbounce", "vape"]` | List of plugin-channel substrings to report; strings. | `ClientRules` |
-| `client.mod-texts` | 21 `name=key` pairs (`ClientRules.DEFAULT_MOD_TEXTS`) | A mod and the key of a text in its own language file; 1.19.4+ clients on a modern server are asked for them once, `[]` asks nobody; strings. | `ClientRules` |
+| `client.mod-texts` | 28 `name=key` pairs (`ClientRules.DEFAULT_MOD_TEXTS`) | A mod and the key of a text in its own language file, or `bind:` and the name of its key binding; 1.19.4+ clients on a modern server are asked for them once, `[]` asks nobody; strings. | `ClientRules` |
 | `client.forge-mod-list` | `true` | Request the Forge mod list when supported; boolean. | `ClientRules` |
 | `client.brand-channels` | `["lunarclient=lunar"]` | List of brand-part=channel-part mappings; strings. | `ClientRules` |
 | `client.score-threshold` | `3` | ClientI aggregate score threshold; integer, 0 disables. | `ClientRules` |
@@ -259,6 +259,14 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
 | `client-blocks` | `true` | PredictionA, Phase, Wall and Interact read the blocks each 1.8 client has (experimental); boolean. Restart required. | `AntiCheatPlugin` |
+
+## `chest-stealer-in-menus`
+
+[ChestStealer](checks/cheststealer.md).
+
+| Key | Shipped default | Meaning and range | Runtime reader |
+| --- | --- | --- | --- |
+| `chest-stealer-in-menus` | `false` | ChestStealer also judges windows plugins make (NPC menus, shops, crates); boolean. | `ServerSettings` |
 
 ## `local-network-test`
 

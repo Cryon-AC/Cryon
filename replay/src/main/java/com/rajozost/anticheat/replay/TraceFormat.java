@@ -402,6 +402,8 @@ public final class TraceFormat {
     public static final byte SERVER_ENTITY_BOAT = -127;
     /** {@code int entityId} (from 2026-12-31). See {@code ConnectionEvents.serverVehicleTeleport}. */
     public static final byte SERVER_VEHICLE_TELEPORT = -126;
+    /** {@code boolean menu} (from 2026-12-31). See {@code ConnectionEvents.serverWindowKind}. */
+    public static final byte SERVER_WINDOW_KIND = -125;
 
     private TraceFormat() {
     }

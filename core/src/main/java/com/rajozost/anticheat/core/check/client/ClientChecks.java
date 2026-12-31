@@ -370,7 +370,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
         if (questions.done()) {
             client.asked(questions.names());
             for (String[] text : questions.found()) {
-                report(player, textCheck, "has " + text[0] + " (it knows the text '" + text[1] + "')");
+                report(player, textCheck, "has " + text[0] + " (" + ModQuestions.describe(text) + ")");
             }
         }
         return true;

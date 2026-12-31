@@ -13,8 +13,9 @@ nobody else hears of it.
   a mob. The nearest side of the cube is at least 6.3 blocks from the eye, plus what the player could run during a round trip
   (`PathCube`), so none of them meets it. Above about 700 ms of ping, on a ride and in creative there is none.
 - *Arrows.* A client's own copy of an arrow bounces off any mob. The cube goes the moment the release arrives, before the
-  server shoots, and whenever an arrow the client knows of would meet it (`ArrowFlights`). In a duel between two archers it is
-  therefore there for about half of the time a bow is drawn.
+  server shoots, and whenever an arrow the client knows of would meet it (`ArrowFlights`).
+  They fly by the client's own ticks, so a game that stands still for a moment keeps it away. In a duel between two archers it is
+  therefore there for about half of the time a bow is drawn. Switched on, it waits 3 seconds for the arrows already in the air.
 - *Being thrown.* It goes before a knockback, an explosion or a teleport.
 - *Seeing it.* An invisible mob has no body, shadow or hitbox (F3+B). A magma cube, because it never burns: any other mob
   in lava shows flames. F3 counts one entity more.
@@ -27,6 +28,6 @@ watch-only mode and for `cryon.bypass`. A player without a drawn bow costs a vol
 | Measured | |
 |---|---|
 | Mojang's code (`ArrowPathOracleTest`) | 3,000 of 3,000 full-draw paths end at it; it stands still and shows nothing in air, stone, water, lava and fire; of more than 50,000 clicks and blocks at the edge of reach none meets it |
-| Real 1.8.8 server, two archers shooting at each other for 40 s (`LiveArrowPathTest`) | 60 shots, 0 arrows turned back, 0 flags, never nearer than 8.2 blocks |
+| Real 1.8.8 server, two archers shooting at each other for 40 s (`LiveArrowPathTest`), one of whose games stands still for up to half a second about once a second | 64 shots, 0 arrows turned back, 0 flags, never nearer than 8.2 blocks |
 
 Code: `ArrowPathBlocker` in the plugin, `PathCube` and `ArrowFlights` in `core/.../sight`. Requires more testing with real players.
