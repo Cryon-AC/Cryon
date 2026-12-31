@@ -1,6 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +12,8 @@ import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
+import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.legacy.LegacyEngine;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -57,5 +61,34 @@ class SessionRegistryTest {
         assertNull(sessions.get(ID));
         assertNull(sessions.named("joiner"));
         assertEquals(1, removed.size());
+    }
+
+    /** On a modern server a 1.8 client is read on its own side from its login on, any other on the server's. */
+    @Test
+    void a18ClientOfAModernServerHasItsOwnUser() {
+        ServerEngine old = new LegacyEngine();
+        sessions.engine(new ModernWire.Engine(Protocols.V1_21_11) {
+            @Override
+            public ServerEngine forClient(int client) {
+                return client == Protocols.V1_8 ? old : this;
+            }
+        });
+        List<WireUser> loggedIn = new ArrayList<>();
+        sessions.onLogin(loggedIn::add);
+        sessions.loggedIn(new User(channel, ConnectionState.PLAY, ClientVersion.V_1_21_11, user.getProfile()));
+        assertTrue(loggedIn.isEmpty());
+        sessions.loggedIn(user);
+        WireUser wire = loggedIn.get(0);
+        assertSame(user, wire.joined);
+        assertSame(wire, sessions.wire(user), "the join's session is of the same one");
+        Session session = new Session(wire, false, -1, 0.0F, true, old);
+        sessions.register(wire, session);
+        assertNull(sessions.get(user), "the bridges of the server's side find none");
+        sessions.chunkUnseen(user);
+        assertFalse(sessions.takeChunkUnseen(user));
+        channel.close();
+        sessions.register(wire, session);
+        assertTrue(sessions.all().isEmpty());
+        assertNotSame(wire, sessions.wire(user));
     }
 }

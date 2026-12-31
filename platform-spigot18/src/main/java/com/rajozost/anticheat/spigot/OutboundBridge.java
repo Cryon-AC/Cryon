@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.Combat;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAttachEntity;
@@ -91,7 +92,11 @@ final class OutboundBridge implements PacketListener {
 
     @Override
     public void onUserDisconnect(UserDisconnectEvent event) {
-        shield.forget(event.getUser());
+        left(event.getUser());
+    }
+
+    void left(User user) {
+        shield.forget(user);
     }
 
     @Override

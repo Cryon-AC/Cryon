@@ -1,18 +1,19 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.player.Equipment;
 import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.player.TextureProperty;
+import com.github.retrooper.packetevents.protocol.player.User;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
-
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
 
 /** What a copy of a player wears and which skin it has, so it looks like the player on the client that is shown it. */
 final class CopyLooks {
@@ -83,7 +84,9 @@ final class CopyLooks {
                         (String) k.getMethod("getValue").invoke(p), (String) k.getMethod("getSignature").invoke(p)));
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            skin.clear();
+            // A modern server's authlib names them otherwise; PacketEvents read them as the player joined.
+            User user = PacketEvents.getAPI().getPlayerManager().getUser(player);
+            return user == null ? new ArrayList<>() : new ArrayList<>(user.getProfile().getTextureProperties());
         }
         return skin;
     }

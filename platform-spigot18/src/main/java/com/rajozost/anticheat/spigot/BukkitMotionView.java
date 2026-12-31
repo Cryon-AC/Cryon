@@ -5,12 +5,10 @@ import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.MotionView;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.SwimPose;
-import org.bukkit.Material;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
-import java.util.EnumSet;
-import java.util.Set;
 
 /**
  * The movement checks' view of one player's surroundings (swimming poses), main thread only. A box is
@@ -24,27 +22,29 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
      * No collision box in any state and no effect on movement. Left out on purpose: liquids, cobweb, ladders and vines
      * (they change motion), snow layers and carpets (thin collision boxes), and anything else.
      */
-    private static final Set<Material> PASSABLE = EnumSet.of(
-            Material.AIR, Material.LONG_GRASS, Material.DEAD_BUSH, Material.YELLOW_FLOWER, Material.RED_ROSE,
-            Material.BROWN_MUSHROOM, Material.RED_MUSHROOM, Material.SAPLING, Material.DOUBLE_PLANT, Material.TORCH,
-            Material.REDSTONE_TORCH_ON, Material.REDSTONE_TORCH_OFF, Material.REDSTONE_WIRE, Material.SIGN_POST,
-            Material.WALL_SIGN, Material.LEVER, Material.STONE_BUTTON, Material.WOOD_BUTTON, Material.STONE_PLATE,
-            Material.WOOD_PLATE, Material.GOLD_PLATE, Material.IRON_PLATE, Material.RAILS, Material.POWERED_RAIL,
-            Material.DETECTOR_RAIL, Material.ACTIVATOR_RAIL, Material.CROPS, Material.CARROT, Material.POTATO,
-            Material.SUGAR_CANE_BLOCK, Material.TRIPWIRE, Material.TRIPWIRE_HOOK, Material.STANDING_BANNER,
-            Material.WALL_BANNER, Material.FIRE);
-
+    private static final byte PASSABLE = 1;
     /** Collision boxes taller than a block (1.5): they reach into the space above the block below the feet. */
-    private static final Set<Material> TALL = EnumSet.of(
-            Material.FENCE, Material.NETHER_FENCE, Material.SPRUCE_FENCE, Material.BIRCH_FENCE, Material.JUNGLE_FENCE,
-            Material.DARK_OAK_FENCE, Material.ACACIA_FENCE, Material.FENCE_GATE, Material.SPRUCE_FENCE_GATE,
-            Material.BIRCH_FENCE_GATE, Material.JUNGLE_FENCE_GATE, Material.DARK_OAK_FENCE_GATE,
-            Material.ACACIA_FENCE_GATE, Material.COBBLE_WALL);
-
-    private static final Set<Material> WATER = EnumSet.of(Material.WATER, Material.STATIONARY_WATER);
-
+    private static final byte TALL = 2;
+    private static final byte WATER = 3;
     /** Collision boxes that start at the bottom of their cell: a player whose feet are in it stands on them. */
-    private static final Set<Material> COVERS = EnumSet.of(Material.CARPET, Material.SNOW);
+    private static final byte COVERS = 4;
+    private static final byte[] KINDS = new byte[256];
+
+    static {
+        fill(PASSABLE, 0, 6, 31, 32, 37, 38, 39, 40, 175, // air, sapling, grass, flowers, mushrooms
+                27, 28, 66, 157, 50, 75, 76, 55, 69, 77, 143, // rails, torches, redstone wire, lever, buttons
+                70, 72, 147, 148, 63, 68, 176, 177, // plates, signs, banners
+                59, 141, 142, 83, 131, 132, 51); // crops, sugar cane, tripwire, fire
+        fill(TALL, 85, 113, 188, 189, 190, 191, 192, 107, 183, 184, 185, 186, 187, 139); // fences, gates, cobblestone wall
+        fill(WATER, 8, 9);
+        fill(COVERS, 78, 171); // snow, carpet
+    }
+
+    private static void fill(byte kind, int... ids) {
+        for (int id : ids) {
+            KINDS[id] = kind;
+        }
+    }
 
     /** Larger boxes are never judged (a velocity this large is not knockback). */
     private static final int MAX_BLOCKS = 512;
@@ -54,6 +54,7 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
      */
     static final long FLIGHT_GRACE_NANOS = 5_000_000_000L;
 
+    private final NumericBlocks numbers;
     private final RecentChanges recent;
     private Player player;
     private World world;
@@ -61,7 +62,8 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     private long now;
     private long flightNanos;
 
-    BukkitMotionView(RecentChanges recent) {
+    BukkitMotionView(NumericBlocks numbers, RecentChanges recent) {
+        this.numbers = numbers;
         this.recent = recent;
     }
 
@@ -98,12 +100,11 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
                 if (!loaded(x, z)) {
                     return false;
                 }
-                if (TALL.contains(type(x, y0 - 1, z))
-                        || !settled(x, y0 - 1, z, ackedSequence)) {
+                if (kind(x, y0 - 1, z) == TALL || !settled(x, y0 - 1, z, ackedSequence)) {
                     return false;
                 }
                 for (int y = y0; y <= y1; y++) {
-                    if (!PASSABLE.contains(type(x, y, z)) || !settled(x, y, z, ackedSequence)) {
+                    if (kind(x, y, z) != PASSABLE || !settled(x, y, z, ackedSequence)) {
                         return false;
                     }
                 }
@@ -130,20 +131,19 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
     private long poseAcked;
 
     @Override
-    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
     public int at(int x, int y, int z) {
         if (!loaded(x, z) || !settled(x, y, z, poseAcked)) {
             return SwimPose.UNSURE;
         }
-        Material block = type(x, y, z);
-        if (WATER.contains(block)) {
+        byte kind = kind(x, y, z);
+        if (kind == WATER) {
             return SwimPose.WATER;
         }
-        if (PASSABLE.contains(block) || COVERS.contains(block)) {
+        if (kind == PASSABLE || kind == COVERS) {
             return SwimPose.OPEN;
         }
         // Farmland is lower from 1.10 on.
-        return BlockShapes.fullCube(world.getBlockTypeIdAt(x, y, z), Protocols.V1_10) ? SwimPose.FULL : SwimPose.SOLID;
+        return BlockShapes.fullCube(numbers.id(world, x, y, z), Protocols.V1_10) ? SwimPose.FULL : SwimPose.SOLID;
     }
 
     /**
@@ -156,13 +156,10 @@ final class BukkitMotionView implements MotionView, SwimPose.Cells {
 
     private final BorderCells border = new BorderCells();
 
-    /**
-     * The block type without a {@code CraftBlock} per lookup ({@code getBlockAt} allocates one; these scans read
-     * dozens of blocks per player per tick). The caller has checked that the chunk is loaded.
-     */
-    @SuppressWarnings("deprecation") // Bukkit 1.8 still names blocks by id
-    private Material type(int x, int y, int z) {
-        return Material.getMaterial(world.getBlockTypeIdAt(x, y, z));
+    /** The caller has checked that the chunk is loaded. */
+    private byte kind(int x, int y, int z) {
+        int id = numbers.id(world, x, y, z);
+        return id < KINDS.length ? KINDS[id] : 0;
     }
 
     private boolean settled(int x, int y, int z, long ackedSequence) {
