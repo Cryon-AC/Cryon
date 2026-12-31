@@ -844,12 +844,12 @@ public enum CheckType {
             "Clicked in its inventory without having opened it.",
             Rule.of(2.5D, 0.05D, 0.0D).noMitigation()),
     /**
-     * First click in the own inventory faster than a human reacts to it opening.
+     * A slot of the own inventory clicked before the mouse could get there from the middle of the screen.
      *
-     * <p>RefillB: as ChestStealerA, the third fast first click in a row is confirmed.
+     * <p>RefillB: three in a row are confirmed, five where a flick may just reach the slot.
      */
-    REFILL_B("Refill", "B", "clicked in the inventory faster than a human reacts to it opening",
-            "Clicked in the inventory at most one tick after it opened, three times in a row.",
+    REFILL_B("Refill", "B", "clicked a slot before the mouse could reach it from where the inventory opens",
+            "Clicked a slot away from the cursor at most one tick after the inventory opened, three times in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).noMitigation()),
     /** Shift-clicked far slots of the own inventory as soon as near ones, or sooner than a mouse gets there (Refill). */
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
