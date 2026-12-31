@@ -644,7 +644,8 @@ clients are judged by the same model, fed by the server's own packets instead of
   (`Bodies.mob`, which PredictionA keeps for their pushes): the places sent that it may not have reached yet, with the
   server's own size for the type. A mob that stands has its exact box five ticks later. Reach, Hitbox and the hit
   validation judge it as a player; no lag check looks at its earlier places. Not judged: one that rides, boats,
-  minecarts, armor stands, shulkers, ravagers and the ender dragon.
+  minecarts, armor stands, shulkers, ravagers and the ender dragon. The mount a player just got off is where its client
+  steered it last, up to a trip further than the server took it (from 2026-12-31; before, a false HitboxA).
 - **Room around the player.** A client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key, up to a round
   trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may swim if there is
   water. A hit that only those eyes explain waits for the next drain (`SwimHits`, as for 1.9+ clients on 1.8.8), which

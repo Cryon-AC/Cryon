@@ -90,6 +90,48 @@ class ModernMobHitTest {
         assertEquals(Collections.emptyList(), raised);
     }
 
+    /** It is where the client steered it last, which the server never took over: it had put the player off before. */
+    @Test
+    void whatItJustGotOffIsWhereItWasSteered() {
+        join(0.5D, true);
+        ctx.serverAttachEntity(t++, 1, COW);
+        double x = 0.5D;
+        for (int i = 0; i < 40; i++) {
+            boolean off = i >= 36; // the server has put it off, and the client does not know yet
+            if (i == 36) {
+                ctx.serverAttachEntity(t++, 1, -1);
+            }
+            ctx.serverTransaction(t++, 0, transaction--, false);
+            if (!off) {
+                ctx.clientTransaction(t++, 0, (short) (transaction + 1), true);
+                ctx.serverEntityDelta(t++, COW, 1024, 0, 0, true);
+            }
+            x += 0.25D;
+            ctx.clientFlying(t++, false, 0, 0, 0, true, ON, 20.0F, false);
+            ctx.clientVehicleMove(t++, x, 64, 0.5, ON, 0.0F);
+        }
+        for (int i = 3; i >= 0; i--) {
+            ctx.clientTransaction(t++, 0, (short) (transaction + 1 + i), true);
+        }
+        for (int i = 0; i < 20; i++) {
+            ctx.serverTransaction(t++, 0, transaction, false);
+            ctx.clientTransaction(t++, 0, transaction--, true);
+            ctx.clientFlying(t++, true, x + 3.2D, 64, 0.5, true, -ON, 20.0F, true);
+            ctx.clientAttack(t++, COW); // 2.75 to its side, and 3.75 to where the server has it
+            ctx.clientSwing(t++);
+        }
+        assertEquals(Collections.emptyList(), raised);
+        assertTrue(checks.evaluatedAttacks() > 10, checks.evaluatedAttacks() + " judged");
+        for (int i = 0; i < 20; i++) {
+            ctx.serverTransaction(t++, 0, transaction, false);
+            ctx.clientTransaction(t++, 0, transaction--, true);
+            ctx.clientFlying(t++, true, x + 4.2D, 64, 0.5, true, -ON, 20.0F, true);
+            ctx.clientAttack(t++, COW);
+            ctx.clientSwing(t++);
+        }
+        assertTrue(checks.violations(CheckType.REACH_A) + checks.violations(CheckType.REACH_B) > 0, raised.toString());
+    }
+
     @Test
     void aBoatIsNotJudged() {
         join(5.0D, false);

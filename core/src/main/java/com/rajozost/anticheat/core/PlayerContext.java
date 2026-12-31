@@ -262,6 +262,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
         clientPackets++;
+        bodies().steered(x, y, z, latency.ackedSequence());
         listeners.onVehicleMove(nanos, x, y, z, yaw, pitch);
     }
 
