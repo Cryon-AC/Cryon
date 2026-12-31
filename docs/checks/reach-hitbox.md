@@ -632,10 +632,14 @@ clients are judged by the same model, fed by the server's own packets instead of
 - **Room around the player.** A client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key, up to a round
   trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may swim if there is
   water. A hit that only those eyes explain waits for the next drain (`SwimHits`, as for 1.9+ clients on 1.8.8), which
-  asks the blocks as the client saw them in the tick before (`ClientSight.lowestPose`, with its scale).
+  asks the blocks as the client saw them in the tick before (`ClientSight.lowestPose`, with its scale). A right click
+  waits for no block: its hit point lies on the ray of one eye only, so all of them are tried (from 2026-12-31).
 - **The server's word for its pose** replaces the one of its keys until its next tick ends (`ModernSelf.otherPoseCame`).
 - **Put back.** A client whose dig or placement is refused is back where it stood when it acted, and no packet tells
-  before that tick is over. A hit that fails is measured from there too (`ReturnedEyes`, `ClientBlocks.returns`).
+  before that tick is over. A hit that fails is measured from there too (`ReturnedEyes`, `ClientBlocks.returns`), and so
+  is a right click.
+- **Right clicks** (ReachC, ReachD, HitboxD and MisplaceA) are judged here too from 2026-12-31, on the same views, eyes,
+  poses and scales as hits.
 
 | Measured | Result |
 |---|---|

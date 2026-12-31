@@ -62,10 +62,6 @@ final class RecordingReplay {
         }
     }
 
-    /** Reach and Hitbox of a modern server's client ({@link ModernCheckSet.Host#addFights}). */
-    private static final Set<CheckType> MODERN_FIGHTS = EnumSet.of(CheckType.REACH_A, CheckType.REACH_B,
-            CheckType.HITBOX_A, CheckType.HITBOX_B, CheckType.BACKTRACK_E);
-
     final TraceFile trace;
     /** The rules that were judged; empty when the recording could not be replayed ({@link #skipped}). */
     final Set<CheckType> judged = EnumSet.noneOf(CheckType.class);
@@ -144,13 +140,6 @@ final class RecordingReplay {
             @Override
             public void add(Object check) {
                 RecordingReplay.this.add(check);
-            }
-
-            @Override
-            public void addFights(CombatChecks fights) {
-                judged.addAll(MODERN_FIGHTS);
-                checks.put(CombatChecks.class, fights);
-                super.addFights(fights);
             }
         }, new ModernGates(trace.protocol, trace.serverProtocol, false, true, false), () -> config, this::judge)
                 .add(trace.protocol);

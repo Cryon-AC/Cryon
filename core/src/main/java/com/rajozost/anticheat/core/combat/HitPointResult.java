@@ -18,6 +18,9 @@ public final class HitPointResult {
     public float hitZ;
     /** The farthest that may be from the client's own ({@code Translation.hitPointRounding}). */
     public double rounding;
+    /** When it arrived, and the last of our transactions the client had answered then. */
+    public long nanos;
+    public long acked;
     /** {@link HitPointGeometry#offRays}: 0 when a legitimate look ray passes through the hit point. */
     public double rayResidual;
     /** {@link HitPoints#outside}: 0 when the hit point is within the vanilla grown box. */

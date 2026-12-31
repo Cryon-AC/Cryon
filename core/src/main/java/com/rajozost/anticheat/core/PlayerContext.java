@@ -231,7 +231,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         lastInteractExcess = attacks.bounds.interactExcess(entityId, at, x, y, z);
         lastInteractQueued = at && !legacyClient()
-                && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess);
+                && attacks.hitPoints.add(entityId, x, y, z, lastInteractExcess, nanos);
         listeners.onInteract(nanos, entityId, at, x, y, z);
         world.removedTarget(entityId, false, nanos);
     }

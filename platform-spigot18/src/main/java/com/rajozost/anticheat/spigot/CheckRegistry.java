@@ -169,7 +169,7 @@ final class CheckRegistry {
     }
 
     /** What {@link #attachModern} registers, for the server log. */
-    static final String MODERN_CHECKS = "ReachA/B, HitboxA/B, BacktrackE, WallA-E,"
+    static final String MODERN_CHECKS = "ReachA-D, HitboxA, B and D, MisplaceA/B, BacktrackE, WallA-E,"
             + " KillAuraA, E, F, G, I, J, M, O and P, Aim, AutoClicker,"
             + " PacketOrderA-C, F and G, TimerA-C, TickBase, Backtrack, FakeLag, Blink, PingSpoof,"
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
@@ -190,13 +190,6 @@ final class CheckRegistry {
             @Override
             public void add(Object check) {
                 session.register(check);
-            }
-
-            @Override
-            public void addFights(CombatChecks checks) {
-                session.keepModernCombat(session.keep(checks));
-                session.context().addAttackListener(checks);
-                session.context().addTickListener(checks); // releases held reports (CombatReports)
             }
 
             @Override
@@ -226,6 +219,7 @@ final class CheckRegistry {
                 session.register(anchors).setTable(session.register(new AnchorBait(session, cfg, watch)));
             }
         }, gates(session, false), cfg, sink).add(session.protocol());
+        session.keepModernCombat(session.check(CombatChecks.class));
     }
 
     /**

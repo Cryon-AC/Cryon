@@ -14,7 +14,7 @@ public class ModernHost implements ModernCheckSet.Host {
 
     private final PlayerContext player;
     private final CameraWatch camera = new CameraWatch();
-    /** Reach and Hitbox, once registered. */
+    /** Reach, Hitbox and Misplace, once registered. */
     public CombatChecks combat;
 
     public ModernHost(PlayerContext player) {
@@ -24,13 +24,9 @@ public class ModernHost implements ModernCheckSet.Host {
     @Override
     public void add(Object check) {
         player.addListeners(check);
-    }
-
-    @Override
-    public void addFights(CombatChecks checks) {
-        combat = checks;
-        player.addAttackListener(checks);
-        player.addTickListener(checks);
+        if (check instanceof CombatChecks) {
+            combat = (CombatChecks) check;
+        }
     }
 
     @Override

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
+import com.rajozost.anticheat.core.version.SwimPose;
 
 /**
  * What is certain about a pick before the flying packet that ends its tick: how far beyond reach an attack or a right
@@ -82,12 +83,14 @@ final class PickBounds {
             return Double.NaN;
         }
         attacker.pose();
+        geometry.eyes().lowEyes(SwimPose.LYING); // in any pose, as HitPointQueue.judge
         // A 1.21.11+ item pick's hit point may lie beyond the reach (its ray grows with the client's motion); the click
         // is sent only while the box is within it, so that is judged.
         double distance = at && !geometry.itemPick()
                 ? geometry.hitPoints().distance(attacker.eye(), target, x, y, z,
                         owner.translation().hitPointRounding(x, y, z))
                 : geometry.interactPointDistance(attacker.eye(), target);
+        geometry.eyes().lowEyes(SwimPose.OWN);
         return distance - attacker.reach(-1L);
     }
 

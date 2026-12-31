@@ -92,7 +92,7 @@ final class Attacker {
 
     /** Where the client stood for a pick of this tick, with its own sneak state. */
     PickView eye() {
-        return eye(self.sneaking(), self.eyeHeightUncertain());
+        return eye(self.sneaking(), self.eyeHeightUncertain() || toldOtherwise(self.sneaking()));
     }
 
     /** {@link #eye()} at {@code a}, with the sneak state it arrived with if that is certain. */
