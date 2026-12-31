@@ -584,6 +584,10 @@ sim-hitselect-first-hit	cheat	HitSelectB=9
 sim-hitselect-first-hit-150ms	cheat	HitSelectB=9
 sim-blink-block	cheat	BadPacketsI=2 BlinkD=48 BlinkF=17 BlockHitA=22
 sim-aura-three-targets-200ms	cheat	KillAuraM=280
+sim-autoblock-hurt-time-50ms	cheat	BlockHitB=15
+sim-autoblock-hurt-time-150ms	cheat	BlockHitB=4
+sim-legit-block-next-hit	legit	-
+sim-legit-block-spam	legit	-
 sim-legit-crit-blockhit-50ms	legit	-
 sim-legit-crit-blockhit-200ms	legit	-
 sim-noitemrelease-crits-50ms	cheat	AutoBlockA=64 BadPacketsG=168 KillAuraE=64

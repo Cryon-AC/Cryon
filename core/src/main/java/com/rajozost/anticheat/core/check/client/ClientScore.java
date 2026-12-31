@@ -56,6 +56,7 @@ final class ClientScore {
             case CLIENT_B:
             case CLIENT_C:
             case CLIENT_F:
+            case CLIENT_J:
                 return FORBIDDEN;
             case CLIENT_H:
                 return BORROWED;

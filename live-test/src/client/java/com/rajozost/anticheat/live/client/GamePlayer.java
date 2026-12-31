@@ -40,6 +40,10 @@ final class GamePlayer implements Runnable {
     private static final Pattern SEAT = Pattern.compile("Boat|Raft|Horse|Camel|HappyGhast|Nautilus");
 
     private static final long FRAME_MS = 8L;
+    /** Who has just joined stands and looks around first. */
+    private static final double ARRIVED_MS = 8000.0D;
+    /** It never opens one: ClientJ's question was on the screen. */
+    static final String SAW_ANVIL = "PLAYER saw an anvil's window";
 
     private final Reach reach;
     private final ClassLoader loader;
@@ -128,6 +132,9 @@ final class GamePlayer implements Runnable {
             return;
         }
         Object screen = shown("screen");
+        if (screen != null && screen.getClass().getSimpleName().equals("AnvilScreen")) {
+            System.out.println(SAW_ANVIL);
+        }
         if (screen != null && screen.getClass().getSimpleName().equals("DeathScreen")) {
             input.letGo();
             reach.call(self, "respawn");
@@ -136,6 +143,11 @@ final class GamePlayer implements Runnable {
         if (screen == null && !(boolean) reach.call(Reach.get(game, "mouseHandler"), "isMouseGrabbed")) {
             input.button(GameInput.LEFT, true); // into the window
             input.button(GameInput.LEFT, false);
+            return;
+        }
+        if (now < start + ARRIVED_MS && screen == null) {
+            lookAround(now);
+            look(now, dt);
             return;
         }
         if (now > until && screen == null) {
@@ -251,12 +263,16 @@ final class GamePlayer implements Runnable {
 
     // ---- What it does ----------------------------------------------------------------------------------------------
 
-    private void roam(double now) throws ReflectiveOperationException {
+    private void lookAround(double now) throws ReflectiveOperationException {
         if (now > nextLook) {
             nextLook = now + 400.0D + random.nextInt(2500);
             yaw = home() ? yaw + random.nextGaussian() * 60.0D : yaw;
             pitch = random.nextGaussian() * 15.0D;
         }
+    }
+
+    private void roam(double now) throws ReflectiveOperationException {
+        lookAround(now);
         walk(now, true, random.nextInt(400) != 0);
     }
 

@@ -1,8 +1,9 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
-import org.bukkit.plugin.java.JavaPlugin;
+import com.rajozost.anticheat.core.util.RepeatLimit;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -13,11 +14,14 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Logger;
 
 /**
  * {@code violations.log}, written by one thread of its own: network threads only queue a line, and a flood is dropped and
@@ -25,7 +29,8 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class ViolationLog {
 
-    private final JavaPlugin plugin;
+    private final File file;
+    private final Logger logger;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
     /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
@@ -37,6 +42,21 @@ final class ViolationLog {
             return this;
         }
     };
+    /** Lines of one player and rule: this many at once, then one a second. */
+    static final int BURST = 100;
+    private static final long REPEAT_NANOS = TimeUnit.SECONDS.toNanos(1L);
+
+    /** A player's lines, so one who fails every tick (stuck in a block, say) does not fill the disk. */
+    private static final class Lines {
+        final String who;
+        final RepeatLimit limit = new RepeatLimit(2 * CheckType.values().length, BURST, REPEAT_NANOS);
+
+        Lines(Violation v) {
+            who = v.playerName + " " + v.player;
+        }
+    }
+
+    private final ConcurrentHashMap<UUID, Lines> lines = new ConcurrentHashMap<>();
     private final AtomicLong droppedLines = new AtomicLong();
     private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
             new ArrayBlockingQueue<>(LOG_QUEUE_MAX), Background.daemon("Cryon-violation-log"), (r, executor) -> {
@@ -46,8 +66,9 @@ final class ViolationLog {
     private BufferedWriter log;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
 
-    ViolationLog(JavaPlugin plugin) {
-        this.plugin = plugin;
+    ViolationLog(File file, Logger logger) {
+        this.file = file;
+        this.logger = logger;
     }
 
     /**
@@ -63,9 +84,29 @@ final class ViolationLog {
         }
     }
 
-    /** Any thread: the line is formatted and written on the writer thread, never on a network thread. */
-    void write(Violation v, String note) {
-        writeLine(System.currentTimeMillis(), v, note);
+    /**
+     * Any thread: the line is formatted and written on the writer thread, never on a network thread. Beyond
+     * {@link #BURST} lines of the same rule most are only counted, and the next line says how many.
+     */
+    void write(Violation v, String note, long nanos) {
+        int skipped = lines.computeIfAbsent(v.player, k -> new Lines(v)).limit
+                .take(2 * v.check.ordinal() + (v.confirmed ? 1 : 0), nanos);
+        if (skipped >= 0) {
+            writeLine(System.currentTimeMillis(), v, skipped == 0 ? note : note + ", " + skipped + " more not written");
+        }
+    }
+
+    /** The player left: says how many lines were left out since the last one. */
+    void forget(UUID player) {
+        Lines l = lines.remove(player);
+        for (int i = 0; l != null && i < l.limit.keys(); i++) {
+            int skipped = l.limit.takeHeld(i);
+            if (skipped > 0) {
+                CheckType type = CheckType.values()[i / 2];
+                writeLine(System.currentTimeMillis(), null, l.who + " " + Check.of(type).label() + "(" + Check.rule(type)
+                        + ") " + skipped + " more not written");
+            }
+        }
     }
 
     private static String format(Violation v) {
@@ -95,7 +136,6 @@ final class ViolationLog {
         logWriter.execute(() -> {
             try {
                 if (log == null) {
-                    File file = new File(plugin.getDataFolder(), "violations.log");
                     log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
                             StandardCharsets.UTF_8), 1 << 14);
                 }
@@ -113,7 +153,7 @@ final class ViolationLog {
                     log.flush();
                 }
             } catch (IOException e) {
-                plugin.getLogger().warning("Cannot write violations.log: " + e);
+                logger.warning("Cannot write violations.log: " + e);
             }
         });
     }

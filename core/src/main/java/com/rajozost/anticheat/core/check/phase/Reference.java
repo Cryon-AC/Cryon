@@ -34,6 +34,9 @@ final class Reference {
     private double answerZ = Double.NaN;
     /** Most a box there reaches into a block and may still walk into it. */
     private double answerHair;
+    /** Where a teleport from far away (a pearl) put it, until it is that far from there; NaN if none did. */
+    private double arrivedX = Double.NaN;
+    private double arrivedZ = Double.NaN;
 
     Reference(PlayerBox box) {
         this.box = box;
@@ -47,6 +50,8 @@ final class Reference {
         answerY = other.answerY;
         answerZ = other.answerZ;
         answerHair = other.answerHair;
+        arrivedX = other.arrivedX;
+        arrivedZ = other.arrivedZ;
     }
 
     void forget() {
@@ -60,6 +65,14 @@ final class Reference {
         held = false;
         place(px, py, pz);
         trail.add(px, py, pz);
+        if (!arrived()) {
+            arrivedX = Double.NaN;
+        }
+    }
+
+    /** True if it came from so far away that the last chest it looked at may be one from there ({@link TurnedShapes}). */
+    boolean arrived() {
+        return Math.abs(x - arrivedX) <= TurnedShapes.SIDE && Math.abs(z - arrivedZ) <= TurnedShapes.SIDE;
     }
 
     /** Back at an earlier place: the moves after it are looked at again. */
@@ -80,6 +93,11 @@ final class Reference {
      * given the rounding alone: a setback goes to a position the client claimed.
      */
     void answered(double px, double py, double pz, boolean relative) {
+        // Never a setback: that puts it back where it just was.
+        if (Math.abs(px - x) > TurnedShapes.SIDE || Math.abs(pz - z) > TurnedShapes.SIDE) {
+            arrivedX = px;
+            arrivedZ = pz;
+        }
         answerHair = relative ? Sweep.EPSILON : ROUNDED;
         answerX = box.walksIn ? px : Double.NaN;
         answerY = box.walksIn ? py : Double.NaN;
@@ -125,6 +143,11 @@ final class Reference {
             }
         }
         return false;
+    }
+
+    /** True if the last teleport answer was inside the box. */
+    boolean putInto(double x0, double y0, double z0, double x1, double y1, double z1) {
+        return depth(answerX, answerY, answerZ, x0, y0, z0, x1, y1, z1) > Sweep.EPSILON;
     }
 
     /** How far the player's box at {@code px, py, pz} reaches into the other on the axis it does least. */

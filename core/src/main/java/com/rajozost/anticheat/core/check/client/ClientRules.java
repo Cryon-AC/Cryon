@@ -8,7 +8,7 @@ import java.util.Locale;
 
 /**
  * What ClientA-C look for: forbidden brands, Forge mod ids and plugin channels, each a list of case-insensitive
- * substrings, plus whether Forge clients are asked for their mod list. Immutable; read from {@code config.yml} section
+ * substrings, plus what clients are asked for (Forge's mod list, ClientJ's texts). Immutable; read from {@code config.yml} section
  * {@code client}. See {@code docs/checks/client.md}.
  */
 public final class ClientRules {
@@ -19,10 +19,10 @@ public final class ClientRules {
      */
     public static final List<String> DEFAULT_BRANDS = Collections.unmodifiableList(Arrays.asList(
             "wurst", "liquidbounce", "sigma", "jigsaw", "huzuni", "wolfram", "aristois", "novoline", "vape"));
-    /** Forge mod ids of cheat mods (X-ray, freecam, aura, aim, clickers). Any part of the id matches. */
+    /** Ids of cheat mods (X-ray, freecam, aura, aim, clickers). Any part of the id matches. */
     public static final List<String> DEFAULT_MODS = Collections.unmodifiableList(Arrays.asList(
             "xray", "freecam", "killaura", "aimbot", "aimassist", "autoclick", "triggerbot", "wurst", "liquidbounce",
-            "vape", "cheat"));
+            "vape", "cheat", "meteor-client", "thunderhack", "autoaim", "autototem", "cheststealer"));
     /** Plugin channels: World Downloader ({@code WDL|INIT}, from 1.13 {@code wdl:init}) and cheat-client names. */
     public static final List<String> DEFAULT_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "wdl|", "wdl:", "wurst", "liquidbounce", "vape"));
@@ -33,6 +33,32 @@ public final class ClientRules {
      */
     public static final List<String> DEFAULT_BRAND_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "lunarclient=lunar"));
+    /**
+     * ClientJ: {@code name=key}, a mod and the key of a text in its own language file ({@code en_us.json}), which a client
+     * without it does not know. Read from the mods' files of 2026-12-31.
+     */
+    public static final List<String> DEFAULT_MOD_TEXTS = Collections.unmodifiableList(Arrays.asList(
+            "Meteor Client=key.meteor-client.open-gui",
+            "ThunderHack=descriptions.combat.aura",
+            "AutoAim=key.autoaim.toggle",
+            "Midnight Assist=key.midnight-assist.toggle",
+            "Motor Assistance=key.motorassistancemod.toggle",
+            "AutoTotem=key.autototem.toggle",
+            "AutoTotem=key.auto_totem.toggle",
+            "AutoTotem=key.auto-totem.toggle",
+            "ChestStealer=key.cheststealer.toggle",
+            "AutoClicker=key.simpleautoclicker.toggle",
+            "AutoClicker=key.autoclicker-rinf.toggleacf",
+            "AutoClicker=auto_clicker.key.toggle-functionality",
+            "AutoAttack=key.auto_attack.toggleAttack",
+            "AutoAttack=key.autoattack.auto_attack_toggle",
+            "FastPlace=key.fastplace_extras.toggle_fastplace",
+            "FastPlace=key.fastplace.cycle_delay",
+            "XRay=xray.config.toggle",
+            "XRay=key.xtoxray.toggle",
+            "XRay=key.xray-orevision.toggle",
+            "Freecam=key.freecam.toggle",
+            "Freecam=key.easy-freecam.toggle_freecam"));
     /** ClientI: points at which the client tells together become one alert. */
     public static final int DEFAULT_SCORE_THRESHOLD = 3;
 
@@ -47,40 +73,50 @@ public final class ClientRules {
     private final String[][] brandChannels;
     /** ClientI: score (sum of the tells' points) that raises the alert; 0 or less turns ClientI off. */
     public final int scoreThreshold;
+    /** ClientJ: {@code {mod, key}}; empty: no client is asked. */
+    final String[][] modTexts;
 
     public ClientRules(List<String> brands, List<String> mods, List<String> channels, boolean forgeModList) {
-        this(brands, mods, channels, forgeModList, DEFAULT_BRAND_CHANNELS, DEFAULT_SCORE_THRESHOLD);
+        this(brands, mods, channels, forgeModList, DEFAULT_BRAND_CHANNELS, DEFAULT_SCORE_THRESHOLD, DEFAULT_MOD_TEXTS);
     }
 
     public ClientRules(List<String> brands, List<String> mods, List<String> channels, boolean forgeModList,
-                       List<String> brandChannels, int scoreThreshold) {
+                       List<String> brandChannels, int scoreThreshold, List<String> modTexts) {
         this.brands = clean(brands);
         this.mods = clean(mods);
         this.channels = clean(channels);
         this.forgeModList = forgeModList;
+        this.brandChannels = pairs(Arrays.asList(clean(brandChannels)));
+        this.scoreThreshold = scoreThreshold;
+        this.modTexts = pairs(modTexts);
+    }
+
+    /** What {@code from} asks no client for. */
+    private ClientRules(ClientRules from) {
+        this.brands = from.brands;
+        this.mods = from.mods;
+        this.channels = from.channels;
+        this.forgeModList = false;
+        this.brandChannels = from.brandChannels;
+        this.scoreThreshold = from.scoreThreshold;
+        this.modTexts = new String[0][];
+    }
+
+    /** The same rules, without asking any client for its mods. */
+    public ClientRules withoutQuestions() {
+        return new ClientRules(this);
+    }
+
+    /** The {@code left=right} ones of them. */
+    private static String[][] pairs(List<String> in) {
         List<String[]> pairs = new ArrayList<>();
-        for (String s : clean(brandChannels)) {
-            int eq = s.indexOf('=');
+        for (String s : in == null ? Collections.<String>emptyList() : in) {
+            int eq = s == null ? -1 : s.indexOf('=');
             if (eq > 0 && eq < s.length() - 1) {
                 pairs.add(new String[]{s.substring(0, eq).trim(), s.substring(eq + 1).trim()});
             }
         }
-        this.brandChannels = pairs.toArray(new String[0][]);
-        this.scoreThreshold = scoreThreshold;
-    }
-
-    private ClientRules(ClientRules from, boolean forgeModList) {
-        this.brands = from.brands;
-        this.mods = from.mods;
-        this.channels = from.channels;
-        this.forgeModList = forgeModList;
-        this.brandChannels = from.brandChannels;
-        this.scoreThreshold = from.scoreThreshold;
-    }
-
-    /** The same rules, without asking Forge clients for their mod list. */
-    public ClientRules withoutModList() {
-        return new ClientRules(this, false);
+        return pairs.toArray(new String[0][]);
     }
 
     /**

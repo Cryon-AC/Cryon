@@ -3,11 +3,13 @@ package com.rajozost.anticheat.spigot;
 import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.check.Check;
+import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.rating.LinkQuality;
 import com.rajozost.anticheat.core.rating.Severity;
+import com.rajozost.anticheat.core.util.RepeatLimit;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
@@ -26,11 +28,17 @@ final class Alerts {
     /** Time before a flag of the same kind is explained again. */
     private static final long EXPLAIN_AGAIN_NANOS = 60_000_000_000L;
 
+    /** The same flag of one player: this many at once, then one per interval. Its {@code xN} counts them all. */
+    private static final int BURST = 10;
+    private static final long REPEAT_NANOS = 3_000_000_000L;
+
     private final JavaPlugin plugin;
     private final RuleSettings rules;
     private final ServerSettings settings;
     /** Per player and check: when the last alert went out (network threads). */
     private final ConcurrentHashMap<UUID, long[]> lastAlert = new ConcurrentHashMap<>();
+    /** Per player, rule and confirmed or not: a flag every tick (stuck in a block, say) does not fill the chat. */
+    private final ConcurrentHashMap<UUID, RepeatLimit> repeats = new ConcurrentHashMap<>();
     /** Per player: when each kind of flag was last explained (network threads). */
     private final ConcurrentHashMap<UUID, Map<FlagTexts.Text, Long>> explained = new ConcurrentHashMap<>();
     private final FlagTexts texts;
@@ -69,6 +77,11 @@ final class Alerts {
         // One cooldown per check, whichever of its rules fired, but a weak flag never hides a confirmed one.
         int i = 2 * Check.of(v.check).ordinal() + (v.confirmed ? 1 : 0);
         if (last[i] != 0L && now - last[i] < settings.alertCooldownNanos()) {
+            return;
+        }
+        int rule = 2 * v.check.ordinal() + (v.confirmed ? 1 : 0);
+        if (repeats.computeIfAbsent(v.player, k -> new RepeatLimit(2 * CheckType.values().length, BURST, REPEAT_NANOS))
+                .take(rule, now) < 0) {
             return;
         }
         last[i] = now;
@@ -158,6 +171,7 @@ final class Alerts {
 
     void forget(UUID player) {
         lastAlert.remove(player);
+        repeats.remove(player);
         explained.remove(player);
     }
 }
