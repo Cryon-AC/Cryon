@@ -34,6 +34,12 @@ final class WordStarts {
         return last;
     }
 
+    /** {@code p} in the first idle tick from {@code start}, after one with {@code sprint} or not. */
+    static void first(PlayerPhysics p, PlayerPhysics start, boolean sprint) {
+        p.turnedSprint = (start.body & Body.OTHER_SPRINT) != 0;
+        p.airSprinting = sprint != p.turnedSprint;
+    }
+
     /** Before a tick that is played. */
     void begin(ClientTick t) {
         int n = client.altStartCount;
@@ -59,6 +65,9 @@ final class WordStarts {
             }
             for (long word = t.word; SelfWord.state(word) != 0; word = SelfWord.rest(word)) {
                 begin(SelfWord.state(word), n);
+            }
+            if (t.ghosts > 0 && SelfWord.passed(t.word) != 0) {
+                begin(SelfWord.passed(t.word), n);
             }
             client.opened(n, exact);
         } else {
@@ -121,11 +130,16 @@ final class WordStarts {
         return false;
     }
 
+    /** {@code body} of a client that ran the last tick with {@code sprint} or not, and was told {@code state} since. */
+    static int told(int state, int body, boolean sprint) {
+        return SelfWord.body(state, body)
+                | (SelfWord.flags(state) && SelfWord.sprints(state) != sprint ? Body.OTHER_SPRINT : 0);
+    }
+
     private void begin(int state, int n) {
-        int sprint = SelfWord.flags(state) && SelfWord.sprints(state) != client.lastSprinting ? Body.OTHER_SPRINT : 0;
         for (int i = 0; i <= n; i++) {
             PlayerPhysics from = client.start(i);
-            int body = SelfWord.body(state, from.body) | sprint;
+            int body = told(state, from.body, client.lastSprinting);
             PlayerPhysics p = known(from, body, client.altStartCount) ? null : client.addStart(from);
             if (p != null) {
                 p.body = body;

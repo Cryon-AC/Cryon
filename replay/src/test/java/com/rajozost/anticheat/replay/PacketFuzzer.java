@@ -2053,9 +2053,9 @@ final class PacketFuzzer {
      * use carries the rotation: on an older server ViaVersion writes the packet, where the client last said it was.
      */
     private void useRotation(long at) {
-        if (protocol < Protocols.V1_21) {
+        if (Protocols.useSendsPosition(protocol)) {
             send(at, Pk.useRotation(p.x, p.y, p.z, yaw, pitch, p.onGround));
-        } else if (server < Protocols.V1_21 && !Double.isNaN(sentX)) {
+        } else if (Protocols.useCarriesRotation(protocol) && server < Protocols.V1_21 && !Double.isNaN(sentX)) {
             send(at, Pk.useRotation(viaX, viaY, viaZ, yaw, pitch, viaGround));
             viaPair = true;
         }

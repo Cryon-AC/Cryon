@@ -303,6 +303,10 @@ final class StartSearch {
         if (!landed && (other & ~body & Body.SWIMS) != 0) {
             otherBody(w, t, other & ~Body.POSE | body & Body.POSE);
         }
+        if (!landed && (other & ~body & Body.SWIMS) != 0 && search.start.airSprinting
+                && (search.start.start == null || !search.start.start.inWater)) {
+            otherBody(w, t, other & ~(Body.POSE | Body.SWIMS) | body & Body.POSE); // its eyes were in the water, it left it
+        }
         search.start.body = body;
     }
 

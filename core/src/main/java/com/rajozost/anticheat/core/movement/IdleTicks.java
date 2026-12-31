@@ -32,6 +32,8 @@ final class IdleTicks {
     /** The server's word on the glide came after the idle ticks ({@link ClientState#glideTurns}). */
     private boolean turned;
     /** Null until it is needed. */
+    private IdleWords words;
+    /** Null until it is needed. */
     private PlayerPhysics beforeWord;
     /** What the end of the idle run being searched from leaves open. */
     private final StartOptions open = new StartOptions();
@@ -47,15 +49,22 @@ final class IdleTicks {
      * are likely.
      */
     boolean idleSearch(BlockStates w, ClientTick t, int starts, int keysBefore) {
-        boolean used = searches(w, t, starts, keysBefore);
+        boolean used = held(w, t, starts);
+        if (t.word != 0L && search.bestScore > Margins.LANDED) {
+            words = words == null ? new IdleWords(client, search, this) : words;
+            used |= words.search(w, t, starts);
+        }
+        used |= changed(w, t, starts, keysBefore);
         if (client.glideTurns && search.bestScore > Margins.LANDED) {
             turned = true;
-            used |= searches(w, t, starts, keysBefore);
+            used |= held(w, t, starts) | changed(w, t, starts, keysBefore);
             turned = false;
         }
         for (int s = ClientState.LAST_SPEED; s <= ClientState.OTHER_SPEED && search.bestScore > Margins.LANDED; s++) {
             client.idleSpeed = s;
-            used |= client.otherIdleSpeed(t) && searches(w, t, starts, keysBefore);
+            if (client.otherIdleSpeed(t)) {
+                used |= held(w, t, starts) | changed(w, t, starts, keysBefore);
+            }
         }
         client.idleSpeed = 0;
         return used;
@@ -74,7 +83,8 @@ final class IdleTicks {
         return beforeWord;
     }
 
-    private boolean searches(BlockStates w, ClientTick t, int starts, int keysBefore) {
+    /** With the same keys in all of the idle ticks. */
+    private boolean held(BlockStates w, ClientTick t, int starts) {
         boolean used = false;
         for (int si = 0; si <= starts && search.bestScore > Margins.LANDED; si++) {
             used |= ghostSearch(start(si), w, t, client.preferTrig, -1);
@@ -86,6 +96,11 @@ final class IdleTicks {
                 used |= ghostSearch(start(si), w, t, trig, -1);
             }
         }
+        return used;
+    }
+
+    private boolean changed(BlockStates w, ClientTick t, int starts, int keysBefore) {
+        boolean used = false;
         if (t.ghosts > 1) {
             // The keys changed between the idle ticks: none or the last tick's before the ones held to the end.
             for (int si = 0; si <= starts && search.bestScore > search.looseSlack
@@ -157,7 +172,10 @@ final class IdleTicks {
             ghostPrev.copyFrom(idleFirst);
             boolean sprint = client.lastSprinting != ((tap & 1) != 0) && InputRun.FORWARD[first] == 1;
             search.prepareIdle(idleFirst, t, sprint, client.lastSneaking != ((tap & 2) != 0), trig);
-            idleFirst.airSprinting = n == 1 ? client.lastSprinting : sprint;
+            idleFirst.airSprinting = sprint;
+            if (n == 1) {
+                WordStarts.first(idleFirst, from, client.lastSprinting);
+            }
             idleFirst.crouched = ghostPrev.sneaking;
             idleFirst.tick(w, InputRun.FORWARD[first], InputRun.STRAFE[first], tap == FIRST_JUMPS, t.itemUse == 1);
             idleFirst.poses.endPose(w);
@@ -252,7 +270,11 @@ final class IdleTicks {
                             ghostPrev.copyFrom(search.idleNow);
                             // The key of the tick before the run counts in its first tick: that one is not slowed yet.
                             search.idleNow.crouched = n == 1 ? from.sneaking : sneak;
-                            search.idleNow.airSprinting = n == 1 ? sprintBefore : sprint;
+                            search.idleNow.airSprinting = sprint;
+                            search.idleNow.turnedSprint = false;
+                            if (n == 1) {
+                                WordStarts.first(search.idleNow, from, sprintBefore);
+                            }
                             search.idleNow.struck = n == 1 && run >= inputs;
                             search.idleNow.dry = !wet;
                             if (jump && !wet) {
@@ -310,7 +332,7 @@ final class IdleTicks {
     }
 
     /** The tick's inputs from {@link InputSearch#idleNow}: whether one of them is closer than everything before. */
-    private boolean searchEnd(BlockStates w, ClientTick t, boolean wet, boolean apart) {
+    boolean searchEnd(BlockStates w, ClientTick t, boolean wet, boolean apart) {
         search.chose = false;
         search.prepareStart(search.idleNow, t);
         open.fill(search.start, client, w, t, wet, false);

@@ -391,7 +391,7 @@ public final class MovementPredictor extends PredictedTick {
             return;
         }
         int differ = search.ties.any & ~search.ties.all;
-        boolean open = from.fuzzy && t.sprinting && p.inWater && (verdict.offset > Margins.LANDED || !t.exact)
+        boolean open = from.fuzzy && t.sprinting && (verdict.offset > Margins.LANDED || !t.exact)
                 && Protocols.modernCollision(t.protocol);
         if (open && ((p.body & Body.SWIMS) != 0
                 // One that swam before the tick swims on.
