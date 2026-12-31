@@ -73,8 +73,9 @@ class LiveModernPvpTest {
     private void crystals(String name, long seed, CrystalFighter.Way way, String... flags) {
         CrystalFighter f = new CrystalFighter(seed, way);
         boolean always = way == CrystalFighter.Way.HAND || way == CrystalFighter.Way.AURA; // the others hold a sword too
+        boolean stops = way == CrystalFighter.Way.MODULE_LOOKS; // as long as it is given look-alikes
         fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.hits,
-                (int) (always ? SECONDS : SECONDS / 2),
+                (int) (always ? SECONDS : stops ? SECONDS / 4 : SECONDS / 2),
                 "obsidian", "hotbar.0 with end_crystal 64,hotbar.1 with diamond_sword", flags));
     }
 

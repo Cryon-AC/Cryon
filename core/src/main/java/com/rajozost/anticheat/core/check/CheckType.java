@@ -704,7 +704,7 @@ public enum CheckType {
             Rule.of(Rule.EXACT_TICK).mitigates().statistical()),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open",
-            "Hit, swung, dug or clicked with a window open (inventory aura).",
+            "Hit, swung, dug, clicked, dropped an item or changed the slot with a window open (inventory aura).",
             Rule.standard().mitigates().statistical()),
     /**
      * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space

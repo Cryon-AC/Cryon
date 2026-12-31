@@ -123,6 +123,16 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | BadPacketsH | Vulcan Inventory checks | Actions with an inventory open. |
 | Hit mitigation | Polar (mitigate combat instead of banning) | General approach only; no method is public. |
 
+### TotemGuard ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0)
+
+Read in full at `48655b5` on 2026-12-31. The rules below follow its checks; the code is our own, written on our model of the
+client's screens and ticks.
+
+| Our check | TotemGuard source | What we took and what we changed |
+|---|---|---|
+| BadPacketsH, the drop key and another hotbar slot behind an open screen (1.21.2+) | `InventoryA` | Adapted: both rules, and its two exceptions for the slot (a screen that opened since the last tick end, a slot the server selected). Ours takes a screen for open only after a click the client made in it behind the server's last close, and needs a new proof after each failure. |
+| PacketOrderD, the own inventory behind a close (1.21.2+) | `InventoryC` | Adapted: a click in the own inventory after a close, and a second close of it, in one tick. |
+
 ### Other public sources
 
 - KillAuraI (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.

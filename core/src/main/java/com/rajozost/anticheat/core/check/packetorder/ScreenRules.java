@@ -28,6 +28,9 @@ final class ScreenRules {
     private boolean orderSeen;
     /** The first action after the tick's C0D that its client cannot send. */
     private String closeFailure;
+    /** Up to 1.21.1 null: what the tick did with its own inventory behind a close. */
+    private String ownFailure;
+    private boolean ownClosed;
     private boolean swungBeforeClose;
     // E: clicks of the current tick made with shift up (mode 0 on a slot, mode 6) and with shift down (mode 1).
     private int tickPickups;
@@ -63,7 +66,10 @@ final class ScreenRules {
         tickSent |= OPEN;
     }
 
-    void onWindowClick(PlayerContext player, int slot, int mode) {
+    void onWindowClick(PlayerContext player, int window, int slot, int mode) {
+        if (window == 0 && (tickSent & CLOSE) != 0 && player.ends().read()) {
+            ownFailure = "clicked in its own inventory in the tick it closed a window: only the next tick's keys open it";
+        }
         windowAction(player, "clicked in a window (C0E)");
         tickSent |= SLOT;
         if (mode == 1) {
@@ -73,7 +79,13 @@ final class ScreenRules {
         }
     }
 
-    void onWindowClose(PlayerContext player) {
+    void onWindowClose(PlayerContext player, int window) {
+        if (window == 0 && player.ends().read()) {
+            if (ownClosed) {
+                ownFailure = "closed its own inventory twice in one tick: only the next tick's keys open it again";
+            }
+            ownClosed = true;
+        }
         windowAction(player, "closed a window (C0D)");
         if ((tickSent & CLOSE) == 0) {
             swungBeforeClose = player.clicks().swungThisTick();
@@ -162,14 +174,16 @@ final class ScreenRules {
         } else {
             // From 1.13 the keys come between the ticks, and only Minecraft.missTime stops a click behind the closed
             // screen. Mods for 1.8 fights take that away, so the tick must hold a window click too.
-            seen = closed && (Protocols.windowClicksInTick(protocol) || (tickSent & SLOT) != 0);
-            failure = closeFailure;
+            seen = ownFailure != null || closed && (Protocols.windowClicksInTick(protocol) || (tickSent & SLOT) != 0);
+            failure = ownFailure != null ? ownFailure : closeFailure;
         }
         tickSent = 0;
         clickName = null;
         orderFailure = null;
         orderSeen = false;
         closeFailure = null;
+        ownFailure = null;
+        ownClosed = false;
         // Not judged: a tick an action came after the previous flying packet (BadPacketsK's), a camera on another
         // entity, possible spectator mode (the hotbar keys and middle click drive the spectator menu), a span that may
         // hold skipped ticks.

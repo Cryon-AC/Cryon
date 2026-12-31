@@ -595,6 +595,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             // which serverSetSlot reports as a server end. Eat + jump + drop is legit full speed only from that tick
             // on.
             hand.dropped();
+            if (ends.read()) {
+                window.worldAction(WORLD_DROP);
+            }
         }
         listeners.onDig(action, nanos);
     }
@@ -1688,6 +1691,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         charge.onHeldItemChange(slot);
         order.action(ActionOrder.ORDER_HELD_ITEM);
+        if (ends.read() && !hand.mayAnswer(slot)) {
+            window.slotAction();
+        }
         hand.clientSlot(nanos, slot);
     }
 
@@ -1732,7 +1738,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientCloseWindow(long nanos, int windowId) {
         clientPackets++;
-        window.clientClose();
+        window.clientClose(windowId);
         clicks.translatorWindow(false);
         listeners.onWindowClose(false);
     }

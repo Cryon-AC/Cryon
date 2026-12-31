@@ -27,12 +27,16 @@ public final class WindowState {
     private long proofAcked = Long.MIN_VALUE;
     private long serverCloseSeq = Long.MIN_VALUE;
     private long lastOpenSeq = -1L;
+    /** The window the last {@code C0D} named. */
+    private int closing = -1;
     /** Slots of the chest the {@code S2D} being dispatched opens, 0 for another window. */
     private int chestSlots;
     /** The plugins' windows are told from the server's own; the kind told for the next window; the last one is a menu. */
     private boolean kindsKnown;
     private boolean nextIsServers;
     private boolean menu;
+    /** Ticks that ended since the client proved the window, all with it open. */
+    private int ticksOpen;
     /** World actions that arrived this tick while the window was certainly open. */
     private int worldActionsThisTick;
     private int worldAction;
@@ -54,6 +58,7 @@ public final class WindowState {
             // A click proves the window is open on the client, also when the server never opened it (own inventory
             // without C16) or the S2D was not seen.
             openWindow = windowId;
+            ticksOpen = 0;
         }
         proven = true;
         proved(acked);
@@ -91,10 +96,16 @@ public final class WindowState {
     }
 
     /** {@code C0D}. */
-    void clientClose() {
+    void clientClose(int windowId) {
+        closing = windowId;
         openWindow = -1;
         serverWindow = -1;
+        closed();
+    }
+
+    private void closed() {
         proven = false;
+        ticksOpen = 0;
     }
 
     void chestSlots(int slots) {
@@ -116,7 +127,7 @@ public final class WindowState {
         nextIsServers = false;
         openWindow = windowId;
         serverWindow = windowId;
-        proven = false;
+        closed();
     }
 
     /** The own transaction before the last {@code S2D}, -1 without any. The first screen of its kind takes a client long. */
@@ -127,7 +138,7 @@ public final class WindowState {
     /** {@code S2E} or a respawn, written after transaction {@code seq}. */
     void serverClose(long seq) {
         openWindow = -1;
-        proven = false;
+        closed();
         serverCloseSeq = seq;
     }
 
@@ -165,8 +176,19 @@ public final class WindowState {
         }
     }
 
+    /**
+     * A 1.21.2+ client told of a hotbar slot no packet of the server's gave it. The game does so at the start of the tick
+     * after the key or the wheel, which may be the first one behind a screen ({@code MultiPlayerGameMode.tick}).
+     */
+    void slotAction() {
+        if (ticksOpen > 0) {
+            worldAction(PlayerEvents.WORLD_SLOT);
+        }
+    }
+
     /** After the tick listeners ran. */
     void endTick() {
+        ticksOpen = certainlyOpen() ? ticksOpen + 1 : 0;
         handClicksThisTick = 0;
         worldActionsThisTick = 0;
         proofsThisTick = 0;
@@ -175,6 +197,11 @@ public final class WindowState {
     /** Window the client claims to have open (0 = its own inventory), or -1 when none is. */
     public int openWindow() {
         return openWindow;
+    }
+
+    /** The window the {@code C0D} being dispatched names; only valid inside {@link PlayerEvents.WindowListener#onWindowClose}. */
+    public int closing() {
+        return closing;
     }
 
     int serverWindow() {
@@ -238,8 +265,8 @@ public final class WindowState {
     }
 
     /**
-     * World actions (attack, arm swing, dig start, block or item click) that arrived this tick while a window was
-     * certainly open on the client. {@code displayGuiScreen} releases every key binding and mouse input goes to the
+     * World actions (attack, arm swing, dig start, block or item click, from 1.21.2 also a drop or another hotbar slot)
+     * that arrived this tick while a window was certainly open on the client. {@code displayGuiScreen} releases every key binding and mouse input goes to the
      * screen, so a 1.8.9 client sends none of them until it closed the window (C0D) or the server closed it.
      */
     public int worldActionsThisTick() {
@@ -247,8 +274,7 @@ public final class WindowState {
     }
 
     /**
-     * The last of {@link #worldActionsThisTick()}: {@link PlayerEvents#WORLD_ATTACK} ...
-     * {@link PlayerEvents#WORLD_USE}.
+     * The last of {@link #worldActionsThisTick()}: one of {@code PlayerEvents.WORLD_*}.
      */
     public int worldAction() {
         return worldAction;

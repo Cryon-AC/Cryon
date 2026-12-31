@@ -19,6 +19,9 @@ public interface PlayerEvents {
      * {@link ActionOrder#deadActionThisTick()}.
      */
     int WORLD_INTERACT = 5;
+    /** 1.21.2+: an item dropped with the drop key, another hotbar slot; not told of the dead. */
+    int WORLD_DROP = 6;
+    int WORLD_SLOT = 7;
 
     interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
