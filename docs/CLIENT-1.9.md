@@ -1349,7 +1349,8 @@ Checks (version branches, also with ViaVersion on the proxy through `LateVersion
 - **PacketOrderA**, **C**: judged on spans proven one tick; an end crystal hit first is no target of A
   (`HitCrystals`). **B**: not judged in a tick ViaVersion may have dropped the swing in. KillAuraA follows the same swing
   rule. **D**: only an attack in the tick the client closed a window; from 1.13, where input comes between the ticks,
-  only when that tick holds a window click too (`docs/checks/packetorder.md`).
+  only when that tick holds a window click too (`docs/checks/packetorder.md`). **H** judges 1.17+ clients whole,
+  and 1.9-1.16.5 ones not at all: a common mod lifts both guards there.
 
 Measured: `BadPacketsVersionTest`, `PacketOrderVersionTest` (each branch passes vanilla and still fails the cheat in a
 one-tick span); packet fuzzer, 300 version seeds (1.9-1.21.11, with #298's 1.9+ client): 0 flags of BadPackets and
