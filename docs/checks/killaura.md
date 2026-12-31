@@ -693,7 +693,7 @@ item sets the ticker back as well, which only makes a real client wait longer.
 A spear from a plugin or data pack that needs less than a full charge is not judged (`ModernItems.fullCharge`). Exact; threshold
 2.5, so the second is confirmed. Alerts and log only. Code: `SpearChecks`; tests: `SpearChecksTest`, `ModernSpearTest`.
 
-## KillAuraR: the axe for a raised shield (2026-12-31, #ISSUE)
+## KillAuraR: the axe for a raised shield (2026-12-31, #971)
 
 An axe hit breaks a shield for five seconds. A shield breaker watches the player under the crosshair and, when the shield
 is up, takes the axe out, hits and goes back to the sword. What gives it away is when the axe comes.
