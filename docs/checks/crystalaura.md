@@ -131,9 +131,9 @@ New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 ## The bait
 
-In a crystal fight (four crystals within 10 s) the end crystals of the hotbar are written to the client anew now and then,
-half of the time as **look-alikes**: armor stands with an end crystal's picture, name, glint and stack size. On obsidian
-and bedrock the client does the same with both: it swings, counts one down, or does neither when something is in the way.
+In a crystal fight (four crystals within 10 s) the end crystals of the hotbar and the off hand are written to the client
+anew now and then, half of the time as **look-alikes**: armor stands with an end crystal's picture, name, glint and stack
+size. On obsidian and bedrock the client does the same with both: it swings, counts one down, or does neither when something is in the way.
 The packet of the click is the same as well. The server's own inventory is never touched, so every click still places a
 crystal.
 
@@ -143,14 +143,14 @@ A player sees end crystals either way and plays on. A module looks for the item,
   first crystal placed and up to a second for the hit, or without one after 5 s, or when the hand that held them for 8 ticks
   holds something else.
 - New items come while the hand holds something else, because an item dips when it changes. Only a hand that never lets go
-  of its crystals for 6 s gets them there.
+  of its crystals for 6 s gets them there. Those of the off hand never leave it, so they wait for the 6 s each time.
 - A fight's sample is 8 windows. More follow only while something speaks for a module, at most 250; then the server's own
   crystals come back for at least 5 minutes.
 - What the server itself writes there meanwhile (the count after each crystal) is written to match. A click beside the
   obsidian, where only an armor stand is used up, gets its slot written again.
 - A window that opens or a click in one ends it: the server's own items come back, 10 server ticks after a click. If some
   of ours were on their way during the click, the server writes the whole inventory once more.
-- Only plain crystals, at least four in a stack, and none in the off hand. Not in creative or spectator mode, not with
+- Only plain crystals, at least four in a stack. Not in creative or spectator mode, not with
   `watch-only`, not when the rule is off (`checks.KillAura.rules.CrystalAuraB.enabled: false`).
 
 ## The evidence
@@ -178,8 +178,12 @@ each click.
 | ... 5-12 ticks | 80 of 80 | 157 s |
 | The same with the use button held, 0-2 / 3-6 / 5-12 ticks | 80 / 80 / 76 of 80 | 104 / 126 / 200 s |
 | Aura that takes the crystals from the hotbar itself, 0-2 / 3-6 / 5-12 ticks | 80 / 80 / 80 of 80 | 114 / 118 / 134 s |
+| Crystals in the off hand: hands | 0 of 2,000 | |
+| ... module with the use button held, 0-2 / 3-6 / 5-12 ticks | 80 / 71 / 43 of 80 | |
+| ... module that places and hits while it holds crystals | 80 / 79 / 67 of 80 | |
+| ... aura | 80 / 75 / 74 of 80 | |
 
-- **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items on obsidian and bedrock:
+- **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items, in either hand, on obsidian and bedrock:
   free, with a crystal on it, somebody on it or a block above (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `CrystalBaitChecksTest`, `CrystalBaitTest`, `LookalikesTest`.

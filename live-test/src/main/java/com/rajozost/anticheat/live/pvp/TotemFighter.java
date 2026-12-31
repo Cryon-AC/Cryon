@@ -28,6 +28,8 @@ public final class TotemFighter extends PvpPlayer {
 
     /** Until the server has carried out a swap: a hit before that would kill. */
     private static final long ARRIVES_NANOS = 200_000_000L;
+    /** {@link Way#MODULE_LOOKS}: a fight that leaves time to ask it. */
+    private static final long SLOWLY_NANOS = 2_000_000_000L;
     private static final int TOTEM_POP = 35;
     private static final int S_SET_SLOT = 0x14;
     private static final int S_SET_PLAYER_INVENTORY = 0x6A;
@@ -63,7 +65,7 @@ public final class TotemFighter extends PvpPlayer {
 
     /** It holds a totem again, and the server knows: the next hit may come. */
     public boolean ready() {
-        return ready && phase == 0 && System.nanoTime() - readySince > ARRIVES_NANOS;
+        return ready && phase == 0 && System.nanoTime() - readySince > (way == Way.MODULE_LOOKS ? SLOWLY_NANOS : ARRIVES_NANOS);
     }
 
     private void nowReady() {
@@ -152,14 +154,15 @@ public final class TotemFighter extends PvpPlayer {
 
     private void keys() throws IOException {
         if (phase == 1) {
-            if (way == Way.MODULE_POPS && !byHand && others[1 + (last + 1) % 8]) {
+            int found = way == Way.MODULE_POPS && !byHand ? found() : 0;
+            if (found < 0) {
                 byHand = true;
                 nextPress += around(700.0D, 150.0D);
                 return;
             }
             byHand = false;
             slot = !armed() ? (slot + between(1, 2)) % HOTBAR // the test has filled the last ones again when their turn comes
-                    : 1 + ++last % 8;
+                    : found > 0 ? found : 1 + ++last % 8;
             if (way != Way.KEYS) {
                 syncSlot(); // a module sends it itself
                 refilled();
@@ -170,6 +173,16 @@ public final class TotemFighter extends PvpPlayer {
             return;
         }
         refilled();
+    }
+
+    /** The first totem in the hotbar behind the sword, by the item; -1: none. */
+    private int found() {
+        for (int i = 1; i < HOTBAR; i++) {
+            if (!others[i]) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void refilled() throws IOException {

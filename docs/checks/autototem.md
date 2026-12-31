@@ -2,9 +2,9 @@
 
 | Rule | Fails who | Catches |
 |---|---|---|
-| AutoTotemA | has a new totem in hand after a pop as no hand can | modules without a delay of their own, or with a fixed one |
+| AutoTotemA | has a new totem in hand after a pop as no hand can, or puts one into the off hand with two clicks at once | modules without a delay of their own, or with a fixed one; every one that clicks |
 | AutoTotemB | keeps putting a new totem over one that only looks like a totem | modules that read the off hand's item, however they wait |
-| AutoTotemC | brings a new totem soon after a pop only while the spare ones are real, not when they only look like it | modules that look for the next totem by the item, whatever wakes them and however they wait |
+| AutoTotemC | brings, after pop after pop, the one spare totem that is real among look-alikes | modules that look for the next totem by the item, whatever wakes them and however they wait |
 
 # AutoTotemA
 
@@ -28,17 +28,21 @@ totem macros. Only 1.11+ clients on a 1.11+ server: a 1.8.8 server has no totems
 ## The rule
 
 The first such action after the pop counts, for the off hand and the main hand each. One pool of evidence (`Evidence`)
-with two kinds for each hand; the strongest one counts, less ln 4. A report needs ln 1,000,000, the next one ln 10 more;
+with two kinds for each hand and one for both (`core/.../check/PutDown`); the strongest one counts, less ln 5. A report needs ln 1,000,000, the next one ln 10 more;
 the second confirms.
 
 - **Speed:** +0.43 when it comes within 2 ticks and 140 ms of the pop's arrival. Eyes and hand need more than 150 ms from
   the picture, so for a hand that key was on its way already. A hand that expects every pop does that often, but it is
   too early or too late now and then: an action in the 10 ticks before the pop, or 3 ticks after it and later, takes 4.5
   off (0.996 against 0.65). When it is not certain which of two ticks saw the pop, neither counts.
-- **Rhythm:** the ticks from pop to totem against those of the pops before. A hand's reaction spreads by 25 ms (one
-  standard deviation) and more, so the same number comes back at most 0.80 of the time. +0.19 for the same number, -1.9
-  for another (0.97 against 0.80). Always in the pop's tick or always in the next is no reaction but a guess, off by 40 ms
+- **Rhythm:** the ticks from pop to totem against those of the pops before. A hand's reaction spreads by 20 ms (one
+  standard deviation) and more, so the same number comes back at most 0.70 of the time. +0.33 for the same number, -2.3
+  for another (0.97 against 0.70). Always in the pop's tick or always in the next is no reaction but a guess, off by 40 ms
   and more: +0.66 and -2.8 (0.97 against 0.50), unless the key was already going before the pop.
+- **Two clicks at once:** a totem from the inventory takes two clicks, on its slot and on the off hand's, and a mouse moves
+  from one to the other in between. +3.9 when the second comes within 5 ms of the first, in the same tick and with no
+  answer to one of our transactions between them (packets that the line held back arrive at once too); -3.5 otherwise
+  (0.97 against 0.02). Every such move counts, after a pop or not.
 - **Own explosions are left out:** a pop within 75 ms after the player hit a crystal or set off an anchor. That one a hand
   knows, and the next totem is on its way with the click.
 - Judged are only pops whose ticks are all certain, the one that saw it included. Clients that skip idle ticks (up to
@@ -78,7 +82,7 @@ punishes until traces show whether anyone plays like that.
 
 # AutoTotemB
 
-Code: `core/.../check/autototem/TotemBaitChecks`, the statistics in `core/.../check/BlindTest`, the items in
+Code: `core/.../check/autototem/TotemBaitChecks`, the statistics in `core/.../check/Surprises`, the items in
 `platform-spigot18/.../TotemBait`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
@@ -89,17 +93,23 @@ When a totem comes into the off hand, the server's packet is written with a **lo
 recovery compass with the totem's picture, name, rarity and stack size. Neither item does anything when used. The server's
 own inventory is never touched, so a deadly hit still pops the real totem, and the animation is the same.
 
-A player sees a totem either way. A module that asks for the item finds none and puts in another, and does it again and
-again.
+A player sees a totem either way. A module that asks for the item finds none and puts in another.
 
-- A **refill** is the swap key with a totem in the main hand, or a click that puts something into the off hand, after the
-  client surely had the item (the transaction behind it was answered).
-- The first windows cost nothing: the item changes there anyway. Once a look-alike was replaced the real totem is put
-  back, and more windows follow, 0.7 to 3 s apart, each with a new item in the off hand (real or not, it dips once), until
-  a look-alike is left alone or it is certain.
-- After a click in a window nothing is written for 10 server ticks: a client moves a click's items itself, and one of ours
-  could stay on the screen in a slot the server has empty. If one was on its way during the click, the server writes the
-  whole inventory once more.
+- A **refill** is the swap key with a totem in the main hand, or a click that puts something into the off hand.
+- The look-alike after a pop costs nothing: the item changes there anyway. It proves nothing either; it only says **whom to
+  ask**. Once one was replaced the real totem is put back.
+- Then the player is **asked**: while the off hand shows a real totem and nothing else happens, a look-alike is written over
+  it, at a moment drawn uniformly from 20 ticks. It dips once, as an item does. A module answers within its delay. An answer,
+  or 21 ticks without one, puts the real totem back, and the next moment is drawn.
+- It asks until one is left alone or it is certain, 80 times at most. Whoever had no answer is asked again only after 1, 3
+  and 7 more replaced look-alikes.
+- **Staff can ask at once:** `/cryon probe <player> totem` deals 16 look-alikes, in a fight or not, and says how many were
+  replaced and after how many ticks. The player needs a totem in the off hand and another in the hotbar, keeps the real one
+  all along and sees nothing but an item that dips. A module with a fixed delay is certain after it; one that waits for a pop
+  shows in a fight only (AutoTotemC).
+- A click in a window restarts the wait, and nothing is written for 10 server ticks: a client moves a click's items itself,
+  and one of ours could stay on the screen in a slot the server has empty. If one was on its way during the click, the server
+  writes the whole inventory once more.
 - Only plain totems: one with a name, an enchantment or other data of its own is left as it is. Not in creative or
   spectator mode, not with `watch-only`, not when the rule is off (`checks.AutoItem.rules.AutoTotemB.enabled: false`).
 
@@ -107,36 +117,43 @@ again.
 
 Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms.
 
-- **It knows the draw.** What a hand does cannot depend on something it cannot see. The windows it acts in hold look-alikes
-  exactly as often as they are drawn, whatever its habits are: always once more to be sure, or a key held down. So nothing
-  is assumed about hands.
-- **It never fails to act.** Some mods warn their player while the off hand holds no totem, by the item. That player knows
-  too, but a hand in a fight does not put in a new totem within 0.6 s more than 80 % of the time, look-alike after
-  look-alike. A module does. This one starts at ln 100, because few players have such a mod.
+- **It answers.** What a hand does cannot depend on a moment it knows nothing of. However it plays, its next refill comes in
+  a given tick after the deal one time in 20 at most, for the tick of the deal is drawn from 20. The ticks a module takes are
+  learned from its answers so far, before the next one is looked at: the same tick again is up to 19 times as likely for it.
+  Nothing is assumed about hands, only that they cannot see it: on average one needs a million deals to be reported once.
+- **No player who is told answers like that.** Some mods warn their player while the off hand holds no totem, by the item.
+  That player sees it too, but as a hand does: never within 2 ticks and 140 ms, never in the same tick nearly every time, and
+  in a fight not within 14 ticks more than 75 % of the time. This one starts at ln 100, because few players have such a mod.
 
-About 50 look-alikes are replaced before a report.
+A module with a fixed delay is certain after about 8 questions, 15 seconds after the first pop.
 
 ## Results
 
-`TotemBaitSimulation`: 1.21.11, 10-minute fights with a pop every 2-20 s, one way 5-150 ms, jitter 0-6 ms.
+`TotemBaitSimulation`: 1.21.11, 10-minute fights with a pop every 2-20 s, one way 5-150 ms, jitter 0-6 ms. Pops and time
+until the confirmed report, median.
 
-| Who | Reported | Median |
-|---|---|---|
-| Hands that refill after the pop, often once more, always once more, or press the key several times around every pop | 0 of 1,600 | |
-| Hands that a mod warns, and that heed 50 or 70 % of the warnings in time | 0 of 2,400 | |
-| ... 80 % | 3 of 1,200 | |
-| Modules with 0, 1-3, 3-6, 2-8 or 4-12 random ticks, two or three totems in the hotbar | 2,000 of 2,000 | 3-4 minutes, about 20 pops |
-| The same by clicks in the inventory | 200 of 200 | |
+| Who | Reported | Pops | Time |
+|---|---|---|---|
+| Hands that refill after the pop, often once more, always once more, or press the key several times around every pop | 0 of 6,000 | | |
+| Hands that a mod warns, and that heed 50 or 70 % of the warnings in time | 0 of 6,000 | | |
+| ... 80 % | 1 of 3,000 | | |
+| Modules, 0 or 1 tick | 1,000 of 1,000 each | 2 | 14 s |
+| 0-2 random ticks | 1,000 of 1,000 | 2 | 22 s |
+| 3, 5 or 8 ticks | 1,000 of 1,000 each | 3-4 | 31-38 s |
+| 1-3 random ticks | 1,000 of 1,000 | 4 | 40 s |
+| 2-4, 3-6, 2-8 or 4-12 random ticks | 1,000 of 1,000 each | 7-8 | 70-87 s |
+| A module that clicks | 1,000 of 1,000 | 9 | |
+| 8-20 random ticks | AutoTotemC's | | |
 
 - **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`): the
   look-alike has the class, picture, name, tooltip, rarity and size of a totem, and every other component but the one that
-  saves its holder. Each new item differs from the last one, so it dips in every window.
+  saves its holder.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
-- Unit tests `TotemBaitChecksTest`, `TotemBaitTest`.
+- Unit tests `TotemBaitChecksTest`, `SurprisesTest`, `TotemBaitTest`.
 
 ## Known false positives
 
-- A player with a mod that warns and who heeds nearly every warning (90 % and more) within 0.6 s.
+- A player with a mod that warns by the item and who heeds nearly every warning (90 % and more) within 0.7 s.
 - The item's id shows in the inventory with advanced tooltips (F3+H), and a resource pack that picks textures by the item
   instead of its model can show a compass for a moment. Neither makes a report.
 
@@ -154,18 +171,20 @@ that is empty, or at low health. But every one of them has to find the next tote
 ## The bait
 
 After a pop the server's spare totems, in the hotbar and the main inventory, are written to the client anew before the next
-one, half of the time as **look-alikes** (the recovery compass of AutoTotemB). The off hand's totem is not touched. The
-server's inventory has the real ones all along, so the swap key brings a real totem in either case and it pops as always.
+one, **all but one as look-alikes** (the recovery compass of AutoTotemB). Which one is real is drawn anew each time: every
+slot of the hotbar is as likely as the main inventory together. A single spare totem is real half of the time. The off hand's
+totem is not touched. The server's inventory has the real ones all along, so the swap key brings a real totem in any case and
+it pops as always.
 
-A player sees totems either way and brings the next one. A module finds none and does nothing.
+A player sees totems everywhere and brings the one that is at hand. A module takes the real one, wherever it is, or finds
+none and does nothing.
 
 - A **window** is one pop: from the moment the client surely saw it (the transaction behind it was answered) to the first
   totem it reaches for, by the swap key with a totem in hand, a slot key onto one, or a click in a window; without any
   after 3 s it did not. What was on its way before the client saw the pop does not count.
 - Nothing shows: the slots change while the hand holds something else, unless it holds a totem for 6 s, and without the
   animation of a new item.
-- All of them are the same kind at any time. What the server writes there meanwhile (a totem picked up, one that a swap
-  brings back) is rewritten to match.
+- What the server writes there meanwhile (a totem picked up, one that a swap brings back) is rewritten to match.
 - While AutoTotemB asks, the spare totems are real: its modules have to find them.
 - The rest is as with the other look-alikes (`docs/checks/crystalaura.md`): a sample of 8 pops, more only while something
   speaks for a module, only plain totems, nothing written for 10 server ticks after a click, not with `watch-only`, not when
@@ -175,25 +194,29 @@ A player sees totems either way and brings the next one. A module finds none and
 
 Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms (`DelayDraws`, shared with AnchorAuraB).
 
-- **It knows the draw.** At every delay from the pop to the totem a hand has real ones as often as not, whatever its habits
-  are. Each pop is a bet on the draw, placed by what the pops before it showed, for four limits between "soon" and "late"
-  (200, 400, 700 and 1,200 ms). For a hand the mean of what they win is 1.
-- **It goes by it.** A mod that counts totems by the item shows none while they are look-alikes. Its player may hesitate
-  then. But the totems are in the hotbar, so a hand still brings one as soon as ever at half of those pops or more; a module
-  at none. This one starts at ln 100, because few players would hesitate at half of their pops.
+- **It knows the draw.** The totem a hand takes is the real one as often as the draw makes that slot the real one, whatever its
+  habits are: one time in four with three totems in the hotbar and more behind them. Each pop is a bet on the draw, placed by
+  what the pops before it showed, for four limits between "soon" and "late" (200, 400, 700 and 1,200 ms). For a hand the mean
+  of what they win is 1.
+- **It goes by it.** A mod that counts totems by the item shows one, or with a single spare totem none. Its player may hesitate
+  then, but a hand still brings one as soon as ever at half of those pops or more; a module at none. This one starts at ln 100,
+  because few players would hesitate at half of their pops.
 
 ## Results
 
-`TotemBaitSimulation`: 1.21.11, 20-minute fights with a pop every 2-20 s, one way 5-150 ms, jitter 0-6 ms.
+`TotemBaitSimulation`: 1.21.11, 20-minute fights with a pop every 2-20 s, one way 5-150 ms, jitter 0-6 ms. Modules that wake
+at the pop or at the empty off hand, with 0, 1-3, 3-6, 4-12 and 8-20 random ticks.
 
 | Who | Reported | Pops until then (median) |
 |---|---|---|
-| Hands that refill 170, 260, 450 or 900 ms after the pop, often once more, or press the key several times around every pop | 0 of 2,400, highest evidence 6.8 of 13.8 | |
-| Hands with a counter that shows no totems, who wait a second longer at 10, 30 or 50 % of those pops | 0 of 600 | |
-| ... at 70 % | 7 of 200 | 65 |
-| Modules that wake at the pop or at the empty off hand, 0, 1-3, 3-6, 4-12 or 8-20 random ticks | 500 of 500 | 38-44 |
-| The same at 0, 1-3 or 3-6 ticks, whose player brings one by hand 0.6-1.2 s after each pop they let go by | 300 of 300 | 40-53 |
-| ... at half of those pops | 300 of 300 | 39-47 |
+| Hands that refill 170, 260, 450 or 900 ms after the pop, often once more, or press the key several times around every pop, with one to four totems in the hotbar and none to many behind them | 0 of 1,200, highest evidence 11.7 of 13.8 | |
+| Hands with a counter, who wait a second longer at 30 or 50 % of the pops at which it shows none | 0 of 200 | |
+| ... at 70 % | 2 of 100 | |
+| Modules, three totems in the hotbar, or two and the main inventory as well | all | 13-16 |
+| Two in the hotbar and more behind them, where the module does not look | all | 21 |
+| One in the hotbar and more behind it, where the module does not look | all | 33 |
+| A single spare totem | all | 42 |
+| Modules whose player brings one by hand after each pop they let go by | all | 22 |
 
 - **Mojang's own clients**, 1.21.3 to 26.4.1, read the look-alike out of the plugin's packets (`ClientOracleTest`,
   `docs/PHYSICS-ORACLE.md`): the same class, picture, name, tooltip, rarity and size.
@@ -202,5 +225,5 @@ Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms
 
 ## Known false positives
 
-A player whose mod counts totems by the item, and who waits at nearly every pop at which it shows none. What a player can
-notice without a report: such a counter jumps, and the item's id shows with advanced tooltips (F3+H).
+A player with a single spare totem whose mod counts totems by the item, and who waits at nearly every pop at which it shows
+none. What a player can notice without a report: such a counter jumps, and the item's id shows with advanced tooltips (F3+H).

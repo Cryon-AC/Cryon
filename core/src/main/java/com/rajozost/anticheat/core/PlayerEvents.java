@@ -430,11 +430,19 @@ public interface PlayerEvents {
         default void onOffhandClick(PlayerContext player) {
         }
 
+        /** ... on a block, after {@link #onOffhandClick}; {@code item}: the off hand's 1.8 id at the server. */
+        default void onOffhandUse(PlayerContext player, int item, int x, int y, int z, long nanos) {
+        }
+
         default void onTotemHeld(PlayerContext player, long nanos) {
         }
 
         /** {@link ConnectionEvents#serverOffhandTotem}: written after transaction {@code latency().sentSequence()}. */
         default void onOffhandTotem(PlayerContext player, int flags, long nanos) {
+        }
+
+        /** {@link ConnectionEvents#serverSpareTotems}, likewise. */
+        default void onSpareTotems(PlayerContext player, long slots, int real, long nanos) {
         }
     }
 

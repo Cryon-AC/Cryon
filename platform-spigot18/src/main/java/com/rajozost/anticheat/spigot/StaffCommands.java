@@ -35,7 +35,7 @@ final class StaffCommands {
         RECORD("record [on | off]", "Record every player all the time, under pseudonyms."),
         LASTHIT("lasthit [add <player> | remove <player> | clear]",
                 "Choose who is tested with the last-hit trap at the next guard kill."),
-        PROBE("probe <player> autofish [variant] | automine | lasthit | velocity",
+        PROBE("probe <player> autofish [variant] | automine | lasthit | totem | velocity",
                 "Request one staff diagnostic probe."),
         WATCH("watch [on | off]",
                 "Only watch: flag and alert, but stop nobody. Shows what Cryon would have done."),

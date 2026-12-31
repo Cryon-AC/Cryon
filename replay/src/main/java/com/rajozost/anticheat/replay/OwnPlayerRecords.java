@@ -80,6 +80,9 @@ final class OwnPlayerRecords {
             case TraceFormat.SERVER_VEHICLE_TELEPORT:
                 sink.serverVehicleTeleport(nanos, in.readInt());
                 break;
+            case TraceFormat.SERVER_SPARE_TOTEMS:
+                sink.serverSpareTotems(nanos, in.readLong(), in.readByte());
+                break;
             default:
                 throw new IOException("unknown record type " + type);
         }

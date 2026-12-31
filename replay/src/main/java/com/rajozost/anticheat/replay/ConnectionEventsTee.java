@@ -377,6 +377,12 @@ public final class ConnectionEventsTee implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpareTotems(long nanos, long slots, int real) {
+        first.serverSpareTotems(nanos, slots, real);
+        second.serverSpareTotems(nanos, slots, real);
+    }
+
+    @Override
     public void clientOffhand(long nanos, int kind, int item, int use, int x, int y, int z, int face) {
         first.clientOffhand(nanos, kind, item, use, x, y, z, face);
         second.clientOffhand(nanos, kind, item, use, x, y, z, face);

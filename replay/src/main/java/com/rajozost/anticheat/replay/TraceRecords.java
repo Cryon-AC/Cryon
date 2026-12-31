@@ -331,6 +331,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverSpareTotems(long nanos, long slots, int real) {
+        record(TraceFormat.SERVER_SPARE_TOTEMS, nanos).i64(slots).i8(real).end();
+    }
+
+    @Override
     public void traceUsedItem(long nanos, int itemId, int data) {
         record(TraceFormat.TRACE_USED_ITEM, nanos).i16(itemId).i16(data).end();
     }

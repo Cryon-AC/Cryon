@@ -212,6 +212,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverSpareTotems(long nanos, long slots, int real) {
+        listeners.onSpareTotems(slots, real, nanos);
+    }
+
+    @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         listeners.onRawFields(kind, a, b, c, d, e, nanos);
     }
@@ -677,6 +682,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.worldAction(WORLD_USE);
         if (kind == OFFHAND_USE_ON) {
             clicked(x, y, z);
+            listeners.onOffhandUse(item, x, y, z, nanos);
         } else if (kind == OFFHAND_USE && use != USE_NONE) {
             hand.usedOffhand(item, modernSelf == null ? use : modernSelf.uses(use, protocol));
         }

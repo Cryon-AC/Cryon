@@ -336,8 +336,16 @@ final class ContextListeners {
         each(offhand, l -> l.onOffhandClick(player));
     }
 
+    void onOffhandUse(int item, int x, int y, int z, long nanos) {
+        each(offhand, l -> l.onOffhandUse(player, item, x, y, z, nanos));
+    }
+
     void onOffhandTotem(int flags, long nanos) {
         each(offhand, l -> l.onOffhandTotem(player, flags, nanos));
+    }
+
+    void onSpareTotems(long slots, int real, long nanos) {
+        each(offhand, l -> l.onSpareTotems(player, slots, real, nanos));
     }
 
     void onHotbarItems(int flags, long nanos) {

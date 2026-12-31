@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -17,10 +18,15 @@ final class ProbeCommand {
     private VelocityProbe velocityProbe;
     private LastHitService lastHits;
     private MineBaitService mineBaits;
+    private final TotemProbe totems;
     /** Per target and probe: when it may be forced again (nanos). Main thread. */
     private final Map<String, Long> probeCooldown = new HashMap<>();
     static final long PROBE_COOLDOWN_SECONDS = 15L;
-    static final List<String> PROBES = Arrays.asList("autofish", "automine", "lasthit", "velocity");
+    static final List<String> PROBES = Arrays.asList("autofish", "automine", "lasthit", "totem", "velocity");
+
+    ProbeCommand(Plugin plugin) {
+        this.totems = new TotemProbe(plugin);
+    }
 
     /** The decoy probes {@code /ac probe} can force. */
     void setDecoys(FishBaitProbes fish, VelocityProbe velocity, LastHitService lastHit, MineBaitService mine) {
@@ -37,8 +43,8 @@ final class ProbeCommand {
     void probe(CommandSender sender, Player target, Session session, String[] args) {
         String kind = args.length >= 3 ? args[2].toLowerCase(Locale.ROOT) : "";
         if (!PROBES.contains(kind)) {
-            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|automine|lasthit|velocity: autofish [levels|silent|move|"
-                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), automine = a fake block behind the player while it digs, lasthit = a fake guard in front of the player for 14 s, velocity = small hop"
+            sender.sendMessage(ChatColor.WHITE + "/cryon probe <player> autofish|automine|lasthit|totem|velocity: autofish [levels|silent|move|"
+                    + "dip|splash|particles|real|pulse [size [ticks]]] = fake bite (silent and move are invisible, the others are tests; pulse without a size tries 0.01-0.12; silent = pulse 0.06 + silent splash), automine = a fake block behind the player while it digs, lasthit = a fake guard in front of the player for 14 s, totem = totems in the off hand that only a program can tell from real ones (invisible, 15-60 s), velocity = small hop"
                     + " (visible, ~0.2 block)");
             return;
         }
@@ -64,6 +70,12 @@ final class ProbeCommand {
             if (problem == null) {
                 sender.sendMessage(ChatTheme.PREFIX + "Last-hit test started on " + target.getName()
                         + ": it sees a guard in front of it that is about to die (result in 15 s).");
+            }
+        } else if (kind.equals("totem")) {
+            problem = totems.force(target, session, sender);
+            if (problem == null) {
+                sender.sendMessage(ChatTheme.PREFIX + "Totem probe on " + target.getName() + " started: " + TotemProbe.DEALS
+                        + " look-alikes in the off hand (result in 15-60 s).");
             }
         } else {
             problem = velocityProbe == null ? "only on a 1.8.8 server" : velocityProbe.force(target, sender);

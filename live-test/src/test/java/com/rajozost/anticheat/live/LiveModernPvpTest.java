@@ -98,8 +98,8 @@ class LiveModernPvpTest {
         for (int i = 0; i < 27; i++) {
             items.append(",inventory.").append(i).append(" with totem_of_undying");
         }
-        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.pops, (int) SECONDS / 2,
-                "obsidian", items.toString(), flags));
+        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.pops,
+                (int) SECONDS / (way == TotemFighter.Way.MODULE_LOOKS ? 4 : 2), "obsidian", items.toString(), flags));
     }
 
     /** {@code least}: hits. */
