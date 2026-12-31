@@ -195,7 +195,7 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientAbilities(now, new WrapperPlayClientPlayerAbilities(event).isFlying() ? 2 : 0);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
-            if (ownPing(id)) {
+            if (OwnPackets.transactionId(id)) {
                 sink.clientTransaction(now, 0, (short) id, true);
                 event.setCancelled(true);
             }
@@ -493,10 +493,5 @@ final class ModernInboundBridge implements PacketListener {
             session.sink().clientEntityAction(now, input.isShift() ? ConnectionEvents.ACTION_START_SNEAKING
                     : ConnectionEvents.ACTION_STOP_SNEAKING);
         }
-    }
-
-    /** The ids of {@code ServerEngine.transaction}: -1 .. -32767. Other plugins' pings are not ours to answer for. */
-    static boolean ownPing(int id) {
-        return id < 0 && id >= -32767;
     }
 }

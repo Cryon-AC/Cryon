@@ -213,6 +213,11 @@ final class OwnPackets implements Unanswered.Answer {
         return transactionCounter.get() + probeCounter.get();
     }
 
+    /** Whether {@code id} is one of our transactions'. Other plugins' pings are not ours to answer for. */
+    static boolean transactionId(int id) {
+        return id < 0 && id >= -32767;
+    }
+
     /** Whether {@code id} is one that {@link #probePacket} gives out. */
     static boolean probeId(long id) {
         return id <= PROBE_ID_BASE && id >= PROBE_ID_BASE - PROBE_ID_MASK;

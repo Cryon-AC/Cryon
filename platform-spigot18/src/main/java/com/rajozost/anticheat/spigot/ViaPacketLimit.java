@@ -82,7 +82,7 @@ final class ViaPacketLimit extends ChannelInboundHandlerAdapter {
         int length = frame.writerIndex() - at + 1;
         if (length == PONG_BYTES) {
             int id = frame.getInt(at);
-            return ModernInboundBridge.ownPing(id) || id >>> 16 == FROM_TRANSACTION && (short) id < 0;
+            return OwnPackets.transactionId(id) || id >>> 16 == FROM_TRANSACTION && (short) id < 0;
         }
         return length == KEEP_ALIVE_BYTES && OwnPackets.probeId(frame.getLong(at));
     }

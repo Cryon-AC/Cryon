@@ -137,11 +137,7 @@ final class VehicleJudge {
         m.sprinted &= m.tick - leapTick >= m.rest();
         boolean leaps = mayLeap(m) && leaps(m, world, half);
         leapt = false;
-        hung &= !stood || m.dy() > 0.0D;
-        double step = m.boat() || m.dy() <= 0.0D || (around & (WET | VehicleWorld.UNKNOWN)) != 0 || onto(m, world, half)
-                || hangs(m, world, half)
-                ? m.step : 0.0D;
-        judgeFall(m, fall, air, openMoves > past, step, around, aloft, leaps);
+        judgeFall(m, fall, air, openMoves > past, step(m, world, half, around), around, aloft, leaps);
         judgeSpeed(m, speed, air, around, slippery, grounded, aloft, leaps);
         kept = m.corners && faces(m.x, half) && faces(m.z, half) ? farthest : 0.0D;
         if (leapt) {
@@ -213,6 +209,13 @@ final class VehicleJudge {
     /** Whether the move goes up as a jump does, or below a ceiling that may have stopped it. */
     private static boolean leaps(VehicleMove m, VehicleWorld world, double half) {
         return dashes(m) || m.dy() >= m.leap() - HELD || ceiling(m, world, half, m.leap());
+    }
+
+    /** How high it may have stepped in this move. */
+    private double step(VehicleMove m, VehicleWorld world, double half, int around) {
+        hung &= !stood || m.dy() > 0.0D;
+        return m.boat() || m.dy() <= 0.0D || (around & (WET | VehicleWorld.UNKNOWN)) != 0 || onto(m, world, half)
+                || hangs(m, world, half) ? m.step : 0.0D;
     }
 
     /** Whether there is a block it may have stepped onto, or over. */
