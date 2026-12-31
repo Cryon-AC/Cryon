@@ -636,19 +636,21 @@ Every other client here is our own copy of what the game sends. This one is the 
 with its window on a virtual screen (`xvfb-run`, Mesa's software renderer), on Paper with Cryon. `GamePlayer` holds the
 keyboard and the mouse where the window hands the game its events (`GameInput`: `GlfwInput`, and `SdlInput` from 26.x on),
 so keys, clicks, screens, ticks and packets are all the game's own. Two of them play five minutes, one of them 120 ms away
-on a line that loses 1 %: they fight (every third time with both buttons), run around, build, dig, sort their inventory, empty a chest, eat, shoot, throw, block, and climb into boats, on
-ground with slabs, stairs, ice, water, ladders, cobwebs, soul sand and slime, and on a modern server honey, mud, powder
-snow, scaffolding, berry bushes and columns of bubbles (`GameArena`), every third night all of it on
-ice or soul sand. On a modern server one of the two (the other one the next night) plays with what the new games brought
-(`-Dplayer.kit[.GameFar]=new|old`): it flies with an elytra and rockets, throws itself with a Riptide trident in the rain,
-jumps with wind charges and comes down on the other with a mace, right-clicks it with a crossbow or, every other two
-nights, a spear, wears enchanted armor and gets the effect of another potion every now and then. No rule may flag anything. The same is played on PaperSpigot 1.8.8 with ViaVersion
+on a line that loses 1 %: they fight (every third time with both buttons), run around, ride horses and boats, build, dig,
+sort their inventory, empty a chest, eat, shoot, throw and block, on ground with slabs, stairs, ice, water, ladders,
+cobwebs, soul sand and slime, and on a modern server honey, mud, powder snow, scaffolding, berry bushes and columns of
+bubbles (`GameArena`), every third night all of it on ice or soul sand. On a modern server one of the two (the other one
+the next night) plays with what the new games brought (`-Dplayer.kit[.GameFar]=new|old`): it flies with an elytra and
+rockets, throws itself with a Riptide trident in the rain, jumps with wind charges and comes down on the other with a mace,
+right-clicks it with a crossbow or, every other two nights, a spear, wears enchanted armor and gets the effect of another
+potion every now and then. The other one uses five other things every night, out of 28 (`THINGS`). No rule may flag
+anything. The same is played on PaperSpigot 1.8.8 with ViaVersion
 (`-Dlive.server=1.8.8`), where most such clients are, by the newest release on its own server
 (`-Dlive.client=26.4.1 -Dlive.server=26.4.1`, both on Java 25) and by 1.21.11 on that one, with ViaBackwards.
 
 ```
 ./gradlew :live-test:gameTest -Doracle.java21=<java 21> [-Doracle.java25=<java 25>] -Dlive.modernJava=<java 21 or 25> [-Dgame.minutes=5] [-Dgame.seed=1]
-    [-Dlive.server=1.8.8] [-Dlive.client=1.21.4] [-Dgame.floor=ice|soul_sand|water] [-Dplayer.only[.GameFar]=USE|FIGHT] [-Dplayer.slot=3]
+    [-Dlive.server=1.8.8] [-Dlive.client=1.21.4] [-Dgame.floor=ice|soul_sand|water] [-Dplayer.only[.GameFar]=USE|FIGHT|RIDE] [-Dplayer.slot=3]
     [-Dplayer.kit[.GameFar]=new|old]
 ```
 

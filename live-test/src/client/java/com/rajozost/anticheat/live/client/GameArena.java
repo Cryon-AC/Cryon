@@ -3,6 +3,10 @@ package com.rajozost.anticheat.live.client;
 import com.rajozost.anticheat.live.TestServer;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Random;
 import java.util.regex.Pattern;
 
@@ -38,6 +42,9 @@ final class GameArena {
     /** Its player right-clicks who it fights with this: every other two nights a spear (1.21.11+), which aims its own way. */
     private static final String POINTED = LiveGameTest.SEED % 4L >= 2L
             && System.getProperty("live.server", "1.21.11").matches("1\\.21\\.11|26\\..*") ? "diamond_spear" : "crossbow";
+    /** A horse to ride, as every server here writes its saddle. */
+    private static final String TAMED = "{Tame:1b,Invulnerable:1b,SaddleItem:{id:\"minecraft:saddle\",Count:1b,count:1},"
+            + "equipment:{saddle:{id:\"minecraft:saddle\",count:1}}}";
     private static final int[] FULL = {0, 3, 5, 9, 12, 17, 20, 26};
     /** The hotbar as {@link GamePlayer} knows it: a sword, blocks, a pickaxe, and what it uses. */
     private static final String[] HOTBAR = {"iron_sword", "cobblestone 64", "iron_pickaxe", "cooked_beef 64", "bow",
@@ -45,6 +52,12 @@ final class GameArena {
     /** What a new game brought (the mace and the wind charge: 1.21), in the names 1.20.5 and later have for it. */
     static final String[] NEW_HOTBAR = {"mace[enchantments={density:3,wind_burst:1}]", "cobblestone 64", "iron_pickaxe",
         "firework_rocket 64", "trident[enchantments={riptide:2}]", "wind_charge 64", POINTED, "shield"};
+    /** What else a hand of today can use: on a modern server five of them, others every night, end an old hotbar. */
+    private static final List<String> THINGS = Arrays.asList("bow", "shield", "crossbow", "trident", "diamond_spear",
+            "cooked_beef 64", "golden_apple 64", "chorus_fruit 64", "honey_bottle 16", "ominous_bottle 16", "milk_bucket",
+            "potion", "splash_potion", "experience_bottle 64", "snowball 16", "egg 16", "ender_pearl 16", "wind_charge 64",
+            "fishing_rod", "goat_horn", "spyglass", "brush", "bundle", "lead 16", "flint_and_steel", "diamond_chestplate",
+            "carved_pumpkin", "mace");
     private static final String[] NEW_ARMOR = {"armor.chest with minecraft:elytra[unbreakable={}]",
         "armor.legs with minecraft:iron_leggings[enchantments={swift_sneak:3}]",
         "armor.feet with minecraft:iron_boots[enchantments={depth_strider:3,soul_speed:2,feather_falling:4}]",
@@ -58,6 +71,7 @@ final class GameArena {
     private static final String[][] NAMES_18 = {{"oak_slab", "wooden_slab"}, {"oak_fence", "fence"}, {"cobweb", "web"},
         {"slime_block", "slime"}, {"ladder[facing=west]", "ladder 4"}, {"spawn_mobs", "doMobSpawning"},
         {"summon minecraft:cow", "summon Cow"}, {"summon minecraft:boat", "summon Boat"},
+        {"summon minecraft:horse", "summon EntityHorse"},
         {"effect give ", "effect "}, {"minecraft:resistance infinite", "resistance 100000"},
         {"minecraft:regeneration infinite", "regeneration 100000"}, {"minecraft:hunger infinite", "hunger 100000"}};
 
@@ -85,6 +99,9 @@ final class GameArena {
         for (int slot : FULL) {
             server.command("item replace block " + GamePlayer.HOME + " -60 " + GamePlayer.HOME + " container." + slot
                     + " with minecraft:stone 32");
+        }
+        for (int i = 1; i <= 2; i++) {
+            server.command("summon minecraft:horse -20" + i + ".5 -59 -20" + i + ".5 " + TAMED);
         }
         for (int i = 1; i <= 5; i++) {
             server.command("summon minecraft:cow -19" + i + " -59 -20" + i);
@@ -114,7 +131,7 @@ final class GameArena {
     /** It hardly ever dies, and it gets hungry fast enough to eat now and then. {@code modern}: {@link #NEW_HOTBAR}. */
     static void equip(TestServer server, String name, boolean modern) throws IOException {
         server.command("tp " + name + " -200 -60 -204");
-        String[] hotbar = modern ? NEW_HOTBAR : HOTBAR;
+        String[] hotbar = modern ? NEW_HOTBAR : "1.8.8".equals(System.getProperty("live.server")) ? HOTBAR : things();
         for (int slot = 0; slot < hotbar.length; slot++) {
             server.command("item replace entity " + name + " hotbar." + slot + " with minecraft:" + hotbar[slot]);
         }
@@ -125,6 +142,16 @@ final class GameArena {
         server.command("item replace entity " + name + " inventory.5 with minecraft:cobblestone 64");
         server.command("spawnpoint " + name + " -200 -60 -204");
         strengthen(server, name);
+    }
+
+    private static String[] things() {
+        String[] hotbar = HOTBAR.clone();
+        List<String> things = new ArrayList<>(THINGS);
+        Collections.shuffle(things, new Random(LiveGameTest.SEED));
+        for (int slot = 3; slot < hotbar.length; slot++) {
+            hotbar[slot] = things.get(slot);
+        }
+        return hotbar;
     }
 
     private static void strengthen(TestServer server, String name) throws IOException {
