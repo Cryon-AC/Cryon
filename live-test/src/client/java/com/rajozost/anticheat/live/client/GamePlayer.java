@@ -2,10 +2,10 @@ package com.rajozost.anticheat.live.client;
 
 import com.rajozost.anticheat.core.sim.HumanHand;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CountDownLatch;
+import java.util.regex.Pattern;
 
 /**
  * Plays the game as a person does: looks with a hand fitted to real players, holds keys, clicks at a person's pace, and goes
@@ -21,7 +21,7 @@ final class GamePlayer implements Runnable {
     private static final int GROUND = Integer.getInteger("player.ground", FLAT);
 
     /** The last three need what only a new game has ({@link GameArena#NEW_HOTBAR}). */
-    private enum Mode { FIGHT, ROAM, BUILD, DIG, BAG, CHEST, USE, GLIDE, SPIN, WIND }
+    private enum Mode { FIGHT, ROAM, RIDE, BUILD, DIG, BAG, CHEST, USE, GLIDE, SPIN, WIND }
 
     /** {@code -Dplayer.kit=new}: it plays with an elytra, a trident, wind charges and a mace, too. */
     private static final boolean NEW = "new".equals(System.getProperty("player.kit"));
@@ -34,6 +34,9 @@ final class GamePlayer implements Runnable {
             : Mode.valueOf(System.getProperty("player.only"));
     private static final int USED = Integer.getInteger("player.slot", -1);
 
+    /** What a player can sit down on without more than a right click. */
+    private static final Pattern SEAT = Pattern.compile("Boat|Raft|Horse|Camel|HappyGhast|Nautilus");
+
     private static final long FRAME_MS = 8L;
 
     private final Reach reach;
@@ -43,6 +46,7 @@ final class GamePlayer implements Runnable {
     private final int[] counts = new int[2];
     private Object game;
     private GameInput input;
+    private GameWindow window;
     private Object self;
     private Mode mode = Mode.ROAM;
     private double until;
@@ -60,13 +64,8 @@ final class GamePlayer implements Runnable {
     private double pace = 130.0D;
     private double nextKeys;
     private int strafe;
+    /** The window it wanted has opened, or it sits on what it wanted to ride. */
     private boolean opened;
-    private int left;
-    private double[] pointer;
-    private double pointerFrom;
-    private double pointerFor;
-    private double pointerX;
-    private double pointerY;
     private int clicks;
     private final int[] modes = new int[Mode.values().length];
 
@@ -113,6 +112,7 @@ final class GamePlayer implements Runnable {
         if (input == null) {
             input = GameInput.of(loader, reach, game);
             input.focus();
+            window = new GameWindow(reach, input, random);
             start = now + 3000.0D;
             last = now;
             yaw = number(self, "getYRot");
@@ -137,7 +137,10 @@ final class GamePlayer implements Runnable {
             next(now);
         }
         if (screen != null) {
-            screen(now, screen);
+            opened = true;
+            if (window.frame(now, screen)) {
+                until = 0.0D;
+            }
             return;
         }
         switch (mode) {
@@ -147,6 +150,7 @@ final class GamePlayer implements Runnable {
             case BAG -> bag(now);
             case CHEST -> chest(now);
             case USE -> use(now);
+            case RIDE -> ride(now);
             case GLIDE -> glide(now);
             case SPIN -> spin(now);
             case WIND -> wind(now);
@@ -161,10 +165,14 @@ final class GamePlayer implements Runnable {
             return;
         }
         int r = random.nextInt(NEW ? 200 : 100);
-        mode = r >= 170 ? Mode.WIND : r >= 150 ? Mode.SPIN : r >= 125 ? Mode.GLIDE : r < 45 || r >= 100 ? Mode.FIGHT : r < 65 ? Mode.ROAM : r < 73 ? Mode.BUILD : r < 80 ? Mode.DIG : r < 87 ? Mode.BAG
+        mode = r >= 170 ? Mode.WIND : r >= 150 ? Mode.SPIN : r >= 125 ? Mode.GLIDE : r < 45 || r >= 100 ? Mode.FIGHT : r < 60 ? Mode.ROAM
+                : r < 66 ? Mode.RIDE : r < 73 ? Mode.BUILD : r < 80 ? Mode.DIG : r < 87 ? Mode.BAG
                 : r < 93 ? Mode.CHEST : Mode.USE;
         if (ONLY != null) {
             mode = ONLY;
+        }
+        if (reach.call(self, "getVehicle") != null) {
+            mode = Mode.RIDE;
         }
         modes[mode.ordinal()]++;
         until = now + 3000.0D + random.nextInt(6000);
@@ -259,33 +267,47 @@ final class GamePlayer implements Runnable {
 
     private void fight(double now) throws ReflectiveOperationException {
         Class<?> whom = reach.type(ONLY == null ? "world.entity.LivingEntity" : "world.entity.player.Player");
-        Object target = null;
-        double nearest = 16.0D * 16.0D;
-        for (Object e : (Iterable<?>) reach.call(Reach.get(game, "level"), "entitiesForRendering")) {
-            if (e != self && whom.isInstance(e) && (boolean) reach.call(e, "isAlive")) {
-                double d = distance(e);
-                if (d < nearest && !(boolean) reach.call(e, "isInvisible")) { // KillAuraP's trap: nobody sees it
-                    nearest = d;
-                    target = e;
-                }
-            }
-        }
+        // KillAuraP's trap: nobody sees it.
+        Object target = nearest(e -> whom.isInstance(e) && (boolean) reach.call(e, "isAlive")
+                && !(boolean) reach.call(e, "isInvisible"));
         if (target == null || !home()) {
             roam(now);
             return;
         }
-        double height = number(target, "getBbHeight");
-        double dx = x(target) - x(self);
-        double dy = y(target) + height * 0.6D - number(self, "getEyeY");
-        double dz = z(target) - z(self);
-        yaw = Math.toDegrees(Math.atan2(-dx, dz));
-        pitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        lookAt(target, 0.6D);
+        double nearest = distance(target);
         walk(now, nearest > 2.0D, true);
         if (nearest < 25.0D) {
             clicks(now, GameInput.LEFT);
             if (guards) {
                 guard(now);
             }
+        }
+    }
+
+    /** Sits down in the nearest boat or on the nearest animal nobody rides, takes it about, and gets off again. */
+    private void ride(double now) throws ReflectiveOperationException {
+        if (reach.call(self, "getVehicle") != null) {
+            if (!opened) {
+                opened = true;
+                input.letGo();
+                until = now + 3000.0D + random.nextInt(5000);
+            }
+            roam(now);
+            input.key(GameInput.SHIFT, until - now < 300.0D);
+            return;
+        }
+        Object seat = opened ? null : nearest(e -> SEAT.matcher(e.getClass().getSimpleName()).matches()
+                && ((List<?>) reach.call(e, "getPassengers")).isEmpty());
+        if (seat == null) {
+            until = now;
+            return;
+        }
+        lookAt(seat, 0.5D);
+        walk(now, distance(seat) > 4.0D, false);
+        input.key(GameInput.SHIFT, false);
+        if (Reach.get(game, "crosshairPickEntity") == seat) {
+            clicks(now, GameInput.RIGHT);
         }
     }
 
@@ -371,8 +393,7 @@ final class GamePlayer implements Runnable {
         }
         opened = true;
         input.letGo();
-        left = 4 + random.nextInt(10);
-        pointer = null;
+        window.visit(4 + random.nextInt(10));
         input.key(GameInput.E, true);
         input.key(GameInput.E, false);
     }
@@ -388,82 +409,39 @@ final class GamePlayer implements Runnable {
         if (opened) {
             until = now;
         } else if (flat < 3.0D) {
-            left = 5 + random.nextInt(12);
-            pointer = null;
+            window.visit(5 + random.nextInt(12));
             clicks(now, GameInput.RIGHT);
         }
     }
 
-    // ---- In a window -----------------------------------------------------------------------------------------------
-
-    private void screen(double now, Object screen) throws ReflectiveOperationException {
-        if (!opened || pointer == null && !input.pressed(GameInput.RIGHT)) {
-            opened = true;
-        }
-        if (input.pressed(GameInput.RIGHT) && pointer == null) {
-            input.letGo();
-        }
-        if (Reach.field(screen.getClass(), "menu") == null || Reach.field(screen.getClass(), "leftPos") == null) {
-            escape();
-            return;
-        }
-        if (pointer == null) {
-            if (left-- <= 0) {
-                escape();
-                return;
-            }
-            List<?> slots = (List<?>) Reach.get(Reach.get(screen, "menu"), "slots");
-            List<Object> full = new ArrayList<>();
-            for (Object s : slots) {
-                if ((boolean) reach.call(s, "hasItem")) {
-                    full.add(s);
-                }
-            }
-            Object slot = !full.isEmpty() && random.nextInt(4) != 0 ? full.get(random.nextInt(full.size()))
-                    : slots.get(random.nextInt(slots.size()));
-            pointer = new double[] {(int) Reach.get(screen, "leftPos") + (int) Reach.get(slot, "x") + 3 + random.nextInt(10),
-                (int) Reach.get(screen, "topPos") + (int) Reach.get(slot, "y") + 3 + random.nextInt(10)};
-            pointerX = input.x();
-            pointerY = input.y();
-            pointerFrom = now;
-            pointerFor = 90.0D + random.nextInt(250);
-            return;
-        }
-        double t = Math.min(1.0D, (now - pointerFrom) / pointerFor);
-        double s = t * t * (3.0D - 2.0D * t);
-        input.point(Math.rint(pointerX + (pointer[0] - pointerX) * s), Math.rint(pointerY + (pointer[1] - pointerY) * s));
-        if (t < 1.0D) {
-            return;
-        }
-        if (now < pointerFrom + pointerFor + 40.0D) {
-            return;
-        }
-        if (clickEnds == 0.0D) {
-            int what = random.nextInt(10);
-            input.key(GameInput.SHIFT, what < 5);
-            if (what == 9) {
-                slot(random.nextInt(9));
-            } else {
-                input.button(what == 8 ? GameInput.RIGHT : GameInput.LEFT, true);
-            }
-            clicks++;
-            clickEnds = now + 40.0D + random.nextInt(50);
-        } else if (now > clickEnds) {
-            input.letGo();
-            clickEnds = 0.0D;
-            pointer = null;
-        }
-    }
-
-    private void escape() throws ReflectiveOperationException {
-        input.letGo();
-        input.key(GameInput.ESCAPE, true);
-        input.key(GameInput.ESCAPE, false);
-        until = 0.0D;
-        clickEnds = 0.0D;
-    }
-
     // ---- What it sees ----------------------------------------------------------------------------------------------
+
+    private interface Seen {
+        boolean fits(Object entity) throws ReflectiveOperationException;
+    }
+
+    /** The nearest entity like that within 16 blocks, or null. */
+    private Object nearest(Seen like) throws ReflectiveOperationException {
+        Object found = null;
+        double nearest = 16.0D * 16.0D;
+        for (Object e : (Iterable<?>) reach.call(Reach.get(game, "level"), "entitiesForRendering")) {
+            double d = e == self ? nearest : distance(e);
+            if (d < nearest && like.fits(e)) {
+                nearest = d;
+                found = e;
+            }
+        }
+        return found;
+    }
+
+    /** At {@code share} of its height. */
+    private void lookAt(Object e, double share) throws ReflectiveOperationException {
+        double dx = x(e) - x(self);
+        double dy = y(e) + number(e, "getBbHeight") * share - number(self, "getEyeY");
+        double dz = z(e) - z(self);
+        yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        pitch = -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+    }
 
     /** The screen or the overlay on top: the game's own before 26.x, then its Gui's. */
     private Object shown(String what) throws ReflectiveOperationException {

@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.interact;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
@@ -20,12 +21,14 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A client whose eye is in a leg of the scaffolding it stands in clicks the plate above it. Its pick begins 0.0045
- * along the look ({@code VoxelShape.clip}): from closer than that to the side of the leg it does not see the leg.
+ * along the look ({@code VoxelShape.clip}): from closer than that to the side of the leg it does not see the leg. What it
+ * hits from inside is hit where the pick begins, with a spear a part of the spear's own, longer ray.
  */
 class InsideAPartTest implements ClientBlocks.World {
 
     private static final int SCAFFOLDING = BlockTable.FIRST;
     private static final BlockTable TABLE;
+    private static final int PROTOCOL = Protocols.V1_21_11;
 
     static {
         BlockTable.Builder table = new BlockTable.Builder();
@@ -41,7 +44,7 @@ class InsideAPartTest implements ClientBlocks.World {
     private final PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
     private final BlockClickChecks checks = new BlockClickChecks(CheckConfig::defaults, raised::add);
     private final ClientBlocks blocks = new ClientBlocks(TABLE);
-    private final ClientWorld lane = new ClientWorld(TABLE, this).of(blocks, Protocols.V1_21);
+    private final ClientWorld lane = new ClientWorld(TABLE, this).of(blocks, PROTOCOL);
     private long now = 1_000_000_000L;
     private short ping;
 
@@ -56,17 +59,60 @@ class InsideAPartTest implements ClientBlocks.World {
 
     /** The plate from below; the side is that of the whole block ({@code getInteractionShape}). */
     private void clicksFrom(double z) {
-        Vec3 look = LookVector.variant(Protocols.lookFormula(Protocols.V1_21), 0, 0.0F, -20.0F, new Vec3());
+        Vec3 look = LookVector.variant(Protocols.lookFormula(PROTOCOL), 0, 0.0F, -20.0F, new Vec3());
         double way = (65.875D - 64.0D - (double) 1.62F) / look.y;
         player.clientClickPoint(now, false, 0, 65, 0, 2, (float) (0.06D + way * look.x), 0.875F,
                 (float) (z + way * look.z));
         player.clientBlockPlace(now, 2);
     }
 
+    /** The leg its eye is in, where a ray of this length begins. */
+    private void clicksInside(double z, double ray, boolean spear) {
+        Vec3 look = LookVector.variant(Protocols.lookFormula(PROTOCOL), 0, 0.0F, -20.0F, new Vec3());
+        player.clientClickPoint(now, false, 0, 65, 0, 2, (float) (0.06D + 0.001D * ray * look.x),
+                (float) (64.0D + (double) 1.62F + 0.001D * ray * look.y - 65.0D), (float) (z + 0.001D * ray * look.z));
+        if (spear) {
+            player.traceUsedItem(now, ConnectionEvents.ITEM_SPEAR, 0);
+        }
+        player.clientBlockPlace(now, 2);
+    }
+
+    private void joins() {
+        player.serverVersion(now, PROTOCOL);
+        player.clientVersion(now, PROTOCOL);
+        player.addListeners(checks);
+        player.serverJoinGame(now, 1);
+        player.serverGameMode(now, ConnectionEvents.GAME_MODE_SURVIVAL);
+        player.serverTeleport(now, 1, 0.06D, 64.0D, 0.05D, 0.0D, 0.0D, 0.0D, 0.0F, 0.0F, 0);
+        player.clientTeleportConfirm(now, 1);
+        player.clientFlying(now, true, 0.06D, 64.0D, 0.05D, true, 0.0F, -20.0F, false);
+        moves(0.05D);
+        moves(0.05D);
+    }
+
+    @Test
+    void aSpearsRayIsLonger() {
+        joins();
+        for (double ray : new double[] {4.5D, 4.5785D, 6.5D, 10.4D}) {
+            clicksInside(0.05D, ray, true);
+            moves(0.05D);
+        }
+        clicksInside(0.05D, 4.5D, false);
+        moves(0.05D);
+        assertEquals(new ArrayList<>(), raised);
+        assertEquals(5L, checks.judged());
+        clicksInside(0.05D, 6.5D, false);
+        moves(0.05D);
+        assertEquals(1, raised.size(), "no other item's is");
+        clicksInside(0.05D, 30.0D, true);
+        moves(0.05D);
+        assertTrue(raised.size() > 1, "a point deep in the block");
+    }
+
     @Test
     void besideTheSideOfTheLeg() {
-        player.serverVersion(now, Protocols.V1_21);
-        player.clientVersion(now, Protocols.V1_21);
+        player.serverVersion(now, PROTOCOL);
+        player.clientVersion(now, PROTOCOL);
         player.addListeners(checks);
         player.serverJoinGame(now, 1);
         player.serverGameMode(now, ConnectionEvents.GAME_MODE_SURVIVAL);

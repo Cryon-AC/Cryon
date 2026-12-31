@@ -135,7 +135,7 @@ final class ClickRay {
     }
 
     private boolean meets(double[] boxes, boolean anySide, double length) {
-        boolean inside = length <= INSIDE * click.range + slack;
+        boolean inside = length <= INSIDE * click.ray + slack;
         boolean found = false;
         for (int i = 0; i < boxes.length && !found; i += 6) {
             found = holds(boxes, i, slack)
@@ -210,7 +210,7 @@ final class ClickRay {
             int box = Math.max(i, 0);
             if (enters(boxes, box, near) && entry <= click.range + near) {
                 met = true;
-                if (anySide || entry <= INSIDE * click.range + near || crosses(boxes, box, near)) {
+                if (anySide || entry <= INSIDE * click.ray + near || crosses(boxes, box, near)) {
                     return SEEN;
                 }
             }

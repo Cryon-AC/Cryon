@@ -25,6 +25,7 @@ class UseRotationsTest {
     private static final int V1_17_1 = 756;
     private static final int V1_20_4 = 765;
     private static final int V1_21_1 = 767;
+    private static final int V1_21_11 = 774;
 
     /** Records the events the filter passes on ('U' use rotation, 'F' flying) and hands every event to the player. */
     private static ConnectionEvents log(PlayerContext ctx, StringBuilder kinds) {
@@ -62,6 +63,26 @@ class UseRotationsTest {
         assertFalse(UseRotations.candidate(V1_21_1, ctx.self(), 0.5001D, 64.0D, 0.5D, true));
         assertTrue(UseRotations.candidate(V1_21_1, ctx.self(), 0.5D, 64.0D, 0.5D, true));
         assertFalse(UseRotations.candidate(Protocols.V1_8, ctx.self(), 0.5D, 64.0D, 0.5D, true));
+    }
+
+    /** It mounts a horse, keeps its place when the server puts it there, and uses its sword before its next tick. */
+    @Test
+    void aRidersUseIsWhereItAnsweredTheTeleport() {
+        PlayerContext ctx = player(V1_21_11);
+        StringBuilder kinds = new StringBuilder();
+        ConnectionEvents log = log(ctx, kinds);
+        UseRotations uses = new UseRotations();
+        assertFalse(uses.offer(ctx, 0, 2, 0.3D, 64.0D, 0.5D, 40F, 5F, true, log), "on foot it is a tick");
+        ctx.serverAttachEntity(3, 1, 7);
+        ctx.serverPlayerPosLook(3, 0.7D, 64.0D, 0.5D, 40F, 0F, 0);
+        ctx.serverTransaction(4, 0, (short) -1, false);
+        ctx.clientFlying(5, true, 0.7D, 64.0D, 0.5D, false, 0F, 0F, false);
+        ctx.clientTransaction(6, 0, (short) -1, true);
+        assertTrue(uses.offer(ctx, 0, 7, 0.5D, 64.0D, 0.5D, 79F, -13F, false, log));
+        uses.take(log);
+        assertTrue(uses.offer(ctx, 0, 8, 0.5D, 64.0D, 0.5D, 79F, -13F, false, log));
+        uses.flush(ctx.self(), log);
+        assertEquals("UF", kinds.toString(), "only a use that follows makes it one");
     }
 
     @Test

@@ -12,7 +12,9 @@ import com.rajozost.anticheat.core.tracking.PutBacks;
  *   <li>1.17-1.20.6 ({@link Protocols#useSendsPosition}): the client's own, at its current position, which is the last
  *   sent one or within the move threshold of it, with the onGround last sent; or where the server's answer to a dig has
  *   put it back since ({@link PutBacks}).</li>
- *   <li>1.21+ ({@link Protocols#useCarriesRotation}): ViaVersion's, at its stored last position.</li>
+ *   <li>1.21+ ({@link Protocols#useCarriesRotation}): ViaVersion's, at its stored last position. For a rider that is not
+ *   where a teleport put it: it does not take one, and ViaVersion stores the answer it drops ({@link
+ *   Protocols#ridingTeleportConfirmedByTranslator}). A rider sends no position of its own.</li>
  * </ul>
  * Each is held until the next packet tells: a use-item {@code C08} (face 255) right after it makes it and every packet
  * held before it a use rotation. A use ViaVersion cancels (off hand, sword blocking) leaves its packet before the next
@@ -53,7 +55,7 @@ public final class UseRotations {
             float yaw, float pitch, boolean onGround, ConnectionEvents sink) {
         SelfState self = player.self();
         boolean there = candidate(player.protocol(), self, x, y, z, onGround);
-        if (!there && !returned(player, x, y, z, onGround)) {
+        if (!there && !elsewhere(player, x, y, z, onGround)) {
             flush(self, sink);
             return false;
         }
@@ -130,8 +132,14 @@ public final class UseRotations {
         return held;
     }
 
-    /** Not {@link #candidate}, but where a 1.19-1.20.6 client may have been put back since its last flying packet. */
-    private static boolean returned(PlayerContext player, double x, double y, double z, boolean onGround) {
+    /**
+     * Not {@link #candidate}, but a 1.21.2+ rider's, or where a 1.19-1.20.6 client may have been put back since its last
+     * flying packet.
+     */
+    private static boolean elsewhere(PlayerContext player, double x, double y, double z, boolean onGround) {
+        if (Protocols.ridingTeleportConfirmedByTranslator(player.protocol())) {
+            return player.selfPossiblyRiding();
+        }
         PutBacks backs = player.putBacks();
         SelfState self = player.self();
         return backs != null && Protocols.useSendsPosition(player.protocol()) && onGround == self.tickGround()

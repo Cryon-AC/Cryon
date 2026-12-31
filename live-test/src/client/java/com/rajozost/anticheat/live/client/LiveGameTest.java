@@ -156,9 +156,10 @@ class LiveGameTest {
                 Long.toString(SEED + games.size()), own.toAbsolutePath().toString()));
         ProcessBuilder game = new ProcessBuilder(command).directory(own.toFile()).redirectErrorStream(true)
                 .redirectOutput(own.resolve("output.txt").toFile());
-        // Mesa's software renderer, one thread a client: a slow computer's frames, but the same on every machine.
+        // Mesa's software renderer: a slow computer's frames, but the same on every machine. No thread of its own (0):
+        // Mesa 25.2 frees a frame's fence while that thread still signals it, and the game hangs or dies.
         game.environment().putAll(Map.of("LIBGL_ALWAYS_SOFTWARE", "1", "GALLIUM_DRIVER", "llvmpipe",
-                "LP_NUM_THREADS", "1",
+                "LP_NUM_THREADS", "0",
                 // 26.x: Xvfb has no GLX visual with an sRGB framebuffer, EGL has.
                 "SDL_VIDEO_FORCE_EGL", "1"));
         int from = server.lines();

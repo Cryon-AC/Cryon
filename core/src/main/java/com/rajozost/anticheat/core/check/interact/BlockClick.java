@@ -15,6 +15,8 @@ final class BlockClick {
     static final int ANY_SIDE = -1;
     /** The most of one tick: a second right click and a dig belong together, a tick of more is a module's. */
     static final int PER_TICK = 8;
+    /** How far a spear's own ray goes at most: 6.5 blocks in creative and, falling, 3.92 more ({@code AttackRange}). */
+    private static final double SPEAR_RAY = 10.5D;
 
     boolean judged;
     boolean dig;
@@ -35,6 +37,10 @@ final class BlockClick {
     /** The same where the server put it back: it may have left that place by less than it sends. */
     double backSlack;
     double range;
+    /** How long its ray is: a block may be hit no farther than {@link #range}, but one it is inside of at a part of this. */
+    double ray;
+    /** The tick it arrived in. */
+    private long tick;
     /** The eye above the feet in each pose. */
     final double[] heights = new double[3];
     final float[] yaws = new float[BlockPick.MAX_ROTATIONS];
@@ -78,6 +84,8 @@ final class BlockClick {
         backSlack = pick.threshold() + ClickPointChecks.ROUNDING;
         boolean creative = player.gameMode().possiblyAtPick(GameModeTracker.CREATIVE, false);
         range = Math.max(modern.blockRange(), creative ? InteractChecks.CREATIVE_REACH : 0.0D);
+        ray = range;
+        tick = self.tick();
         // Any pose, as ClickPointChecks: the point of a click is only on the ray of another by chance.
         float scale = (float) modern.scale().applied();
         heights[0] = (float) SelfState.EYE_HEIGHT * scale;
@@ -103,6 +111,9 @@ final class BlockClick {
     boolean tickEnded(PlayerContext player, BlockPick pick) {
         judged &= !player.rotationForcedThisTick() && !player.camera().cameraAwayThisTick();
         if (judged) {
+            if (player.hand().spearTick() >= tick) {
+                ray = Math.max(ray, SPEAR_RAY);
+            }
             rotations = pick.rotations(yaw, pitch, player.self().yaw(), player.self().pitch(), tickYaw, tickPitch,
                     player.skipsTicks(), yaws, pitches);
         }

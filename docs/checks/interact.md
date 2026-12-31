@@ -202,6 +202,9 @@ what it stops at with the packet. InteractF asks whether a click lies on that ra
   changes a click or a dig on its way.
 - **A click** names its point to a float: that is the ray's end, whatever the eye did. **A dig** names only the block:
   any of the tick's rotations, eye heights and sines may be it.
+- **From inside a block** (powder snow, scaffolding) the point is a thousandth of the ray from the eye. A spear's own ray is
+  longer: 4.5 blocks, 6.5 in creative, and as much as its player moves along it in a tick (`AttackRange`). Before 2026-12-31 the
+  real 26.4.1 game failed ScaffoldH with a spear in the hand: 4 of 409 such clicks.
 - **The pick** is of the start of the tick, before the tick's own digs and clicks. A client before 1.21.2 may have ticked
   between two clicks without telling: any of those moments counts, and `ClientBlocks` keeps what they saw until its next
   movement packet (`BlockClickChecks.answeredBefore`).

@@ -621,11 +621,13 @@ No ViaVersion shield: the client raises its own, and the server's flag byte (`Lo
 stops whatever it uses.
 
 - **Sure from the click** (`USE_BOW`, `USE_CONSUME`): as above.
-- **Sure from the flag byte** (`USE_HELD`): a shield, crossbow, trident, spyglass, horn or brush, an item whose components a
+- **Sure from the flag byte** (`USE_HELD`): a shield, crossbow, trident, spyglass or horn, an item whose components a
   plugin or data pack changed (`UseComponents`), food at 19 hunger or in creative, and anything while an item of the player may be on
   cooldown (`ItemCooldowns`): the client sends that click too, and starts nothing. From the byte on it surely uses the item,
   until one without the bit, a release, a slot change or another item.
-- **Never sure**: an item that slows by another factor than 0.2 or lets its owner sprint (`use_effects`, a spear).
+- **Never sure**: an item that slows by another factor than 0.2 or lets its owner sprint (`use_effects`, a spear), and a
+  brush, whose client ends the use by itself, without a packet, in the tick it no longer looks at a block
+  (`BrushItem.onUseTick`; from 2026-12-31, the real 1.21.11 game failed NoSlow with one).
 - A slot packet with the same item does not end a use from 1.20 on (`ItemStack.isSameItem`; `SlotItems`): a shield that
   wears, a stack that shrinks.
 - The hand is told: a hotbar key does not end what the off hand uses.
@@ -1315,7 +1317,8 @@ ViaVersion 5.13's rewriters; `Protocols` names each one):
   not apply a teleport and answers at its seat; ViaVersion 5.13.1+ confirms the target with a `C04` (onGround false)
   and drops that answer (`ridingTeleportConfirmedByTranslator`, BadPacketsM).
 - Use items: 1.17-1.20.6 send a position-and-look before every use (`useItem`), 1.21+ ViaVersion writes one at its
-  stored position (`UseRotations`); neither moves `xLast`, `positionReminder` or `yRotLast`. ViaVersion cancels a
+  stored position (`UseRotations`; a riding 1.21.2+ client's is where it answered the last teleport from, not where the
+  server put it); neither moves `xLast`, `positionReminder` or `yRotLast`. ViaVersion cancels a
   sword's main-hand use while it fakes shield blocking (1.9-1.21.3); with no off hand yet that packet stays a flying
   packet, and the tick's own flying packet repeats its rotation (`PlayerContext.tickMaybeUse`).
 - Swings: ViaVersion's `cancel-swing-in-inventory` (1.16+, on by default) drops a `C0A` while a window the server opened
