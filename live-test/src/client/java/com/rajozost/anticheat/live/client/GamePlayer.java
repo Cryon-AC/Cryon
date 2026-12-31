@@ -20,7 +20,11 @@ final class GamePlayer implements Runnable {
 
     private static final int GROUND = Integer.getInteger("player.ground", FLAT);
 
-    private enum Mode { FIGHT, ROAM, BUILD, DIG, BAG, CHEST, USE }
+    /** The last three need what only a new game has ({@link GameArena#NEW_HOTBAR}). */
+    private enum Mode { FIGHT, ROAM, BUILD, DIG, BAG, CHEST, USE, GLIDE, SPIN, WIND }
+
+    /** {@code -Dplayer.kit=new}: it plays with an elytra, a trident, wind charges and a mace, too. */
+    private static final boolean NEW = "new".equals(System.getProperty("player.kit"));
 
     /** {@code -Dplayer.only=USE -Dplayer.slot=3}: one thing only, with that slot, to see it again. */
     private static final Mode ONLY = System.getProperty("player.only") == null ? null
@@ -137,14 +141,21 @@ final class GamePlayer implements Runnable {
             case BAG -> bag(now);
             case CHEST -> chest(now);
             case USE -> use(now);
+            case GLIDE -> glide(now);
+            case SPIN -> spin(now);
+            case WIND -> wind(now);
             default -> roam(now);
         }
         look(now, dt);
     }
 
     private void next(double now) throws ReflectiveOperationException {
-        int r = random.nextInt(100);
-        mode = r < 45 ? Mode.FIGHT : r < 65 ? Mode.ROAM : r < 73 ? Mode.BUILD : r < 80 ? Mode.DIG : r < 87 ? Mode.BAG
+        if (mode == Mode.WIND) { // up in the air with a mace
+            fightNow(now);
+            return;
+        }
+        int r = random.nextInt(NEW ? 200 : 100);
+        mode = r >= 170 ? Mode.WIND : r >= 150 ? Mode.SPIN : r >= 125 ? Mode.GLIDE : r < 45 || r >= 100 ? Mode.FIGHT : r < 65 ? Mode.ROAM : r < 73 ? Mode.BUILD : r < 80 ? Mode.DIG : r < 87 ? Mode.BAG
                 : r < 93 ? Mode.CHEST : Mode.USE;
         if (ONLY != null) {
             mode = ONLY;
@@ -155,8 +166,23 @@ final class GamePlayer implements Runnable {
         input.letGo();
         pace = 95.0D + random.nextInt(90);
         clickEnds = 0.0D;
-        slot(mode == Mode.BUILD ? 1 : mode == Mode.DIG ? 2 : mode == Mode.USE ? USED < 0 ? 3 + random.nextInt(5) : USED : 0);
+        slot(switch (mode) {
+            case BUILD -> 1;
+            case DIG -> 2;
+            case GLIDE -> 3;
+            case SPIN -> 4;
+            case WIND -> 5;
+            case USE -> USED < 0 ? 3 + random.nextInt(5) : USED;
+            default -> 0;
+        });
         System.out.println("PLAYER " + mode + " at " + x(self) + " " + y(self) + " " + z(self) + " clicks " + clicks);
+    }
+
+    private void fightNow(double now) throws ReflectiveOperationException {
+        input.button(GameInput.RIGHT, false);
+        mode = Mode.FIGHT;
+        until = now + 2000.0D;
+        slot(0);
     }
 
     private void slot(int slot) throws ReflectiveOperationException {
@@ -273,6 +299,38 @@ final class GamePlayer implements Runnable {
     private void use(double now) throws ReflectiveOperationException {
         roam(now);
         input.button(GameInput.RIGHT, now % 2600.0D < 2100.0D);
+    }
+
+    /** Jumps, opens its elytra in the air and flies on rockets, up and down and round its home. */
+    private void glide(double now) throws ReflectiveOperationException {
+        boolean flies = (boolean) reach.call(self, "isFallFlying");
+        if (now > nextLook) {
+            nextLook = now + 300.0D + random.nextInt(1200);
+            yaw = home() ? yaw + random.nextGaussian() * 50.0D : yaw;
+            pitch = y(self) > GROUND + 30 ? 30.0D : -10.0D + random.nextGaussian() * 25.0D;
+        }
+        input.key(GameInput.W, true);
+        input.key(GameInput.CONTROL, true);
+        input.key(GameInput.SPACE, !flies && now % 240.0D < 120.0D);
+        input.button(GameInput.RIGHT, flies && now % 1800.0D < 80.0D);
+    }
+
+    /** Throws itself with its trident, which rain lets it do anywhere. */
+    private void spin(double now) throws ReflectiveOperationException {
+        roam(now);
+        input.button(GameInput.RIGHT, now % 1500.0D < 1000.0D);
+    }
+
+    /** A wind charge at its own feet, in a jump. */
+    private void wind(double now) throws ReflectiveOperationException {
+        if (!opened) {
+            opened = true;
+            until = now + 700.0D;
+        }
+        pitch = 88.0D;
+        input.key(GameInput.W, true);
+        input.key(GameInput.SPACE, until - now < 300.0D);
+        input.button(GameInput.RIGHT, until - now < 220.0D);
     }
 
     private void bag(double now) throws ReflectiveOperationException {
