@@ -26,12 +26,13 @@ final class Flights {
     private static final int MOST = 3;
     /** Ticks a trident is drawn at least, and the vanilla client needs. */
     private static final int DRAWN = 8;
+    private static final double ROOF = 90.0D;
 
     private final RealClient client;
     private final PlayerContext player;
     private final Scene scene;
-    /** Rain falls on it the whole time. */
-    final boolean rain;
+    /** Rain falls the whole time. */
+    private final boolean rain;
 
     private final Deque<Integer> burning = new ArrayDeque<>();
     private final Object[] shown = new Object[1 << 12];
@@ -75,6 +76,12 @@ final class Flights {
         return true;
     }
 
+    /** Whether rain falls on a player there: here and there a roof keeps it off, and none falls high up. */
+    boolean rains(double x, double y, double z) {
+        boolean roof = (Math.floorDiv((int) Math.floor(x), 4) + Math.floorDiv((int) Math.floor(z), 4) & 1) != 0;
+        return rain && y < ROOF && !roof;
+    }
+
     /** The client's hands, before its tick. */
     void hands(Random r, JudgeRun how, Consumer<Object> up) throws ReflectiveOperationException {
         if (scene.riptide == 0) {
@@ -91,7 +98,8 @@ final class Flights {
                 client.gear.drawn();
             }
             drawn = -1;
-            up.accept(new Release(client.gear.release(scene.riptide, how.throwsFar, rain || how.throwsDry)));
+            up.accept(new Release(client.gear.release(scene.riptide, how.throwsFar,
+                    rains(client.number("getX"), client.number("getY"), client.number("getZ")) || how.throwsDry)));
         }
     }
 

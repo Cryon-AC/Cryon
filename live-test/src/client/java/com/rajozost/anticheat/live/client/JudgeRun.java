@@ -171,7 +171,7 @@ final class JudgeRun {
         join();
         echoes = new Echoes(client, player, SELF);
         flights = new Flights(client, player, scene, seed % 3 == 0);
-        JudgedWorld world = new JudgedWorld(client.blocks, scene, flights.rain);
+        JudgedWorld world = new JudgedWorld(client.blocks, scene, flights);
         client.packets = packet -> up.add(new Sent(at, packet));
         Company company = seed % 4 >= 2 ? new Company(client, new Random(seed)) : null;
         if (company != null) {

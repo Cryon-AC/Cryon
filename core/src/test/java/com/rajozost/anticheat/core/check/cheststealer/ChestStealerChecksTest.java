@@ -105,6 +105,44 @@ class ChestStealerChecksTest {
         assertTrue(raised.get(2).confirmed);
     }
 
+    /**
+     * A second click on the chest left before its window came: the server opens it again, 1.8.8 closes the first window
+     * before. The hand is on its way to a slot since the first.
+     */
+    @Test
+    void aChestOpenedTwiceCountsFromTheFirstWindow() {
+        for (int ticks = 0; ticks < 6; ticks++) {
+            for (boolean closes : new boolean[] {false, true}) {
+                long before = count(CheckType.CHESTSTEALER_A);
+                ctx.clientBlockPlace(t, 2);
+                ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+                ctx.serverOpenWindow(t, window);
+                transaction();
+                ctx.clientBlockPlace(t, 2);
+                ctx.placeTarget(t, 0, 64, 2, 8, 8, 0);
+                tick();
+                answer();
+                for (int i = 0; i < ticks; i++) {
+                    tick();
+                }
+                if (closes) {
+                    ctx.serverCloseWindow(t, window);
+                }
+                window++;
+                ctx.serverOpenWindow(t, window);
+                transaction();
+                tick();
+                answer();
+                shift(0);
+                tick();
+                close();
+                // One tick more than the ticks between: the first click comes at once after the second window.
+                assertEquals(ticks < 1 ? before + 1 : before, count(CheckType.CHESTSTEALER_A), ticks + " " + closes + raised);
+            }
+        }
+        assertEquals(12, checks.windowsJudged());
+    }
+
     @Test
     void rightClickSpamIntoTheOpenedWindowIsNotJudged() {
         // Spam-right-clicking a crate or menu block: the next right click lands in the new screen at once.

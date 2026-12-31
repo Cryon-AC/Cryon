@@ -38,6 +38,7 @@ class LiveGameTest {
     private static final Pattern JUDGED = Pattern.compile("judged against blocks: .*PredictionA (\\d+)");
     /** Of a client's ticks PredictionA judges at least so many: the rest are boats, and pushes by mobs and players. */
     private static final double LEAST_JUDGED = 0.4D;
+    private static final double LEAST_HITS = 5.0D * MINUTES;
     /** After the first of them came, the ground around it loads for a while. */
     private static final long CHUNKS_MS = 4000L;
 
@@ -92,10 +93,12 @@ class LiveGameTest {
         assertTrue(problems.isEmpty(), () -> problems.size() + " problem(s):\n" + String.join("\n", problems));
     }
 
+    /** Chance decides how much of its time a player fights: a game with few hits goes on, up to twice as long. */
     private void play(TestServer server, boolean old) throws IOException, InterruptedException {
         Random random = new Random(SEED);
-        long end = System.currentTimeMillis() + (long) (MINUTES * 60_000.0D);
-        while (System.currentTimeMillis() < end) {
+        long length = (long) (MINUTES * 60_000.0D);
+        long end = System.currentTimeMillis() + length;
+        while (System.currentTimeMillis() < end || System.currentTimeMillis() < end + length && !fought(server)) {
             Thread.sleep(EFFECT_MS / SEATS.size());
             for (String name : SEATS.keySet()) {
                 if (!old && kit(name).equals("new") && random.nextInt(SEATS.size()) == 0) {
@@ -166,23 +169,42 @@ class LiveGameTest {
         GameArena.equip(server, name, !old && kit(name).equals("new"));
     }
 
-    /** What the server says of a player that has played: enough of it was judged for its silence to mean something. */
-    private void played(TestServer server, String name, StringBuilder report) throws IOException, InterruptedException {
+    /** Whether both hit often enough; one that left hits no more. */
+    private boolean fought(TestServer server) throws IOException, InterruptedException {
+        for (String name : SEATS.keySet()) {
+            String said = said(server, name);
+            if (said != null && number(HITS, said) < LEAST_HITS) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** What the server knows of a player; null if it left. */
+    private static String said(TestServer server, String name) throws InterruptedException, IOException {
         int from = server.lines();
         server.command("cryon info " + name + " verbose");
         try {
             server.waitFor(JUDGED, 10, from);
         } catch (IOException e) {
+            return null;
+        }
+        return String.join("\n", server.output(from));
+    }
+
+    /** What the server says of a player that has played: enough of it was judged for its silence to mean something. */
+    private void played(TestServer server, String name, StringBuilder report) throws IOException, InterruptedException {
+        String said = said(server, name);
+        if (said == null) {
             problems.add(server.lost(name, "no longer on the server"));
             return;
         }
-        String said = String.join("\n", server.output(from));
         long ticks = number(TICKS, said);
         long judged = number(JUDGED, said);
         long hits = number(HITS, said);
         report.append(String.format("- %s (%s): %d ticks, %d judged by PredictionA, %d hits%n", name,
                 SEATS.get(name) == null ? "local" : SEATS.get(name), ticks, judged, hits));
-        if (ticks < MINUTES * 60 * 20 * 0.7D || judged < LEAST_JUDGED * ticks || hits < 5 * MINUTES) {
+        if (ticks < MINUTES * 60 * 20 * 0.7D || judged < LEAST_JUDGED * ticks || hits < LEAST_HITS) {
             problems.add(name + " hardly played: " + ticks + " ticks, " + judged + " judged, " + hits + " hits");
         }
     }

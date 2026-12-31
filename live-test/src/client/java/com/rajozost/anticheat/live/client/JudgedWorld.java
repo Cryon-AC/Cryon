@@ -8,12 +8,12 @@ final class JudgedWorld implements PredictionWorld {
 
     private final SharedBlocks blocks;
     private final Scene scene;
-    private final boolean rain;
+    private final Flights flights;
 
-    JudgedWorld(SharedBlocks blocks, Scene scene, boolean rain) {
+    JudgedWorld(SharedBlocks blocks, Scene scene, Flights flights) {
         this.blocks = blocks;
         this.scene = scene;
-        this.rain = rain;
+        this.flights = flights;
     }
 
     @Override
@@ -28,7 +28,7 @@ final class JudgedWorld implements PredictionWorld {
 
     @Override
     public boolean rain(double x, double y, double z) {
-        return rain;
+        return flights.rains(x, y, z);
     }
 
     @Override
