@@ -17,6 +17,8 @@ public final class ActionOrder {
     public static final int ORDER_HELD_ITEM = 4;
     public static final int ORDER_WINDOW_CLICK = 5;
     public static final int ORDER_INTERACT = 6;
+    /** A click with a spear (1.21.11+); from 26.4 without a swing. */
+    public static final int ORDER_STAB = 7;
 
     private final PlayerContext player;
     private final LatencyTracker latency;

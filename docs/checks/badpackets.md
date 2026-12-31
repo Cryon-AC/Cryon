@@ -256,6 +256,10 @@ click after it; within a few clicks a ping's answer falls in between. Not judged
 fights of 5 minutes and 42 crystal fights: 0 failures; a crystal aura that clicks after its movement is confirmed on every
 release from 1.12 to 1.21.11, and so is an anchor aura on a real server (`LiveModernPvpTest`). Requires more testing.
 
+**Stabs (2026-12-31, #956).** A click with a spear (1.21.11+) is sent where an attack is. It counts as an action of its own:
+a 26.4 client sends no swing after it. Macros for carts, spears and totems that run when a tick has ended are K's, whatever
+delays they draw ([autotool.md](autotool.md)).
+
 **Memory (2026-12-22).** K passed on every tick with `decay` 0.05, so a failure was forgotten in two seconds. A client
 that answers transactions itself on its network thread leaves an answer inside a tick only now and then (the gap between a
 click and its flying packet is about a millisecond of every 50). `decay` is now 0.0005: two within about 150 s confirm.

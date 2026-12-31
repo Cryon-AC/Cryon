@@ -130,6 +130,11 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 - KillAuraP (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
   who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
   drawn by lot, and the odds of those lots as the proof; no code taken.
+- AutoToolD and AimR (rocket macros, aim while gliding): DoneAntiTarget (GPL-3.0) and AntiElytraTarget (MIT) look at slot
+  changes around rockets and at looks that stay on a target while gliding (ideas only, no code taken). Theirs use fixed
+  limits in milliseconds and degrees; ours weigh how often a hand could do the same.
+- KillAuraQ (spear stabbed before it is charged): the idea is from GrimAC's `FastStab` (GPL-3.0; no code taken). Own rule
+  from the 1.21.11 client: counted ticks and the attack speed the client may know.
 - KillAuraM (switch aura): common idea ("multi/switch aura" over a short time). Own design and own window; no code
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,

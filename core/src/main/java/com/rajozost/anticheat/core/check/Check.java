@@ -51,8 +51,7 @@ public enum Check {
             + " Nuker, AutoTool, AutoMine).", "FastBreak", "Nuker", "Interact", "AutoTool", "AutoMine"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
             + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoTotem",
-            "AutoToolD",
-            "AutoToolE"),
+            "AutoToolD"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",
             "BadPackets", "PacketOrder", "VehicleC"),
     CRASHER("Crasher", "Sends packets that only exist to lag or crash the server.", "Crasher"),

@@ -8,7 +8,6 @@ import com.rajozost.anticheat.core.check.autofish.AutoFishChecks;
 import com.rajozost.anticheat.core.check.automine.AutoMineChecks;
 import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
-import com.rajozost.anticheat.core.check.autotool.TickClickChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
@@ -225,9 +224,6 @@ public final class ModernCheckSet {
         if (gates.judges(WeaponSwapChecks.class)) {
             // Mace and attribute swap macros.
             host.add(new WeaponSwapChecks(config, sink));
-        }
-        if (gates.judges(TickClickChecks.class)) {
-            host.add(new TickClickChecks(config, sink)); // by the tick ends only these clients send
         }
         if (gates.judges(AutoTotemChecks.class)) {
             host.add(new AutoTotemChecks(config, sink));

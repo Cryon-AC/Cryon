@@ -30,7 +30,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
      */
     private static final int USE_DELAY_TICKS = 2;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
-        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)"};
+        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)",
+        "spear stab"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,

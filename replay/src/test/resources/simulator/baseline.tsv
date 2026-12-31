@@ -547,6 +547,18 @@ sim19-stun-slam-same-tick	cheat	PacketOrderC=591
 sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4201
 sim19-mace-kill-tick-ends	cheat	TimerA=4340
 sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=963
+sim19-legit-rocket-swap	legit	-
+sim19-legit-spear-swap	legit	-
+sim19-rocket-macro	cheat	AutoToolD=59
+sim19-spear-macro	cheat	AutoToolC=16
+sim19-spear-macro-after-tick	cheat	BadPacketsK=707
+sim19-item-macro-after-tick	cheat	BadPacketsK=699
+sim19-legit-glide-fight	legit	-
+sim19-legit-glide-fight-best	legit	-
+sim19-legit-glide-on-foot	legit	-
+sim19-glide-aim	cheat	AimR=56
+sim19-glide-aim-ahead	cheat	AimR=53
+sim19-glide-aim-slow	cheat	AimR=20
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

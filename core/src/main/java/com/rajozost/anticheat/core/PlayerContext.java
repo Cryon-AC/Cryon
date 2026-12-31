@@ -491,6 +491,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         hand.hiddenAttack();
         if (entityId <= STAB_AT_ONCE) {
+            order.action(ActionOrder.ORDER_STAB);
             listeners.onStab(entityId == STAB, nanos);
         } else {
             clicks.hiddenAttack(entityId);
@@ -1046,7 +1047,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     @Override
     public void clientTickDone(long nanos) {
-        ends.onEnd(packetAnswers(), nanos);
+        ends.onEnd(packetAnswers());
         spans.onEnd();
         keys.endOfTick();
     }

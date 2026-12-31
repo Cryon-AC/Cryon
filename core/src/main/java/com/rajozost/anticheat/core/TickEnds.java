@@ -16,7 +16,6 @@ public final class TickEnds {
     /** {@code PlayerContext.packetAnswers} at the last end. */
     private long answersAtEnd;
     private boolean secondMove;
-    private long endedAt;
     /** Ticks that ended without any movement packet since the last one ({@code PlayerContext.ticksMissing}). */
     private int unseen;
 
@@ -34,8 +33,7 @@ public final class TickEnds {
     }
 
     /** The client's tick ended, {@code answers} being its answers to teleports and rotations so far. */
-    void onEnd(long answers, long nanos) {
-        endedAt = nanos;
+    void onEnd(long answers) {
         if (moves == 0) {
             unseen++;
         }
@@ -74,11 +72,6 @@ public final class TickEnds {
     /** The client's own tick ends arrive: no tick is ever hidden, and each packet's tick is known. */
     public boolean read() {
         return read;
-    }
-
-    /** When the last end arrived, {@code System.nanoTime()}; meaningful for a client whose ends are {@link #read}. */
-    public long endedAt() {
-        return endedAt;
     }
 
     /** Movement packets of the client's own ticks since the last end; meaningful for a client whose ends are read. */
