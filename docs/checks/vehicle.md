@@ -31,7 +31,7 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
   (`jump_strength`, Jump Boost), and it counts once.
 
 Motions the server sends count next to the vehicle's own until a transaction proves the client has them. Corrections are
-matched with their answers. The first four moves of a ride and after a teleport are not judged: the client may still glide.
+matched with their answers, which may still come after the server took the player off. The first four moves of a ride and after a teleport are not judged: the client may still glide.
 
 What is ridden comes from the server's packets, each with the transaction before and after it: who sits first, the saddle
 (up to 1.21.4 metadata, from 1.21.5 on equipment), the size, the attributes and the effects of the mount, and for how

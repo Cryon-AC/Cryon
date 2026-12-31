@@ -24,6 +24,10 @@ first click (same buffer); a longer bound proves nothing and is not judged. Hold
 floor and so only lowers the bound. `ChestStealerChecksTest.firstClickBeforeTheAnswerIsJudgedFromTheOpen`,
 `slowFirstClickBeforeTheAnswerPasses`.
 
+The same bound counts for a click after the answer (2026-12-31): an answer that comes late, behind a lost segment, brings the
+click closer to it than it was. A real 1.21.11 game with 1 % loss failed once in six minutes this way
+(`ChestStealerChecksTest.aLateAnswerDoesNotMakeTheHandFaster`).
+
 **Not judged:** own inventory (window 0), windows without a block click right before, a first click before the answer
 whose bound is over 50 ms, no transaction answered in the last 30 s.
 

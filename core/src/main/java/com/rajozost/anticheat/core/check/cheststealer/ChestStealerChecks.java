@@ -183,7 +183,8 @@ public final class ChestStealerChecks extends CheckFamily
                     judgeBeforeAnswer(player, nanos);
                 }
             } else if (ticksSinceOpen >= 0) {
-                judgeReaction(player, ticksSinceOpen, nanos - openNanos);
+                // An answer that came late, behind a lost segment say, brings the click closer to it than it was.
+                judgeReaction(player, ticksSinceOpen, Math.max(nanos - openNanos, longestReaction(player, nanos)));
             } else if (openSeq >= 0) {
                 judgeBeforeAnswer(player, nanos);
             }
@@ -353,17 +354,18 @@ public final class ChestStealerChecks extends CheckFamily
     }
 
     /**
-     * The first click came before the client answered the transaction written after the S2D. The client handled the
-     * S2D no earlier than its send time plus the trip down, and the click took the trip up: the time from the send to
-     * the click, less the fastest round trip, bounds the reaction from above.
+     * The client handled the S2D no earlier than its send time plus the trip down, and the click took the trip up: the
+     * time from the send to the click, less the fastest round trip, bounds the reaction from above. -1 if not known.
      */
-    private void judgeBeforeAnswer(PlayerContext player, long nanos) {
+    private long longestReaction(PlayerContext player, long nanos) {
         long floor = player.latency().floorNanos(nanos);
-        if (floor < 0) {
-            return;
-        }
-        long bound = nanos - openSentNanos - floor;
-        if (bound > PRE_ANSWER_FAST_MS * MS) {
+        return floor < 0 ? -1L : Math.max(0L, nanos - openSentNanos - floor);
+    }
+
+    /** The first click came before the client answered the transaction written after the S2D. */
+    private void judgeBeforeAnswer(PlayerContext player, long nanos) {
+        long bound = longestReaction(player, nanos);
+        if (bound < 0 || bound > PRE_ANSWER_FAST_MS * MS) {
             return;
         }
         CheckSettings s = settings(CheckType.CHESTSTEALER_A);
@@ -372,7 +374,7 @@ public final class ChestStealerChecks extends CheckFamily
         }
         windowsJudged++;
         reaction.fail(player, s, sink, 0.0D, String.format("first click at most %.0f ms after the window opened,"
-                + " before the client answered past it", Math.max(0L, bound) / 1e6));
+                + " before the client answered past it", bound / 1e6));
     }
 
     @Override
