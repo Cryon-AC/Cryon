@@ -24,7 +24,8 @@ import java.util.function.Supplier;
  * {@link YawStepCheck} (D),
  * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
  * (M), {@link FirstChanceCheck} (O), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
- * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP).
+ * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP),
+ * {@link GlideAimCheck} (AimR).
  *
  * <p>1.9+ clients (ViaVersion) take the same way: the rules read the client's release ({@link Protocols}) and how many
  * ticks its span may hold ({@link com.rajozost.anticheat.core.TickSpans#tickGap}).
@@ -60,6 +61,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck(sub(CheckType.AIM_P));
     private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P));
     private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P));
+
+    /** Created for the first tick on a modern server. */
+    private GlideAimCheck glideAim;
 
     private final CameraWatch camera;
     private AimTick tick = AimTick.first();
@@ -102,7 +106,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.KILLAURA_O);
+                CheckType.KILLAURA_O, CheckType.AIM_R);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -226,7 +230,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         if (t.player.modernSelf() != null) {
             if (chance == null) {
                 chance = new FirstChanceCheck(sub(CheckType.KILLAURA_O), crosshair);
+                glideAim = new GlideAimCheck(sub(CheckType.AIM_R));
             }
+            glideAim.onTick(t);
             chance.onTick(t, oneTick, digStarted, mobAttacks, uses.surely(t.player));
         }
         trigger.onTick(t, oneTick, digStarted, rightClick, mobAttacks);
@@ -308,6 +314,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** AimP: the sum of their scores (long-term profile; any thread). */
     public double reflexScores() {
         return reflex.scoreSum();
+    }
+
+    /** AimR: the most that ever spoke against the hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
+    public double glideAimEvidence() {
+        return glideAim == null ? 0D : glideAim.most();
     }
 
     FrozenPitchCheck frozenPitch() {

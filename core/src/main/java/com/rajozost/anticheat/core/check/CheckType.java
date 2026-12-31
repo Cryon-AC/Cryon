@@ -1107,6 +1107,16 @@ public enum CheckType {
                     + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own "
                     + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
+    /**
+     * In elytra flight the look is on another player again in the very next tick, whatever way the two flew.
+     *
+     * <p>AimR: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_R("Aim", "R", "aim was on the other player again in the very next tick of an elytra fight, however it flew",
+            "In elytra flight the aim was on the other player again in the very next tick, however far the two had flown "
+                    + "apart in it. A hand sees that some ticks later. Catches modules that turn and steer for a gliding "
+                    + "player.",
+            Rule.of(Rule.EVIDENCE)),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "
                     + "one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.",
