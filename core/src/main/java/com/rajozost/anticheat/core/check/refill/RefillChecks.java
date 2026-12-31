@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.CursorStart;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.GameModeTracker;
@@ -25,14 +26,6 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
     /** A span without C16 ends this many client ticks after its failure. */
     static final int SPAN_TICKS = 20;
     private static final int OWN_INVENTORY = 0;
-    /** Pixels a mouse in full flight gets from where the cursor starts in one tick, and those none does. */
-    private static final double NEAR = 45.5D;
-    private static final double FAR = 63.0D;
-    /** Weight of a first click between the two: five in a row are confirmed instead of three. */
-    private static final double FLICK = 0.6D;
-    private static final int FIRST_MAIN = 9;
-    private static final int FIRST_HOTBAR = 36;
-    private static final int LAST_HOTBAR = 44;
 
     private final SubCheck unopened = sub(CheckType.REFILL_A);
     private final SubCheck reaction = sub(CheckType.REFILL_B);
@@ -144,15 +137,15 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             return;
         }
         // The screen reads its first click in the tick after the one that opened it.
-        double way = ticks == 0 ? FAR : fromCursor(slot);
-        if (way < NEAR) {
+        double way = ticks == 0 ? CursorStart.FAR : CursorStart.inventory(slot);
+        if (way < CursorStart.NEAR) {
             underCursor = true;
             return;
         }
         underCursor = false;
         ticksSinceOpen = -1;
         opensJudged++;
-        reaction.failWeighted(player, way < FAR ? FLICK : 1.0D, 0.0D, String.format("%s %d tick%s (%.0f ms) after"
+        reaction.failWeighted(player, way < CursorStart.FAR ? CursorStart.FLICK : 1.0D, 0.0D, String.format("%s %d tick%s (%.0f ms) after"
                 + " opening the inventory", describe(player.window().clickedItem(), slot, mode), ticks,
                 ticks == 1 ? "" : "s", elapsed / 1e6));
     }
@@ -164,18 +157,6 @@ public final class RefillChecks extends CheckFamily implements PlayerContext.Win
             opensJudged++;
             reaction.pass(settings(CheckType.REFILL_B));
         }
-    }
-
-    /**
-     * Pixels from where the cursor starts to the middle of a slot: {@code MouseHelper.ungrabMouseCursor} puts it in the
-     * middle of the game's window, 88 by 83 into the inventory's 176 by 166. {@link #FAR} for the armour and crafting slots
-     * and outside.
-     */
-    static double fromCursor(int slot) {
-        if (slot < FIRST_MAIN || slot > LAST_HOTBAR) {
-            return FAR;
-        }
-        return Math.hypot(16 + 18 * (slot % 9) - 88, (slot >= FIRST_HOTBAR ? 150 : 74 + 18 * (slot / 9)) - 83);
     }
 
     @Override

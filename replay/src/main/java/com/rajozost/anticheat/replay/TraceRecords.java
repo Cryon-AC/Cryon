@@ -534,6 +534,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverWindowKind(long nanos, boolean menu) {
+        record(TraceFormat.SERVER_WINDOW_KIND, nanos).i8(menu ? 1 : 0).end();
+    }
+
+    @Override
     public void serverChestSlots(long nanos, int slots) {
         record(TraceFormat.SERVER_CHEST_SLOTS, nanos).i8(slots).end();
     }

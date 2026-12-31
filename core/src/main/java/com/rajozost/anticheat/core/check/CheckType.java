@@ -862,6 +862,18 @@ public enum CheckType {
     REFILL_C("Refill", "C", "moved between inventory slots as no hand can",
             "Reached far slots of its inventory as fast as the ones beside, or faster than a mouse gets there.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Chest after chest with the same times: opened to first click, click to click, last click to close. */
+    CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
+            "Took the same time for every step in its chests, chest after chest.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
+    REFILL_D("Refill", "D", "refilled with the same times every time",
+            "Took the same time for every step of its refills, refill after refill.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Potions taken by the mouse passing over them, faster or with fewer wasted clicks than a clicker (inventory fill). */
+    REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
+            "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *

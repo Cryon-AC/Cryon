@@ -1751,6 +1751,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverWindowKind(long nanos, boolean menu) {
+        window.kind(menu);
+    }
+
+    @Override
     public void serverOpenWindow(long nanos, int windowId) {
         // Open on the client only once it processed the packet: proven by the first click.
         window.serverOpen(windowId, latency.sentSequence());
