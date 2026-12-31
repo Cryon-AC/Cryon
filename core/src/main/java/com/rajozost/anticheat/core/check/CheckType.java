@@ -202,8 +202,7 @@ public enum CheckType {
      * docs/checks/velocity.md}.
      */
     VELOCITY_E("Velocity", "E", "jump reset exactly on every knockback (jump-reset module)",
-            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module, "
-                    + "a jump reset module).",
+            "Jumps exactly in the knockback tick again and again, but never too early (jump reset module).",
             Rule.of(2.5D, 0.1D, 0.0D).noMitigation()),
     /**
      * A hit on a player in the very tick the client applies its knockback (x/z x0.6) far more often than the player's
