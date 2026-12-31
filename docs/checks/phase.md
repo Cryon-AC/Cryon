@@ -74,7 +74,10 @@ the client certainly did not have it when it sent that one (`ArrivedBlock`). Wit
 onto that position itself, which may reach into it by a hair only (from 2026-12-28, #709; up to 1.12.2). A client that
 sank into the ground without its chunk is pushed out by 0.1F a tick towards a chunk still missing, from the middle of a
 block to 1.5E-8 inside that chunk. When the chunk comes, nothing stops the client there, and PhaseA failed its next four
-ticks (`MissingChunkTest`). A hair claimed in a block the client already had still fails. The shape of a fence, wall, pane or stair
+ticks (`MissingChunkTest`). A hair claimed in a block the client already had still fails. On a modern
+server the blocks of the client's last position are kept for it, two seconds at the most (`PhaseChecks.answeredBefore`);
+until 2026-12-31 PhaseA looked at those of the move instead and failed it, and PhaseC took any block for one that had
+just come once the client had stood still for a few ticks. The shape of a fence, wall, pane or stair
 is not certain while a block beside it may be one of two (`CertainShapes`): PhaseC and D leave it out until the client
 has answered.
 

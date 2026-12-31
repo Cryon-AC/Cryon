@@ -22,6 +22,8 @@ final class ArrivedBlock {
     private BlockStates states;
     private SentMove move;
     private double omitted;
+    /** The shapes and the view are one ({@link #look}). */
+    private boolean tabled;
 
     ArrivedBlock(PlayerBox box, Reference from) {
         this.box = box;
@@ -33,6 +35,7 @@ final class ArrivedBlock {
         world = blockWorld;
         states = shapeWorld;
         omitted = omittedRadius;
+        tabled = blockWorld != null && blockWorld.table() != null;
     }
 
     void judging(SentMove judged) {
@@ -44,10 +47,17 @@ final class ArrivedBlock {
         if (!mayHaveEntered(bx, by, bz, bx + 1.0D, by + 1.0D, bz + 1.0D)) {
             return false;
         }
-        view.readAt(move.sentNanos);
+        look(move.sentAcked, move.sentNanos);
         boolean there = view.solid(bx, by, bz, move.sentAcked);
-        view.readAt(move.nanos);
+        look(move.acked, move.nanos);
         return !there;
+    }
+
+    private void look(long acked, long nanos) {
+        if (tabled) {
+            world.peek(acked, nanos); // the view as well
+        }
+        view.readAt(nanos);
     }
 
     /** As {@link #cube} for box {@code i} of the block. */
@@ -72,7 +82,7 @@ final class ArrivedBlock {
 
     private boolean mayHaveEntered(double x0, double y0, double z0, double x1, double y1, double z1) {
         boolean hidden = move.has(SentMove.AFTER_OMITTED);
-        if (from.held || !hidden && !box.walksIn) {
+        if (from.held || !hidden && !box.walksIn || tabled && move.nanos - move.sentNanos > MoveReader.HIDES_NANOS) {
             return false;
         }
         double least = hidden ? -omitted : 0.0D;

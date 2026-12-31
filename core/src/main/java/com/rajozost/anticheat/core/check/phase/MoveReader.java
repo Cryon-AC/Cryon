@@ -9,6 +9,9 @@ import com.rajozost.anticheat.core.tracking.PutBacks;
 
 /** Network thread: which of the client's positions are moves, and what the main thread must know of them. */
 final class MoveReader {
+    /** Longer than a client leaves out its position (20 ticks), with some of its lag. */
+    static final long HIDES_NANOS = 2_000_000_000L;
+
     private final MoveQueue queue;
     private long lastTeleportAnswers;
     private boolean resetSent = true;
@@ -22,9 +25,9 @@ final class MoveReader {
     private double sentX = Double.NaN;
     private double sentY;
     private double sentZ;
-    /** The transaction answered, and the time, at the last flying packet with a position. */
-    private long sentAcked;
-    private long sentNanos;
+    /** The transaction answered, and the time, at the last flying packet with a position ({@link #answeredBefore}). */
+    private volatile long sentAcked;
+    private volatile long sentNanos;
     /** A teleport answered since then, and a position left out since that. */
     private boolean answered;
     private boolean leftOut;
@@ -34,6 +37,14 @@ final class MoveReader {
 
     MoveReader(MoveQueue queue) {
         this.queue = queue;
+    }
+
+    /**
+     * Main thread: what the client had answered at the last position it sent, {@code Long.MAX_VALUE} if that is longer ago
+     * than a client leaves out positions.
+     */
+    long answeredBefore(long now) {
+        return now - sentNanos > HIDES_NANOS ? Long.MAX_VALUE : sentAcked;
     }
 
     void onClientTick(PlayerContext player, long nanos) {
