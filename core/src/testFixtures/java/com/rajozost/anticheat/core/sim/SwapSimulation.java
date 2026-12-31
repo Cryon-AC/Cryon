@@ -10,7 +10,7 @@ import java.util.Random;
 
 /**
  * A 1.9-26.4 player on a modern server who takes a weapon out for one hit and puts it away again (mace, breach swap,
- * stun slam), by hand or with a macro. The client runs in frames ({@code Minecraft.runTick}): the keys and clicks since
+ * stun slam), or an item for one right click ({@link Config#uses}), by hand or with a macro. The client runs in frames ({@code Minecraft.runTick}): the keys and clicks since
  * the last frame wait for the next tick, which sends the slot, reads the slot keys from the first slot to the last and
  * then the clicks; the wheel turns the slot at once ({@code MouseHandler.onScroll}), up to 1.12.2 in the tick before
  * the slot keys ({@link Protocols#wheelInTick}).
@@ -33,6 +33,10 @@ public final class SwapSimulation {
         public int first = -1;
         /** Time between two attacks with the weapon, ms: at least, and on average half as much more. */
         public double pause = 350D;
+        /** The weapon is an item to use (a rocket, a wind charge, a pearl): its clicks are right clicks, and none misses. */
+        public boolean uses;
+        /** ... at the ground: each one asks the block first. */
+        public boolean onBlocks;
         /** Share of attacks before which the sword hits once as well. */
         public double swordHits = 0.4D;
         /** From the weapon's key to its click and from the click to the sword's key, and their spreads, ms. */
@@ -96,6 +100,9 @@ public final class SwapSimulation {
     private int sentSlot = -1;
     private final int[] keys = new int[9];
     private int clicks;
+    /** Right clicks since the last tick ({@link Config#uses}). */
+    private int useClicks;
+    private long hitTick;
     /** Slots the wheel turned since the last tick (up to 1.12.2). */
     private int turned;
     /** The macro waits for the next click that hits; the tick of its next step, or -1, and how many are left. */
@@ -221,10 +228,10 @@ public final class SwapSimulation {
             if (cfg.heldKey <= 0D) {
                 take(cfg.weapon, cfg.sword, click + off(cfg.back, cfg.backSpread), cfg.wheelBack);
             }
-            hand(click, () -> clicks++);
+            hand(click, this::press);
         } else {
             hand(click, () -> {
-                clicks++;
+                press();
                 macroHit = true;
             });
         }
@@ -232,6 +239,15 @@ public final class SwapSimulation {
         if (cfg.macroMin < 0 && cfg.heldKey <= 0D) {
             // Still the weapon in hand: the hand sees it and presses again.
             hand(click + cfg.back + 60D + r.nextInt(150), () -> keys[cfg.sword] += slot == cfg.sword ? 0 : 1);
+        }
+    }
+
+    /** The button the weapon is for. */
+    private void press() {
+        if (cfg.uses) {
+            useClicks++;
+        } else {
+            clicks++;
         }
     }
 
@@ -275,13 +291,23 @@ public final class SwapSimulation {
         slot = Math.floorMod(slot + turned, 9);
         turned = 0;
         for (int i = 0; i < keys.length; i++) {
-            if (keys[i] > 0 || i == cfg.weapon && cfg.onAttackButton && clicks > 0) {
+            boolean both = i == cfg.weapon && cfg.onAttackButton && (cfg.uses ? useClicks : clicks) > 0;
+            if (keys[i] > 0 || both) {
                 slot = i;
                 keys[i] = 0;
             }
         }
         for (; clicks > 0; clicks--) {
             click(r.nextDouble() >= cfg.misses);
+        }
+        for (; useClicks > 0; useClicks--) {
+            if (macroHit) {
+                macroHit = false;
+                macroSteps = 1;
+                macroStep();
+            } else {
+                use();
+            }
         }
         yaw += (float) ((r.nextInt(5) - 2) * 0.0324D);
         boolean hasPos = ++sinceMoved >= 20 || !cfg.still;
@@ -339,7 +365,11 @@ public final class SwapSimulation {
             return;
         }
         slot = macroSteps == 0 ? cfg.weapon : cfg.first;
-        click(true);
+        if (cfg.uses) {
+            use();
+        } else {
+            click(true);
+        }
         int delay = cfg.macroMin + r.nextInt(cfg.macroMax - cfg.macroMin + 1);
         if (delay == 0) {
             macroStep();
@@ -349,16 +379,35 @@ public final class SwapSimulation {
         }
     }
 
+    /** {@code MultiPlayerGameMode.useItem}: the slot, and the use with its rotation. */
+    private void use() {
+        syncSlot();
+        weaponHits += slot == cfg.weapon ? 1 : 0;
+        float w = yaw;
+        double z = z(tick - 1L);
+        boolean block = cfg.onBlocks && hitTick != tick; // one crosshair pick a tick
+        up(() -> {
+            if (block) {
+                sink.clientBlockPlace(nanos(), 1);
+            }
+            if (cfg.protocol >= Protocols.V1_17) {
+                sink.clientUseRotation(nanos(), 0.5D, 64D, z, w, 0F, true);
+            }
+            sink.clientBlockPlace(nanos(), ConnectionEvents.PLACE_FACE_USE_ITEM);
+        });
+    }
+
     /** {@code startAttack}: only a hit syncs the slot, a miss just swings. */
     private void click(boolean hit) {
-        if (macroHit && hit) {
+        if (macroHit && hit && !cfg.uses) {
             macroHit = false;
             macroSteps = cfg.first >= 0 ? 2 : 1;
             macroStep();
             return;
         }
-        macroHit = false;
+        macroHit &= cfg.uses;
         if (hit) {
+            hitTick = tick;
             syncSlot();
             weaponHits += slot == cfg.weapon ? 1 : 0;
             if (cfg.fakeFall >= 0 && slot == cfg.weapon) {

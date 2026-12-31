@@ -1174,6 +1174,14 @@ public enum CheckType {
                     + "(modern servers).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
+     * Modern servers: an item (rocket, wind charge, pearl) taken out for one right click and put away the same number of
+     * ticks after it, use after use.
+     */
+    AUTOTOOL_D("AutoTool", "D", "put the item away exactly as many ticks after every use",
+            "Takes a rocket, wind charge or pearl out for one use and puts it away exactly as many ticks later every "
+                    + "time, as no hand can (modern servers).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
      * somewhere else (Misplace) or aimed along a ray it did not send.
