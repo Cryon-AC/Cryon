@@ -1139,6 +1139,15 @@ public enum CheckType {
                     + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
     /**
+     * The look meets one point of the opponent's body, to within 3 cm, however far it has to turn up or down for it.
+     *
+     * <p>AimQ: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_Q("Aim", "Q", "aim stayed on one exact point of the opponent, however far it had to turn up or down",
+            "The aim came to the same point of the opponent's body (the eyes, the middle) to within 3 cm, again and again, "
+                    + "however far it had to turn up or down for it. Catches auras and aimbots that aim at a fixed point.",
+            Rule.of(Rule.EVIDENCE)),
+    /**
      * In elytra flight the look is on another player again in the very next tick, whatever way the two flew.
      *
      * <p>AimR: a failure is already evidence of a million to one; the second confirms.

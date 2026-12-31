@@ -1532,6 +1532,7 @@ final class SimScenarios {
                 }));
 
         s.addAll(SwapScenarios.all());
+        s.addAll(ChargedFightScenarios.all());
         s.addAll(GlideScenarios.all());
         s.addAll(CoverageScenarios.all());
 

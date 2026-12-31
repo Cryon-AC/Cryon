@@ -6,7 +6,8 @@ public final class BoxList {
     /** {@link #grazes}: more than any rounding, less than any motion. */
     private static final double TOUCHING = 1.0E-7D;
 
-    private double[] v = new double[6 * 32];
+    /** Room for a few: a player has some sixty lists, and most never hold more. */
+    private double[] v = new double[6 * 4];
     private int size;
     /** Set when a box in the query could not be modelled exactly (an unknown block or shape). */
     private boolean uncertain;

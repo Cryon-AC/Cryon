@@ -1,4 +1,4 @@
-# AimH, AimM, AimP, AimR (smoothing, smoothing without momentum, reflexes on both axes and frozen pitch, elytra aim)
+# AimH, AimM, AimP, AimQ, AimR (smoothing, smoothing without momentum, reflexes and frozen pitch, one point of the body, elytra)
 
 Heuristics on combat rotations. AimH judges while the player attacked within the last 20 ticks; ticks with a server-set
 rotation, spectator/camera spans and riding are skipped. Alerts and `violations.log` only (ban-vl 0). AimA to G, I to L,
@@ -239,7 +239,7 @@ hand at 15-18 FPS stays under 0.06).
 
 One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand.
 Three signs fail into one buffer: the turn answers a move before a hand can have seen it, the pitch follows a jump faster
-than a hand does, or the yaw tracks while the pitch stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck`,
+than a hand does, or the yaw turns while the pitch stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck`,
 `PitchReflexCheck` (both on `ReflexFit` and `RunningScore`) and `FrozenPitchCheck`; tests `AimReflexTest`,
 `PitchReflexTest`, `AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
 
@@ -312,6 +312,13 @@ real step) up to twice the calm step and 0.6144. While no calm step is known, on
 the player (`MouseStep`); while neither is known the limit is 97. Limits: 12 at 100 % or below, 17 at 120 %, 31 at 160 %,
 50 at 200 %.
 
+**A full circle (2026-12-31, #925).** An assist at point blank drags the yaw along beside the box, where nothing tracks.
+So the yaw turned in one run counts too, wherever the look is: 360 degrees over 12 or more ticks, with the opponent within
+6 blocks, fail with weight 2, and so does every further circle. In 282 hours of public recordings of 2,219 players the
+longest such stretch is 323 degrees (median 25, 99 in 100 players at most 185) and the rule fails nobody. Of the recorded
+traces it fails two: an aim assist alone (7,944 degrees) and `legit-highping-200ms-25min` (2,679 degrees; every other trace
+at most 328), whose client had an aim assist too. Nobody knows whether it was on (`?Aim` in `corpus.tsv`).
+
 ### Measured
 
 Simulated cheats in the recorded fights of the corpus' legit players (`FightTracks`, moving opponents, 20 minutes a
@@ -368,11 +375,61 @@ runs each): time within the noise (3.8-4.2 against 3.7-4.1 microseconds per clie
 tick more.
 
 **Known risk.** A mouse with angle snapping (or a player who moves the mouse purely sideways) who also tracks a strafing
-player for 12+ ticks at 100 % sensitivity or below: the one such player in the corpus (`legit-highping-200ms-25min`, 36 %
-of fight turns with a frozen pitch) never tracked for more than 6.
+player for 12+ ticks at 100 % sensitivity or below, or turns a full circle in a fight.
 
 **Needs.** Long legit traces of strafing fights by several players without a cheat client, also at 150-200 % sensitivity
 and with angle snapping.
+
+## AimQ: one exact point of the body (2026-12-31, #925)
+
+An aura computes its aim: the eyes, the middle of the box. However far the look has to turn up or down, it lands on that
+point to the centimetre. A hand that follows a player who jumps, or walks up to one, lands somewhere else each time. AimE
+and AimI (`removed.md`) asked a similar question and flagged people, because whoever keeps the mouse still stays at one
+height too. So here a look only counts when the pitch turned **3 degrees** since the last one that counted. Code:
+`BodyPointCheck`; test: `BodyPointTest`.
+
+**Rule.** In a fight (an attack within 20 ticks), with the opponent 1-4.5 blocks away at one exact position, at most 30
+degrees off and the player's eye height certain (standing), every look that counts is laid through the opponent's middle.
+It meets one of 62 layers of the body, each 6 cm thick and 3 cm apart, within 5 cm of the middle or not. For every layer
+an `Evidence` adds up how much likelier that is for a module than for a hand:
+
+| Sign | Hand at most | Module | Finds |
+|---|---|---|---|
+| the layer, in the middle | 10 % | 90 % | an aura that turns at once |
+| the same | 10 % | 40 % | one that needs a few ticks to get there |
+| the layer, anywhere beside the middle | 35 % | 90 % | one that aims beside the middle |
+| the layer, in the middle, of hits alone | 10 % | 90 % | a silent aura that turns for its hits only |
+
+Both the eye at the end of the last tick and the one after the player's own move are tried, since auras differ in when
+they aim. A failure is evidence of a million to one over all 496 kinds together, weight 2, at most one a second; the second
+confirms. Alerts only. The same rule on 1.8.9, 1.7.10 and 1.9+ clients.
+
+**People.** 282 hours of public recordings, 2,219 players, 4.9 million looks that counted: at most 4.9 % of a player's
+looks met their best layer in the middle, 11.9 % beside it. **0 failures**; the most evidence any of them gave is 4.8 of
+the 13.8 that fail, and it is no higher when the opponent is shifted by 50 or 100 ms. 0 failures on every legit trace, on
+scripted fights of 121 minutes and on 48 simulated hands of ten minutes each (highest 0.4).
+
+**Modules.** Simulated sword fights on 1.20.4 to 26.2 clients with weapons that charge (24 sessions of two
+to five minutes each, median seconds to the first confirmation; hits in the first charged tick):
+
+| Aura | AimQ | Quickest other rule |
+|---|---|---|
+| eyes / middle, turns at once | 2 / 1 | 39 / 20 (AimP) |
+| up to 0.3 blocks beside it, a new point every tick | 4 / 3 | 46 / 22 (AimP) |
+| 60 to 100 % of the way a tick | 16 / 16 | 38 / 22 (AimP) |
+| at most 10 or 20 degrees a tick | 2 | 20-42 (AimP) |
+| 1 degree of noise | 10 | 35 / 20 (AimP) |
+| the hand aims, the aura turns for its hits alone | 15 / 17 | 59 / 80 (KillAuraG) |
+| the same, hitting 0 to 3 ticks late | 18 / 19 | 58-174 (KillAuraG, not all) |
+
+**What it leaves to the others.** An aura at 2.5 degrees of noise, one that closes at most half the way a tick, and one that
+draws a new point beside the middle and closes a fixed share: AimP and AimH confirm those in 20-46 seconds.
+
+**Not built.** The share of turns with an exactly still pitch: one in a hundred players has 12 %, one has 34 %, more than
+many yaw-only assists. AimP asks for a long stretch instead.
+
+**Cost.** Only a tick whose pitch turned 3 degrees in a fight costs more than a comparison: two layers of the body, 496
+additions. 7 KB per player from the first fight on, no allocation after it.
 
 ## Red team: smoothing shapes and sensitivity (2026-12-20, issue #43)
 
@@ -395,8 +452,8 @@ minutes hold too few turns). Research notes on what is left are private.
 
 ## 1.9+ clients (2026-12-22)
 
-AimH, M and P judge 1.9+ clients (ViaVersion) as version branches with the tick gap of each flying packet, the crosshair half
-width 0.3 and the release's eye heights. Facts, rules and the per-release measurements: `docs/CLIENT-1.9.md`,
+AimH, M, P and Q judge 1.9+ clients (ViaVersion) as version branches with the tick gap of each flying packet, the
+crosshair half width 0.3 and the release's eye heights. Facts, rules and the per-release measurements: `docs/CLIENT-1.9.md`,
 "Aim".
 
 ## AimR: on the other player again in the next tick (2026-12-31, #956)
