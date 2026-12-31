@@ -111,7 +111,7 @@ final class TickFollower {
         ties.eitherPlace(w, t, plainLanded && exactStart);
         WordStarts.learned(w, client, from, t, verdict.offset <= Margins.LANDED);
         if (chosen.end.uncertain || search.otherUncertain || search.tieUncertain
-                && Protocols.cornerKeepsX(t.protocol)) {
+                && Protocols.cornerKeepsX(t.protocol) || search.reach.cornerHides(t, from)) {
             // Something the model does not reproduce touched the tick (a moving piston, a block not known): it may
             // have moved the player without its motion, which the correction would then learn as motion.
             client.settle = 0;

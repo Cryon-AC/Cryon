@@ -53,6 +53,11 @@ final class IdleTicks {
             used |= searches(w, t, starts, keysBefore);
             turned = false;
         }
+        for (int s = ClientState.LAST_SPEED; s <= ClientState.OTHER_SPEED && search.bestScore > Margins.LANDED; s++) {
+            client.idleSpeed = s;
+            used |= client.otherIdleSpeed(t) && searches(w, t, starts, keysBefore);
+        }
+        client.idleSpeed = 0;
         return used;
     }
 

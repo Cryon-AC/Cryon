@@ -145,7 +145,7 @@ final class InputSearch {
         p.airSprinting = WordStarts.idles(p, client.lastSprinting);
         p.sneaking = sneak;
         p.flying = false;
-        p.moveSpeed = sprint ? t.sprintSpeed : t.walkSpeed;
+        p.moveSpeed = client.idleSpeed(t, sprint);
         p.jumpBoost = t.jumpBoost;
         p.own = t.own;
         p.trig = trig;

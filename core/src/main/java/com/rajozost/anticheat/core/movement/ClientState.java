@@ -63,6 +63,14 @@ final class ClientState {
     double answerZ;
     boolean lastReportedGround;
     boolean lastSprinting;
+    private float lastWalkSpeed;
+    private float lastSprintSpeed;
+    /** The speed of the idle ticks before a tick: that of the tick, {@link #LAST_SPEED} or {@link #OTHER_SPEED}. */
+    int idleSpeed;
+    /** The speed of the tick before: the server changed it after the idle ones. */
+    static final int LAST_SPEED = 1;
+    /** {@link ClientTick#altWalkSpeed}: the server's change may have come with the idle ones. */
+    static final int OTHER_SPEED = 2;
     /** The last tick's chosen flight: tried first when the client may have moved either way. */
     boolean lastFlying;
     int lastKeys;
@@ -303,9 +311,34 @@ final class ClientState {
             // The pose it may have, the cobweb or lava it touched, a swim that may have begun.
             state.poses.skipped(w, t.x, t.y, t.z, t.sneaking, t.sprinting);
         }
+        ran(t);
+    }
+
+    /** What the next tick takes for this one's: on-ground, the sprint and shift keys, the speed. */
+    void ran(ClientTick t) {
         lastReportedGround = t.onGround;
         lastSprinting = t.sprinting;
         lastSneaking = t.sneaking;
+        lastWalkSpeed = t.walkSpeed;
+        lastSprintSpeed = t.sprintSpeed;
+    }
+
+    /** The speed of an idle tick before {@code t}, as {@link #idleSpeed} says. */
+    float idleSpeed(ClientTick t, boolean sprint) {
+        switch (idleSpeed) {
+            case LAST_SPEED:
+                return sprint ? lastSprintSpeed : lastWalkSpeed;
+            case OTHER_SPEED:
+                return sprint ? t.altSprintSpeed : t.altWalkSpeed;
+            default:
+                return sprint ? t.sprintSpeed : t.walkSpeed;
+        }
+    }
+
+    /** Whether the idle ticks before {@code t} may have run at the speed {@link #idleSpeed} says, and not at its own. */
+    boolean otherIdleSpeed(ClientTick t) {
+        return (idleSpeed == LAST_SPEED || t.effectAlt)
+                && (idleSpeed(t, false) != t.walkSpeed || idleSpeed(t, true) != t.sprintSpeed);
     }
 
     /**
