@@ -151,8 +151,8 @@ class LiveArrowPathTest {
                 bot.connect("127.0.0.1", server.port);
                 await(bot.name + " joins", () -> bot.spawned);
                 server.command("effect " + bot.name + " resistance 1000000 255 true");
-                // No shot wears the bow: its new stack, read late, would end the next draw.
-                server.command("give " + bot.name + " bow 1 0 {Unbreakable:1b,ench:[{id:51,lvl:1}]}");
+                // Each shot wears the bow: its new stack, read late, ends the next draw, and the held button draws again.
+                server.command("give " + bot.name + " bow 1 0 {ench:[{id:51,lvl:1}]}");
                 server.command("give " + bot.name + " arrow 64");
                 server.command("cryon trace " + bot.name); // for whoever reads why the test failed
             }
