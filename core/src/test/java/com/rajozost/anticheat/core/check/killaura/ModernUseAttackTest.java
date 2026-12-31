@@ -256,20 +256,20 @@ class ModernUseAttackTest {
     void hitPointsOfEveryPoseAreVanilla() {
         int[] protocols = {Protocols.V1_9, 754, Protocols.V1_21_5, Protocols.V1_21_11};
         for (int protocol : protocols) {
-            assertFalse(InteractVector.madeUp(protocol, 0.3F, 1.2F, 0.1F, false), "a side");
-            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.8F, -0.2F, false), "the top");
-            assertFalse(InteractVector.madeUp(protocol, 0.1F, 0.0F, -0.2F, false), "the bottom");
-            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.5F, -0.2F, false), "a crouching player's top");
-            assertFalse(InteractVector.madeUp(protocol, 0.1F, 0.6F, -0.2F, false), "a swimming player's top");
-            assertFalse(InteractVector.madeUp(protocol, 0.4F, 1.2F, 0.1F, false), "a grown box: HitboxD");
-            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.2F, 0.1F, true), "the eye inside the box");
-            assertTrue(InteractVector.madeUp(protocol, 0.1F, 1.2F, 0.1F, false), "inside the box");
-            assertTrue(InteractVector.madeUp(protocol, 0F, 0.9F, 0F, false), "its middle");
-            assertTrue(InteractVector.madeUp(protocol, 120.5F, 64F, -33F, false), "a world position");
-            assertTrue(InteractVector.madeUp(protocol, Float.NaN, 1F, 0F, true), "no number");
+            assertFalse(InteractVector.madeUp(protocol, 0.3F, 1.2F, 0.1F, 0.0D, false), "a side");
+            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.8F, -0.2F, 0.0D, false), "the top");
+            assertFalse(InteractVector.madeUp(protocol, 0.1F, 0.0F, -0.2F, 0.0D, false), "the bottom");
+            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.5F, -0.2F, 0.0D, false), "a crouching player's top");
+            assertFalse(InteractVector.madeUp(protocol, 0.1F, 0.6F, -0.2F, 0.0D, false), "a swimming player's top");
+            assertFalse(InteractVector.madeUp(protocol, 0.4F, 1.2F, 0.1F, 0.0D, false), "a grown box: HitboxD");
+            assertFalse(InteractVector.madeUp(protocol, 0.1F, 1.2F, 0.1F, 0.0D, true), "the eye inside the box");
+            assertTrue(InteractVector.madeUp(protocol, 0.1F, 1.2F, 0.1F, 0.0D, false), "inside the box");
+            assertTrue(InteractVector.madeUp(protocol, 0F, 0.9F, 0F, 0.0D, false), "its middle");
+            assertTrue(InteractVector.madeUp(protocol, 120.5F, 64F, -33F, 0.0D, false), "a world position");
+            assertTrue(InteractVector.madeUp(protocol, Float.NaN, 1F, 0F, 0.0D, true), "no number");
         }
-        assertFalse(InteractVector.madeUp(Protocols.V1_21_11, 0.1F, 1.6F, 0.1F, false), "a crouching player's top, grown");
-        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0.3F, 1.2F, 0.1F, false), "1.8's box is 0.1 larger");
+        assertFalse(InteractVector.madeUp(Protocols.V1_21_11, 0.1F, 1.6F, 0.1F, 0.0D, false), "a crouching player's top, grown");
+        assertTrue(InteractVector.madeUp(Protocols.V1_8, 0.3F, 1.2F, 0.1F, 0.0D, false), "1.8's box is 0.1 larger");
     }
 
     /** A modern server tells pose and scale: the point lies on the surface of exactly that box. */
@@ -302,7 +302,7 @@ class ModernUseAttackTest {
     }
 
     private static boolean madeUp(TrackedPlayer target, float x, float y, float z) {
-        return InteractVector.madeUp(Protocols.V1_21_5, target, x, y, z, false);
+        return InteractVector.madeUp(Protocols.V1_21_5, target, x, y, z, 0.0D, false);
     }
 
     private static void answer(PlayerContext ctx, int id) {

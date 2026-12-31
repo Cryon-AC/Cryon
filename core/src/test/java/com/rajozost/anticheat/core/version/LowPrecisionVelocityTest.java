@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LowPrecisionVelocityTest {
 
@@ -56,6 +57,28 @@ class LowPrecisionVelocityTest {
             assertArrayEquals(packet(x / 8000.0D, y / 8000.0D, z / 8000.0D), taken(Protocols.V1_21_11, x, y, z), 0.0D);
         }
         assertArrayEquals(new double[3], taken(Protocols.V1_21_11, 0, 0, 0), 0.0D);
+    }
+
+    /** From what arrived: how far the vector that was sent may be from it. */
+    @Test
+    void noVectorIsRoundedFurther() {
+        Random r = new Random(2);
+        double most = 0.0D;
+        for (int i = 0; i < 1_000_000; i++) {
+            double size = i % 3 == 0 ? 1.0D + r.nextInt(3) + 1.0E-6D * r.nextGaussian() : 3.0D * r.nextDouble();
+            double x = size * (r.nextBoolean() ? 1.0D : -1.0D);
+            double y = size * (2.0D * r.nextDouble() - 1.0D);
+            double z = size * (2.0D * r.nextDouble() - 1.0D);
+            double scale = LowPrecisionVelocity.scale(x, y, z);
+            float ax = (float) LowPrecisionVelocity.component(x, scale);
+            float ay = (float) LowPrecisionVelocity.component(y, scale);
+            float az = (float) LowPrecisionVelocity.component(z, scale);
+            double off = Math.sqrt((ax - x) * (ax - x) + (ay - y) * (ay - y) + (az - z) * (az - z));
+            double limit = LowPrecisionVelocity.rounding(ax, ay, az);
+            assertTrue(off <= limit + 1.0E-6D, x + " " + y + " " + z + " is off " + off + ", over " + limit);
+            most = Math.max(most, off / limit);
+        }
+        assertTrue(most > 0.9D, "no more than it takes: " + most);
     }
 
     private static double[] packet(double x, double y, double z) {

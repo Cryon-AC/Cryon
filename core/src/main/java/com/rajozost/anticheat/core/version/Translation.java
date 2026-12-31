@@ -3,7 +3,8 @@ package com.rajozost.anticheat.core.version;
 /**
  * What reaches a client of the server's packets that move its player, where ViaVersion or ViaBackwards stands between
  * two releases: each writes a motion in the way its packet has room for. The server's motion goes in, {@link #x},
- * {@link #y} and {@link #z} are the client's; between two of the same release they are the same. Network thread.
+ * {@link #y} and {@link #z} are the client's; between two of the same release they are the same. The other way, what
+ * reaches the server of a right click on an entity ({@link #oneRightClick}). Network thread.
  */
 public final class Translation {
 
@@ -18,6 +19,7 @@ public final class Translation {
     private Carries velocity = Carries.AS_IT_IS;
     private Carries push = Carries.AS_IT_IS;
     private boolean motionApart;
+    private boolean oneRightClick;
 
     private double x;
     private double y;
@@ -30,6 +32,7 @@ public final class Translation {
         push = client >= Protocols.V26_4 && server < Protocols.V26_4 ? Carries.LOW_PRECISION
                 : client < Protocols.V1_21_2 && server >= Protocols.V1_21_2 ? Carries.FLOAT : Carries.AS_IT_IS;
         motionApart = client < Protocols.V1_21_2 && server >= Protocols.V1_21_2;
+        oneRightClick = Math.max(client, server) >= Protocols.V26_1;
     }
 
     /**
@@ -76,6 +79,20 @@ public final class Translation {
     /** {@link #motionApart}: the motion of one that sets it on every axis, rounded as {@code toLegacyVelocity} does. */
     public void teleportVelocity(double x, double y, double z) {
         carry(Carries.SHORT, x, y, z);
+    }
+
+    /**
+     * Whether a right click on an entity is one packet on its way, not {@code INTERACT_AT} and {@code INTERACT}: a
+     * 26.1+ client sends one, of which ViaVersion makes the two for an older server, and a 26.1+ server gets one, for
+     * which ViaBackwards takes an older client's {@code INTERACT_AT} and drops its {@code INTERACT}.
+     */
+    public boolean oneRightClick() {
+        return oneRightClick;
+    }
+
+    /** The farthest such a click's hit point can be from the client's own, beyond a float's rounding. */
+    public double hitPointRounding(float x, float y, float z) {
+        return oneRightClick ? LowPrecisionVelocity.rounding(x, y, z) : 0.0D;
     }
 
     private void carry(Carries how, double x, double y, double z) {

@@ -27,9 +27,12 @@ class ViaHitPointChecksTest {
             {0, 0}, {20, 5}, {60, 20}, {150, 40}, {300, 120}, {80, 200},
     };
 
-    /** Releases with their own pick facts: 1.9, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1; 1.21.4, 1.21.11. */
+    /**
+     * Releases with their own pick facts: 1.9, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.20.1, 1.21.1; 1.21.4, 1.21.11,
+     * 26.1, 26.4.1.
+     */
     private static final int[] SKIPPING = {107, 316, 340, 404, 498, 754, 763, 767};
-    private static final int[] TICK_END = {769, 774};
+    private static final int[] TICK_END = {769, 774, 775, 778};
 
     private static final CheckType[] JUDGED = {CheckType.MISPLACE_A, CheckType.MISPLACE_B, CheckType.HITBOX_D,
             CheckType.REACH_D, CheckType.REACH_C, CheckType.REACH_A, CheckType.REACH_B, CheckType.HITBOX_A,
@@ -172,6 +175,27 @@ class ViaHitPointChecksTest {
             System.out.printf("%s legit: %d attacks, %d hit points, %d right clicks judged%n", Protocols.name(protocol),
                     attacks, hitPoints, clicks);
             assertTrue(hitPoints > 500, Protocols.name(protocol) + ": too few hit points judged: " + hitPoints);
+        }
+    }
+
+    /** Between two releases one of which is 26.1+ the hit point arrives rounded, and a 26.1+ server gets no INTERACT. */
+    @Test
+    void legitimateFightsOnModernServersFailNothing() {
+        for (int[] pair : new int[][] {{774, 774}, {774, 778}, {767, 778}, {778, 774}, {778, 778}}) {
+            long hitPoints = 0;
+            for (double[] net : NETWORK_PROFILES) {
+                VanillaCombatSimulation.Config cfg = config(pair[0], net, 5);
+                cfg.serverProtocol = pair[1];
+                Run r = run(cfg);
+                hitPoints += r.hitPoints;
+                for (int i = 0; i < JUDGED.length; i++) {
+                    assertEquals(0L, r.failures[i], Protocols.name(pair[0]) + " on " + Protocols.name(pair[1]) + ": "
+                            + JUDGED[i] + " failed a legitimate fight at " + net[0] + "/" + net[1] + " ms: "
+                            + r.raised);
+                }
+            }
+            assertTrue(hitPoints > 200, Protocols.name(pair[0]) + " on " + Protocols.name(pair[1])
+                    + ": too few hit points judged: " + hitPoints);
         }
     }
 

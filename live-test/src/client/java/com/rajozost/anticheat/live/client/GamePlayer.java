@@ -26,7 +26,10 @@ final class GamePlayer implements Runnable {
     /** {@code -Dplayer.kit=new}: it plays with an elytra, a trident, wind charges and a mace, too. */
     private static final boolean NEW = "new".equals(System.getProperty("player.kit"));
 
-    /** {@code -Dplayer.only=USE -Dplayer.slot=3}: one thing only, with that slot, to see it again. */
+    /**
+     * {@code -Dplayer.only=USE -Dplayer.slot=3}: one thing only, with that slot, to see it again; {@code FIGHT}: the
+     * other player only, with both buttons.
+     */
     private static final Mode ONLY = System.getProperty("player.only") == null ? null
             : Mode.valueOf(System.getProperty("player.only"));
     private static final int USED = Integer.getInteger("player.slot", -1);
@@ -51,6 +54,9 @@ final class GamePlayer implements Runnable {
     private double nextLook;
     private double nextClick;
     private double clickEnds;
+    private boolean guards;
+    private double nextGuard;
+    private double guardEnds;
     private double pace = 130.0D;
     private double nextKeys;
     private int strafe;
@@ -166,6 +172,7 @@ final class GamePlayer implements Runnable {
         input.letGo();
         pace = 95.0D + random.nextInt(90);
         clickEnds = 0.0D;
+        guards = ONLY != null || random.nextInt(3) == 0;
         slot(switch (mode) {
             case BUILD -> 1;
             case DIG -> 2;
@@ -251,10 +258,11 @@ final class GamePlayer implements Runnable {
     }
 
     private void fight(double now) throws ReflectiveOperationException {
+        Class<?> whom = reach.type(ONLY == null ? "world.entity.LivingEntity" : "world.entity.player.Player");
         Object target = null;
         double nearest = 16.0D * 16.0D;
         for (Object e : (Iterable<?>) reach.call(Reach.get(game, "level"), "entitiesForRendering")) {
-            if (e != self && reach.type("world.entity.LivingEntity").isInstance(e) && (boolean) reach.call(e, "isAlive")) {
+            if (e != self && whom.isInstance(e) && (boolean) reach.call(e, "isAlive")) {
                 double d = distance(e);
                 if (d < nearest && !(boolean) reach.call(e, "isInvisible")) { // KillAuraP's trap: nobody sees it
                     nearest = d;
@@ -275,7 +283,30 @@ final class GamePlayer implements Runnable {
         walk(now, nearest > 2.0D, true);
         if (nearest < 25.0D) {
             clicks(now, GameInput.LEFT);
+            if (guards) {
+                guard(now);
+            }
         }
+    }
+
+    /**
+     * Taps the other button as well, as one who hits with a sword up: with none to raise it is a right click on them. Not
+     * on a boat, which it would sit down in.
+     */
+    private void guard(double now) throws ReflectiveOperationException {
+        if (input.pressed(GameInput.RIGHT)) {
+            if (now > guardEnds) {
+                input.button(GameInput.RIGHT, false);
+            }
+        } else if (now > nextGuard && !vehicle(Reach.get(game, "crosshairPickEntity"))) {
+            input.button(GameInput.RIGHT, true);
+            guardEnds = now + 30.0D + random.nextInt(120);
+            nextGuard = now + 200.0D + random.nextInt(700);
+        }
+    }
+
+    private boolean vehicle(Object entity) throws ReflectiveOperationException {
+        return entity != null && !reach.type("world.entity.LivingEntity").isInstance(entity);
     }
 
     private void build(double now) throws ReflectiveOperationException {

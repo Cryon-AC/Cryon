@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.sim;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.combat.ItemPick;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.version.LowPrecisionVelocity;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.geometry.Aabb;
 import com.rajozost.anticheat.geometry.Intersections;
@@ -1142,23 +1143,14 @@ public final class VanillaCombatSimulation {
                     && Intersections.pointDistance(ex, ey, ez, box) < cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
                 // The item pick's hit point; the click is sent while the box is within the entity reach.
-                float hx = (float) (itemPoint[0] - sX);
-                float hy = (float) (itemPoint[1] - view.y);
-                float hz = (float) (itemPoint[2] - sZ);
-                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
-                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
+                rightClick(frameTime, itemPoint[0] - sX, itemPoint[1] - view.y, itemPoint[2] - sZ);
             } else if (!flyingHolding && itemPoint == null && cfg.rightClickChance > 0 && d <= cfg.interactReach
                     && random.nextDouble() < cfg.rightClickChance) {
-                // rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT.
                 // Eye inside the box: calculateIntercept from inside gives the exit face up to 1.12.2; from 1.13 the
                 // clip finds no entry face and the pick keeps the eye (Protocols.hitPointAtEyeInside).
                 double t = d != 0.0D ? d : Protocols.hitPointAtEyeInside(cfg.protocol) ? 0.0D
                         : exitDistance(ex, ey, ez, look, box);
-                float hx = (float) (ex + look.x * t - sX);
-                float hy = (float) (ey + look.y * t - view.y);
-                float hz = (float) (ez + look.z * t - sZ);
-                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
-                toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
+                rightClick(frameTime, ex + look.x * t - sX, ey + look.y * t - view.y, ez + look.z * t - sZ);
             }
         }
         if (lagInc > 0) {
@@ -1275,6 +1267,22 @@ public final class VanillaCombatSimulation {
     private static double distance(double[] point, double ex, double ey, double ez) {
         return Math.sqrt((point[0] - ex) * (point[0] - ex) + (point[1] - ey) * (point[1] - ey)
                 + (point[2] - ez) * (point[2] - ez));
+    }
+
+    /**
+     * rightClickMouse: INTERACT_AT with the mouse-over hit point relative to the entity, then INTERACT. From 26.1 (client
+     * or server) one packet carries the point as 15 bits of a scale, and a 26.1+ server gets only that.
+     */
+    private void rightClick(long frameTime, double x, double y, double z) {
+        boolean one = Math.max(cfg.protocol, cfg.serverProtocol) >= Protocols.V26_1;
+        double scale = one ? LowPrecisionVelocity.scale(x, y, z) : 0.0D;
+        float hx = (float) (one ? LowPrecisionVelocity.component(x, scale) : x);
+        float hy = (float) (one ? LowPrecisionVelocity.component(y, scale) : y);
+        float hz = (float) (one ? LowPrecisionVelocity.component(z, scale) : z);
+        toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, true, hx, hy, hz));
+        if (cfg.serverProtocol < Protocols.V26_1) {
+            toServerAt(frameTime, (s, n) -> s.clientInteractEntity(n, TARGET_ID, false, 0F, 0F, 0F));
+        }
     }
 
     /** A click on the block the look enters somewhere within reach, or the start of a dig there. */

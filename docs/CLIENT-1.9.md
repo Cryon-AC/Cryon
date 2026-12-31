@@ -682,7 +682,8 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   without `C07` and `C08`, then an ABORT or FINISH never come from vanilla, however many ticks the span holds. A
   1.17-1.20.6 use that ViaVersion cancels leaves its own flying packet between the two: such an attack waits one span.
 - **KillAuraJ** (#390): a right click on a player as for 1.8.9, never while an item is in use. Up to 1.21.11 with the
-  pair `INTERACT_AT`, `INTERACT` (26.1+ sends one packet, which ViaVersion splits: not judged). The hit point lies on the
+  pair `INTERACT_AT`, `INTERACT` (from 26.1, client or server, it is one packet on the way: ViaVersion makes two of a
+  newer client's, ViaBackwards drops an older client's `INTERACT`; not judged). The hit point lies on the
   box without the 0.1 margin (1.21.11+ also with it), at the height of any pose; a ray from inside the box gives the
   eye, so a near attacker's point inside it proves nothing.
 - The aim checks of KillAuraChecks (KillAuraD, F, G, M, AimH, M, P): "Aim" below.

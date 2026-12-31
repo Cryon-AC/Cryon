@@ -253,17 +253,18 @@ jobs:
       - name: Skærm til det rigtige spil
         if: ${{ !cancelled() }}
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgl1 libgl1-mesa-dri libegl1
-      - name: Det rigtige spil, 1.21.11 på Paper 1.21.11 og på 1.8.8 med ViaVersion, og 26.4.1 på 26.4.1
+      - name: Det rigtige spil, 1.21.11 på Paper 1.21.11, på 1.8.8 med ViaVersion og på 26.4.1 med ViaBackwards, og 26.4.1 på 26.4.1
         if: ${{ !cancelled() }}
         run: |
           game() {
             ./gradlew :live-test:gameTest --no-daemon -Dlive.client=$1 -Dlive.server=$2 -Dgame.seed=${{ github.event_name == 'schedule' && '$(( $(date +%s) / 86400 ))' || '1' }} -Doracle.java21=$JAVA_HOME_21_X64/bin/java -Doracle.java25=$JAVA_HOME_25_X64/bin/java -Dlive.modernJava=$3/bin/java || failed=1
-            mkdir -p live-test/build/live/games/$2
-            mv live-test/build/live/live-game-report.md live-test/build/live/game-* live-test/build/live/server-game* live-test/build/live/games/$2/
+            mkdir -p live-test/build/live/games/$1-$2
+            mv live-test/build/live/live-game-report.md live-test/build/live/game-* live-test/build/live/server-game* live-test/build/live/games/$1-$2/
           }
           game 1.21.11 1.21.11 $JAVA_HOME_21_X64
           game 1.21.11 1.8.8 $JAVA_HOME_21_X64
           game 26.4.1 26.4.1 $JAVA_HOME_25_X64
+          game 1.21.11 26.4.1 $JAVA_HOME_25_X64
           [ -z "$failed" ]
       - name: Klient-rapport
         if: always()

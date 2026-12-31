@@ -49,7 +49,7 @@ final class HitPointRules {
             judgeReach(player, r.arrivalReachExcess, true, r.targetId);
             return;
         }
-        if (HitPoints.madeUp(r.hitX, r.hitY, r.hitZ, r.border, r.halfWidth, r.height)) {
+        if (HitPoints.madeUp(r.hitX, r.hitY, r.hitZ, r.rounding, r.border, r.halfWidth, r.height)) {
             return;
         }
         misplaced.judged++;

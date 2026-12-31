@@ -21,15 +21,16 @@ public final class HitPointGeometry {
     /**
      * Smallest distance from the eye heights of the sneak state ({@link AttackGeometry#evaluate}'s) to a right click's
      * hit point ({@code C02 INTERACT_AT}, relative to the target's position on the client) over every target candidate,
-     * less each candidate's radius, the omission slack, {@link AttackGeometry#REACH_SLACK} and {@link HitPoints#SLACK}.
+     * less each candidate's radius, the omission slack, {@link AttackGeometry#REACH_SLACK}, {@link HitPoints#SLACK} and
+     * {@code rounding} ({@code Translation.hitPointRounding}).
      * The client's mouse-over puts the hit point on its look ray at most the entity reach from the eye, so a legitimate
      * value never exceeds it. A hit point that is not a finite number (no client computes one) is infinitely far.
      */
-    public double distance(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ) {
+    public double distance(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ, double rounding) {
         if (!HitPoints.finite(hitX, hitY, hitZ)) {
             return Double.POSITIVE_INFINITY;
         }
-        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK;
+        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
         int eyeCount = eyes.of(view);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
@@ -49,26 +50,27 @@ public final class HitPointGeometry {
      * MisplaceA: distance from a right click's hit point ({@code C02 INTERACT_AT}, relative to the target's position on
      * the client) to the nearest legitimate look ray, over every client view of the target (branch), both eye heights
      * when the sneak state is uncertain and every look candidate of {@link AttackGeometry#evaluate}, less the branch
-     * radius, the omission slack and {@link HitPoints#SLACK}; never below 0. {@code getMouseOver} puts the hit point on
-     * the ray from the eye ({@code calculateIntercept} of the segment eye to eye + look x block reach), so for a
-     * legitimate client branch position + hit point lies on one of these rays (in front of the eye). A shown target
-     * moved by {@code d} is off by the part of {@code d} across the ray.
+     * radius, the omission slack, {@link HitPoints#SLACK} and {@code rounding}; never below 0. {@code getMouseOver}
+     * puts the hit point on the ray from the eye ({@code calculateIntercept} of the segment eye to eye + look x block
+     * reach), so for a legitimate client branch position + hit point lies on one of these rays (in front of the eye). A
+     * shown target moved by {@code d} is off by the part of {@code d} across the ray.
      *
      * <p>An item look ({@link PickLooks#item}) that only entered the box grown by {@link ItemPick#BORDER} puts the hit
      * point where the line from that entry to the box's centre enters the real box ({@link ItemPick#hitDistance}). The
      * line runs through the hit point, so the entry is known exactly and must lie on the ray instead.
      */
-    public double offRays(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ) {
-        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK;
+    public double offRays(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ, double rounding) {
+        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
         int eyeCount = eyes.of(view);
         int lookCount = geometry.looks(view);
         // The item pick's entry into the grown box, for the two heights the client may show the target with.
         boolean item = geometry.itemPick();
         double tallest = target.height();
         double least = target.certainHeight();
-        double kTall = item ? ItemPick.entryScale(hitX, hitY, hitZ, target.halfWidth(), tallest) : 0.0D;
+        double kTall = item ? ItemPick.entryScale(hitX, hitY, hitZ, rounding, target.halfWidth(), tallest) : 0.0D;
         double kLeast = !item ? 0.0D : least == tallest ? kTall
-                : ItemPick.entryScale(hitX, hitY, hitZ, target.halfWidth(), least);
+                : ItemPick.entryScale(hitX, hitY, hitZ, rounding, target.halfWidth(), least);
+        double entrySlack = rounding == 0.0D ? 0.0D : ItemPick.entryRounding(rounding, target.halfWidth(), least);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             double hx = target.branchX(c) + hitX - view.x;
@@ -81,11 +83,13 @@ public final class HitPointGeometry {
                     if (looks.item[l]) {
                         // Entry = centre + (hit - centre) * k, so (k - 1) * (hit - centre) before the hit point.
                         double k = kTall - 1.0D;
-                        off = Math.min(off, offRay(hx + hitX * k, hy + (hitY - 0.5D * tallest) * k, hz + hitZ * k, l));
+                        off = Math.min(off, offRay(hx + hitX * k, hy + (hitY - 0.5D * tallest) * k, hz + hitZ * k, l)
+                                - entrySlack);
                         if (least != tallest) {
                             k = kLeast - 1.0D;
                             off = Math.min(off,
-                                    offRay(hx + hitX * k, hy + (hitY - 0.5D * least) * k, hz + hitZ * k, l));
+                                    offRay(hx + hitX * k, hy + (hitY - 0.5D * least) * k, hz + hitZ * k, l)
+                                            - entrySlack);
                         }
                     }
                     off -= radius + slack;
@@ -127,20 +131,20 @@ public final class HitPointGeometry {
      * where none reaches. Returns the move (0 for a point on the vanilla box), {@link Double#POSITIVE_INFINITY} when no
      * move explains the point or the move is over {@link HitPoints#MAX_MOVE}.
      */
-    public double movedBox(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ) {
+    public double movedBox(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ, double rounding) {
         if (!HitPoints.finite(hitX, hitY, hitZ)) {
             return Double.POSITIVE_INFINITY;
         }
         double border = geometry.border();
-        double out = HitPoints.outside(hitX, hitY, hitZ, border, target.halfWidth(), target.height());
+        double out = HitPoints.outside(hitX, hitY, hitZ, rounding, border, target.halfWidth(), target.height());
         if (out <= 0.0D) {
             return 0.0D;
         }
         int eyeCount = eyes.of(view);
         double omitted = geometry.omissionSlack(view.exact);
-        double half = target.halfWidth() + border + HitPoints.SLACK;
-        double bottom = -border - HitPoints.SLACK;
-        double top = target.height() + border + HitPoints.SLACK;
+        double half = target.halfWidth() + border + HitPoints.SLACK + rounding;
+        double bottom = -border - HitPoints.SLACK - rounding;
+        double top = target.height() + border + HitPoints.SLACK + rounding;
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
             double ax = view.x - target.branchX(c);
