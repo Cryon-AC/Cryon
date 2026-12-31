@@ -120,7 +120,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | ServerCrasher (Crasher, Kaboom) | LB WU | `PacketFuzzTest` chaos, `CrasherFeed` | CrasherA-E | ✅ #223 |
 | Brand and channel spoofing (ClientSpoof) | LB FDP | unit | ClientA-I | ✅ |
 | Plugins (tab-complete scan), ResourcePackSpoof, Spammer, AutoLeave, AutoLog, AutoQueue, AutoShop, NameProtect | most | none | vanilla packets, or nothing a server sees | — |
-| ESP, Tracers, Nametags, Chams, XRay, Fullbright, Radar, Trajectories, Freelook | all | Anti-ESP (`docs/checks/anti-esp.md`) | the server hides what it can | — #242 |
+| ESP, Tracers, Nametags, Chams, XRay, Fullbright, Radar, Trajectories, Freelook | all | Anti-ESP (`docs/checks/anti-esp.md`), arrow path blocker (`docs/checks/arrow-path.md`) | the server hides what it can | — #242 |
 
 ## 1.7.10 and 1.9+ clients
 

@@ -260,6 +260,13 @@ velocity-probe:
   interval-seconds: 60
   vertical: 0.15
 
+# Arrow path blocker (experimental, off by default): some mods draw a line to where a drawn bow will hit. While a player
+# draws a bow, only its own client is told of an invisible magma cube 7-15 blocks ahead, so that such a line ends there.
+# It is too far away to be hit or to block a click, and is gone before the arrow comes. Nobody is flagged. 1.8 clients and
+# newer.
+arrow-path-blocker:
+  enabled: false
+
 # The last-hit trap (KillAuraL, experimental): a tested player who fights a guard is shown a copy of the guard that nobody
 # else sees. It waits below the ground, and stands hidden straight behind the guard when the next hit may kill the guard.
 # A normal player always hits the guard; a KillAura that goes for the weakest player hits the copy. When the guard is
