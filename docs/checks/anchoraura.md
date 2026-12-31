@@ -69,7 +69,6 @@ No allocation unless the check reports; at most 4 anchors are followed at a time
 - An aura that turns to the block for its clicks only is ScaffoldD's and ScaffoldI's as well (`docs/checks/scaffold.md`).
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Simulator patterns `sim19-*anchor*` (`docs/SIMULATOR.md`), unit tests `AnchorAuraChecksTest`.
-- Requires more testing.
 
 ## Known false positives
 
@@ -105,36 +104,39 @@ A player sees glowstone either way and plays on. A module looks for the item, fi
 
 ## The evidence
 
-A hand cannot see which it has, so at every delay from the anchor to the glowstone it has the real one as often as not,
-whatever its habits are. Each window is a bet on the draw, placed by what the windows before it showed at such a delay
-(`DelayDraws`), for four limits between "soon" and "late" at once (200, 400, 700 and 1,200 ms). Whatever a hand does, the mean
-of what those bets win is 1, so no assumption about hands is needed. A module always has the real one when it is soon; its
-player, who charges by hand once nothing happens, is late.
+Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms (`DelayDraws`, shared with AutoTotemC).
 
-A report needs ln 1,000,000, the next one ln 10 more; the second confirms. That takes about 25-30 windows.
+- **It knows the draw.** A hand cannot see which it has, so at every delay from the anchor to the glowstone it has the real
+  one as often as not, whatever its habits are. Each window is a bet on the draw, placed by what the windows before it showed
+  at such a delay, for four limits between "soon" and "late" at once (200, 400, 700 and 1,200 ms). Whatever a hand does, the
+  mean of what those bets win is 1, so no assumption about hands is needed. A module always has the real one when it is soon;
+  its player, who charges by hand once nothing happens, is late.
+- **It goes by it.** A mod that counts items shows no glowstone while it is a look-alike, and its player may hesitate then.
+  But a hand still charges as soon as ever at half of those anchors or more; a module at none. This one starts at ln 100,
+  because few players would hesitate at half of their anchors.
 
 ## Results
 
-`AnchorBaitSimulation`: 1.21.11, 10-minute fights, one way 5-50 ms, jitter 0-7 ms. All modules draw their delays anew for each
-click; the numbers are for players who never charge an anchor by hand, and for those who do 30, 60 or 90 % of the time once
-nothing happens.
+`AnchorBaitSimulation`: 1.21.11, 10-minute fights, one way 5-50 ms, jitter 0-6 ms. All modules draw their delays anew for
+each click; the numbers are for players who never charge an anchor by hand, and for those who do 30, 60 or 90 % of the time
+once nothing happens.
 
-| Who | Reported | Anchors until then |
+| Who | Reported | Anchors until then (median) |
 |---|---|---|
 | Hands, 60-660 ms from anchor to glowstone, even or not, that forget up to 30 % of the anchors and charge others twice | 0 of 10,000, highest evidence 10.5 of 13.8 | |
-| The hand places, the module charges and sets off, no delay | 100 / 100 / 100 / 100 % | 36-53 |
-| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 39-53 |
-| ... 4-9 ticks | 100 / 100 / 99 / 93 % | 56-73 |
-| ... 0-12 ticks | 100 / 100 / 95 / 91 % | 56-82 |
-| Aura that does all of it, no delay | 100 / 100 / 100 / 100 % | 17-45 |
-| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 17-49 |
-| ... 4-9 ticks | 100 / 97 / 92 / 91 % | 21-69 |
+| The hand places, the module charges and sets off, no delay | 100 / 100 / 100 / 100 % | 33-55 |
+| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 32-55 |
+| ... 4-9 ticks | 100 / 100 / 95 / 89 % | 54-78 |
+| ... 0-12 ticks | 100 / 100 / 96 / 86 % | 55-100 |
+| Aura that does all of it, no delay | 100 / 100 / 100 / 100 % | 18-46 |
+| ... 2-5 ticks | 100 / 100 / 100 / 100 % | 17-46 |
+| ... 4-9 ticks | 100 / 100 / 97 / 93 % | 18-78 |
+| ... 0-12 ticks | 100 / 100 / 95 / 89 % | 18-93 |
 
 - **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items on every side of an anchor,
   obsidian, stone and a crafting table (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
 - Unit tests `AnchorBaitChecksTest`, `DelayDrawsTest`, `AnchorBaitTest`, `LookalikesTest`.
-- Requires more testing.
 
 ## Known false positives
 

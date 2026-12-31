@@ -57,7 +57,7 @@ public final class CrystalBaitChecks extends CheckFamily
 
     @Override
     public void onHotbarItems(PlayerContext player, int flags, long nanos) {
-        if ((flags & ConnectionEvents.HOTBAR_GLOWSTONE) == 0) {
+        if ((flags & (ConnectionEvents.HOTBAR_GLOWSTONE | ConnectionEvents.HOTBAR_TOTEMS)) == 0) {
             windows.given(player, flags);
             first = 0L;
             held = 0;

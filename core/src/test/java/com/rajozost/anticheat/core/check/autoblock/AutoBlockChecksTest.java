@@ -222,4 +222,57 @@ class AutoBlockChecksTest {
         tick();
         assertEquals(0, count(CheckType.AUTOBLOCK_A), raised.toString());
     }
+
+    private void draw() {
+        ctx.traceItemUse(t, ConnectionEvents.USE_BOW);
+        ctx.clientBlockPlace(t, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    /** The worn bow of the last shot comes late, in the middle of the next draw: the held key draws again. */
+    @Test
+    void aWornBowEndsTheNextDraw() {
+        ctx.clientHeldItemChange(t, 0);
+        draw();
+        tick();
+        tick();
+        release();
+        tick();
+        ctx.serverTransaction(t, 0, (short) -7, false);
+        ctx.serverSetSlot(t, 0, 36);
+        ctx.serverTransaction(t, 0, (short) -8, false);
+        draw();
+        tick();
+        tick();
+        ctx.clientTransaction(t, 0, (short) -7, true);
+        ctx.clientTransaction(t, 0, (short) -8, true);
+        tick();
+        draw();
+        tick();
+        assertEquals(0, count(CheckType.AUTOBLOCK_A), raised.toString());
+        // No other bow came since: the second draw goes on.
+        tick();
+        draw();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
+
+    /**
+     * A key takes the client to another slot, which ends the draw, and an {@code S09} back before it reports that: only
+     * the click tells.
+     */
+    @Test
+    void theServersSlotMayHideASwitch() {
+        ctx.clientHeldItemChange(t, 0);
+        draw();
+        tick();
+        ctx.serverTransaction(t, 0, (short) -7, false);
+        ctx.serverHeldItemChange(t, 0);
+        draw(); // before the S09 can have come: the draw goes on
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+        ctx.clientTransaction(t, 0, (short) -7, true);
+        draw();
+        tick();
+        assertEquals(1, count(CheckType.AUTOBLOCK_A), raised.toString());
+    }
 }

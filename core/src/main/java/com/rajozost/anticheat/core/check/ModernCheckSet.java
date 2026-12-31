@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
@@ -80,7 +81,8 @@ public final class ModernCheckSet {
         ClientBlocks blocks();
 
         /** Whoever deals the items these judge adds them; nothing to judge without. */
-        default void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals, AnchorBaitChecks anchors) {
+        default void addBaits(TotemBaitChecks totems, SpareTotemChecks spares, CrystalBaitChecks crystals,
+                              AnchorBaitChecks anchors) {
         }
     }
 
@@ -227,7 +229,8 @@ public final class ModernCheckSet {
             host.add(new AutoTotemChecks(config, sink));
         }
         if (gates.judges(TotemBaitChecks.class)) {
-            host.addBaits(new TotemBaitChecks(config, sink), new CrystalBaitChecks(config, sink),
+            TotemBaitChecks offhand = new TotemBaitChecks(config, sink);
+            host.addBaits(offhand, new SpareTotemChecks(config, sink, offhand), new CrystalBaitChecks(config, sink),
                     new AnchorBaitChecks(config, sink));
         }
         if (gates.judges(AnchorAuraChecks.class)) {

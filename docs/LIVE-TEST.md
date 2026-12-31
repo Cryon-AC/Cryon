@@ -539,7 +539,7 @@ Report: `live-test/build/live/live-modern-report.md`.
 
 1.21.11 clients (`live/pvp`: `PvpPlayer` is the tick of `Minecraft.tick` with a mouse and keys) fight alone on their own
 floor: seven with hands (crystals, crystals with a sword in between, anchors at two speeds, totems with keys, totems in the
-inventory, a sword against another player) and ten as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
+inventory, a sword against another player) and eleven as modules do. The hands may not be flagged at all, each module must be flagged by its own check:
 
 | Client | Module | Must flag |
 |---|---|---|
@@ -552,6 +552,7 @@ inventory, a sword against another player) and ten as modules do. The hands may 
 | FastTotem | swap key in the tick that sees the pop | AutoTotemA |
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
+| PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
 | Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
 
 Both with a sword must have been shown KillAuraP's invisible players, and keep none.

@@ -6,6 +6,9 @@ import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.check.autoblock.AutoBlockChecks;
+import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
+import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -163,6 +166,9 @@ class VanillaClientTest {
         double maxOffset;
         /** Hits with a Knockback item by a client that did not sprint. */
         long walkingHits;
+        /** {@link ClientItems#shots} and {@link ClientItems#redraws}. */
+        long shots;
+        long redraws;
         /** Places of boats compared, those known exactly, and the furthest one was from the client's. */
         long boats;
         long exactBoats;
@@ -228,6 +234,15 @@ class VanillaClientTest {
             ctx = new PlayerContext(new UUID(1L, seed), "oracle");
             ctx.addTickListener(new TimerChecks(() -> cfg, sink));
             ctx.addListeners(prediction);
+            // What a client surely uses, as the other checks take it; their other rules need a hand or a real target.
+            ViolationSink uses = viol -> {
+                if (viol.check == CheckType.KILLAURA_E || viol.check == CheckType.BADPACKETS_G) {
+                    sink.onViolation(viol);
+                }
+            };
+            ctx.addListeners(new AutoBlockChecks(() -> cfg, sink));
+            ctx.addListeners(new KillAuraChecks(() -> cfg, uses));
+            ctx.addListeners(new BadPacketsChecks(() -> cfg, uses));
             PhaseChecks phase = new PhaseChecks(() -> cfg, sink);
             ctx.addTickListener(phase);
             ctx.addTickListener((p, n) -> {
@@ -443,12 +458,14 @@ class VanillaClientTest {
     static final int KEEPS_SPEED = 8192;
     /** Ender pearls: an absolute S08 to anywhere near, often into blocks. */
     static final int PEARL = 16384;
+    /** Not the client's: with {@link #ITEMS}, right clicks go on while it uses its item (a packet AutoBlock). */
+    static final int CLICKS_ON = 32768;
     private static final Map<Integer, List<Result>> EVENTS = new LinkedHashMap<>();
 
     static String eventNames(int events) {
         String[] names = {"setback", "knockback", "explosion", "hits", "effects", "hunger", "jitter", "relative",
             "items", "noslow", "ignores", "blind", "knockbackitem", "keepsspeed",
-            "pearl"};
+            "pearl", "clickson"};
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < names.length; i++) {
             if ((events & 1 << i) != 0) {
@@ -486,6 +503,9 @@ class VanillaClientTest {
                             synchronized (EVENTS) {
                                 EVENTS.computeIfAbsent(e, k -> new ArrayList<>()).add(r);
                             }
+                            if ((e & ITEMS) != 0 && r.redraws == 0) {
+                                fail(r.name + ": no worn bow came in the middle of a draw (" + r.shots + " shots)");
+                            }
                             if (!r.flags.isEmpty() || r.failures > 0) {
                                 fail(r.name + " flagged " + r.flags + " (PredictionA failures " + r.failures + " of "
                                         + r.judged + " judged): " + r.details);
@@ -505,6 +525,21 @@ class VanillaClientTest {
                     }
                     System.out.println(r.name + " " + r.flags);
                     assertTrue(r.flags.containsKey(CheckType.PREDICTION_A), n + " " + r.flags);
+                }));
+    }
+
+    /** So is one that clicks on with the item in use, by AutoBlockA. */
+    @TestFactory
+    Stream<DynamicTest> clicksDuringAUseAreFlagged() {
+        return Stream.of("stone", "ice", "terrain")
+                .filter(n -> ONLY.isEmpty() || n.equals(ONLY) || ONLY.equals("clickson"))
+                .map(n -> DynamicTest.dynamicTest(n, () -> {
+                    Result r = new Result(n + " (clicks on)");
+                    for (int seed = 0; seed < 2; seed++) {
+                        runWithServer(scenario(n), seed, r, ITEMS | JITTER | CLICKS_ON);
+                    }
+                    System.out.println(r.name + " " + r.flags);
+                    assertTrue(r.flags.containsKey(CheckType.AUTOBLOCK_A), n + " " + r.flags);
                 }));
     }
 
@@ -737,7 +772,8 @@ class VanillaClientTest {
         int bowLeft = 1 + r.nextInt(6);
         int sprintUp = 0;
         ClientItems items = (events & ITEMS) == 0 ? null
-                : new ClientItems(new Random(seed * 4391L + s.name.hashCode()), v, ctx, (events & KNOCKBACK_ITEM) != 0);
+                : new ClientItems(new Random(seed * 4391L + s.name.hashCode()), v, ctx, (events & KNOCKBACK_ITEM) != 0,
+                        (events & CLICKS_ON) != 0);
         world.knockbackItem = (events & KNOCKBACK_ITEM) != 0;
         if (items != null) {
             items.join(0L);
@@ -1093,6 +1129,10 @@ class VanillaClientTest {
             }
         }
         judge.count(result);
+        if (items != null) {
+            result.shots += items.shots;
+            result.redraws += items.redraws;
+        }
     }
 
     /**

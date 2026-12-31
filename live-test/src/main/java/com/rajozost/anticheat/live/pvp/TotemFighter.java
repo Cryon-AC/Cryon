@@ -18,13 +18,20 @@ public final class TotemFighter extends PvpPlayer {
         /** A module that opens the inventory itself, 1-6 ticks after the pop, and clicks a totem in the next tick. */
         MODULE_INVENTORY,
         /** A module that looks at the off hand's item and swaps 2-8 ticks after it found none: slower than many a hand. */
-        MODULE_LOOKS
+        MODULE_LOOKS,
+        /**
+         * A module that wakes at the pop and never looks at the off hand: it swaps 2-8 ticks later if it finds a totem in the
+         * hotbar, by the item. If it finds none, its player does it by hand.
+         */
+        MODULE_POPS
     }
 
     private static final int TOTEM_POP = 35;
     private static final int S_SET_SLOT = 0x14;
     private static final int S_SET_PLAYER_INVENTORY = 0x6A;
+    private static final int FIRST_HOTBAR_SLOT = 36;
     private static final int OFF_HAND_SLOT = 45;
+    private static final int HOTBAR = 9;
     private static final int OFF_HAND = 40;
     private static final int TOTEM = 1303;
     private static final int FIRST_MAIN = 9;
@@ -41,6 +48,9 @@ public final class TotemFighter extends PvpPlayer {
     private boolean popped;
     /** {@link Way#MODULE_LOOKS}: the off hand holds a totem, as this client knows it. */
     private boolean holds = true;
+    /** {@link Way#MODULE_POPS}: the hotbar's items are none, as this client knows them; the module found none. */
+    private final boolean[] others = new boolean[HOTBAR];
+    private boolean byHand;
     public volatile int pops;
 
     public TotemFighter(long seed, Way way) {
@@ -67,19 +77,38 @@ public final class TotemFighter extends PvpPlayer {
             popped = true;
             if (way != Way.MODULE_LOOKS) {
                 phase = 1;
-                nextPress = now + (way == Way.MODULE_KEYS ? TICK * between(0, 2)
-                        : way == Way.MODULE_INVENTORY ? TICK * between(1, 6) : around(230.0D, 35.0D));
+                nextPress = now + delay();
             }
-        } else if (way == Way.MODULE_LOOKS && (id == S_SET_SLOT && ownOffHand(in)
-                || id == S_SET_PLAYER_INVENTORY && in.readVarInt() == OFF_HAND)) {
-            holds = in.readVarInt() > 0 && in.readVarInt() == TOTEM;
+        } else if (id == S_SET_SLOT || id == S_SET_PLAYER_INVENTORY) {
+            int at = id == S_SET_SLOT ? ownSlot(in) : in.readVarInt();
+            if (at == OFF_HAND) {
+                holds = in.readVarInt() > 0 && in.readVarInt() == TOTEM;
+            } else if (at >= 0 && at < HOTBAR) {
+                others[at] = in.readVarInt() <= 0 || in.readVarInt() != TOTEM;
+            }
         }
     }
 
-    private static boolean ownOffHand(Buf in) {
+    /** From the pop to the first key, ms. */
+    private double delay() {
+        switch (way) {
+            case MODULE_KEYS:
+                return TICK * between(0, 2);
+            case MODULE_INVENTORY:
+                return TICK * between(1, 6);
+            case MODULE_POPS:
+                return TICK * between(2, 8);
+            default:
+                return around(230.0D, 35.0D);
+        }
+    }
+
+    /** The inventory's slot of one of the own window's; -1: another window's. */
+    private static int ownSlot(Buf in) {
         int window = in.readVarInt();
         in.readVarInt();
-        return window == 0 && in.readShort() == OFF_HAND_SLOT;
+        int slot = in.readShort();
+        return window != 0 ? -1 : slot == OFF_HAND_SLOT ? OFF_HAND : slot < FIRST_HOTBAR_SLOT ? -1 : slot - FIRST_HOTBAR_SLOT;
     }
 
     @Override
@@ -115,8 +144,14 @@ public final class TotemFighter extends PvpPlayer {
 
     private void keys() throws IOException {
         if (phase == 1) {
-            slot = way == Way.MODULE_LOOKS ? 1 + ++last % 8
-                    : (slot + between(1, 2)) % 9; // the test has filled the last ones again when their turn comes
+            if (way == Way.MODULE_POPS && !byHand && others[1 + (last + 1) % 8]) {
+                byHand = true;
+                nextPress += around(700.0D, 150.0D);
+                return;
+            }
+            byHand = false;
+            slot = !armed() ? (slot + between(1, 2)) % HOTBAR // the test has filled the last ones again when their turn comes
+                    : 1 + ++last % 8;
             if (way != Way.KEYS) {
                 syncSlot(); // a module sends it itself
                 refilled();
@@ -131,12 +166,17 @@ public final class TotemFighter extends PvpPlayer {
 
     private void refilled() throws IOException {
         swapHands();
-        if (way == Way.MODULE_LOOKS) {
+        if (armed()) {
             slot = 0; // back to the sword in the next tick: a totem in the main hand would pop first
         }
         phase = 0;
         ready |= popped; // one that was only a look-alike is no reason to hit
         popped = false;
+    }
+
+    /** A sword in the first slot. */
+    private boolean armed() {
+        return way == Way.MODULE_LOOKS || way == Way.MODULE_POPS;
     }
 
     /** Open, swap, close. */
