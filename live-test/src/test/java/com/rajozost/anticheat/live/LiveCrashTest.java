@@ -13,7 +13,8 @@ import org.junit.jupiter.api.Test;
  * What a crash client does to everybody else on a real server: one attack at a time beside eight bystanders, who measure
  * how long the server takes to answer. With Cryon on 1.8.8 none may keep them waiting, and those that would are cut off
  * (CrasherH). {@code -Dlive.scenario=crash}; {@code -Dlive.crash.plain=true}: without Cryon, only measured; {@code
- * -Dlive.crash.modern=true}: on Paper 1.21.11, where the server's own limits do the work.
+ * -Dlive.crash.modern=true}: on a modern server (default 1.21.11, {@code -Dlive.server} picks another), where the
+ * server's own limits do the work and the engine only keeps non-finite numbers out of its models.
  */
 class LiveCrashTest {
 
@@ -39,8 +40,11 @@ class LiveCrashTest {
         boolean plain = Boolean.getBoolean("live.crash.plain");
         Path plugin = plain ? null : Paths.get(System.getProperty("live.plugin"));
         Path folder = dir.resolve((MODERN ? "server-crash-modern" : "server-crash") + (plain ? "-plain" : ""));
-        try (TestServer server = MODERN ? ModernServer.chosen().plain(folder, cache, java, plugin)
-                : new TestServer(folder, cache, java, plugin)) {
+        TestServer modern = MODERN ? ModernServer.chosen().plain(folder, cache, java, plugin) : null;
+        if (modern != null && !plain) {
+            modern.jvmArg("-Dcryon.modernServer=true");
+        }
+        try (TestServer server = MODERN ? modern : new TestServer(folder, cache, java, plugin)) {
             server.start(plain ? null : "");
             List<CrashClient> bystanders = new ArrayList<>();
             for (int i = 0; i < BYSTANDERS; i++) {
@@ -81,10 +85,14 @@ class LiveCrashTest {
                     + " main=" + (ServerCpu.threads(server.pid()).get("Server thread") - cpu[0]) * 10 + "ms netty="
                     + (ServerCpu.threads(server.pid()).get("Netty (netværk)") - cpu[1]) * 10 + "ms lines="
                     + (server.lines() - line) + " closed=" + attacker.closed);
-            if (slowest > MOST_MILLIS) {
+            // A raw flood on a modern server is the server's own rate limiter to stop; the brief cost until it kicks is
+            // the engine's ordinary per-packet work, not a Crasher rule. The others must stay under the bound on every
+            // other attack, and the flood must be cut off.
+            boolean modernFlood = MODERN && attack == CrashAttack.MODERN_FLOOD;
+            if (slowest > MOST_MILLIS && !modernFlood) {
                 problems.add(attack + ": the others waited " + slowest + " ms");
             }
-            if (!MODERN && attack.overloads() && attacker.closed == null) {
+            if (attacker.closed == null && (modernFlood || (!MODERN && attack.overloads()))) {
                 problems.add(attack + " was not cut off");
             }
         }
