@@ -870,6 +870,10 @@ public enum CheckType {
     CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
             "Took the same time for every step in its chests, chest after chest.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** A click in a window that is not open on the client: never opened, or closed before the click. */
+    CHESTSTEALER_F("ChestStealer", "F", "clicked in a window that is not open",
+            "Clicked in a chest or menu that was already closed.",
+            Rule.of(2.5D, 0.05D, 0D).noMitigation()),
     /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
     REFILL_D("Refill", "D", "refilled with the same times every time",
             "Took the same time for every step of its refills, refill after refill.",
