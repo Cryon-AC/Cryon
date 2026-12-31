@@ -182,10 +182,10 @@ public final class SelfState {
     /**
      * Marks the flying packet just applied as tick-ending. A teleport answer also carries a rotation (the S08's), but
      * {@code handlePlayerPosLook} sets it with {@code setPositionAndRotation}, which leaves {@code rotationYawHead}
-     * alone: the next tick's mouse-over still aims with the yaw of the last tick-ending packet.
+     * alone: the next tick's mouse-over still aims with the yaw of the last tick's. No look seen yet: none is known.
      */
     public void endTick() {
-        tickReported = true;
+        tickReported = hasLook;
         tickYaw = yaw;
         tickPitch = pitch;
     }

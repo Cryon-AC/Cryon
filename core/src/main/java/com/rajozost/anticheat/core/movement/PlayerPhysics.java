@@ -665,8 +665,11 @@ public final class PlayerPhysics {
         return v < i ? i - 1 : i;
     }
 
-    /** The pose the box takes at the end of the client's tick ({@link PoseFit#endPose}). */
+    /** After the client's tick: the pose the box takes ({@link PoseFit#endPose}) and what holds it up. */
     public void endPose(BlockStates w) {
         poses.endPose(w);
+        if (protocol >= Protocols.V1_20 && onGround) {
+            footing.hold(w);
+        }
     }
 }

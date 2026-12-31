@@ -313,4 +313,44 @@ class AutoPotVersionTest {
         }
         assertEquals(0, checks.failures(CheckType.AUTOPOT_B));
     }
+
+    /**
+     * Its first looks came before Cryon listened (Paper 1.21.1 calls the join late), and the teleport turned it to the
+     * one it had: it sends none after that, and its uses have it.
+     */
+    @Test
+    void aLookSentBeforeItsJoinIsNotJudgedB() {
+        ctx.serverVersion(0, 767);
+        ctx.addListeners(checks);
+        ctx.clientVersion(0, 774);
+        ctx.serverJoinGame(0, 1);
+        ctx.serverGameMode(0, 0);
+        ctx.clientTickEnd(t);
+        still(5);
+        ctx.serverTeleport(t, 3, 0.5, 64, 0.5, 0, 0, 0, 0F, 25F, 0);
+        ctx.clientTeleportConfirm(t, 3);
+        ctx.clientFlying(t, true, 0.5, 64, 0.5, true, 0F, 25F, false);
+        still(5);
+        for (int i = 0; i < 5; i++) {
+            ctx.clientUseRotation(t, 0.5, 64, 0.5, 0F, 25F, true);
+            use();
+            still(5);
+        }
+        assertEquals(0, checks.failures(CheckType.AUTOPOT_B));
+        ctx.clientUseRotation(t, 0.5, 64, 0.5, 0F, 80F, true);
+        use();
+        still(1);
+        assertEquals(1, checks.failures(CheckType.AUTOPOT_B));
+    }
+
+    /** Ticks that send neither a position nor a look. */
+    private void still(int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            ctx.serverTransaction(t, 0, --txId, false);
+            ctx.clientTransaction(t, 0, txId, true);
+            ctx.clientFlying(t, false, 0, 0, 0, false, 0F, 0F, true);
+            ctx.clientTickDone(t);
+            t += 50 * MS;
+        }
+    }
 }
