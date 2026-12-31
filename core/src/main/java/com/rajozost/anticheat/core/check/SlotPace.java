@@ -28,6 +28,8 @@ public final class SlotPace implements TickGrid.Ticks {
     private static final int MODE_SHIFT = 1;
     private static final int MODE_CLONE = 3;
     private static final int MODE_DROP = 4;
+    /** Stands for the item of a stack thrown out: the packet does not name it. */
+    private static final int THROWN = -9;
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
     private static final int JUMP = 2;
@@ -85,6 +87,9 @@ public final class SlotPace implements TickGrid.Ticks {
     private static final double ACROSS_BITS = Math.log(ACROSS + 1D) / Math.log(2D);
     private static final double FAR_BITS = Math.log(FAR + 1D) / Math.log(2D);
 
+    /** Stacks thrown out with the drop key count too: it does nothing over an empty slot, so a sweep does not show. */
+    private final boolean drops;
+
     private final TickGrid grid = new TickGrid(this);
     private final Evidence evidence = new Evidence(4);
 
@@ -106,6 +111,8 @@ public final class SlotPace implements TickGrid.Ticks {
     private int columns;
     private int rows;
     private int ticks;
+    /** The last way to another row, in rows. */
+    private int lastRow;
     /** The way to {@link #slot} was between two stacks of one item. */
     private boolean sameItem;
 
@@ -116,6 +123,14 @@ public final class SlotPace implements TickGrid.Ticks {
     private int atOnce;
     private int same;
     private int sameOf;
+
+    public SlotPace() {
+        this(false);
+    }
+
+    public SlotPace(boolean drops) {
+        this.drops = drops;
+    }
 
     /** {@code windowId} opens; judged are {@code count} slots from {@code first} on, {@value #COLUMNS} a row; 0 for none. */
     public void open(int windowId, int first, int count) {
@@ -142,17 +157,19 @@ public final class SlotPace implements TickGrid.Ticks {
         release.click(windowSlot, mode);
         int clicked = windowSlot - firstSlot;
         jump(clicked >= 0 && clicked < slots && mode <= MODE_DROP && mode != MODE_CLONE ? clicked : -1, mode, nanos);
-        if (mode != MODE_SHIFT || clicked < 0 || clicked >= slots || stack == PlayerContext.NO_ITEM) {
+        boolean thrown = drops && mode == MODE_DROP;
+        if (mode != MODE_SHIFT && !thrown || clicked < 0 || clicked >= slots || stack == PlayerContext.NO_ITEM) {
             slot = -1;
             return evidence.settle();
         }
         long tick = grid.open();
-        if (stack < 0 || slot >= 0 && clicked != slot && tick == clickTick) {
+        boolean empty = stack < 0 && !thrown;
+        if (empty || slot >= 0 && clicked != slot && tick == clickTick) {
             slot = -1;
             evidence.add(SPEED, SWEEP);
             evidence.add(RHYTHM, SWEEP);
             evidence.add(JUMP, SWEEP);
-            if (stack < 0) {
+            if (empty) {
                 evidence.add(AT_ONCE, SWEEP);
             }
             return evidence.settle();
@@ -164,10 +181,10 @@ public final class SlotPace implements TickGrid.Ticks {
         } else if (clicked != slot) {
             // After a frame that froze the ticks come late: then the clock counts.
             int took = (int) Math.min(LONGEST + 1L, Math.max(tick - clickTick, (nanos - clickNanos) / TICK_NANOS));
-            result = way(clicked, stack, took);
+            result = way(clicked, thrown ? THROWN : stack, took);
         }
         slot = clicked;
-        item = stack;
+        item = thrown ? THROWN : stack;
         clickTick = tick;
         clickNanos = nanos;
         return result;
@@ -202,22 +219,29 @@ public final class SlotPace implements TickGrid.Ticks {
         int x = to % COLUMNS - slot % COLUMNS;
         int y = to / COLUMNS - slot / COLUMNS;
         // The release of a shift double-click takes every other stack of the item at once: one way no mouse went.
-        boolean released = !sameItem && stack == item;
+        boolean released = !sameItem && stack == item && stack != THROWN;
         sameItem = stack == item;
         if (took > LONGEST || released) {
             ticks = 0;
             return 0;
         }
         double bits = bits(x, y);
+        // Quick presses of the drop key while the mouse sweeps over the rows go one way through them, or back to the first.
+        boolean backARow = y * lastRow < 0 && Math.abs(y) == 1;
+        lastRow = y != 0 ? y : lastRow;
         if (ticks > 0) {
             judged++;
-            if (bits >= FAR_BITS && x * columns + y * rows <= 0) {
+            boolean thrown = stack == THROWN || item == THROWN;
+            if (bits >= FAR_BITS && x * columns + y * rows <= 0 && !(thrown && !backARow)) {
                 double speed = bits / took * TICKS_A_SECOND;
                 speed(speed >= FAST_BITS);
                 jumped(speed >= JUMP_BITS);
             }
             double before = bits(columns, rows);
-            if (bits - before >= HARDER) {
+            if (thrown) {
+                // The mouse sweeps on between two presses: their beat says nothing.
+                before = bits;
+            } else if (bits - before >= HARDER) {
                 rhythm(bits, took, ticks);
             } else if (before - bits >= HARDER) {
                 rhythm(before, ticks, took);

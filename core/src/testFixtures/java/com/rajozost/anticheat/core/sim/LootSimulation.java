@@ -44,6 +44,11 @@ public final class LootSimulation {
         public int chestSlots = 27;
         /** The potions of the own inventory instead of a chest: 3 to 8 at a time, until none are left. */
         public boolean refill = false;
+        /**
+         * With {@link #refill}: throws out all but the potions, a stack a click. The drop key does nothing over an empty
+         * slot, so a sweep wastes no click.
+         */
+        public boolean throwsOut = false;
         /** Share of the inventory's slots that hold a potion; of the others, half hold something else. */
         public double potions = 1.0;
         /**
@@ -168,8 +173,8 @@ public final class LootSimulation {
 
     private double refill(double start) {
         out.clientStatus(at(runs(tickEnd)), ConnectionEvents.STATUS_OPEN_INVENTORY);
-        room = 3 + r.nextInt(6);
-        if (next() < 0) {
+        room = cfg.throwsOut ? 100 : 3 + r.nextInt(6);
+        while (next() < 0) {
             for (int i = 0; i < stacks.length; i++) {
                 stacks[i] = r.nextDouble() < cfg.potions ? POTION : r.nextBoolean() ? ITEMS[r.nextInt(7)] : -1;
             }
@@ -249,7 +254,7 @@ public final class LootSimulation {
         int best = -1;
         double least = Double.MAX_VALUE;
         for (int s = 0; s < stacks.length; s++) {
-            if (stacks[s] < 0 || room == 0 || cfg.refill && stacks[s] != POTION) {
+            if (stacks[s] < 0 || room == 0 || cfg.refill && cfg.throwsOut == (stacks[s] == POTION)) {
                 continue;
             }
             double cost;
@@ -320,15 +325,18 @@ public final class LootSimulation {
     }
 
     private void click(double now, int slot) {
+        if (cfg.throwsOut && (stacks[slot] < 0 || stacks[slot] == POTION)) {
+            return;
+        }
         ticksUntil(now);
         long nanos = at(runs(tickEnd));
         out.clientClickAction(nanos, action++);
         boolean moves = room > 0 && stacks[slot] >= 0;
         if (cfg.stacks) {
-            out.clientClickedItem(nanos, moves ? stacks[slot] : -1);
+            out.clientClickedItem(nanos, moves && !cfg.throwsOut ? stacks[slot] : -1);
         }
         out.clientWindowClick(nanos, cfg.refill ? 0 : window, cfg.refill ? 9 + slot : slot,
-                cfg.numberKeys ? room % 9 : 0, cfg.numberKeys ? 2 : 1);
+                cfg.throwsOut ? 1 : cfg.numberKeys ? room % 9 : 0, cfg.throwsOut ? 4 : cfg.numberKeys ? 2 : 1);
         if (moves) {
             stacks[slot] = -1;
             room--;

@@ -1144,6 +1144,30 @@ final class SimScenarios {
                     c.potions = 1.0;
                     c.order = LootSimulation.Order.SNAKE;
                 }));
+        s.add(refill("sim-inventory-cleaner", "cheat", "RefillC", "InventoryCleaner that throws a stack out every 50-100 ms, in any"
+                + " order", 761, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.5;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 50;
+                    c.maxDelayMs = 100;
+                }));
+        s.add(refill("sim-inventory-same-times", "cheat", "RefillD", "opens its inventory for a stack or two, each time as fast", 762,
+                c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.93;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.firstMaxMs = 300;
+                }));
+        s.add(refill("sim-legit-throws-sweep", "legit", "-", "12 presses of the drop key a second while the mouse sweeps over the"
+                + " rows", 763, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0;
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 12;
+                    c.sweepSpeed = 25;
+                }));
         s.add(refill("sim-refill-clicker-unlimited", "cheat", "RefillE", "a clicker of 80 a second over the potions", 760, c -> {
                     c.style = LootSimulation.Style.SPAM;
                     c.cps = 80;
