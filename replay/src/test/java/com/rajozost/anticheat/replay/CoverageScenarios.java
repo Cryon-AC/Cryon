@@ -178,6 +178,10 @@ final class CoverageScenarios {
             line(c, 150, 50, 144);
             c.durationMs = 600_000;
         }));
+        s.add(cheat("sim-hitselect-swing-only", "HitSelectC", "HitSelect that takes the hits away but keeps the swings, by"
+                + " hand every 2-5 ticks", 495, Activity.SPARRING, Module.SWING_ONLY, c -> { }));
+        s.add(cheat("sim-hitselect-swing-only-150ms", "HitSelectC", "the same on a 150 ms line, jitter 50, 60 fps", 496,
+                Activity.SPARRING, Module.SWING_ONLY, c -> line(c, 150, 50, 60)));
         s.add(cheat("sim-blink-block", "BlockHitA", "Blink on block: holds its packets for 0.7 s every 2 s while it"
                 + " blocks", 463, Activity.SPARRING, Module.BLINK_BLOCK, c -> { }));
         s.add(cheat("sim-aura-three-targets-200ms", "KillAuraM", "switch aura over three players, a hit every 4 ticks", 464,

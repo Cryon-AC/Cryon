@@ -145,7 +145,7 @@ class CorpusTest {
             CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
     /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
     private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_I,
-            CheckType.FAKELAG_D, CheckType.KILLAURA_I);
+            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.KILLAURA_I);
 
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
             : StrictnessSettings.DEFAULTS;
