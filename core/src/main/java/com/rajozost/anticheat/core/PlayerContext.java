@@ -1738,6 +1738,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         window.clientClose();
         clicks.translatorWindow(false);
         listeners.onWindowClose(false);
+        listeners.onClientClose(nanos);
     }
 
     @Override

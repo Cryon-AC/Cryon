@@ -15,6 +15,7 @@ import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -270,6 +271,7 @@ public final class ModernCheckSet {
         host.add(new InventoryTurnChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
         host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.

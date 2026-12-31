@@ -190,7 +190,8 @@ be a sword, a bow, food or a potion (`traceItemUse`). Food and potions also end 
 (which ends the use without a packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death,
 respawn) once the client may have processed it. The sword loses durability on every hit, so a hit is followed by an
 `S2F`: a block sent before the client processed such a packet (it answered no transaction written after it yet) is not
-judged either, because that packet ends it on the client. The sword block fix (`mitigation.sword-block-fix`) also ends
+judged either, because that packet ends it on the client. An `S09` counts also when it names the slot in hand: it may
+hide a switch of the client's own ([AutoBlock](autoblock.md), 2026-12-31). The sword block fix (`mitigation.sword-block-fix`) also ends
 blocks with an `S2F`.
 
 **Review (2026-12-20, red team).** Two ways to keep a block invisible, each with a unit test in `AutoBlockTest` that

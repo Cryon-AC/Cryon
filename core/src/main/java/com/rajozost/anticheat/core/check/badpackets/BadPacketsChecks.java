@@ -229,6 +229,11 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     }
 
     @Override
+    public void onServerSlot(PlayerContext player) {
+        swordBlock.onServerSlot();
+    }
+
+    @Override
     public void onServerUseFlag(PlayerContext player, boolean using) {
         if (using) {
             useFlagSeq = player.latency().sentSequence();

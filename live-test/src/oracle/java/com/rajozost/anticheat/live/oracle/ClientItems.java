@@ -10,7 +10,7 @@ import java.util.function.LongConsumer;
 /**
  * Item uses as the 1.8.9 client and a 1.8.8 server play them: a hotbar of sword, golden apple, bow, steak and a stack
  * that cannot be used, the use key held or tapped, slot changes, drops, the server's {@code S2F}, {@code S30} and
- * {@code S09}, food that is finished. Both sides follow the decompiled code: the client's {@code Minecraft.runTick},
+ * {@code S09}, food that is finished, a bow that every shot wears. Both sides follow the decompiled code: the client's {@code Minecraft.runTick},
  * {@code PlayerControllerMP}, {@code EntityPlayer.onUpdate} (the use ends once the stack in hand is another object) and
  * {@code onItemUseFinish} ({@code S19} 9); the server's {@code EntityPlayer.onUpdate}, which runs per flying packet.
  */
@@ -30,12 +30,16 @@ final class ClientItems {
     private static final int SLOTS = 5;
     private static final int[] ITEM = {267, 322, 261, 364, 1};
     private static final int FOOD_TICKS = 32;
+    /** {@code ItemBow.a}: a shorter draw shoots nothing. */
+    private static final int SHOT_TICKS = 3;
     /** {@code ItemUseKinds}: the client may not know the server's food level yet at 19. */
     private static final int SURELY_HUNGRY = 18;
 
     private final Random r;
     private final VanillaPlayer v;
     private final PlayerContext ctx;
+    /** No 1.8.9 client: right clicks go on while it uses its item. */
+    private final boolean clicksOn;
 
     // The client: the object in each slot (a new number for each new object), its count, the one in use.
     private final int[] stack = new int[SLOTS];
@@ -54,6 +58,7 @@ final class ClientItems {
     private int serverSlot;
     private int serverUsed = -1;
     private int serverLeft;
+    private int serverDrawn;
     private final boolean[] dirty = new boolean[SLOTS];
     private int food = 20;
     private int foodSent = 20;
@@ -67,11 +72,16 @@ final class ClientItems {
     /** Ticks the client used each kind of item. */
     final long[] ticks = new long[SLOTS];
     long finishes;
+    long shots;
+    /** Draws a server packet ended with the key down: the client draws again at once, without a {@code C07}. */
+    long redraws;
+    private boolean cut;
 
-    ClientItems(Random r, VanillaPlayer v, PlayerContext ctx, boolean knockbackItems) {
+    ClientItems(Random r, VanillaPlayer v, PlayerContext ctx, boolean knockbackItems, boolean clicksOn) {
         this.r = r;
         this.v = v;
         this.ctx = ctx;
+        this.clicksOn = clicksOn;
         for (int i = 0; i < SLOTS; i++) {
             count[i] = has[i] = i == SWORD || i == BOW ? 1 : 1 + r.nextInt(8);
             stack[i] = ++stacks;
@@ -174,6 +184,10 @@ final class ClientItems {
                 out.add(n -> {
                     ctx.clientDigging(n, ConnectionEvents.DIG_RELEASE_USE_ITEM);
                     debug("C07");
+                    if (serverUsed == BOW && serverDrawn >= SHOT_TICKS) {
+                        shots++;
+                        dirty[BOW] = true;
+                    }
                     serverUsed = -1;
                 });
                 used = -1;
@@ -185,6 +199,7 @@ final class ClientItems {
             click(out, got);
         }
         if (used >= 0 && (stack[slot] != used || count[slot] <= 0)) {
+            cut = usedSlot == BOW && slot == BOW && keyDown;
             used = -1;
             got.append(" gone");
         }
@@ -223,12 +238,15 @@ final class ClientItems {
             if (has[serverSlot] > 0 && usable(serverSlot, food) && serverUsed != serverSlot) {
                 serverUsed = serverSlot;
                 serverLeft = FOOD_TICKS;
+                serverDrawn = 0;
             }
         });
-        if (usable(slot, v.food)) {
+        if (usable(slot, v.food) && !clicksOn) {
             used = stack[slot];
             usedSlot = slot;
+            redraws += cut && slot == BOW ? 1 : 0;
         }
+        cut = false;
         got.append(" C08 ").append(slot).append(used >= 0 ? "" : "-");
     }
 
@@ -271,6 +289,7 @@ final class ClientItems {
         if (serverUsed < 0) {
             return;
         }
+        serverDrawn++;
         if (serverUsed != serverSlot || has[serverSlot] <= 0) {
             serverUsed = -1;
         } else if ((serverUsed == APPLE || serverUsed == STEAK) && --serverLeft == 0) {

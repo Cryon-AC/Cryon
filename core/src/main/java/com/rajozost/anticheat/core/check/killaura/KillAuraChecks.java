@@ -162,6 +162,11 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     }
 
     @Override
+    public void onServerSlot(PlayerContext player) {
+        uses.onServerSlot();
+    }
+
+    @Override
     public void onServerUseFlag(PlayerContext player, boolean using) {
         uses.onServerFlag(player, using);
     }

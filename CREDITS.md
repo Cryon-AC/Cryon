@@ -70,6 +70,7 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | BadPacketsG, BadPacketsH | Sprint/NoSlow and Inventory checks | Sprint while blocking; world actions with a window open. Rules derived from the 1.8.9 client. |
 | BadPacketsK (post) | `checks/impl/misc/Post.java` | Idea and packet list: an action packet between the tick's flying packet and the next transaction answer is "post". Ported to our packet model (`PlayerContext.postActionThisTick`); 1.9+/ViaVersion branches dropped, attacks left to KillAuraA, teleport/respawn and camera exemptions added. |
 | PacketOrderA, PacketOrderB | `multiactions/MultiActionsF.java`, `breaking/NoSwingBreak.java` | A judges every pair of different crosshair targets in one tick across attack, entity right click, dig START/FINISH and block click by position (Grim: entity next to block only); same-kind pairs are left to HitboxA/NukerA/FastPlaceB. B accepts the swing before or after the dig (a held button swings after `onPlayerDamageBlock`) and judges FINISH too. |
+| PacketOrderH (2026-12-31) | `checks/impl/multiactions/MultiActionsB.java` | Idea only, no code copied: breaking a block while using an item, and that 1.7.10 may. Ours judges only a use that surely still goes on (`UseTicks`), and also right clicks between a START and its ABORT or FINISH. |
 | AutoBlockA, AutoBlockB | `checks/impl/packetorder/PacketOrderI.java` | Idea only, no code copied. Own rules from the 1.8.9 client: B judges release and `C08` in one tick in both orders; A (not in Grim) tracks the sword block across ticks and fails any `C08` while it surely still goes on, with the client-side ends (slot change, window click, server stack replacement, creative) that end a use without a packet. |
 | BadPacketsV | `AimModulo360` | A yaw that jumps by whole turns. Ours also requires the jump to land within 30° of n·360 from a calm tick. |
 | KillAuraE | Packet-order checks | An attack while using an item. |
@@ -112,6 +113,12 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | AutoClickerG | Karhu `AutoClickerL`/`AutoClickerI`, Nemesis `AutoClickerB`/`C` (standard deviation of click delays below 0.45 ticks, any rate) | The idea that a low spread of tick delays shows a fixed-delay clicker. Ours subtracts the least variance whole ticks force at the mean (`f(1-f)`), so one margin means the same at every rate, judges only 5-10.5 CPS (above that a hand's gaps are as tight, measured on corpus), and needs 8 sliding judgements in a row. Own O(1) code. |
 | AutoClickerH | Karhu `AutoClickerP` (oscillation, max minus min of 50 delays, too stable over 8 samples) | Comparing the bounds of 50-delay blocks. Ours compares the exact shortest and longest gap of consecutive blocks, counts pauses up to 20 ticks (Karhu drops delays of 10+), requires a 2+ tick spread (D/E cover spread 1) and judges every block. Own code. |
 
+### DuckyAntiCheat ([Barpadzik/DuckyAntiCheat](https://github.com/Barpadzik/DuckyAntiCheat), GPL-3.0)
+
+| Our check | Their check | What we took |
+|---|---|---|
+| PacketOrderH (2026-12-31) | `MultiActionsA` | Idea only, no code copied: two actions at once that the client keeps apart, such as breaking and placing. Theirs gives up a dig after a timeout on the server's clock; ours takes the client's own next dig packet as proof, read from the decompiled clients. |
+
 ### Closed-source anticheats (public descriptions only)
 
 | Our check / feature | Source | What we took |
@@ -145,6 +152,8 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
   the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
   changes, and it covers window input after clicks too.
+- ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
+  Ours also fails a click after the client's own close.
 - ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
   code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
   asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits
