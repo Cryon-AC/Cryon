@@ -119,7 +119,6 @@ the plain game. 26.2 presses the modifier alone. Read in 1.21.11, 26.1, 26.2, 26
 - PredictionA's InventoryWalk judges no 1.9+ client.
 
 InventoryWalkE is no cheat, but the advantage is real: the player walks while it sorts its inventory. Alert only.
-Requires more testing.
 
 ## InventoryWalkD (2026-12-22, #268)
 
