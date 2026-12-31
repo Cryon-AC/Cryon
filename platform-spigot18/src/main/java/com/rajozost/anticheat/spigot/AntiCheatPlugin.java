@@ -319,9 +319,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         MineBaitService mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
         takeBack.add(mineBaits::stop);
-        OreBaitService oreBaits = new OreBaitService(this, sessions, checks);
-        oreBaits.start();
-        takeBack.add(oreBaits::stop);
+        takeBack.add(new OreBaitService(this, sessions, checks).start());
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
         listenOnEveryServer(fishBaits);
         tcpProbe = new TcpQueueProbe(this, sessions);

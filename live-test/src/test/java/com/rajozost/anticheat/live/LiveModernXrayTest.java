@@ -109,7 +109,9 @@ class LiveModernXrayTest {
             String name = clients.get(i).name;
             int x = APART * i;
             server.command("gamemode survival " + name);
-            server.command("item replace entity " + name + " hotbar.0 with diamond_pickaxe[unbreakable={}]");
+            // Fast enough for a player who floats up its shaft, too: a fifth of the speed on the ground.
+            server.command("item replace entity " + name + " hotbar.0 with diamond_pickaxe[unbreakable={},enchantments={"
+                    + "\"minecraft:efficiency\":5}]");
             server.command("attribute " + name + " minecraft:block_break_speed base set 50");
             server.command("execute positioned " + x + " " + Y + " 0 run forceload add ~-40 ~-40 ~40 ~40");
             Thread.sleep(1500L);

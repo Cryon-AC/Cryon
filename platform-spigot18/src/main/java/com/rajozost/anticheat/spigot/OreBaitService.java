@@ -63,14 +63,16 @@ final class OreBaitService {
         this.rock = sessions.engine().rock();
     }
 
-    void start() {
+    /** What stops it again. */
+    Runnable start() {
         if (rock != null) {
             task = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), 1L, 1L);
         }
+        return this::stop;
     }
 
     /** Gives every client its rock back: the clients stay when the plugin goes. */
-    void stop() {
+    private void stop() {
         if (task != null) {
             task.cancel();
         }
