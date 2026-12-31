@@ -131,7 +131,7 @@ class CorpusTest {
             CheckType.BADPACKETS_M, CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P,
             CheckType.BADPACKETS_Q, CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T,
             CheckType.BADPACKETS_U, CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X,
-            CheckType.BADPACKETS_Y, CheckType.HORSEJUMP_A, CheckType.KILLAURA_E, CheckType.KILLAURA_G,
+            CheckType.BADPACKETS_Y, CheckType.BADPACKETS_Z, CheckType.HORSEJUMP_A, CheckType.KILLAURA_E, CheckType.KILLAURA_G,
             CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M, CheckType.AUTOFISH_A, CheckType.AUTOFISH_B,
             CheckType.NUKER_A, CheckType.NUKER_C, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B,
             CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.AUTOBLOCK_A, CheckType.AUTOBLOCK_B,

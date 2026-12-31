@@ -2329,7 +2329,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return turns == null ? teleports.unanswered() : teleports.unanswered() + turns.unanswered();
     }
 
-    /** Teleport ids the client confirmed that no pending teleport has (a vanilla client confirms each one once). */
+    /** Teleport ids the client confirmed that the server never sent, or twice (a vanilla client confirms each one once). */
     public long unknownTeleportConfirms() {
         return teleports.unknownConfirms();
     }

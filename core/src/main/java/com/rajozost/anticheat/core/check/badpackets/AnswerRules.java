@@ -26,6 +26,7 @@ final class AnswerRules {
     private final PacketRule order;
     private final PacketRule unanswered;
     private final PacketRule teleports;
+    private final PacketRule confirms;
     private final TickGaps gaps;
     /** Acked sequence when B last failed: one failure per unanswered transaction. */
     private long failedAtAcked = -1;
@@ -33,11 +34,14 @@ final class AnswerRules {
     private int overtakenTicks;
     /** M: {@link PlayerContext#unansweredTeleports()} already judged. */
     private long seenUnansweredTeleports;
+    /** Z: {@link PlayerContext#unknownTeleportConfirms()} already judged. */
+    private long seenUnknownConfirms;
 
-    AnswerRules(PacketRule order, PacketRule unanswered, PacketRule teleports, TickGaps gaps) {
+    AnswerRules(PacketRule order, PacketRule unanswered, PacketRule teleports, PacketRule confirms, TickGaps gaps) {
         this.order = order;
         this.unanswered = unanswered;
         this.teleports = teleports;
+        this.confirms = confirms;
         this.gaps = gaps;
     }
 
@@ -59,8 +63,12 @@ final class AnswerRules {
         order.check.failWeighted(player, weight, skipped == LatencyTracker.UNKNOWN_ANSWER ? 0 : skipped, detail);
     }
 
-    /** BadPacketsM and B: what the client left unanswered. */
+    /** BadPacketsM and B: what the client left unanswered; Z: what it answered without a question. */
     void onTick(PlayerContext player, long nanos) {
+        if (player.unknownTeleportConfirms() != seenUnknownConfirms) {
+            seenUnknownConfirms = player.unknownTeleportConfirms();
+            confirms.fail(player, "confirmed a teleport the server never sent, or the same one twice");
+        }
         // Not a burst of setbacks to one place lost together with transaction answers (a legit player stuck in a block).
         long ignored = player.unansweredTeleports() - player.unansweredTeleportsInLostBurst() - seenUnansweredTeleports;
         if (ignored > 0) {

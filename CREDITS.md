@@ -141,6 +141,10 @@ client's screens and ticks.
 | BadPacketsH, a glide, a horse's inventory and a right click on an entity behind an open screen | `InventoryA` | Adapted: the actions it judges that ours did not. |
 | BadPacketsH, BadPacketsK, arm swings of items thrown out of a window | `InventoryA` | Its note that menu drops swing the arm, which showed two false flags of ours. We leave out the swings that a window click follows at once. |
 | PacketOrderD, the own inventory behind a close (1.21.2+) | `InventoryC` | Adapted: a click in the own inventory after a close, and a second close of it, in one tick. |
+| PacketOrderD, clicks in the tick a window closes | `InventoryF` | The idea. Theirs rests on the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod changes, and it covers window input after clicks too. |
+| ChestStealerF, clicks in a window that is not open | `InventoryD` | The idea. Ours also fails a click after the client's own close. |
+| BadPacketsZ, a teleport confirmed that was never sent | `TickC` | The idea. Ours goes by the teleports Cryon follows anyway, so ids from before a reload and those of a client that left too many unanswered are not judged. |
+| ClientJ, texts of forbidden mods | `AnvilNameEcho`, `ModSession` | The idea: an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits for a moment when the player cannot notice. The default texts are keys from the mods' own language files. |
 
 ### Other public sources
 
@@ -155,16 +159,6 @@ client's screens and ticks.
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
-- PacketOrderD, clicks in the tick a window closes: TotemGuard's `InventoryF`
-  ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
-  the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
-  changes, and it covers window input after clicks too.
-- ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
-  Ours also fails a click after the client's own close.
-- ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
-  code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
-  asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits
-  for a moment when the player cannot notice. The default texts are keys from the mods' own language files.
 - Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to
   test; tested and rejected for clicks, see `docs/research/other-anticheats.md`.
 

@@ -37,7 +37,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
         CheckType.BADPACKETS_K, CheckType.BADPACKETS_L, CheckType.BADPACKETS_M,
         CheckType.BADPACKETS_N, CheckType.BADPACKETS_O, CheckType.BADPACKETS_P, CheckType.BADPACKETS_Q,
         CheckType.BADPACKETS_R, CheckType.BADPACKETS_S, CheckType.BADPACKETS_T, CheckType.BADPACKETS_U,
-        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y};
+        CheckType.BADPACKETS_V, CheckType.BADPACKETS_W, CheckType.BADPACKETS_X, CheckType.BADPACKETS_Y,
+        CheckType.BADPACKETS_Z};
     private static final int USE_UNKNOWN = 0;
     private static final int USE_SENT = 1;
     private static final int USE_RELEASED = 2;
@@ -61,7 +62,7 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
 
     private final TickGaps gaps = new TickGaps();
     private final AnswerRules answers = new AnswerRules(rule(CheckType.BADPACKETS_A), rule(CheckType.BADPACKETS_B),
-            teleports, gaps);
+            teleports, rule(CheckType.BADPACKETS_Z), gaps);
     private final SilenceRule silence = new SilenceRule(rule(CheckType.BADPACKETS_Y));
     private final PositionRules positions = new PositionRules(rule(CheckType.BADPACKETS_E), rule(CheckType.BADPACKETS_L));
     private final LookRules looks = new LookRules(values, repeats, rule(CheckType.BADPACKETS_V), gaps);

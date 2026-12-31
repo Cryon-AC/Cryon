@@ -684,6 +684,16 @@ FINISHes): 0 failures. The packet fuzzer's vanilla client (24 seeds) and every s
 `sim-disabler-dig` (an ABORT every tick), 1,198 of 1,199 stops (the first one only learns). Unit tests in
 `BadPacketsChecksTest`.
 
+## BadPacketsZ: a teleport that never was (2027-01-01)
+
+A modern server numbers its teleports, and the client confirms each one once, in order, as it handles it
+(`ClientPacketListener.handleMovePlayer`). BadPacketsM judges the ones it leaves out. Z judges an id the server never sent, and
+one that was confirmed before: a client that answers in advance, so that its next position passes for a teleport's answer.
+A confirmation of that kind never hides a tick from the other checks either way (`TeleportQueue.onConfirm`).
+
+**Not judged:** ids below the first one the session saw (a reload with players online), and a client that left more than 64
+teleports unanswered. A 1.8.8 server's teleports have no id. Weight 2: the second is confirmed. Alerts only, ban-vl 0.
+
 ## BadPacketsY: answers without movement packets (2026-12-22)
 
 **Gap it closes.** Freecam and Freeze modules that cancel every `C03`, and PotionSaver, send no flying packet for seconds
