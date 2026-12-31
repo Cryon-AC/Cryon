@@ -275,8 +275,8 @@ their code:
 | 1.17+ | **judged**: Golden Age Combat has it off, OverflowAnimations and Animatium wait for the server to allow it | **judged**, the same |
 
 **Dig during a use.** The use must have started in an earlier tick and surely still go on: `UseTicks`, the same
-tracking KillAuraE uses for hits (a slot change, a window click, a new stack from the server, a food or potion eaten to
-the end and the server's own flag all end it).
+tracking KillAuraE uses for hits (a slot change of the client's or the server's, a window click, a new stack from the server,
+a food or potion eaten to the end and the server's own flag all end it).
 
 **Right click while breaking.** A START alone does not tell whether the block broke at once and left the client not
 hitting it. The client's next dig packet does: it sends an ABORT only while it is hitting a block, and a FINISH only for
