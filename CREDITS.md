@@ -138,6 +138,10 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
   ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
   the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
   changes, and it covers window input after clicks too.
+- ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
+  code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
+  asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits
+  for a moment when the player cannot notice. The default texts are keys from the mods' own language files.
 - Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to
   test; tested and rejected for clicks, see `docs/research/other-anticheats.md`.
 
