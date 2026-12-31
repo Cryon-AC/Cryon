@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.movement;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -117,5 +118,95 @@ class SharedBoundsTest {
         assertTrue(r.failed > 0, "failed " + r.failed);
         Result anvil = walk(world(0, BlockStates.OWN_BOUNDS), world(ANVIL_X, BlockStates.OWN_BOUNDS), false);
         assertTrue(anvil.failed > 0, "failed " + anvil.failed);
+    }
+
+    private static final int STONE = 1 << 4;
+    private static final int SLAB = 44 << 4;
+    private static final int[] ANVILS = {0, 0, 0, 0, 145 << 4, ANVIL_X, 145 << 4, ANVIL_X, STONE, SLAB};
+    private static final int[] CHESTS = {0, 0, 0, CHEST, 0, 0, 0, 0, STONE, SLAB};
+
+    /** {@code blocks} strewn on a floor, all chests and anvils colliding with {@code bounds}. */
+    private static BlockStates strewn(int[] blocks, int bounds) {
+        return new BlockStates() {
+            @Override
+            public int state(int x, int y, int z) {
+                return y <= 0 ? STONE : y == 1 ? blocks[Math.floorMod(x * 7 + z * 13 + x * z, blocks.length)] : 0;
+            }
+
+            @Override
+            public int sharedBounds(int id) {
+                return bounds;
+            }
+        };
+    }
+
+    /**
+     * Keys tapped among them, with the positions within 0.03 left out: the ticks after one start from a range of places,
+     * and what the client's anvils and chests stop is still what it may have done. Returns the ticks left out, or -1
+     * less the first one that failed.
+     */
+    private static int tapped(int[] blocks, int bounds, long seed, double push) {
+        BlockStates seen = strewn(blocks, bounds);
+        BlockStates server = strewn(blocks, BlockStates.OWN_BOUNDS);
+        Random random = new Random(seed);
+        PlayerPhysics client = new PlayerPhysics();
+        client.place(0.5D, 3.0D, 0.5D);
+        MovementPredictor predictor = new MovementPredictor();
+        ClientTick t = new ClientTick();
+        t.x = Double.MAX_VALUE;
+        int forward = 0;
+        int strafe = 0;
+        int hidden = 0;
+        for (int i = 0; i < 20_000; i++) {
+            if (random.nextInt(5) == 0) {
+                forward = random.nextInt(3) - 1;
+                strafe = random.nextInt(3) - 1;
+                client.yaw += (random.nextFloat() - 0.5F) * 120.0F;
+            }
+            boolean pushed = push > 0.0D && !t.exact && hidden > 100;
+            client.moveSpeed = 0.1F;
+            client.tick(seen, forward, strafe, random.nextInt(15) == 0, false);
+            client.x += pushed ? push : 0.0D;
+            double dx = client.x - t.x;
+            double dy = client.y - t.y;
+            double dz = client.z - t.z;
+            t.exact = !(dx * dx + dy * dy + dz * dz <= 9.0E-4D);
+            if (t.exact) {
+                t.x = client.x;
+                t.y = client.y;
+                t.z = client.z;
+            } else {
+                hidden++;
+            }
+            t.yaw = client.yaw;
+            t.onGround = client.onGround;
+            t.walkSpeed = 0.1F;
+            t.sprintSpeed = (float) (0.1D * 1.3D);
+            predictor.tick(server, t);
+            if (predictor.judged() && predictor.offset() > predictor.tolerance()) {
+                return -1 - i;
+            }
+        }
+        return hidden;
+    }
+
+    @Test
+    void positionsLeftOutBesideAnAnvilOrChestAreExplained() {
+        for (long seed = 0; seed < 3; seed++) {
+            for (int bounds = 0; bounds < BlockShapes.CHEST_VARIANTS; bounds++) {
+                int hidden = tapped(CHESTS, bounds, 107L + bounds + 100L * seed, 0.0D);
+                assertTrue(hidden > 500, "chests " + bounds + " seed " + seed + ": " + hidden);
+                if (bounds < BlockShapes.ANVIL_VARIANTS) {
+                    hidden = tapped(ANVILS, bounds, 7L + bounds + 100L * seed, 0.0D);
+                    assertTrue(hidden > 500, "anvils " + bounds + " seed " + seed + ": " + hidden);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aPushAfterOneIsStillSeen() {
+        assertTrue(tapped(ANVILS, 1, 7L, 0.1D) < 0);
+        assertTrue(tapped(CHESTS, 1, 7L, 0.1D) < 0);
     }
 }
