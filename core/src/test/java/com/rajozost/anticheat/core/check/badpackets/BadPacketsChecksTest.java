@@ -557,6 +557,20 @@ class BadPacketsChecksTest {
         assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
     }
 
+    /** An {@code S09} to the slot in hand may take back a switch of the client's own, which ended the block. */
+    @Test
+    void theServersSlotMayHideASwitchFromG() {
+        player.clientHeldItemChange(0, 0);
+        tick(true, true, 0F, 0F);
+        block();
+        tick(true, false, 0F, 0F);
+        player.serverHeldItemChange(0, 0);
+        player.clientEntityAction(0, ConnectionEvents.ACTION_START_SPRINTING);
+        tick(true, false, 0F, 0F);
+        tick(true, false, 0F, 0F);
+        assertEquals(0, checks.failures(CheckType.BADPACKETS_G));
+    }
+
     /** A block that begins while the durability packet of the last hit is on its way ends with that packet. */
     @Test
     void blockBehindASlotPacketIsJudgedByGUntilTheClientHasIt() {
