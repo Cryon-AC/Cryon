@@ -324,9 +324,8 @@ final class EntityUpdates {
         if (vehicleId != -1 || from == -1) {
             return;
         }
-        // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
-        // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
-        // until its next updates are interpolated.
+        // The client puts it on top of its vehicle (Entity.mountEntity(null)), off the path of its own updates (none
+        // came while it rode): it is judged on that box and its old place until its next updates are interpolated.
         TrackedPlayer rider = trackedEntity(entityId);
         if (rider != null && seats.dismountBox(from, dismountScratch)) {
             rider.seatWithin(dismountScratch);
