@@ -38,7 +38,7 @@ class RaisedShieldsTest {
 
     @Test
     void aShieldIsUpWhileTheHandInUseHoldsOne() {
-        for (int server : new int[]{Protocols.V1_20_3, Protocols.V1_20_5, Protocols.V1_21_11}) {
+        for (int server : new int[]{Protocols.V1_20_3, Protocols.V1_20_5, Protocols.V1_21_11, Protocols.V26_3}) {
             got.clear();
             ModernWire wire = wire(server);
             spawn(wire, server, EntityTypes.PLAYER, OTHER);
