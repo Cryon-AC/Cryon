@@ -118,6 +118,20 @@ class FirstChanceTest {
         });
     }
 
+    /** Hits only when it is sure to: late rather than at nothing, as a module with a delay does. */
+    @Test
+    void carefulHandsAreNeverReported() {
+        hands(12, c -> {
+            c.hand.fingerMs = 15D + c.seed % 4L * 5D;
+            c.hand.distance = 0.1D;
+            c.hand.margin = 0.15D + c.seed % 3L * 0.15D;
+            c.hand.chargeMs = 20D;
+            c.hand.chargeMargin = 90D;
+            c.hand.reacts = c.seed % 2L * 0.3D;
+            c.hand.rhythm = 0D;
+        });
+    }
+
     private static Module module(int minDelay, int maxDelay) {
         Module m = new Module();
         m.minDelay = minDelay;
@@ -156,6 +170,13 @@ class FirstChanceTest {
     @Test
     void aRandomTickIsConfirmed() {
         caught("0-1 ticks", 16D, module(0, 1), c -> { });
+    }
+
+    /** Spread over too many ticks to be the same one, but never sooner than the least. */
+    @Test
+    void aRandomDelayWithALeastIsConfirmed() {
+        caught("1-4 ticks", 13D, module(1, 4), c -> { });
+        caught("2-5 ticks", 15D, module(2, 5), c -> { });
     }
 
     @Test

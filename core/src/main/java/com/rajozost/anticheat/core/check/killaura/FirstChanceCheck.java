@@ -9,7 +9,7 @@ import com.rajozost.anticheat.core.self.SelfState;
 
 /**
  * KillAuraO (triggerbot, auto-mace): with a weapon that charges, a player who hits the same number of ticks after the
- * first one in which it can, again and again ({@link FirstChance}). See {@code docs/checks/killaura.md}.
+ * first one in which it can, again and again, or never sooner ({@link FirstChance}). See {@code docs/checks/killaura.md}.
  *
  * <p>For 1.9+ clients on a modern server: who hits as fast as it can click is KillAuraI's ({@link TriggerCheck}), and
  * who waits for the charge clicks too seldom for it. A chance: the weapon is charged, and a player comes under the
