@@ -336,8 +336,8 @@ public final class AntiCheatPlugin extends JavaPlugin {
                     + (combat == null ? 0 : combat.evaluatedAttacks()) + " hits judged, "
                     + (prediction == null ? 0 : prediction.judged()) + " of " + s.context().self().tick() + " moves judged");
         });
-        getLogger().warning("Experimental: on this server Cryon runs only " + CheckRegistry.MODERN_CHECKS
-                + ". Use a 1.8.8 server for the whole anticheat.");
+        getLogger().info("On this server Cryon runs " + CheckRegistry.MODERN_CHECKS
+                + ". The other checks run on a 1.8.8 server only.");
     }
 
     /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */

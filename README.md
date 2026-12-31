@@ -57,7 +57,7 @@ If a legit player flags: with `cryon.report` (default: op; give it to trusted te
 
 | | |
 |---|---|
-| Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer |
+| Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer: every check. Paper 1.20 or newer, started with `-Dcryon.modernServer=true`: part of the checks, listed in the console at startup |
 | Clients | 1.8.9 (protocol 47): every check. 1.7.10 through ViaRewind: every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9-1.21 through ViaVersion: the same checks with their own version's rules ([`docs/CLIENT-1.9.md`](docs/CLIENT-1.9.md)) |
 | Dependency | None: [PacketEvents](https://github.com/retrooper/packetevents) 2.15.1 is shaded and relocated into the jar |
 | Proxy (optional) | BungeeCord/Waterfall or Velocity; nothing to install there. What each setup costs: [`docs/NETWORK.md`](docs/NETWORK.md) |
