@@ -1,15 +1,18 @@
-# AutoMine: AutoMineA, AutoMineB, AutoMineC
+# AutoMine: AutoMineA to AutoMineE
 
-Mining bots and macros that dig as fast as vanilla, in reach and with their look turned to the block, so that FastBreak,
-Nuker and Interact have nothing to say. Code: `core/.../check/automine/` (`AutoMineChecks`; `BlockBait`, `BaitCell`,
-`MiddleAim`, `TurnRoute`), the bait in `platform-spigot18/.../MineBaitService`. Alerts only, ban-vl 0, nothing cancelled.
-1.8, 1.7 and 1.9+ clients on a 1.8 server, 1.16.2+ clients on a modern one.
+Bots that walk and dig by themselves, and macros. They dig as fast as vanilla, in reach and with their look turned to the
+block, so that FastBreak, Nuker and Interact have nothing to say. Code: `core/.../check/automine/` (`AutoMineChecks`;
+`BlockBait`, `BaitCell`, `MiddleAim`, `TurnRoute`, `ShakenLook`, `MiddleWalk`), the bait in
+`platform-spigot18/.../MineBaitService`. Alerts only, ban-vl 0, nothing cancelled. 1.8, 1.7 and 1.9+ clients on a 1.8
+server, 1.16.2+ clients on a modern one.
 
 | Rule | Fails | Targets |
 |---|---|---|
 | AutoMineA | digs a block only its own client was shown, behind and above it | bots that search the world for the next block: Nuker, mining bots |
 | AutoMineB | the look goes exactly through the middle of each new block | bots that work out a rotation to the block (Wurst's nukers, Baritone, most mining mods) |
 | AutoMineC | turns end on exactly the same yaw and pitch over and over | macros on a fixed route |
+| AutoMineD | the look shakes from side to side every tick and hardly moves up or down | bots that walk or dig with a random offset on their yaw (Baritone) |
+| AutoMineE | walks with every new yaw exactly to the middle of a block beside it | bots that follow a path (Baritone without the offset) |
 
 **What they cannot tell.** A mod that only holds the mouse button down on whatever is in the crosshair (AutoMine in Wurst
 and ForgeHax) sends what a finger on the button sends, and so does a macro that never turns. Nothing in the packets differs.
@@ -70,9 +73,38 @@ threshold 3.5: the fourth in a row.
 **By hand** (all bundled traces): 264 turns, 0 came back even to an earlier yaw. A mouse adds whole steps to wherever the
 look was, on both axes. Rotations set by the server are no turns, so a mine reset that teleports players does not count.
 
+## AutoMineD: the shaking look (2026-12-31)
+
+**Why.** Software that walks or digs by itself works its yaw out again every tick, and adds a random offset of about a degree
+so that no two ticks look alike. The offset is new each tick, so the yaw goes back and forth all the time. The pitch it leaves
+alone until it needs another. A hand turns one way for several ticks, and moves the mouse up and down too.
+
+**Rule.** The look is judged in windows of 40 ticks one after another, whatever the player does. A window fails if
+
+- 20 or more of its ticks turned sideways alone, by at most 3 degrees, with the pitch the same to the last digit,
+- 10 or more of those turned back from the tick before, and
+- at most a third as many ticks moved up or down.
+
+Weight 1, a window with 10 or more turns that does not fail takes 0.5 off, threshold 2.5: three windows, six seconds.
+
+**What says nothing.** A window with more than four clicks: a hand that clicks as fast as it can shakes the mouse as well. A look
+the server set, a vehicle's and a spectated entity's.
+
+**Measured.** Recordings of a bot that walks, digs and tunnels: 60-100 % of the windows fail, and it is confirmed 6-25 s after it
+starts. By hand: 0 of 17,083 windows in all bundled traces and 0 in five recordings of players who walk, dig and bridge; the
+nearest had 8 ticks that turned back.
+
+## AutoMineE: the middle of the next block (2026-12-31)
+
+**Rule.** Of ten new yaws in a row while walking, eight or more go within 0.1 degrees to the middle of one of the eight blocks around
+the player, from where the tick before ended. A yaw that already went to one before it turned is left out: a player put down in
+the middle of a block has that. Weight 1, any other ten take 0.5 off, threshold 2.5: three times.
+
+**Measured.** The same bot without the offset: more than nine in ten of its turns, confirmed after 11 s. By hand at most 3 of 167.
+
 ## On a modern server (2026-12-30)
 
-- **B and C** judge as on 1.8.8, from the client's own eyes.
+- **B to E** judge as on 1.8.8, from the client's own eyes.
 - **A** shows one more of the block last dug as the server itself numbers it (`ServerEngine.baitState`): any block that fills
   its cell and does not fall. It goes into plain, cave and void air down to the world's lowest layer.
 - A dig at the bait is not stopped on its way in: the server owes every dig an answer, and finds air there.
@@ -87,4 +119,5 @@ every time (AutoMineA), and AutoMineB sees its rotations.
 
 `AutoMineChecksTest`, `BaitCellTest`; simulator: `sim-legit-mining-baits` (by hand, baits right behind it), `sim-automine-*`;
 `-Dlive.scenario=automine`: a hand and a mining bot, both at the pickaxe's speed, on a real 1.8.8 server: no flag by hand,
-the bot takes the baits.
+the bot takes the baits. `BotLookTest`, simulator `sim-path-bot` and `sim-path-bot-exact`: a bot that walks from block to
+block and digs, with the offset and without.

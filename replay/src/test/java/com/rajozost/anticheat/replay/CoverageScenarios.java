@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.sim.MiningSimulation;
 import com.rajozost.anticheat.core.sim.MiningSimulation.Digger;
 import com.rajozost.anticheat.core.sim.MovementSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
+import com.rajozost.anticheat.core.sim.PathBotSimulation;
 import com.rajozost.anticheat.core.sim.SwordFightSimulation;
 import com.rajozost.anticheat.replay.SimScenarios.Scenario;
 
@@ -270,6 +271,9 @@ final class CoverageScenarios {
                 + " mouse", 478, Digger.SCANNER_ROUNDED, m -> m.baits = true));
         s.add(dig("sim-automine-route", "cheat", "AutoMineC", "macro: the button held down, a quarter turn every 2-3 s",
                 479, Digger.ROUTE, m -> { }));
+        s.add(pathBot("sim-path-bot", "AutoMineD", "software that walks and digs by itself, with a random offset of up to"
+                + " a degree on its yaw every tick", 480, 1.0D));
+        s.add(pathBot("sim-path-bot-exact", "AutoMineE", "the same without the offset", 482, 0.0D));
     }
 
     /** A legit walk over every kind of block. */
@@ -293,6 +297,17 @@ final class CoverageScenarios {
             MiningSimulation sim = new MiningSimulation(seed, 6_000, digger, sink);
             tweak.accept(sim);
             sim.run();
+        });
+    }
+
+    /** {@link PathBotSimulation}: ten times 30 blocks on its way and ten to dig. */
+    private static Scenario pathBot(String name, String expected, String notes, long seed, double offset) {
+        return new Scenario(name, "cheat", expected, "-", notes, new String[]{"AutoMine"}, sink -> {
+            PathBotSimulation bot = new PathBotSimulation(seed, offset, sink);
+            for (int i = 0; i < 10; i++) {
+                bot.walk(30);
+                bot.dig(10);
+            }
         });
     }
 

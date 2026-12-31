@@ -103,6 +103,7 @@ faithfully (`scope`); the rest of its packets are not human (aim by atan2, stand
 | `SwapSimulation` (a 1.9-26.4 player on a modern server who takes a weapon out for one hit: the client in frames, slot keys, wheel and clicks per tick) | AutoTool, PacketOrder, BadPackets, AutoClicker, AnchorAura, AutoTotem, CrystalAura | legit by hand: slot keys, the wheel, a stun slam, the weapon's slot on the attack button with the sword's key held down; macros that put the weapon away in the tick of the hit, in the next or later |
 | `BridgeSimulation` (a 1.8.9 client that bridges and towers over the void; `docs/REDTEAM.md`) | Scaffold, Tower, FastPlace, PacketOrder, Prediction, Sprint, GroundSpoof, Timer, NoSlow, Jump | 5 minutes each. legit: ninja, speed and telly bridges, a tower; scaffolds with silent rotations, a motion tower; places ahead of the player (`expand`) or into air (`airPlace`), FastPlace (`clickDelay`). With `scans` the trace names the boxes the platform read, as a click on air needs |
 | `MiningSimulation` (a 1.8.9 client that digs the inside of a closed stone room: `PlayerControllerMP`'s START, FINISH and ABORT, the 5-tick pause, blocks that come back) | Nuker, AutoMine, Interact, FastBreak, AutoTool, BadPackets, PacketOrder | legit: by hand at 40 and 150 ms; Nuker that names a fixed face, packet mine with instant rebreak |
+| `PathBotSimulation` (software that walks from block to block and digs, its yaw worked out again every tick) | AutoMine | the bot with a random offset on its yaw and without |
 | `MovementSimulation` (1.8.9 movement over a world the trace holds every cell of; `docs/checks/prediction.md`) | the walk: NoSlow, Timer; the duel: KnockbackDelay, Timer | legit: a walk and a duel (a hit every 14-25 ticks), 5 minutes each; two timers on the knockback |
 
 `NetworkSimulation.Config.timerSpeed` (added for the simulator) runs the client's ticks every `50 / timerSpeed` ms.
@@ -331,6 +332,7 @@ least three now; the other four (AimB, FastBowA, StepA, StepB) are gone (`docs/c
 | `packetmine-rebreak` | a FINISH at the hole every 10 ticks | NukerB 521, BadPacketsX 597 |
 | `automine-scanner`, `-rounded` | mining bot with vanilla's timing and faces that turns to the nearest block's exact middle, or to it in whole mouse steps; with AutoMineA's baits | AutoMineA 3 / 5, AutoMineB 418 / 168 |
 | `automine-route` | macro: the button held down, a quarter turn every 2-3 s | AutoMineC 116 |
+| `path-bot`, `-exact` | software that walks from block to block and digs, with a random offset on its yaw every tick and without | AutoMineD 60 / 28, AutoMineE 0 / 105 |
 
 What a pattern cannot carry is a unit test: `MovementRulesTest` (the families that follow PredictionA's engine:
 KillAuraH, mini jumps, FastLadderA, PhaseD, each next to a legit control), and in the core's `ClientChecksTest`

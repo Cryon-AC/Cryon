@@ -1417,7 +1417,17 @@ public enum CheckType {
     XRAY_A("XRay", "A", "dug to hidden ores only it was shown",
             "Digs again and again to a fake ore deep in the rock that only its own client was shown, at one of up to "
                     + "20 places drawn at random (bait).",
-            Rule.of(Rule.EVIDENCE).noMitigation());
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Shook its look from side to side in three windows of two seconds, and never up or down (Baritone). */
+    AUTOMINE_D("AutoMine", "D", "looked from side to side every tick, never up or down",
+            "Turned a little to one side and back again tick after tick, without ever moving up or down, for six "
+                    + "seconds: software that walks or digs by itself (Baritone).",
+            Rule.of(2.5D, 0.5D, 0.0D).noMitigation()),
+    /** Turned exactly to the middle of the next block in three windows of ten turns while walking (Baritone). */
+    AUTOMINE_E("AutoMine", "E", "walked with its look exactly to the middle of each next block",
+            "Turned to the exact middle of the block in front of it again and again while walking: software that "
+                    + "follows a path (Baritone).",
+            Rule.of(2.5D, 0.5D, 0.0D).noMitigation());
 
     private final String family;
     private final String letter;
