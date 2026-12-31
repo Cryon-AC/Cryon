@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.manager.server.ServerVersion;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
@@ -29,7 +30,10 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
-/** What a 1.8.8 server writes to one 1.8.9 client, byte for byte through {@link OutboundBridge}, slot 0 in its hand. */
+/**
+ * What a 1.8.8 server writes to one 1.8.9 client, byte for byte through {@link OutboundBridge}, slot 0 in its hand, and
+ * what the client sends through {@link InboundBridge} ({@link #receive}).
+ */
 final class SlotWire {
 
     static final long TICK = 50_000_000L;
@@ -43,7 +47,22 @@ final class SlotWire {
     long now = System.nanoTime();
     private final EmbeddedChannel channel = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
     private final OutboundBridge bridge;
+    private final InboundBridge inbound;
     private final User user;
+    /** The arrow in the server's inventory is the last, and the bow does not keep it. */
+    boolean lastArrow;
+    /** What the server's inventory has in the hand. */
+    final ModernWire.Engine engine = new ModernWire.Engine(Protocols.V1_8) {
+        @Override
+        public boolean lastArrow(Object bukkitPlayer, int heldSlot) {
+            return lastArrow;
+        }
+
+        @Override
+        public PacketWrapper<?> transaction(short id) {
+            return new WrapperPlayServerWindowConfirmation(0, id, false);
+        }
+    };
 
     SlotWire() {
         ModernWire.Api.install(ServerVersion.V_1_8_8);
@@ -62,13 +81,9 @@ final class SlotWire {
                 write((ByteBuf) buf);
             }
         };
-        session = new Session(user, false, -1, 0.0F, true, new ModernWire.Engine(Protocols.V1_8) {
-            @Override
-            public PacketWrapper<?> transaction(short id) {
-                return new WrapperPlayServerWindowConfirmation(0, id, false);
-            }
-        });
+        session = new Session(user, false, -1, 0.0F, true, engine);
         SessionRegistry sessions = new SessionRegistry(null);
+        sessions.engine(engine);
         try {
             Field byUser = SessionRegistry.class.getDeclaredField("byUser");
             byUser.setAccessible(true);
@@ -81,6 +96,7 @@ final class SlotWire {
         Logger logger = Logger.getAnonymousLogger();
         bridge = new OutboundBridge(sessions, new EspShield(sessions, ShieldSettings::defaults, logger),
                 new PistonMoveLog(), new FailureLog(logger));
+        inbound = new InboundBridge(sessions, null, new FailureLog(logger));
         session.packets.markInWorld();
         session.sink().serverJoinGame(now, 1);
         session.sink().clientHeldItemChange(now, 0);
@@ -108,6 +124,14 @@ final class SlotWire {
             event.getTasksAfterSend().forEach(Runnable::run);
             channel.runPendingTasks();
         }
+    }
+
+    /** A packet from the client, read by the bridge. */
+    void receive(PacketTypeCommon type, Consumer<ByteBuf> body) {
+        ByteBuf buf = Unpooled.buffer();
+        ByteBufHelper.writeVarInt(buf, type.getId(ClientVersion.V_1_8));
+        body.accept(buf);
+        inbound.onPacketReceive(new Received(channel, user, buf));
     }
 
     /** {@code S2F} for window 0. */
@@ -145,6 +169,12 @@ final class SlotWire {
     void block() {
         session.sink().traceItemUse(now, ConnectionEvents.USE_BLOCK);
         session.sink().clientBlockPlace(now, ConnectionEvents.PLACE_FACE_USE_ITEM);
+    }
+
+    private static final class Received extends PacketReceiveEvent {
+        Received(Object channel, User user, Object buf) {
+            super(channel, user, null, buf, true);
+        }
     }
 
     private static final class Sent extends PacketSendEvent {

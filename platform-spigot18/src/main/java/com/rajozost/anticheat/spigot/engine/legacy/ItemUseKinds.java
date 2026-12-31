@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot.engine.legacy;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -98,6 +99,29 @@ final class ItemUseKinds {
                     : food < FULL ? ConnectionEvents.USE_UNCLEAR : ConnectionEvents.USE_NONE;
         } catch (RuntimeException e) {
             return ConnectionEvents.USE_UNKNOWN;
+        }
+    }
+
+    /** A shot with the bow in {@code heldSlot} ({@link #of}) takes the player's last arrow ({@code ItemBow}). */
+    static boolean lastArrow(Object bukkitPlayer, int heldSlot) {
+        if (!(bukkitPlayer instanceof Player)) {
+            return false;
+        }
+        Player player = (Player) bukkitPlayer;
+        try {
+            PlayerInventory inventory = player.getInventory();
+            ItemStack bow = inventory.getItem(heldSlot >= 0 ? heldSlot : inventory.getHeldItemSlot());
+            if (bow == null || bow.getEnchantmentLevel(Enchantment.ARROW_INFINITE) > 0
+                    || player.getGameMode() == GameMode.CREATIVE) {
+                return false;
+            }
+            int arrows = 0;
+            for (ItemStack stack : inventory.getContents()) {
+                arrows += stack != null && stack.getType() == Material.ARROW ? stack.getAmount() : 0;
+            }
+            return arrows <= 1;
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 }

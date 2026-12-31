@@ -30,7 +30,7 @@ public final class HitPointGeometry {
         if (!HitPoints.finite(hitX, hitY, hitZ)) {
             return Double.POSITIVE_INFINITY;
         }
-        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
+        double slack = geometry.eyeSlack().of(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
         int eyeCount = eyes.of(view);
         double best = Double.POSITIVE_INFINITY;
         for (int c = 0; c < target.branchCount(); c++) {
@@ -60,7 +60,7 @@ public final class HitPointGeometry {
      * line runs through the hit point, so the entry is known exactly and must lie on the ray instead.
      */
     public double offRays(PickView view, TrackedPlayer target, float hitX, float hitY, float hitZ, double rounding) {
-        double slack = geometry.omissionSlack(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
+        double slack = geometry.eyeSlack().of(view.exact) + AttackGeometry.REACH_SLACK + HitPoints.SLACK + rounding;
         int eyeCount = eyes.of(view);
         int lookCount = geometry.looks(view);
         // The item pick's entry into the grown box, for the two heights the client may show the target with.
@@ -142,7 +142,7 @@ public final class HitPointGeometry {
             return 0.0D;
         }
         int eyeCount = eyes.of(view);
-        double omitted = geometry.omissionSlack(view.exact);
+        double omitted = geometry.eyeSlack().of(view.exact);
         double half = target.halfWidth() + border + HitPoints.SLACK + rounding;
         double bottom = -border - HitPoints.SLACK - rounding;
         double top = target.height() + border + HitPoints.SLACK + rounding;

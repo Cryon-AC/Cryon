@@ -34,7 +34,7 @@ import com.rajozost.anticheat.geometry.Intersections;
  * (docs/CLIENT-1.9.md): no border from 1.9, the crouching eye 1.27 from 1.14 and the swimming eye 0.4 from 1.13 ({@link
  * EyeHeights#setPose}), the current rotation only from 1.11, the 1.13+ look formula, the 2.0E-4 omission from 1.18.2,
  * and for 1.9-1.21.1, which skip idle ticks, an eye that may have moved by less than the omission and the previous
- * tick's whole rotation as a further look, unless the attack's span was certainly one tick ({@link #setSpan}).
+ * tick's whole rotation as a further look, unless the attack's span was certainly one tick ({@link EyeSlack#setSpan}).
  *
  * <p>The swimming eye explains almost any hit up to 1.22 blocks above or below the box, and every sprinting client may
  * swim as far as its packets tell; a 1.9+ client may also have a lower pose for want of room, which they do not tell
@@ -66,15 +66,12 @@ public final class AttackGeometry {
     private final Aabb rounded = new Aabb();
     private final PickLooks looks = new PickLooks();
     private final EyeHeights eyes = new EyeHeights();
+    private final EyeSlack eyeSlack = new EyeSlack();
     private final ItemPick item = new ItemPick();
     private final HitPointGeometry hitPoints = new HitPointGeometry(this, eyes, looks);
     // Facts of the client's release (setVersion); the defaults are 1.8's.
     private double border = Aabb.COLLISION_BORDER;
-    private double omittedRadius = SelfState.OMITTED_POSITION_RADIUS;
-    private boolean skipsTicks;
     private boolean nativeItems;
-    /** The attack may belong to a tick without a flying packet ({@link #setSpan}, {@link #setHiddenTick}). */
-    private boolean idleTicks;
 
     /**
      * Uses the facts of the client's release ({@link Protocols}); 47 (1.8) and the 1.7 ones restore the defaults.
@@ -83,9 +80,7 @@ public final class AttackGeometry {
     public void setVersion(int protocol, boolean tickEnd) {
         border = Protocols.pickBorder(protocol);
         eyes.setVersion(protocol);
-        omittedRadius = Protocols.movementThreshold(protocol);
-        skipsTicks = Protocols.skipsTicks(protocol, tickEnd);
-        idleTicks = skipsTicks;
+        eyeSlack.setVersion(protocol, tickEnd);
         item.setActive(Protocols.picksWithItemRange(protocol));
         looks.setVersion(protocol, item.active());
     }
@@ -113,27 +108,14 @@ public final class AttackGeometry {
         }
     }
 
-    /**
-     * {@code oneTick}: the span between the last two flying packets was certainly one client tick, so its attacks were
-     * made in the tick the last one ended: with that packet's rotation, from exactly where the one before left the
-     * client. False (the default) for a client that skips idle ticks ({@link Protocols#skipsTicks}) while that is not
-     * known: an attack may then belong to a tick without a flying packet, which was aimed with the previous rotation.
-     */
-    public void setSpan(boolean oneTick) {
-        idleTicks = skipsTicks && !oneTick;
-    }
-
-    /**
-     * After {@link #setSpan}, until the next one: a teleport answer in this span may have hidden the tick after it
-     * ({@code PlayerContext.answersHideTicks}), which was aimed with that answer's rotation.
-     */
-    public void setHiddenTick() {
-        idleTicks = true;
-    }
-
     /** The eye heights the client may have now. */
     public EyeHeights eyes() {
         return eyes;
+    }
+
+    /** How far the eye may be from the reported position. */
+    public EyeSlack eyeSlack() {
+        return eyeSlack;
     }
 
     /** What a right click's hit point says, with this client's eyes and looks. */
@@ -143,7 +125,7 @@ public final class AttackGeometry {
 
     /** Fills {@link #looks} with every look the client may have picked with; how many. */
     int looks(PickView view) {
-        return looks.of(view, idleTicks);
+        return looks.of(view, eyeSlack.idleTicks());
     }
 
     /** The release's pick border: 0.1 up to 1.8, 0 from 1.9. */
@@ -161,15 +143,6 @@ public final class AttackGeometry {
     /** What that pick grows the boxes by. */
     double itemMargin() {
         return item.border();
-    }
-
-    /**
-     * Whether the eye is exactly the reported position: for a client that sends no packet for an idle tick ({@link
-     * Protocols#skipsTicks}, {@link #setHiddenTick}) only on a span of one tick ({@link #setSpan}), as the eye may
-     * otherwise have moved by less than the omission threshold since.
-     */
-    public boolean exact(boolean positionExact) {
-        return positionExact && !idleTicks;
     }
 
     /**
@@ -201,7 +174,7 @@ public final class AttackGeometry {
             target.branchBox(c, tight).expand(target.branchRadius(c) + border);
             best = Math.min(best, nearestEye(view, eyeCount));
         }
-        return Math.max(0.0D, best - (omissionSlack(view.exact) + REACH_SLACK + margin));
+        return Math.max(0.0D, best - (eyeSlack.of(view.exact) + REACH_SLACK + margin));
     }
 
     /** Distance from the nearest of the first {@code eyeCount} eyes to {@link #tight}. */
@@ -229,7 +202,7 @@ public final class AttackGeometry {
                         Intersections.pointDistance(view.x, view.y + eyes.heights[e], view.z, tight) + radius);
             }
         }
-        return skipsTicks ? most + omittedRadius : most;
+        return most + eyeSlack.unseen();
     }
 
     /**
@@ -242,7 +215,7 @@ public final class AttackGeometry {
             return Double.NaN;
         }
         tight.expand(border);
-        double slack = omissionSlack(view.exact) + REACH_SLACK + item.margin();
+        double slack = eyeSlack.of(view.exact) + REACH_SLACK + item.margin();
         return Math.max(0.0D, nearestEye(view, eyes.of(view)) - slack);
     }
 
@@ -260,11 +233,6 @@ public final class AttackGeometry {
         return Math.max(0.0D, Math.sqrt(gx * gx + gy * gy + gz * gz) - slack - REACH_SLACK - item.margin());
     }
 
-    /** The omission slack of the attacker's eye: 0 for an exact position, else the movement threshold. */
-    public double omissionSlack(boolean positionExact) {
-        return exact(positionExact) ? 0.0D : omittedRadius;
-    }
-
     /**
      * Fills the eye, look and pick facts of {@code out} ({@link AttackResult#eyeX} and on), for proofs about a pick from this
      * eye. Returns how many eye heights are possible.
@@ -274,11 +242,11 @@ public final class AttackGeometry {
         out.eyeX = view.x;
         out.eyeY = view.y;
         out.eyeZ = view.z;
-        out.eyeSlack = omissionSlack(view.exact);
+        out.eyeSlack = eyeSlack.of(view.exact);
         eyes.facts(eyeCount, out);
         out.pickBorder = border;
         out.itemPick = item.active();
-        out.oneLook = nativeItems && !idleTicks && looks.current();
+        out.oneLook = nativeItems && !eyeSlack.idleTicks() && looks.current();
         out.lookFormula = looks.formula();
         out.prevYaw = view.prevYaw;
         out.prevPitch = view.prevPitch;
@@ -305,12 +273,12 @@ public final class AttackGeometry {
                          AttackResult out) {
         out.reset();
         out.reachLimit = reachLimit;
-        out.attackerPositionApproximate = !exact(view.exact);
+        out.attackerPositionApproximate = !eyeSlack.exact(view.exact);
         out.lowResolution = target.lowResolution();
 
         // An omitted position puts the eye anywhere within the radius of the reported one: a ball, so the rays are
         // tested against the box grown by that ball (Intersections.rayEntryDistanceRounded), not by a cube.
-        double positionSlack = omissionSlack(view.exact);
+        double positionSlack = eyeSlack.of(view.exact);
 
         int eyeCount = eyeFacts(view, out);
         int lookCount = looks(view);
@@ -470,7 +438,7 @@ public final class AttackGeometry {
      */
     public double rayDistanceToPoints(PickView view, double[] points, int count, double halfWidth,
                                       double height) {
-        double slack = omissionSlack(view.exact);
+        double slack = eyeSlack.of(view.exact);
         double expansion = border + slack + REACH_SLACK;
         int lookCount = looks(view);
         int eyeCount = eyes.of(view);
@@ -514,6 +482,6 @@ public final class AttackGeometry {
                     points[o + 1] + height, points[o + 2] + halfWidth).expand(points[o + 3] + border);
             best = Math.min(best, nearestEye(view, eyeCount));
         }
-        return Math.max(0.0D, best - (omissionSlack(view.exact) + REACH_SLACK + item.margin()));
+        return Math.max(0.0D, best - (eyeSlack.of(view.exact) + REACH_SLACK + item.margin()));
     }
 }

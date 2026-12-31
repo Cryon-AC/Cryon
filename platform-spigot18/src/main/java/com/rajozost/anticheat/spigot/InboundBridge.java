@@ -460,14 +460,7 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_PLACE, face, rawPos.getX(), rawPos.getY(), rawPos.getZ(),
                     cursorBytes);
             if (face == ConnectionEvents.PLACE_FACE_USE_ITEM) {
-                // Before the server handles it: the held item (AutoPotC) and what it does when used (SureUse).
-                if (carried != null && !carried.isEmpty()) {
-                    sink.clientUsedStack(now, ItemKeys.key(carried.getType().getId(ClientVersion.V_1_8),
-                            carried.getLegacyData()));
-                }
-                int used = engine.heldItem(event.getPlayer(), session.heldSlot());
-                sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
-                sink.traceItemUse(now, engine.itemUse(event.getPlayer(), session.heldSlot()));
+                useItem(session, sink, now, event.getPlayer(), carried);
             }
             sink.clientBlockPlace(now, face);
             Vector3i clicked = place.getBlockPosition();
@@ -499,6 +492,7 @@ final class InboundBridge implements PacketListener {
                 drop(event, session, CheckType.CRASHER_B);
                 return;
             }
+            session.items.clicked(session.packets.tick());
             ItemStack item = click.getCarriedItemStack();
             sink.clientClickedItem(now, item == null || item.isEmpty() ? -1 : item.getType().getId(ClientVersion.V_1_8));
             // WindowClickType is declared in the 1.8 mode order (PICKUP = 0, QUICK_MOVE = 1, ...).
@@ -523,6 +517,9 @@ final class InboundBridge implements PacketListener {
             sink.clientRawFields(now, ConnectionEvents.RAW_DIG, action.getId(ServerVersion.V_1_8_8), digPos.getX(),
                     digPos.getY(), digPos.getZ(), dig.getBlockFaceId());
             sink.clientDigging(now, action.getId(ServerVersion.V_1_8_8));
+            if (action == DiggingAction.RELEASE_USE_ITEM) {
+                session.items.released(session.packets.tick());
+            }
             if (MineBaitService.baited(session, digPos)) {
                 event.setCancelled(true);
             }
@@ -565,6 +562,29 @@ final class InboundBridge implements PacketListener {
         }
     }
 
+    /**
+     * Before the server handles a use of the held item: the stack the client names, the item (AutoPotC) and what it does
+     * when used (SureUse), as the server's inventory has them, or the client's where it is ahead ({@link OwnItems}).
+     */
+    private void useItem(Session session, ConnectionEvents sink, long now, Object player, ItemStack carried) {
+        int slot = session.heldSlot();
+        int used = engine.heldItem(player, slot);
+        int kind = engine.itemUse(player, slot);
+        boolean other = false;
+        int tick = session.packets.tick();
+        if (carried != null && !carried.isEmpty()) {
+            int id = carried.getType().getId(ClientVersion.V_1_8);
+            int named = ItemKeys.key(id, carried.getLegacyData());
+            sink.clientUsedStack(now, named);
+            other = used >= 0 && named != ItemKeys.key(used >>> 16, used & 0xFFFF);
+            if (other && session.items.moved(tick)) {
+                used = id << 16 | carried.getLegacyData() & 0xFFFF;
+            }
+        }
+        sink.traceUsedItem(now, used < 0 ? -1 : used >>> 16, used < 0 ? 0 : used & 0xFFFF);
+        sink.traceItemUse(now, session.items.kind(kind, other, engine, player, slot, tick,
+                session.context().latency().ackedSequence()));
+    }
 
     /** {@link ServerEngine#digTarget}, sure of the block by what the client was sent ({@link DugCells}). */
     private int digTarget(Session session, ConnectionEvents sink, long now, org.bukkit.entity.Player player, Vector3i at,

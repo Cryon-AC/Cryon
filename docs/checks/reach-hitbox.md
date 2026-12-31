@@ -257,6 +257,22 @@ Effect (all 175 traces): HitboxA +24 failures on aura traces (Vape KillAura low 
 257 -> 268, AimAssist + aura 24 -> 26, KillAura 360 522 -> 525, Hitbox 2x 247 -> 248); 5 ReachA failures become
 HitboxA (the ray now misses). Legit: no change, 0 failures, max ray unchanged on every legit trace.
 
+### A piston near the hit (2026-12-31)
+
+A piston's blocks push players after the client's own move: the client sends the tick's position, and its tile entities
+(`TileEntityPiston.update`) then move the player 0.5 + 1/16 blocks along the piston. The next tick's clicks aim from
+there, and the client shows other players pushed the same way until the server's next update has moved them back. Legit
+hits read as far as 3.48 blocks (the attacker pushed) and 4.13 (the target pushed) and failed ReachA and B.
+
+For two seconds after a piston's `S24` (`PistonEvents.row`, `Attacker.against`) every rule on the eye or the target allows
+for that push, only for a player who stands in the row of the piston's blocks with nobody before it:
+
+- the attacker: no more than its tick's own position moved plus 1/16, and at most 0.5625;
+- the target: 1.375, two whole pushes and the last quarter.
+
+Known and left: blocks that hang on slime beside the row. `PistonHitTest`: both hits failed before and pass now; the same
+hits beside another row, after the piston or without the attacker's own move still fail.
+
 ## Alerts, buffer and confirmation
 
 Every failed attack is reported: a chat alert to staff with `cryon.alerts` (orange check name) and a line in
@@ -696,7 +712,7 @@ with 1.12.2, 1.21.1 and 1.21.11 clients (`docs/REDTEAM.md`, `via-*`) and closed:
   crouches, so its hits get the crouching eye there and not the lying one, 0.87 lower.
 - **An eye never exact, and the previous rotation always allowed** (ReachA, HitboxA/B), for 1.9-1.21.1: up to 0.029
   blocks of reach or box on 1.12.2, and a rotation a tick old. Now only for spans that may hold a skipped tick
-  (`AttackGeometry.setSpan`).
+  (`EyeSlack.setSpan`).
 - **Both sneaking heights within a tick of a change**: now the one of the state last sent before each attack.
 - **A target left alone by an idling client**: its box grew with every idle second, up to where every hit was within
   it. Exact again (`TrackedPlayer.coverUnseenTicks` per branch; `UnseenTicksTest`).
