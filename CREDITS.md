@@ -29,7 +29,7 @@ copyright header of their own, so ours names the GrimAC contributors. The sine t
 computed at class load from OptiFine's formula; no OptiFine code or data is in this repository.
 
 Licenses verified on 2026-12-22 against each project's `LICENSE` file: GrimAC (GPL-3.0), Updated-NoCheatPlus,
-Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
+Hawk, Nemesis, Medusa, LiquidBounce (all GPL-3.0), AntiCheatAddition (GPL-3.0, 2026-12-31), KarhuAC (MIT), PacketEvents (GPL-3.0), bStats Metrics (MIT),
 Adventure and examination (MIT), ViaVersion (GPL-3.0), BungeeCord and SpecialSource (BSD-3-Clause), Velocity API
 (`api/`, MIT), Shadow (Apache-2.0), FML 1.7.10 (LGPL-2.1, MCP data excluded, see Dependencies). All are compatible
 with GPL-3.0 for the use made of them.
@@ -92,6 +92,12 @@ Ideas, detection approaches or packet rules learned from other anticheats and re
 | KillAura family (studied) | `NoSwing`, `Angle` | Attacks without an arm swing and a multi-target angle heuristic were studied; our KillAura checks use their own rules. |
 | WallA-C | `Visible` | Judging hits through blocks. Ours proves a wall from the blocks the client had (acknowledged state) instead of ray tracing the server's world. |
 | ChestStealerC | `inventory.FastClick` (`limit.normal` 15 clicks per second, `ActionFrequency(5, 200 ms)`) | The number 15 window clicks per second (2026-12-20). NCP counts every click but adds only the excess to a decaying violation level and acts at 150; ours counts only aimed clicks on a new slot (repeats on one slot, drags and double-click collects free), over 20 client ticks instead of server time, and fails at the first second over 15, once per window (stricter, hence log only); no cancel. Own code. |
+
+### AntiCheatAddition ([Photon-GitHub/AntiCheatAddition](https://github.com/Photon-GitHub/AntiCheatAddition), GPL-3.0)
+
+| Our check | Their check | What we took |
+|---|---|---|
+| RefillC, ChestStealerD (two far slots in one tick) | `Inventory.MultiInteraction` (the fewest ticks between two clicks, by the way between their slots and by the kind of click) | Judging every kind of click by the way since the last one, number keys and pick-ups too, not only shift-clicks. Theirs goes by the server's time and leaves out clicks on one material; ours by client ticks, only ways no mouse makes, and a frame that hung counts for the player. Own code. |
 
 ### Hawk ([HawkAnticheat/Hawk](https://github.com/HawkAnticheat/Hawk), GPL-3.0)
 

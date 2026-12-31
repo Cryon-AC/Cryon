@@ -37,7 +37,17 @@ the way from slot to slot of the three rows above the hotbar exactly as [ChestSt
 nothing speak for a hand. Class `RefillPaceChecks`. Not judged: creative, and on a 1.8 server clients from 1.17 on, whose
 clicks do not carry the stack. A modern server tells what they moved (`cheststealer.md`, "On a modern server").
 
-**Results** (`LootSimulation` with `refill`: 3-8 potions at a time). Refills until the confirmed flag, median of 30:
+**From 2026-12-31** also far slots at twice a hand's speed, and two in one tick by any click, number keys included
+([ChestStealerD](cheststealer.md)). A refill that takes all its potions in one tick is a burst: ChestStealerB confirms the
+second. Before, neither rule judged it.
+
+| Delay (2026-12-31) | full, in order | full, any order | 60 % potions, in order | 60 %, any order |
+|---|---|---|---|---|
+| 0 ms | 2 | 2 | 2 | 3 |
+| 0-50 ms | 27 | 29 | 28 | 38 |
+| 50-100 ms | 41 | 15 | 32 | 18 |
+
+**Results** (2026-12-28; `LootSimulation` with `refill`: 3-8 potions at a time). Refills until the confirmed flag, median of 30:
 
 | Delay | full of potions, in order | full, any order | 60 % potions, in order | 60 %, any order |
 |---|---|---|---|---|

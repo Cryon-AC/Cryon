@@ -383,7 +383,7 @@ sim-autopot-spread	cheat	AutoPotC=3 PacketOrderC=60
 sim-legit-soup	legit	-
 sim-autosoup	cheat	AutoPotC=4 PacketOrderC=75 PacketOrderD=75
 sim-legit-refill	legit	-
-sim-refill-no-open	cheat	RefillA=12 RefillC=1
+sim-refill-no-open	cheat	RefillA=12 RefillC=2
 sim-refill-simulated	cheat	PacketOrderD=69 RefillB=69
 sim-legit-eat	legit	-
 sim-legit-eat-300ms	legit	-
@@ -405,7 +405,7 @@ sim-autofish-baits	cheat	AutoFishA=39 AutoFishB=15
 sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
 sim-cheststealer	cheat	ChestStealerA=35
-sim-cheststealer-instant	cheat	ChestStealerA=43 ChestStealerB=38 ChestStealerC=6
+sim-cheststealer-instant	cheat	ChestStealerA=41 ChestStealerB=43 ChestStealerC=16
 sim-legit-loot	legit	-
 sim-legit-loot-spam	legit	ChestStealerC=16
 sim-cheststealer-slow	cheat	ChestStealerD=28
@@ -422,6 +422,8 @@ sim-disabler-spectate	cheat	BadPacketsW=1199
 sim-disabler-keepalive-fake	cheat	PingSpoofB=59
 sim-legit-refill-fast	legit	-
 sim-refill-slow	cheat	RefillC=17
+sim-refill-instant	cheat	ChestStealerB=108 RefillC=44
+sim-legit-refill-frames-hang	legit	-
 sim-legit-pots-flick	legit	-
 sim-autopot-held	cheat	AutoPotD=51
 sim-refill-fixed-action	cheat	BadPacketsS=94
@@ -431,7 +433,7 @@ sim-vehicle-boost	cheat	BadPacketsP=1199
 sim-autoblock-tick	cheat	AutoBlockB=1199
 sim-dig-no-swing	cheat	PacketOrderB=299
 sim-aura-and-scaffold	cheat	PacketOrderA=119
-sim-cleaner-mixed-clicks	cheat	PacketOrderE=92
+sim-cleaner-mixed-clicks	cheat	PacketOrderE=92 RefillC=7
 sim-aura-interact	cheat	KillAuraJ=119
 sim-aura-kept-target	cheat	BadPacketsU=399
 sim-noslow-keep-sprint	cheat	BadPacketsG=58
@@ -460,8 +462,8 @@ sim-legit-inventory-walk	legit	-
 sim-legit-inventory-walk-150ms	legit	-
 sim-invmove	cheat	InventoryWalkA=278
 sim-invmove-rotate	cheat	InventoryWalkA=273 InventoryWalkB=233
-sim-invmanager-silent	cheat	PacketOrderD=93 RefillB=93
-sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102
+sim-invmanager-silent	cheat	PacketOrderD=93 RefillB=93 RefillC=2
+sim-invmanager-no-open	cheat	InventoryWalkA=286 InventoryWalkB=22 RefillA=102 RefillC=7
 sim-legit-fireballs	legit	-
 sim-legit-fireballs-150ms	legit	-
 sim-legit-small-fireballs	legit	-
@@ -548,7 +550,7 @@ sim-fly-toggled	cheat	BadPacketsO=24
 sim-disabler-input	cheat	BadPacketsP=3599 HorseJumpA=67
 sim-spectator-teleport	cheat	BadPacketsW=25
 sim-crasher-far	cheat	CrasherD=120 TimerA=115
-sim-invmanager-compact	cheat	PacketOrderE=21
+sim-invmanager-compact	cheat	PacketOrderE=23
 sim-antifireball-small-no-rotate	cheat	AntiFireballB=65
 sim-legit-status-ping	legit	-
 sim-legit-status-ping-tabbed-out	legit	-

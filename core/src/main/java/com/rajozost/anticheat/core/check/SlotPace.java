@@ -6,17 +6,19 @@ import com.rajozost.anticheat.core.version.TickGrid;
 /**
  * The way from slot to slot of a chest (ChestStealerD) or the own inventory (RefillC). A hand needs longer the farther the next slot is (Fitts' law:
  * {@code log2(distance / width + 1)} bits, at some bits a second); a stealer waits as long for the far corner as for the
- * slot beside. One {@link Evidence} of two kinds, both of shift-clicks on one slot after another:
+ * slot beside. One {@link Evidence} of four kinds, all but the last of shift-clicks on one slot after another:
  *
  * <ul>
  *   <li><b>Speed</b>: slots over {@value #FAR} apart at {@value #FAST_BITS} bits a second and more, the click included.
  *       Only where the mouse turns back at the slot it leaves: a sweep along a row does not stop there.</li>
  *   <li><b>Rhythm</b>: a far slot as soon as the near one before or after it, within a tick, at {@value #BRISK_BITS} bits
  *       a second and more. Slower than that a hand has time to spare and may keep a beat.</li>
+ *   <li><b>Jump</b>: a way counted for speed at {@value #JUMP_BITS} bits a second and more.</li>
+ *   <li><b>At once</b>: two slots over {@value #ACROSS} apart in one tick, by any click.</li>
  * </ul>
  *
  * <p>Clicks on empty slots and several slots in one tick speak for a hand ({@link #SWEEP}). On a 1.8 server
- * clients from 1.17 on do not say what they clicked on and are not judged.
+ * clients from 1.17 on do not say what they clicked on and are only judged by two slots at once.
  *
  * <p>Network thread only, no allocation unless it reports. See {@code docs/checks/cheststealer.md}.
  */
