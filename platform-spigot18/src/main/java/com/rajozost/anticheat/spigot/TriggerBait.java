@@ -21,8 +21,8 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * KillAuraP's trap on one client. {@link TriggerTrapChecks} says how likely one may come this tick and judges the clicks;
  * the main thread draws the lot ({@link #draw}), and the network thread shows an {@link UnseenPlayer} right before the
- * tick's first transaction and takes it back {@value #STAYS} ticks later, or as soon as it is hit or in the
- * way ({@link #begin}). The server never hears of a click on it.
+ * tick's first transaction and takes it back {@value #STAYS} ticks later, or as soon as it is hit or the player walks
+ * towards it ({@link #begin}). The server never hears of a click on it.
  *
  * <p>A tick without a lot costs a volatile read; a lot that wins, a walk through the blocks before the player's eyes.
  */
@@ -95,7 +95,7 @@ final class TriggerBait {
         UnseenPlayer won = next;
         next = null;
         TriggerTrapChecks check = lots || left > 0 ? session.check(TriggerTrapChecks.class) : null;
-        if (left > 0 && (--left == 0 || check == null || check.inTheWay(session.context()))) {
+        if (left > 0 && (--left == 0 || check == null || check.nearing(session.context()))) {
             hide();
         }
         if (!lots || check == null || check.chance() == 0D) {

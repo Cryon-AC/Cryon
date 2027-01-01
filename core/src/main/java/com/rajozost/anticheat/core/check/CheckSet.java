@@ -146,7 +146,7 @@ public final class CheckSet {
     private void addKillAura(KillAuraChecks checks) {
         host.add(checks);
         // KillAuraP: judges the clicks around the trap the platform shows (TriggerBait); O(players around) per tick.
-        host.add(new TriggerTrapChecks(config, sink, checks));
+        host.add(new TriggerTrapChecks(config, sink, checks::triggerEvidence));
     }
 
     private void nativeMovement() {
