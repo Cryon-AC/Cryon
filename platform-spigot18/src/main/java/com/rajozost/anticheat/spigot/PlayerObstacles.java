@@ -65,10 +65,13 @@ final class PlayerObstacles {
         unreliableUntil.values().removeIf(until -> now >= until);
     }
 
-    /** Looks around an attacker who fought recently. Main thread. */
+    /** Looks around an attacker who fought recently, or is shown the copy of a guard. Main thread. */
     void scanAround(Session session, Player player, long now) {
         EntityWallChecks checks = session.drained.entityWalls;
-        if (checks == null || !Stamps.within(checks.lastAttackNanos(), now, ACTIVE_NANOS)) {
+        LastHitCopy copy = session.lastHitCopy();
+        // No hit on a staff test's guard reaches the server.
+        if ((checks == null || !Stamps.within(checks.lastAttackNanos(), now, ACTIVE_NANOS))
+                && (copy == null || copy.gone())) {
             return;
         }
         boolean followed = !session.startedLate() && !session.context().hangings().partial();

@@ -428,6 +428,9 @@ sim-legit-refill-frames-hang	legit	-
 sim-legit-refill-keys	legit	-
 sim-refill-same-times	cheat	RefillC=2 RefillD=39
 sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
+sim-inventory-cleaner	cheat	RefillC=38
+sim-inventory-same-times	cheat	RefillD=3
+sim-legit-throws-sweep	legit	-
 sim-refill-clicker-unlimited	cheat	ChestStealerC=74 RefillE=146
 sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
@@ -438,6 +441,8 @@ sim-aura-while-dead	cheat	BadPacketsM=6 BadPacketsN=66
 sim-vehicle-boost	cheat	BadPacketsP=1199
 sim-autoblock-tick	cheat	AutoBlockB=1199
 sim-dig-no-swing	cheat	PacketOrderB=299
+sim-legit-old-animations	legit	-
+sim-breaker-and-block	cheat	PacketOrderH=59
 sim-aura-and-scaffold	cheat	PacketOrderA=119
 sim-cleaner-mixed-clicks	cheat	PacketOrderE=92 RefillC=7
 sim-aura-interact	cheat	KillAuraJ=119

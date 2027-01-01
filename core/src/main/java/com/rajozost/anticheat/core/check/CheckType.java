@@ -704,7 +704,7 @@ public enum CheckType {
             Rule.of(Rule.EXACT_TICK).mitigates().statistical()),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open",
-            "Hit, swung, dug or clicked with a window open (inventory aura).",
+            "Hit, swung, dug, clicked, dropped an item, changed the slot or glided with a window open (inventory aura).",
             Rule.standard().mitigates().statistical()),
     /**
      * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
@@ -870,6 +870,10 @@ public enum CheckType {
     CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
             "Took the same time for every step in its chests, chest after chest.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** A click in a window that is not open on the client: never opened, or closed before the click. */
+    CHESTSTEALER_F("ChestStealer", "F", "clicked in a window that is not open",
+            "Clicked in a chest or menu that was already closed.",
+            Rule.of(2.5D, 0.05D, 0D).noMitigation()),
     /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
     REFILL_D("Refill", "D", "refilled with the same times every time",
             "Took the same time for every step of its refills, refill after refill.",
@@ -1347,6 +1351,11 @@ public enum CheckType {
             "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
                     + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
+    /** A dig while the client uses an item, and from 1.17 a right click while it breaks a block: each button waits. */
+    PACKETORDER_H("PacketOrder", "H", "dug and right-clicked at the same time",
+            "Dug while blocking, eating or drawing a bow, or (1.17+) right-clicked while breaking a block (vanilla ignores "
+                    + "one button while the other works). Nuker, BedNuker, MultiTask.",
+            Rule.of(Rule.PACKETORDER).noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
      *

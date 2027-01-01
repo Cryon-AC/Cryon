@@ -3,14 +3,14 @@ package com.rajozost.anticheat.spigot.engine.modern;
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
-import org.bukkit.World;
-import org.bukkit.entity.Player;
-
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
+import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Player;
 
 import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.constant;
 import static com.rajozost.anticheat.spigot.engine.modern.ServerNames.field;
@@ -54,6 +54,8 @@ final class ServerBlocks {
     private static final MethodHandle GET_ID = find("net.minecraft.world.level.block.Block", "getId", "int",
             type("net.minecraft.world.level.block.state.BlockState"))
             .asType(MethodType.methodType(int.class, Object.class));
+    private static final MethodHandle DATA_STATE = find("org.bukkit.craftbukkit.block.data.CraftBlockData", "getState",
+            "net.minecraft.world.level.block.state.BlockState").asType(MethodType.methodType(Object.class, Object.class));
     private static final MethodHandle BY_ID = find("net.minecraft.world.level.block.Block", "stateById",
             "net.minecraft.world.level.block.state.BlockState", int.class)
             .asType(MethodType.methodType(Object.class, int.class));
@@ -165,6 +167,15 @@ final class ServerBlocks {
         try {
             return i < 0 || i >= sections.length ? null
                     : (Object) GET_STATE.invokeExact(sections[i], x & 15, y & 15, z & 15);
+        } catch (Throwable e) {
+            throw failed(e);
+        }
+    }
+
+    /** The id of a block state's data. */
+    static int id(BlockData data) {
+        try {
+            return (int) GET_ID.invokeExact((Object) DATA_STATE.invokeExact((Object) data));
         } catch (Throwable e) {
             throw failed(e);
         }

@@ -25,7 +25,7 @@ public final class RefillPaceChecks extends CheckFamily implements PlayerContext
     private static final int SLOTS = 27;
 
     private final SubCheck check = sub(CheckType.REFILL_C);
-    private final SlotPace pace = new SlotPace();
+    private final SlotPace pace = new SlotPace(true);
 
     public RefillPaceChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.REFILL_C);

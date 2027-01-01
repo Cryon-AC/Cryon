@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
@@ -165,6 +166,7 @@ final class BenchSession {
                 new AutoBlockChecks(CFG, out),
                 new ChestStealerChecks(CFG, out),
                 new ChestPatternChecks(CFG, out),
+                new ClosedWindowChecks(CFG, out),
                 crasher,
                 new AutoPotChecks(CFG, out),
                 new RefillChecks(CFG, out),

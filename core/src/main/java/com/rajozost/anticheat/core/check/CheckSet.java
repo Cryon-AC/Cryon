@@ -12,6 +12,7 @@ import com.rajozost.anticheat.core.check.blockhit.BlockHitChecks;
 import com.rajozost.anticheat.core.check.blockhit.BlockTimingChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.crasher.CrasherChecks;
@@ -198,6 +199,7 @@ public final class CheckSet {
         // First click after a container opened, shift-click bursts; O(1) per packet.
         host.add(new ChestStealerChecks(config, sink));
         host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         host.add(new RefillChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
@@ -331,16 +333,18 @@ public final class CheckSet {
         // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
         host.add(new AutoMineChecks(config, sink));
         host.add(new BadPacketsChecks(config, sink));
-        host.add(new PacketOrderChecks(config, sink));
+        host.add(new PacketOrderChecks(config, sink, swordBlocks));
     }
 
     private void viaInventory(int protocol) {
         host.add(new InventoryChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
         host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
         if (Protocols.announcesInventory(protocol)) {
             host.add(new RefillChecks(config, sink));
+            host.add(new RefillPatternChecks(config, sink));
         } else {
             // 1.12+ open their own inventory without a packet: the last world action (RefillB) and the keys of
             // 1.21.2+ clients (RefillA, Via on this server) take the C16's place.

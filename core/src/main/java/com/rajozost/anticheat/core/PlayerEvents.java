@@ -15,10 +15,16 @@ public interface PlayerEvents {
     int WORLD_DIG = 3;
     int WORLD_USE = 4;
     /**
-     * A right click on an entity ({@code C02} INTERACT/INTERACT_AT); only reported by
+     * A right click on an entity ({@code C02} INTERACT/INTERACT_AT); up to 1.21.1 only reported by
      * {@link ActionOrder#deadActionThisTick()}.
      */
     int WORLD_INTERACT = 5;
+    /** 1.21.2+: an item dropped with the drop key, another hotbar slot; not told of the dead. */
+    int WORLD_DROP = 6;
+    int WORLD_SLOT = 7;
+    /** 1.9+: started to glide with an elytra; asked for its horse's inventory. */
+    int WORLD_GLIDE = 8;
+    int WORLD_HORSE = 9;
 
     interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
@@ -318,6 +324,10 @@ public interface PlayerEvents {
 
         /** {@code C0D} from the client or {@code S2E} from the server: the window is gone. */
         default void onWindowClose(PlayerContext player, boolean fromServer) {
+        }
+
+        /** After {@link #onWindowClose} for a {@code C0D}: when it arrived. */
+        default void onClientClose(PlayerContext player, long nanos) {
         }
 
         /** {@code C16} open inventory: the client opens its own inventory (window 0) in this tick. */

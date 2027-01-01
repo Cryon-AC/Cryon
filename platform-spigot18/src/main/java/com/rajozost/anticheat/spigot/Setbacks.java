@@ -6,14 +6,14 @@ import com.rajozost.anticheat.core.check.wall.BlockSync;
 import com.rajozost.anticheat.core.punish.SetbackGovernor;
 import com.rajozost.anticheat.core.punish.SetbackRotation;
 import com.rajozost.anticheat.core.util.Stamps;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import java.util.Arrays;
+import java.util.function.Supplier;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
-
-import java.util.Arrays;
-import java.util.function.Supplier;
 
 /** Setbacks and the safe position they go to, once per session after the tick's drains. Main thread. */
 final class Setbacks {
@@ -251,11 +251,11 @@ final class Setbacks {
      * it would an {@code S23}. Only on a setback (and {@code mitigation.setback-resync-blocks}). Main thread; no
      * allocation beyond the packets.
      */
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private void resyncBlocks(Session session, Player player, double x, double y, double z, long now) {
         if (!setbackRules.get().resyncBlocks || !session.engine().fullPlatform()) {
             return; // on a modern server BlockService asks for every block the client may have wrong
         }
+        NumericBlocks numbers = session.engine().numbers();
         BlockSync sync = session.blockSync();
         World world = player.getWorld();
         int bx = Location.locToBlock(x);
@@ -276,11 +276,11 @@ final class Setbacks {
                         continue;
                     }
                     Block block = world.getBlockAt(cx, cy, cz);
-                    int id = block.getTypeId();
+                    int id = numbers.id(block);
                     if (id == MOVING_PISTON) {
                         continue;
                     }
-                    int state = id << 4 | block.getData() & 0xF;
+                    int state = id << 4 | numbers.data(block);
                     sync.resent(cx, cy, cz, state, now);
                     resync[n++] = new WrapperPlayServerMultiBlockChange.EncodedBlock(state, cx, cy, cz);
                 }
