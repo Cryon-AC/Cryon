@@ -787,7 +787,8 @@ at 18-22 fps on five releases did. The frames show themselves: a client answers 
 and a tick was not due yet in the last frame before its own. `SkippedTicks.byFrames` therefore gives each anchor the
 lateness its frame allows instead of 20 ms, and the two checks take the third least room of them where that is more. Now
 0 of 750, and a client at 60 or 144 fps is judged on as many ticks as before (69.2 % of its one-tick spans on a steady
-line; at 18-22 fps 33.7 % instead of 34.6 %). The proofs of the other checks (`SkippedTicks.most`) do not use it yet: one
+line; at 18-22 fps 33.7 % instead of 34.6 %). BadPackets' K, F, L and D ask it too
+(from 2027-01-01). The proofs of the other checks (`SkippedTicks.most`) do not use it yet: one
 span in 1,000-2,700 with a skipped tick is still called one tick at those frame rates.
 
 The simulated movement cheats on 1.12.2-1.21.1 (`ModernMovementSimulation`) are caught in as many runs as before, with
