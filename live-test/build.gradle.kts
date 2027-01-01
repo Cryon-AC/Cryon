@@ -8,6 +8,9 @@ repositories {
 evaluationDependsOn(":platform-spigot18")
 val pluginJar = project(":platform-spigot18").tasks.named<Jar>("shadowJar")
 
+evaluationDependsOn(":recorder")
+val recorderJar = project(":recorder").tasks.named<Jar>("shadowJar")
+
 // The test server's helper plugin (LiveHelper: spawn on join, a slow join, respawn at spawn).
 val helper = sourceSets.create("helper")
 
@@ -28,12 +31,13 @@ tasks.named<Test>("test") {
     // A dozen modern clients hold the world around them.
     maxHeapSize = "1g"
     // The server is started from the plugin jar this build makes.
-    dependsOn(pluginJar, helperJar)
+    dependsOn(pluginJar, helperJar, recorderJar)
     inputs.file(pluginJar.flatMap { it.archiveFile })
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
+    systemProperty("live.recorder", recorderJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
-    listOf("live.java", "live.modernJava", "live.modern", "live.server", "live.client", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.lateSwords", "live.lasthit.client", "live.trigger.client", "live.trigger.seconds", "live.humans.seconds", "live.humans.seed", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.flight.seconds", "live.flight.seed", "live.wall.seconds", "live.wall.seed", "live.pvp.seconds", "live.fps", "live.serverArgs", "live.rough.ways", "live.velocity", "live.crash.plain", "live.xray", "live.xray.seconds", "live.crash.modern")
+    listOf("live.java", "live.modernJava", "live.modern", "live.server", "live.client", "live.cache", "live.seconds", "live.scenario", "live.keep", "live.perf.bots", "live.perf.seconds", "live.perf.baseline", "live.perf.clients", "live.perf.via", "live.lag.seconds", "live.soak.bots", "live.soak.seconds", "live.soak.phases", "live.soak.dump", "live.soak.reloads", "live.soak.everyAddress", "live.recorder.phases", "live.lateSwords", "live.lasthit.client", "live.trigger.client", "live.trigger.seconds", "live.humans.seconds", "live.humans.seed", "live.humans.debug", "live.humans.blocks", "live.java17", "live.only", "live.blocks.seconds", "live.blocks.seed", "live.phase.seconds", "live.phase.seed", "live.move.seconds", "live.move.seed", "live.flight.seconds", "live.flight.seed", "live.wall.seconds", "live.wall.seed", "live.pvp.seconds", "live.fps", "live.serverArgs", "live.rough.ways", "live.velocity", "live.crash.plain", "live.xray", "live.xray.seconds", "live.crash.modern")
         .forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
     System.getenv("LIVE_JAVA")?.let { systemProperty("live.java", it) }
     System.getenv("LIVE_MODERN_JAVA")?.let { systemProperty("live.modernJava", it) }
@@ -219,7 +223,7 @@ tasks.register<Test>("gameTest") {
     testClassesDirs = client.output.classesDirs
     classpath = client.runtimeClasspath
     filter { includeTestsMatching("*LiveGameTest") }
-    dependsOn(pluginJar, helperJar)
+    dependsOn(pluginJar, helperJar, recorderJar)
     systemProperty("live.plugin", pluginJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.helper", helperJar.get().archiveFile.get().asFile.absolutePath)
     systemProperty("live.dir", layout.buildDirectory.dir("live").get().asFile.absolutePath)
