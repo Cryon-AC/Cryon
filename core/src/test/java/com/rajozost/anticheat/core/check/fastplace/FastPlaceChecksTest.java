@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.sim.HumanClicks;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -221,6 +222,28 @@ class FastPlaceChecksTest {
             tick();
         }
         assertEquals(0, count(CheckType.FASTPLACE_C), violations.toString());
+    }
+
+    /** The corpus hands nearest to 10 CPS, here on the right button: 20 sessions of 5 minutes each. */
+    @Test
+    void handsOfTheCorpusPassC() {
+        for (HumanClicks.Skill skill : HumanClicks.CORPUS) {
+            if (skill.meanMs < 100.0D || skill.meanMs > 105.0D) {
+                continue;
+            }
+            for (int seed = 0; seed < 20; seed++) {
+                FastPlaceChecksTest session = new FastPlaceChecksTest();
+                HumanClicks hand = new HumanClicks(skill, new Random(seed));
+                double next = 0.0D;
+                for (int i = 0; i < 6000; i++) {
+                    for (; next < (i + 1) * 50.0D; next += hand.interval()) {
+                        session.click(0, i, 0, 1, 8, 16, 8);
+                    }
+                    session.tick();
+                }
+                assertEquals(0, session.count(CheckType.FASTPLACE_C), skill + " seed " + seed);
+            }
+        }
     }
 
     @Test

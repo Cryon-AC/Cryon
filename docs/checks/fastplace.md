@@ -9,7 +9,7 @@ off globally). Nothing is cancelled.
 | Check | Fails | Targets |
 |---|---|---|
 | FastPlaceA | click ticks exactly one tick apart, 8 + `margin` times in a row | FastPlace delay 0 (a block every tick while the button is held) |
-| FastPlaceC | click ticks exactly 2 ticks apart 24 + `margin` times, or 3 ticks apart 22 + `margin` times, in a row | FastPlace delay 1-2 held for 1-2 s (bridging) |
+| FastPlaceC | click ticks exactly 2 ticks apart 40 + `margin` times, or 3 ticks apart 22 + `margin` times, in a row | FastPlace delay 1-2 held for 3-4 s (bridging) |
 | FastPlaceB | two block clicks in one tick at different blocks, faces or cursor points | Scaffold / multi-place that puts several blocks down per tick, packet "place" modules |
 
 ## Model (1.8.9 client)
@@ -65,6 +65,20 @@ No FastPlace, Scaffold or legit bridging traces exist yet (TRACE-LISTE B16-B18).
   2/3-tick runs and steady human clicking at 6-11 cps pass.
 - Unit tests: held button every 4 ticks, jitter clicking 10-16 cps, 2-tick cadence, double clicks on one target and
   use-item clicks pass; every-tick placing, two blocks/faces/cursor points in one tick fail.
+
+**FastPlaceC, 2 ticks apart: 40 in a row instead of 24 (2027-01-01, #991).** A hand that clicks evenly at 10 a second clicks
+every 2nd tick. No legit trace has fast building, so its left clicks stand in for right ones: 25 in a row in
+`legit-drop4-delta002` (confirmed by 24), 23 in `legit-lag75-delta002-02`, at most 9 in the other legit traces. Hands of
+`HumanClicks` fitted to the corpus, 1,000 sessions of 10 minutes each, share with a run that confirms:
+
+| Hand | From 24 | From 40 |
+|---|---|---|
+| `legit-drop4-delta002` (100 ms) | 24.9 % | 0 of 1,000 |
+| `legit-lag75-delta002-02` (105 ms) | 3.3 % | 0 of 1,000 |
+| `velocity-LEGITCPS029` (68 ms, tires) | 10.9 % | 0.2 % |
+
+Runs 3 ticks apart stay at 22: 6 at most in those traces, 20 in the simulated hands. A module with delay 1 now has to hold
+the button for 4 s instead of 2.4 s.
 
 Several big anticheats have place-timing and multi-place checks; this is our own implementation from the 1.8.9 client
 code, no code copied.

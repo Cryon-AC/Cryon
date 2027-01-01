@@ -25,8 +25,8 @@ public final class FastPlaceChecks extends CheckFamily implements PlayerContext.
 
     /** One-tick intervals in a row from which FastPlaceA fails (plus the setting's margin, rounded). */
     public static final int STREAK = 8;
-    /** Two-tick intervals in a row from which FastPlaceC fails (plus margin). */
-    public static final int STREAK_2 = 24;
+    /** Two-tick intervals in a row from which FastPlaceC fails (plus margin). A steady hand at 10 CPS made 25. */
+    public static final int STREAK_2 = 40;
     /** Three-tick intervals in a row from which FastPlaceC fails (plus margin). */
     public static final int STREAK_3 = 22;
     /** Run length at which a failure gets the full weight of 2. */
