@@ -54,8 +54,10 @@ class LiveModernServerTest {
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
         CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
-        // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH).
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraI", "AimH", "AimP"));
+        // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH). And back in
+        // the next: a flick for every hit, both turns one jump (KnockbackDisplaceD), always at the middle of its target (AimQ).
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraI", "AimH", "AimP", "AimQ",
+                "KnockbackDisplaceD"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));
     }

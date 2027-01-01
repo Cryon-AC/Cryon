@@ -954,13 +954,15 @@ public interface ConnectionEvents {
      * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29). The packet-order
      * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it. Target
      * {@link #STAB} (from 2026-12-23) is a 1.21.11+ client's click with a spear, whatever it aimed at ({@code
-     * MultiPlayerGameMode.piercingAttack}): only the slot sync and the attack charge.
+     * MultiPlayerGameMode.piercingAttack}): only the slot sync and the attack charge. {@link #STAB_AT_ONCE} (from
+     * 2026-12-31) is one with a spear of a plugin or data pack that needs less than a full charge.
      */
     default void clientHiddenAttack(long nanos, int entityId) {
     }
 
     /** No entity's id. */
     int STAB = Integer.MIN_VALUE;
+    int STAB_AT_ONCE = STAB + 1;
 
     /** {@link #serverDecoy}: spawned out of sight below the guard, where it waits. */
     int DECOY_WAITS = 0;

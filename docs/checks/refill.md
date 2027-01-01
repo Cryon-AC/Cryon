@@ -168,7 +168,8 @@ Decompiled 1.21.11: only `Minecraft.handleKeybinds` opens an `InventoryScreen`, 
 own tick, and window 0 is clicked only from a screen's mouse and key callbacks, between ticks. So the last tick before
 a click ran with the screen open.
 
-- **RefillA**: `setScreen` lets go of every key (`KeyMapping.releaseAll`), and that tick sent them up. A click in
+- **RefillA**: `setScreen` lets go of every key (`KeyMapping.releaseAll`; one may be the debug modifier's,
+  `inventory.md`), and that tick sent them up. A click in
   window 0 with movement keys still down, closed again (`C0D`) before the next tick ends, had no screen. From 1.21.9
   the sneak and sprint keys count too (a toggled one stays down before that). A window left open with keys down is
   InventoryWalkC's, not reported twice. Not judged when the last tick sent no position (riding, or a chunk not loaded

@@ -245,7 +245,12 @@ class ModernRefillChecksTest {
             close(5);
         }
         assertTrue(flags.isEmpty(), flags.toString());
-        start(773);
+        start(774);
+        ticks(5, InputKeys.SHIFT);
+        click(20, SWAP, 5);
+        close(5);
+        assertTrue(flags.isEmpty(), "may be its debug modifier key");
+        start(776);
         ticks(5, InputKeys.SHIFT);
         click(20, SWAP, 5);
         close(5);

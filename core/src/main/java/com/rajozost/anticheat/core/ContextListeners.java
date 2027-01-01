@@ -595,6 +595,10 @@ final class ContextListeners {
         }
     }
 
+    void onStab(boolean full, long nanos) {
+        each(leftClick, l -> l.onStab(player, full, nanos));
+    }
+
     /** An attack on {@code attacked}, or ({@code attack} false) a swing that is a click. */
     void onLeftClick(int attacked, boolean attack, long nanos) {
         for (LeftClickListener listener : leftClick) {

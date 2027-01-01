@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.client;
 
-import com.rajozost.anticheat.core.PlayerContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -14,14 +13,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * texts in one question, which a client without any answers with nothing, and each binding in one of its own, which a
  * client without it answers with the binding's name. Only one that answers something else is asked again for each, and
  * for a text and a binding that nobody has.
- *
- * <p>The question opens and closes a window within one frame. That would close another screen, let go of the mouse
- * buttons and lose a click, so it waits for a player who turns the mouse (no screen is open then) and does nothing else.
  */
 final class ModQuestions {
 
-    /** Ticks without a step, a click, a dig, a used item or a window before a question. */
-    static final int CALM_TICKS = 10;
     /** What an anvil's text field holds: the client cuts the rest off. */
     static final int FIELD = 50;
     /** Before the name of a key binding, for a mod without texts; anything else is the key of a text. */
@@ -42,40 +36,14 @@ final class ModQuestions {
     private boolean suspect;
     private boolean lies;
     private final List<String[]> found = new ArrayList<>();
-    private long swings;
-    private int calm;
-    private float yaw;
-    private float pitch;
-    private boolean turned;
 
-    /** After each tick: whether now is the moment for {@link #ask}. */
-    boolean moment(PlayerContext player) {
-        if (stage != Stage.ALL && stage != Stage.EACH) {
-            return false;
-        }
-        float yawNow = player.self().yaw();
-        float pitchNow = player.self().pitch();
-        boolean turns = yawNow != yaw || pitchNow != pitch;
-        // Two ticks in a row: a teleport turns the player in one.
-        boolean byHand = turns && turned;
-        turned = turns;
-        yaw = yawNow;
-        pitch = pitchNow;
-        calm = idle(player) ? calm + 1 : 0;
-        return byHand && calm >= CALM_TICKS;
-    }
-
-    private boolean idle(PlayerContext player) {
-        long before = swings;
-        swings = player.clicks().swings();
-        return swings == before && player.self().movedSq() == 0.0D && player.self().onGround()
-                && !player.self().sneaking() && !player.digs().digging() && !player.hand().serverUsesItem()
-                && player.window().openWindow() < 0 && player.keys().inputKeys() == 0 && !player.selfPossiblyRiding();
+    /** A question waits to be sent. */
+    boolean due() {
+        return stage == Stage.ALL || stage == Stage.EACH;
     }
 
     /** The questions to send now, in this order. */
     List<ModQuestion> ask(String[][] wanted) {
-        calm = 0;
         mark = mark();
         if (stage == Stage.ALL) {
             texts = wanted;
@@ -199,7 +167,7 @@ final class ModQuestions {
         return mark + i + "|";
     }
 
-    private static String mark() {
+    static String mark() {
         StringBuilder b = new StringBuilder(MARK);
         for (int i = 0; i < MARK; i++) {
             b.append((char) ('a' + ThreadLocalRandom.current().nextInt(26)));

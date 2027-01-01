@@ -1,0 +1,14 @@
+name: CryonRecorder
+version: ${version}
+main: com.rajozost.anticheat.recorder.RecorderPlugin
+description: Records fights for anticheat development. Judges nobody, sends nothing, changes nothing.
+softdepend: [ViaVersion, ViaBackwards, ViaRewind, ProtocolLib, GrimAC, packetevents]
+commands:
+  recorder:
+    description: Turn the recording on and off, see what is stored, mark or delete a player's recordings.
+    usage: /recorder [on|off|mark|forget|allow]
+    permission: cryonrecorder.admin
+permissions:
+  cryonrecorder.admin:
+    description: Use /recorder.
+    default: op

@@ -559,6 +559,18 @@ sim19-triggerbot-charged	cheat	KillAuraO=13
 sim19-aura-eyes	cheat	AimM=1 AimP=22 AimQ=218 KillAuraO=15
 sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=99 KillAuraO=16
 sim19-aura-silent	cheat	AimQ=100 KillAuraG=7 KillAuraO=14
+sim19-legit-rocket-swap	legit	-
+sim19-legit-spear-swap	legit	-
+sim19-rocket-macro	cheat	AutoToolD=59
+sim19-spear-macro	cheat	AutoToolC=16
+sim19-spear-macro-after-tick	cheat	BadPacketsK=707
+sim19-item-macro-after-tick	cheat	BadPacketsK=699
+sim19-legit-glide-fight	legit	-
+sim19-legit-glide-fight-best	legit	-
+sim19-legit-glide-on-foot	legit	-
+sim19-glide-aim	cheat	AimR=56
+sim19-glide-aim-ahead	cheat	AimR=53
+sim19-glide-aim-slow	cheat	AimR=20
 sim-legit-sprint-lane	legit	-
 sim-legit-sprint-lane-150ms	legit	-
 sim-legit-sparring	legit	-

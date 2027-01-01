@@ -352,6 +352,8 @@ final class ModernWire {
     static class Engine implements ServerEngine {
         final int protocol;
         int mainHand;
+        /** The spear is one of a plugin that needs no full charge. */
+        boolean quickSpear;
         int offHand;
         /** The main inventory's items; null: the same as in the hand. */
         Integer bag;
@@ -444,6 +446,11 @@ final class ModernWire {
         @Override
         public void resendInventory(Object bukkitPlayer) {
             resent++;
+        }
+
+        @Override
+        public boolean fullCharge(Object bukkitPlayer, int heldSlot) {
+            return mainHand == ConnectionEvents.ITEM_SPEAR && !quickSpear;
         }
 
         @Override

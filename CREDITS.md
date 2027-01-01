@@ -145,6 +145,7 @@ client's screens and ticks.
 | PacketOrderD, clicks in the tick a window closes | `InventoryF` | The idea. Theirs rests on the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod changes, and it covers window input after clicks too. |
 | ChestStealerF, clicks in a window that is not open | `InventoryD` | The idea. Ours also fails a click after the client's own close. |
 | `/cryon probe <player> totem [pop]`, a test staff asks for | `ManualTotemA` | The idea. Theirs hurts the player until its totem pops, times the next one and gives everything back; ours shows only that player's client five pops, or a look-alike item 16 times, at moments drawn by lot, and the real totem stays in the hand. |
+| InventoryWalkE, the debug modifier key on a movement key | `DebugModifierKeybinds` | The idea: the case, and asking the client for its bindings. |
 | BadPacketsZ, a teleport confirmed that was never sent | `TickC` | The idea. Ours goes by the teleports Cryon follows anyway, so ids from before a reload and those of a client that left too many unanswered are not judged. |
 | ClientJ, texts of forbidden mods | `AnvilNameEcho`, `ModSession` | The idea: an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits for a moment when the player cannot notice. The default texts are keys from the mods' own language files. |
 
@@ -157,6 +158,11 @@ client's screens and ticks.
 - KillAuraP (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
   who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
   drawn by lot, and the odds of those lots as the proof; no code taken.
+- AutoToolD and AimR (rocket macros, aim while gliding): DoneAntiTarget (GPL-3.0) and AntiElytraTarget (MIT) look at slot
+  changes around rockets and at looks that stay on a target while gliding (ideas only, no code taken). Theirs use fixed
+  limits in milliseconds and degrees; ours weigh how often a hand could do the same.
+- KillAuraQ (spear stabbed before it is charged): the idea is from GrimAC's `FastStab` (GPL-3.0; no code taken). Own rule
+  from the 1.21.11 client: counted ticks and the attack speed the client may know.
 - KillAuraM (switch aura): common idea ("multi/switch aura" over a short time). Own design and own window; no code
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
