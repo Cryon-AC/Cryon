@@ -49,8 +49,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     static final int FIRST_SILENT_MODERN = 30;
     /** HitSelectB: most ticks from the processed hit to the first click that count as fast. */
     static final int FIRST_REACT = 1;
-    /** HitSelectB: the player's silences next to a player that are kept to tell how they end. */
-    static final int SILENCES = 64;
     /** HitSelectB: a module's share of fast engagements: over 12 clicks a second all of them, over 8 0.8, over 6 0.6. */
     static final double FIRST_SHARE = 0.7D;
     /** HitSelectB: a silence that ends in time by itself more often than this is not judged: a fast click tells little. */
@@ -59,9 +57,6 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     static final double FIRST_EVIDENCE = Math.log(100_000.0D);
     /** Evidence beyond {@link #FIRST_EVIDENCE} is not kept, so a few slow engagements end it. */
     private static final double FIRST_EVIDENCE_MAX = FIRST_EVIDENCE + 3.0D;
-    /** Before any silence is known one in eight is taken to end in time by itself; it weighs like four silences. */
-    private static final double CHANCE_ENDED = 0.5D;
-    private static final double CHANCE_SEEN = 4.0D;
     /** HitSelectB: ticks after the hit after which the engagement is dropped. */
     private static final int FIRST_MAX = 20;
     /** Targets remembered for their last landed hit. */
@@ -86,10 +81,8 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
     /** {@link #gaps} before the span {@link #kbTick} closed, and {@link TickSpans#skipClockFloor} at it. */
     private long kbGaps;
     private double kbFloor;
-    /** Ticks of the last silences that lasted {@link #firstSilent} or more; negative: not ended by a click. */
-    private final int[] silences = new int[SILENCES];
-    private int silenceCount;
-    private int silenceNext;
+    /** Those that lasted {@link #firstSilent} or more. */
+    private final Silences silences = new Silences();
     private double evidence;
     private double mostEvidence;
     private long engagements;
@@ -273,20 +266,20 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
                 if (react > FIRST_REACT || react + player.spans().skippedSince(gaps - kbGaps, kbFloor) <= FIRST_REACT) {
                     judgeFirst(player, react);
                 }
-                ended(silentAtKb + react);
+                silences.ended(silentAtKb + react);
                 kbTick = -1;
                 silent = 0;
                 return;
             }
             if (react > FIRST_MAX) {
-                ended(-(silentAtKb + react));
+                silences.ended(-(silentAtKb + react));
                 kbTick = -1;
                 silent = 0;
             }
         }
         if (clicked || usingItem || usedItem) {
             if (silent >= enough && kbTick < 0) {
-                ended(clicked ? silent : -silent);
+                silences.ended(clicked ? silent : -silent);
             }
             silent = 0;
             return;
@@ -295,37 +288,10 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             silent++;
         } else {
             if (silent >= enough && kbTick < 0) {
-                ended(-silent);
+                silences.ended(-silent);
             }
             silent = 0;
         }
-    }
-
-    /** A silence next to a player ended after {@code ticks} by a click, or in another way after {@code -ticks}. */
-    private void ended(int ticks) {
-        silences[silenceNext] = ticks;
-        silenceNext = (silenceNext + 1) % SILENCES;
-        silenceCount = Math.min(SILENCES, silenceCount + 1);
-    }
-
-    /**
-     * The chance that a silence of this player that lasted {@code ticks} ends by a click within {@link #FIRST_REACT} ticks
-     * more by itself: the share of the kept ones that did, hit or not. A hit that has nothing to do with the click finds
-     * it as often as that.
-     */
-    private double chance(int ticks) {
-        double seen = CHANCE_SEEN;
-        double ended = CHANCE_ENDED;
-        for (int i = 0; i < silenceCount; i++) {
-            int s = silences[i];
-            if (s >= ticks && s <= ticks + FIRST_REACT) {
-                seen++;
-                ended++;
-            } else if (Math.abs(s) > ticks + FIRST_REACT) {
-                seen++;
-            }
-        }
-        return ended / seen;
     }
 
     private static int firstSilent(PlayerContext player) {
@@ -344,7 +310,7 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     private void judgeFirst(PlayerContext player, int react) {
         boolean isFast = react <= FIRST_REACT;
-        double chance = chance(silentAtKb);
+        double chance = silences.chance(silentAtKb, FIRST_REACT);
         if (chance > FIRST_CHANCE) {
             return;
         }
