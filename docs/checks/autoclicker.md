@@ -395,7 +395,9 @@ ticks now take 6 blocks (twice `margin`) instead of 3; over 20 clicks a second n
 | Programs: uniform 40-120, 45-100, 50-150, 60-150, 70-130 ms | 40 of 40 each | the same |
 | Uniform 20-120 / 30-150 ms | 40 of 40 after 32 / 42 s | 40 of 40 after 67 / 87 s |
 | Log-normal 90 ms, cv 0.4 | 4 of 40 | 3 of 40 |
-| Corpus, archive and simulator | | unchanged |
+| `legit-player-lag-340ms`, `legit-player-lag75-drop3` (both with an autoclicker on), `fakelag-cheat-01`: failures, none confirmed | 1 each | 0 |
+| `fakelag-cheat-02` (failures, none confirmed; E and I confirm it) / `sim-autoclicker-drop-15-20cps` | 2 / 3 | 1 / 2 |
+| The rest of the corpus, archive and simulator | | the same for H |
 
 The hands that never double-click and seldom hesitate (2 %) are the risk that is left. Requires more testing: a legit
 recording with many double clicks.
