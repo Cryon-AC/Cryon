@@ -3,7 +3,7 @@
 
 Modes:
   daily    PRs merged into main since the last real daily post (max 48 h), or DEVLOG_DATE's 22:00 UTC day.
-  release  PRs merged between the previous tag and DEVLOG_TAG.
+  release  PRs merged between the previous published release and DEVLOG_TAG. The first one has no list.
 
 The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 the
 payload is printed instead of sent; without the secret a real run fails.
@@ -177,13 +177,20 @@ def merged_between(start, end):
     return sorted(out, key=lambda p: p["merged_at"])
 
 
+def previous_release(tag):
+    """The newest published release before {tag}'s, or the newest of all while {tag} is not published (a dry run)."""
+    published = sorted((r for r in gh("/repos/%s/releases?per_page=100" % REPO) if not r["draft"]),
+                       key=lambda r: r["published_at"])
+    tags = [r["tag_name"] for r in published]
+    before = tags[:tags.index(tag)] if tag in tags else tags
+    return before[-1] if before else None
+
+
 def merged_in_release(tag):
-    tags = [t["name"] for t in gh("/repos/%s/tags?per_page=100" % REPO)]
-    prev = tags[tags.index(tag) + 1] if tag in tags and tags.index(tag) + 1 < len(tags) else None
-    if prev:
-        commits = gh("/repos/%s/compare/%s...%s" % (REPO, prev, tag)).get("commits", [])
-    else:
-        commits = gh("/repos/%s/commits?sha=%s&per_page=100" % (REPO, tag))
+    prev = previous_release(tag)
+    if not prev:
+        return [], None
+    commits = gh("/repos/%s/compare/%s...%s" % (REPO, prev, tag)).get("commits", [])
     seen, out = set(), []
     for c in commits:
         for pr in gh("/repos/%s/commits/%s/pulls" % (REPO, c["sha"])):
@@ -232,6 +239,9 @@ def render(prs, day, release=None):
             maint += 1
         else:
             groups[section].append(line)
+    if release and not prs:
+        groups["project"].append("Ready to download: [%s](https://github.com/%s/releases/tag/%s)"
+                                 % (clean(release), REPO, release))
     if maint:
         groups["project"].append("%d maintenance update%s (CI, docs, tests)" % (maint, "" if maint == 1 else "s"))
     if not any(groups.values()):

@@ -1,18 +1,18 @@
 name: Release
 run-name: Release ${{ github.event_name == 'push' && github.ref_name || format('v{0} (dry run)', inputs.version) }}
 
-# docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch> on main builds Cryon-<version>.jar,
+# docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch>, or the same with -beta.<n> or -rc.<n>, on main builds Cryon-<version>.jar,
 # writes the changelog from the PRs merged since the previous v* tag and opens a DRAFT
-# GitHub release with the jar; the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
+# GitHub release with the jar (a beta or rc as a pre-release); the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
 # it is a dry run: the same jar and changelog as an artifact, no tag and no release.
 # The tagged commit must have a green "build" run (every test job), so a release is never cut from a red main.
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without v, e.g. 0.2.0"
+        description: "Version without v, e.g. 0.2.0 or 0.2.0-beta.1"
         required: true
       ref:
         description: "Commit or branch to build (default main)"
@@ -49,7 +49,7 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           if [ "$EVENT" = push ]; then v="${TAG#v}"; else v="${INPUT_VERSION#v}"; fi
-          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version must be X.Y.Z, got '$v'"; exit 1; }
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$' || { echo "::error::Version must be X.Y.Z, X.Y.Z-beta.N or X.Y.Z-rc.N, got '$v'"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: The commit is on main
@@ -93,6 +93,8 @@ jobs:
         env:
           VERSION: ${{ steps.v.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre --verify-tag \
             --title "Cryon $VERSION" --notes-file dist/CHANGELOG.md \
             dist/Cryon-*.jar dist/SHA256SUMS

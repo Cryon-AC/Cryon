@@ -10,6 +10,9 @@ Environment:
   CHANGELOG_OUT    output file (default CHANGELOG.md)
   GITHUB_TOKEN     read access to pull requests
 
+The first release has no list: everything since the start is hundreds of lines, and more API calls than a workflow gets
+in an hour. Later ones fail if a PR cannot be read, except a number that is no PR (404), so no PR is left out unseen.
+
 PRs are found from main's first-parent history in the local clone (checkout with fetch-depth 0): squash commits end
 in "(#N)", merge commits start with "Merge #N:" or "Merge pull request #N".
 """
@@ -87,11 +90,14 @@ def render(version, prs, prev):
                                    "Changes since %s" % prev if prev else "First release"), "",
              "## Download", "",
              "- `Cryon-%s.jar`: the server plugin (PaperSpigot/Spigot 1.8.8, Java 8+). PacketEvents is built in." % version, "",
-             "Install: drop the plugin jar into `plugins/` and restart (not `/reload`). Every check alerts and logs; "
-             "automatic bans are off until you turn on `punishment.auto-ban`. See the README for the first week on a "
-             "server.", "",
+             "Install: drop the plugin jar into `plugins/` and restart (not `/reload`). Cryon alerts and logs, refuses hits "
+             "that could not have landed and sets players back from moves that are not possible. Automatic bans are off "
+             "until you turn on `punishment.auto-ban`. To let it only watch at first, put `watch-only: true` in "
+             "`plugins/Cryon/config.yml`. See the README for the first week on a server.", "",
              "Found a false flag? Open a *False flag* issue with a `/cryon report` trace. Found a bypass? Report it "
              "privately (SECURITY.md), never in a public issue.", ""]
+    if "-" in version:
+        lines += ["This is a pre-release: expect bugs, and try it on a test server first.", ""]
     for key, title in SECTIONS:
         if groups[key]:
             lines.append("## " + title)
@@ -109,11 +115,13 @@ def main():
     ref = os.environ.get("RELEASE_REF", "").strip() or "HEAD"
     prev = previous_tag(ref)
     prs = []
-    for n in pr_numbers(prev, ref):
+    for n in pr_numbers(prev, ref) if prev else []:
         try:
             pr = devlog.gh("/repos/%s/pulls/%d" % (devlog.REPO, n))
         except urllib.error.HTTPError as e:
-            print("PR #%d skipped (HTTP %d)" % (n, e.code), file=sys.stderr)
+            if e.code != 404:
+                raise
+            print("PR #%d skipped (HTTP 404)" % n, file=sys.stderr)
             continue
         if pr.get("merged_at"):
             prs.append(pr)
@@ -121,7 +129,7 @@ def main():
     out = os.environ.get("CHANGELOG_OUT", "CHANGELOG.md")
     with open(out, "w", encoding="utf-8") as f:
         f.write(text)
-    print("%s: %d merged PRs since %s -> %s" % (version, len(prs), prev or "the start", out))
+    print("%s: %s -> %s" % (version, "%d merged PRs since %s" % (len(prs), prev) if prev else "first release", out))
 
 
 if __name__ == "__main__":
