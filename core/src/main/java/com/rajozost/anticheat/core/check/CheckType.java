@@ -960,14 +960,14 @@ public enum CheckType {
                     + "turning from one to the next faster than a hand keeps up (switch aura).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /**
-     * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or never sooner,
-     * more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
+     * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or after the last
+     * hit, more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
      *
      * <p>KillAuraO: a failure is already evidence of a million to one; the second confirms.
      */
     KILLAURA_O("KillAura", "O", "hit the same number of ticks after it could, again and again (triggerbot)",
-            "Hits exactly as soon as it can, always as many ticks later or never sooner, more often than a hand does "
-                    + "(triggerbot or auto-mace with a weapon that charges, modern servers).",
+            "Hits exactly as soon as it can, or always as many ticks later, more often than a hand does (triggerbot or "
+                    + "auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /**
      * Hits invisible players that only its client is told of, in the moment they come under the crosshair (triggerbot).

@@ -17,7 +17,7 @@ only).
 | KillAuraL | a hit on a copy of a guard that is hidden straight behind the guard, when the guard is about to die (last-hit trap; only players staff chose) | hit on the copy | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
-| KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, or never sooner, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
+| KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
 | KillAuraP | clicks fall on invisible players, which only this client is shown at moments drawn by lot, more often than those lots allow (triggerbot trap) | click that follows a quiet time | the evidence, ln of the odds |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
@@ -607,14 +607,7 @@ the module would hit says nothing. The same is counted a second time for hits on
 what comes last: critical hits and the mace. A chance to hit the way a mace falls is over in two or three ticks, so
 there two ticks in a row are not counted.
 
-**Never sooner (2026-12-31).** A module that waits for a random time spreads its hits over so many ticks that no one or two
-hold them all. But it never hits sooner than its least delay, and a hand that hits a tick or two after it could does now and
-then: it foresaw the chance, or clicked at nothing just before it. Too soon to have seen it, 1 and 2 ticks are asked: of the
-hits in that tick and the sooner ones (a miss in the five ticks before counts as sooner), a module has 1.5 % sooner, a hand
-25 % and more. Real players' first hits after a rest of six ticks (1.8.9, no charge, 187 chances): 74 % sooner than one tick,
-54 % without their clicks at nothing. A module that sometimes hits at once is KillAuraP's.
-
-The first report needs odds of a million to one with all 26 kinds paid for, the second ten times more; the second confirms.
+The first report needs odds of a million to one with all 22 kinds paid for, the second ten times more; the second confirms.
 
 **Not judged.** A charge of less than 8 ticks (servers without the cooldown: KillAuraI), a player on its way up, one that
 uses an item, whose eye height is changing or that may have skipped a tick, and a target with more than one possible
@@ -632,12 +625,9 @@ to the rhythm of the charge. Real modern fights are still to come: **requires mo
 | Hands of any skill, 40 hours | at most 42 % | at most 66 % | 0 reports |
 | Hands off by 10 ms and 0.05 block that never hesitate, 24 hours | at most 64 % | at most 96 % | 0 reports |
 | Either with a mace, 16 hours | at most 37 % | - | 0 reports |
-| Hands of five styles (any, exact, careful, by reaction only, calm) with a sword, an axe or a mace, 530 hours | - | - | 0 reports, at most 4.9 of 13.8 |
 | Triggerbot, hits at once | 99 % | 100 % | confirmed in 24 of 24 after 2 minutes (median) |
 | 3 ticks late | 99 % | 100 % | 24 of 24, 3 minutes |
 | 0 or 1 tick late, at random | 50 % | 100 % | 24 of 24, 9 minutes |
-| 1 to 4 ticks late, at random | 34 % | 61 % | 32 of 32, 8 minutes |
-| 2 to 5 ticks late, at random | 34 % | 61 % | 32 of 32, 10 minutes |
 | A timer of its own (540-550 ms) and the crosshair of the last frame | 95 % | 100 % | 24 of 24, 3 minutes |
 | Critical hits only | 99 % | 100 % | 24 of 24, 4.5 minutes |
 | Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
