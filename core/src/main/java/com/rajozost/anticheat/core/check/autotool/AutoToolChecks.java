@@ -27,8 +27,9 @@ import java.util.function.Supplier;
  * last {@value #RECENT_TICKS} ticks; a switch to a better tool in the tick after a fresh START, which restarts the same
  * block ({@code C09}, ABORT, START: {@code onPlayerDamageBlock} syncs the slot first), counts as switched at the start
  * too (AutoTool that switches on the dig, a tick late); a start counts as "switched in the same tick" only when the
- * item dug with breaks the block faster than a hand. {@value #STREAK} such starts in a row fail, every further one too; one start whose
- * switch came earlier ends the streak. Corpus and archive: legit maximum 1 in a row (33 switched digs).
+ * item dug with breaks the block faster than a hand. {@value #STREAK} such starts in a row fail, all of them in the
+ * START's tick or all a tick late, and every further one; one start whose switch came earlier ends the streak. A hand
+ * that presses the key and the button together is in one tick about half the time, and spreads over both kinds.
  *
  * <p>1.9+ clients ({@code docs/CLIENT-1.9.md}): from 1.14 {@code startDestroyBlock} sends START without syncing the
  * slot, so a number key in the click's tick sends its {@code C09} after the START (from {@code continueDestroyBlock}),
@@ -51,8 +52,11 @@ import java.util.function.Supplier;
 public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListener, PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.TickListener {
 
-    /** Same-tick switched digs in a row that fail (before the margin); legit traces at most 1. */
-    static final int STREAK = 2;
+    /**
+     * Switched digs of one kind in a row that fail (before the margin). Legit traces: 4 in a row, for a hand that takes
+     * the bow and draws it.
+     */
+    static final int STREAK = 12;
     /** A slot change at most this many ticks before a start makes it a "switched" dig. */
     static final int RECENT_TICKS = 20;
     /** AutoToolB: hits on players looked at. */
@@ -87,6 +91,8 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
     private boolean pendingGap;
     private boolean heldGap;
     private int streak;
+    /** The switches of the {@link #streak} came a tick after the START. */
+    private boolean streakLate;
     private int longestStreak;
     private long judged;
     // AutoToolB.
@@ -201,7 +207,7 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
                     // More than one tick may lie between them: one the client skipped, used up here.
                     skips.take(1);
                 } else {
-                    judge(player, true, true, itemId, blockId);
+                    judge(player, true, true, true, itemId, blockId);
                 }
             }
             return;
@@ -216,7 +222,7 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
         }
         if (switchedThisTick) {
             boolean tool = own != null ? own.tool() : damage > BreakSpeed.damage(blockId, 0, 0);
-            judge(player, true, tool, itemId, blockId);
+            judge(player, true, false, tool, itemId, blockId);
             return;
         }
         resolveHeld(player);
@@ -235,12 +241,13 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
         if (held) {
             held = false;
             if (heldRecent) {
-                judge(player, false, false, 0, heldBlock);
+                judge(player, false, false, false, 0, heldBlock);
             }
         }
     }
 
-    private void judge(PlayerContext player, boolean switched, boolean tool, int itemId, int blockId) {
+    /** {@code late}: the switch came in the tick after the START. */
+    private void judge(PlayerContext player, boolean switched, boolean late, boolean tool, int itemId, int blockId) {
         CheckSettings s = config.get().get(CheckType.AUTOTOOL_A);
         if (!s.enabled) {
             return;
@@ -253,7 +260,8 @@ public final class AutoToolChecks implements RuleSource, PlayerContext.FlagListe
             return;
         }
         judged++;
-        streak++;
+        streak = late == streakLate ? streak + 1 : 1;
+        streakLate = late;
         longestStreak = Math.max(longestStreak, streak);
         int limit = STREAK + (int) s.margin;
         if (streak >= limit) {

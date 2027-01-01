@@ -418,7 +418,7 @@ class ModernServerDigTest {
     @Test
     void theSwitchToATool() {
         client(Protocols.V1_21_11);
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 16; i++) {
             for (int d = 0; d < 8; d++) {
                 endTick();
             }

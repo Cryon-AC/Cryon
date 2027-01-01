@@ -453,7 +453,7 @@ sim-crasher-flood	cheat	CrasherA=7
 sim-crasher-click	cheat	CrasherB=59 InventoryWalkB=22
 sim-crasher-nan	cheat	BadPacketsL=109 CrasherD=59 TimerA=56
 sim-aura-three-targets	cheat	KillAuraM=97
-sim-autotool	cheat	AutoToolA=28
+sim-autotool	cheat	AutoToolA=18
 sim-autoweapon	cheat	AutoToolB=106
 sim-legit-hitflick	legit	-
 sim-legit-hitflick-fast	legit	-

@@ -17,11 +17,11 @@ or scroll came in the same tick. A hand mostly picks the tool a tick or more bef
 start and switches in that tick every time. Judged are fresh starts (no `ABORT` in the same tick: switching while
 holding the button on a block aborts and restarts it) with a slot change in the last 20 ticks, not in creative. A
 start counts as "switched in the same tick" when the switch came in its tick and the item it digs with (`digTarget`)
-breaks the block faster than a hand (`BreakSpeed`). 2 such starts in a row fail, and every further one; one start
-whose switch came earlier, or to no tool, ends the streak. `margin` = starts added to the 2.
+breaks the block faster than a hand (`BreakSpeed`). 12 such starts in a row fail, and every further one (2
+before 2027-01-01); one start whose switch came earlier, or to no tool, ends the streak. `margin` = starts added to the 12.
 
-**Buffer.** A failure weighs 1, decay 1, threshold 2.5: the third failure in a row is confirmed (the 4th same-tick
-switch in a row). No mitigation, ban-vl 0: alerts and log only. O(1) per packet.
+**Buffer.** A failure weighs 1, decay 1, threshold 2.5: the third failure in a row is confirmed (the 14th same-tick
+switch in a row). No mitigation; a confirmed one counts towards an auto-ban, where the owner turned that on. O(1) per packet.
 
 ## Measured (corpus + archive, 2026-12-16)
 
@@ -30,10 +30,28 @@ switch in a row). No mitigation, ban-vl 0: alerts and log only. O(1) per packet.
 | All legit (most switches in `fastbreak-legit-slotswitch`: 5 of 33 in the same tick, never twice in a row) | 33 | 1 | 0 |
 | Cheat traces | - | - | no AutoTool trace exists |
 
-The strict margin (2) is what the corpus allows, but it rests on only 33 switched digs. **Known false-positive risk:**
-a player who presses the number key and clicks within the same 50 ms twice in a row (fast switching between stone,
-dirt and wood). Wanted: a legit mining trace with quick tool switches, and AutoTool cheat traces (with
-and without "switch back"). Raise `margin` if a legit trace fails.
+## Key and button pressed together (2027-01-01, #999)
+
+33 switched digs were too few for a limit of 2. The corpus's other switches show what a hand does: in
+`noslow-bow-switch-legit` the first click after a switch comes in the switch's tick 11 times of 25, 4 in a row. With
+those clicks as digs, AutoToolA failed 6 times and was confirmed. `fastbreak-legit-slotswitch` with its swings at the
+air too: 3 in a row, 6 failures.
+
+A hand that hits the key and the button at once is in one tick about half the time, and now and then the key comes a tick
+after. So the streak is 12, and one of a kind: all in the START's tick or all a tick late, as a module's are.
+
+| Simulated hand: button after key, ms; 400 sessions of 200 switched digs | In one tick | Sessions confirmed before | Now |
+|---|---|---|---|
+| 80 +- 40 | 9 % | 5 | 0 |
+| 50 +- 30 | 22 % | 128 | 0 |
+| 40 +- 20 | 27 % | 225 | 0 |
+| 30 +- 30 | 39 % | 396 | 0 |
+| 20 +- 20 | 54 % | 400 | 11 |
+| 0 +- 20 | 68 % | 400 | 112 |
+
+**Known risk:** the last two hands, more exact than any in the corpus. 16 in a row leaves 0 and 27. **Cost:** AutoTool is
+confirmed at its 14th switched dig instead of the 4th. Wanted: a legit mining trace with quick tool switches, and AutoTool
+cheat traces (with and without "switch back").
 
 ## One tick late (2026-12-22, #225)
 
@@ -42,7 +60,7 @@ C09 to the tool, ABORT and START at the same block (`PlayerControllerMP.clickBlo
 item changed). That restart was not judged, and its START (no switch in its tick) ended the streak, so the module
 never failed. Now a fresh START without a switch is held one tick: a restart of the same block with a switch to a
 faster item in the next tick counts as a dig switched at its start. A hand that notices the wrong tool switches 3+
-ticks later (a reaction), which is not counted. `AutoToolChecksTest`: one tick late fails from the 2nd dig; a hand
+ticks later (a reaction), which is not counted. `AutoToolChecksTest`: one tick late fails from the 12th dig; a hand
 switching 3-6 ticks late 0 flags. Corpus and simulator unchanged.
 
 ## 1.9+ clients (2026-12-22, #303)

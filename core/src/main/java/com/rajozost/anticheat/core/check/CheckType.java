@@ -1212,7 +1212,7 @@ public enum CheckType {
      * streak.
      */
     AUTOTOOL_A("AutoTool", "A", "switched to the right tool in the tick it started digging, dig after dig",
-            "Switched to the tool in the tick digging started, twice or more in a row.",
+            "Switched to the tool in the tick digging started, 12 times or more in a row.",
             Rule.of(2.5D, 1.0D, 0.0D).bans()),
     /**
      * Another slot in the tick of a hit on a player, hit after hit (AutoWeapon, attribute swap).

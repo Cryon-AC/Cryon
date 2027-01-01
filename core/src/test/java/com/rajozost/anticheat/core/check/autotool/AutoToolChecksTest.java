@@ -71,10 +71,10 @@ class AutoToolChecksTest {
 
     @Test
     void autoToolEveryDigFails() {
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 16; i++) {
             dig(0, PICKAXE);
         }
-        assertEquals(7, raised.size());
+        assertEquals(16 - AutoToolChecks.STREAK + 1, raised.size());
         assertTrue(raised.get(raised.size() - 1).confirmed);
     }
 
@@ -142,11 +142,44 @@ class AutoToolChecksTest {
 
     @Test
     void autoToolOneTickLateFails() {
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 16; i++) {
             lateDig();
         }
-        assertEquals(7, raised.size(), raised.toString());
+        assertEquals(16 - AutoToolChecks.STREAK + 1, raised.size(), raised.toString());
         assertTrue(raised.get(raised.size() - 1).confirmed);
+    }
+
+    /**
+     * A hand that presses the key and the button together: in one tick or the next, as the moment falls. The key comes
+     * 30 +- 30 ms before the button, which puts 39 % in one tick (the bow of noslow-bow-switch-legit: 11 of 25).
+     */
+    @Test
+    void handPressingKeyAndButtonTogetherPasses() {
+        Random r = new Random(7);
+        for (int i = 0; i < 2000; i++) {
+            double key = 50 * r.nextDouble();
+            int gap = (int) Math.floor((key + 30 + 30 * r.nextGaussian()) / 50);
+            if (gap >= 0) {
+                dig(gap, PICKAXE);
+            } else if (gap == -1) {
+                lateDig();
+            }
+        }
+        assertEquals(0, raised.size(), raised.toString());
+        assertTrue(checks.longestStreak() >= 4, "longest " + checks.longestStreak());
+    }
+
+    @Test
+    void switchesAtTheStartAndATickLateAreTwoStreaks() {
+        for (int i = 0; i < 40; i++) {
+            if (i % 8 < 6) {
+                dig(0, PICKAXE);
+            } else {
+                lateDig();
+            }
+        }
+        assertEquals(6, checks.longestStreak());
+        assertEquals(0, raised.size(), raised.toString());
     }
 
     @Test
