@@ -83,7 +83,51 @@ final class SwapScenarios {
             c.fakeFall = 5;
             c.still = true;
         }));
+        items(s);
         return s;
+    }
+
+    /** Rockets, wind charges and pearls for a right click, a spear, and macros that run when a tick has ended. */
+    private static void items(List<Scenario> s) {
+        s.add(legit("sim19-legit-rocket-swap", "1.21.11, a rocket out for one use, the sword again 100 ms after, 6 ms off",
+                453, c -> {
+                    c.uses = true;
+                    c.back = 100D;
+                    c.backSpread = 6D;
+                }));
+        s.add(legit("sim19-legit-spear-swap", "1.21.11, a spear out for one stab, by the wheel", 454, c -> {
+            c.spear = true;
+            c.weapon = 3;
+            c.wheelTo = 8D;
+            c.wheelBack = 6D;
+        }));
+        s.add(cheat("sim19-rocket-macro", "AutoToolD", "1.21, a rocket used and the sword again in the next tick, three"
+                + " slots away", 455, c -> {
+                    c.protocol = Protocols.V1_21;
+                    c.uses = true;
+                    c.weapon = 3;
+                    c.macroMin = c.macroMax = 1;
+                }));
+        s.add(cheat("sim19-spear-macro", "AutoToolC", "1.21.11, a spear's stab and the sword again 3 ticks after", 456,
+                c -> {
+                    c.spear = true;
+                    c.macroMin = c.macroMax = 3;
+                }));
+        s.add(cheat("sim19-spear-macro-after-tick", "BadPacketsK", "1.21.11, the same when a tick has ended, 2 to 6 ticks"
+                + " after", 457, c -> {
+                    c.spear = true;
+                    c.afterTick = true;
+                    c.macroMin = 2;
+                    c.macroMax = 6;
+                }));
+        s.add(cheat("sim19-item-macro-after-tick", "BadPacketsK", "1.21.11, items placed when a tick has ended, 1 to 5 ticks"
+                + " apart", 458, c -> {
+                    c.uses = true;
+                    c.onBlocks = true;
+                    c.afterTick = true;
+                    c.macroMin = 1;
+                    c.macroMax = 5;
+                }));
     }
 
     private static Scenario legit(String name, String notes, long seed, Consumer<SwapSimulation.Config> tweak) {

@@ -216,6 +216,11 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
+    public boolean fullCharge(Object bukkitPlayer, int heldSlot) {
+        return ModernItems.fullCharge(bukkitPlayer, heldSlot);
+    }
+
+    @Override
     public int itemUse(Object bukkitPlayer, int heldSlot) {
         return ModernItems.use(bukkitPlayer, heldSlot);
     }
