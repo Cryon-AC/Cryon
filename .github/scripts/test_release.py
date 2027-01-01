@@ -28,7 +28,7 @@ class PreviousRelease(unittest.TestCase):
 
     @staticmethod
     def git(*args):
-        subprocess.check_call(("git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false",
+        subprocess.check_call(("git", "-c", "user.name=t", "-c", "user.email=test@users.noreply.github.com", "-c", "commit.gpgsign=false",
                                "-c", "tag.gpgsign=false") + args)
 
     def merge(self, number):
