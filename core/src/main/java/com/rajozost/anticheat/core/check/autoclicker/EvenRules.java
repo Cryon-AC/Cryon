@@ -36,6 +36,12 @@ final class EvenRules {
     /** AutoClickerG: judgements in a row before a failure (170 intervals), and over a break (330 intervals). */
     static final int STEADY_RUN = 8;
     private static final int STEADY_LONG_RUN = 24;
+    /**
+     * AutoClickerG: a fixed delay keeps its tempo. The longest and the shortest of the windows of so many judgements
+     * (250 intervals) differ by at most this share; a hand tires and recovers.
+     */
+    private static final int TEMPO_JUDGEMENTS = 16;
+    private static final double TEMPO_CHANGE = 0.02D;
 
     private final SubCheck oneTickRule;
     private final SubCheck tightRule;
@@ -63,6 +69,9 @@ final class EvenRules {
     final JudgedRun oneTick;
     final JudgedRun tight;
     final JudgedRun steady;
+    /** AutoClickerG: how many ticks the windows of the last judgements took. */
+    private final int[] tempo = new int[TEMPO_JUDGEMENTS];
+    private long tempoCount;
     /** AutoClickerD: most 1-tick intervals in a judged window. */
     int mostOnes;
 
@@ -192,7 +201,8 @@ final class EvenRules {
 
     /**
      * AutoClickerG: at {@link #STEADY_MIN_CPS}-{@link #STEADY_MAX_CPS} clicks/s the variance of the 100 intervals minus
-     * {@code f(1 - f)}, the least any whole-tick intervals with that mean have.
+     * {@code f(1 - f)}, the least any whole-tick intervals with that mean have, in a tempo that stays ({@link
+     * #keepsTempo}).
      */
     private void judgeSteady(PlayerContext player) {
         int missing = unknownCount > 0 ? missingTicks() : 0;
@@ -211,12 +221,23 @@ final class EvenRules {
             // Neither steady nor unsteady whatever the intervals of unknown length were: the run waits.
             return;
         }
+        tempo[(int) (tempoCount++ % TEMPO_JUDGEMENTS)] = sum;
         steady.add(regular, window.oneFight());
-        if (steady.fails(STEADY_RUN)) {
+        if (steady.fails(STEADY_RUN) && keepsTempo()) {
             steadyRule.failWeighted(player, 1.0D, s.margin - excess, String.format(
                     "%d click intervals in a row with variance %.2f over the whole-tick minimum (%.1f clicks/s)",
                     judged(steady), excess, 20.0D * INTERVALS / sum));
         }
+    }
+
+    private boolean keepsTempo() {
+        int least = Integer.MAX_VALUE;
+        int most = 0;
+        for (int k = 0; k < Math.min(tempoCount, TEMPO_JUDGEMENTS); k++) {
+            least = Math.min(least, tempo[k]);
+            most = Math.max(most, tempo[k]);
+        }
+        return most - least <= TEMPO_CHANGE * least;
     }
 
     /**

@@ -312,6 +312,21 @@ there: replayed through its own 197 intervals it stays at excess 0.32 or more, b
 confirmed 838 times (`docs/research/margin-audit-2026-12-22.md`). Beyond what that trace measured, so no margin change; a
 long trace of such a clicker decides it.
 
+**The tempo stays (#987, 2027-01-01).** The steadiest hand fitted to the corpus failed G in most sessions. A hand tires and
+recovers; a fixed delay does not. G now also asks that the longest and the shortest of the windows of its last 16
+judgements (250 intervals) differ by at most 2 %. `HumanClicks`, 40 sessions of 5 minutes in fights of 4-16 s each, confirmed
+by G:
+
+| Simulated | Before | After |
+|---|---|---|
+| `velocity-LEGITCPS029` / `-034` / `legit-sprint-held-01` / the other four fitted hands | 34 / 2 / 1 / 0 | 0 |
+| 27 steadier hands (mean 100-140 ms, cv 0.08-0.15, fatigue 0-0.3), 1,080 sessions | 460 | 46 |
+| Ten uniform delays from 100-100 to 180-200 ms, two Gaussian (100 +- 8, 140 +- 12 ms) | 40 of 40 each, after 27-55 s | 40 of 40 each, after 27-55 s |
+| The slowest of them to get longer: uniform 85-115 ms | 37 s | 54 s |
+| Corpus, archive and simulator, AutoClicker family | | the same |
+
+Left: a hand that is steady to 8-12 % and hardly tires. Requires more testing: a long recording of a steady clicker.
+
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 
 Randomising clickers draw each delay independently between a fixed shortest and longest delay,

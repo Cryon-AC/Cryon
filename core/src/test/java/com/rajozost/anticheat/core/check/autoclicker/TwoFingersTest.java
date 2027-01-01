@@ -96,6 +96,22 @@ class TwoFingersTest {
         assertTrue(found <= 2, found + " of " + 2 * SESSIONS);
     }
 
+    /** The steadiest hand that was recorded: its tempo falls in every fight and comes back after it. */
+    @Test
+    void steadyHandsThatTirePassG() {
+        int found = confirmed(SESSIONS, null, r -> oneFinger(HumanClicks.CORPUS[0], r))
+                .getOrDefault(CheckType.AUTOCLICKER_G, 0);
+        assertTrue(found <= 1, found + " of " + SESSIONS);
+    }
+
+    @Test
+    void fixedDelaysAreCaught() {
+        for (int[] b : new int[][]{{100, 100}, {90, 110}, {125, 155}, {180, 200}}) {
+            Map<CheckType, Integer> found = confirmed(10, r -> b[0] + r.nextDouble() * (b[1] - b[0]), null);
+            assertEquals(10, found.getOrDefault(CheckType.AUTOCLICKER_G, 0), b[0] + "-" + b[1] + " ms");
+        }
+    }
+
     /** Fights of 4-16 s with 1-9 s between them. */
     private static List<Double> oneFinger(HumanClicks.Skill skill, Random r) {
         HumanClicks hand = new HumanClicks(skill, r);
