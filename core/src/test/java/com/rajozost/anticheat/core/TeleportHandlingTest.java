@@ -72,6 +72,22 @@ class TeleportHandlingTest {
         assertEquals(11F, ctx.self().pitch());
         ctx.clientFlying(6, true, 3, 65, 3, true, 31F, 11F, false); // the second answer
         assertEquals(0, ctx.pendingTeleports());
+        // Only that tick: the ones after it leave out the look of the last one that had one.
+        ctx.clientTransaction(7, 0, (short) -2, true);
+        ctx.clientFlying(8, true, 3, 65, 3, true, 32F, 12F, false);
+        for (int i = 0; i < 3; i++) {
+            ctx.clientFlying(9 + i, true, 3.1 + 0.1 * i, 65, 3, false, 0F, 0F, true);
+            assertEquals(32F, ctx.self().yaw());
+            assertEquals(12F, ctx.self().pitch());
+        }
+        // And one teleport after that keeps its own rule.
+        ctx.serverPlayerPosLook(20, 9, 65, 9, 50F, 20F, 0);
+        ctx.serverTransaction(20, 0, (short) -3, false);
+        ctx.clientFlying(21, true, 9, 65, 9, true, 50F, 20F, false);
+        ctx.clientTransaction(22, 0, (short) -3, true);
+        ctx.clientFlying(23, true, 9, 65, 9.1, false, 0F, 0F, false);
+        assertEquals(32F, ctx.self().yaw());
+        assertEquals(12F, ctx.self().pitch());
     }
 
     @Test
