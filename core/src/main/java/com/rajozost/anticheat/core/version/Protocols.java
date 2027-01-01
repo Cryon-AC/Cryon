@@ -819,6 +819,15 @@ public final class Protocols {
     }
 
     /**
+     * 1.16-26.2: an item thrown out of an open window swings the arm behind the screen, once for each stack and right
+     * before the packet of the click ({@code Player.drop(ItemStack, boolean, boolean)}; from 26.3 on the client's own
+     * screen only).
+     */
+    public static boolean menuDropsSwing(int protocol) {
+        return protocol >= V1_16 && protocol < V26_3;
+    }
+
+    /**
      * 1.16+ with ViaVersion's {@code cancel-swing-in-inventory} (on by default): an arm swing sent while a window the
      * server opened is open (from the {@code S2D} ViaVersion passed on until a close either way) is dropped.
      */

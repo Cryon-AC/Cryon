@@ -13,10 +13,10 @@ import com.rajozost.anticheat.core.version.TickSpans;
 
 import java.util.function.Supplier;
 
-/** PacketOrderA-G: what one client tick can contain. See {@code docs/checks/packetorder.md}. */
+/** PacketOrderA-H: what one client tick can contain. See {@code docs/checks/packetorder.md}. */
 public final class PacketOrderChecks extends CheckFamily implements PlayerContext.DigListener,
         PlayerContext.PlaceListener, PlayerContext.InteractListener, PlayerContext.FlagListener,
-        PlayerContext.TickListener, PlayerContext.WindowListener {
+        PlayerContext.TickListener, PlayerContext.WindowListener, PlayerContext.ItemUseListener {
 
     static final int NONE = 0;
     static final int ATTACK = 1;
@@ -30,8 +30,9 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     private final ScreenRules screen = new ScreenRules(sub(CheckType.PACKETORDER_D), sub(CheckType.PACKETORDER_E));
     private final SubCheck moves = sub(CheckType.PACKETORDER_F);
     private final KeyPacketRule keys = new KeyPacketRule(sub(CheckType.PACKETORDER_G));
+    private final TwoButtonsRule buttons;
     private final TickSpans spans = new TickSpans();
-    /** The dig whose position follows, else -1. */
+    /** The START, ABORT or FINISH whose position follows, else -1. */
     private int pendingDig = -1;
     // B: START/FINISH digs of the tick.
     private int digs;
@@ -39,8 +40,15 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     private long judgedDigTicks;
 
     public PacketOrderChecks(Supplier<CheckConfig> config, ViolationSink sink) {
+        this(config, sink, 0);
+    }
+
+    /** {@code via}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
+    public PacketOrderChecks(Supplier<CheckConfig> config, ViolationSink sink, int via) {
         super(config, sink, CheckType.PACKETORDER_A, CheckType.PACKETORDER_B, CheckType.PACKETORDER_C,
-                CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.PACKETORDER_F, CheckType.PACKETORDER_G);
+                CheckType.PACKETORDER_D, CheckType.PACKETORDER_E, CheckType.PACKETORDER_F, CheckType.PACKETORDER_G,
+                CheckType.PACKETORDER_H);
+        this.buttons = new TwoButtonsRule(sub(CheckType.PACKETORDER_H), via);
     }
 
     // ---- packets ---------------------------------------------------------------------------------------------------
@@ -70,6 +78,32 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         screen.onClick(name);
         screen.afterClose(player, name, false);
         slot.onUse();
+        buttons.onRightClick(name);
+    }
+
+    @Override
+    public void onItemUse(PlayerContext player, int kind) {
+        buttons.onUse(player, kind);
+    }
+
+    @Override
+    public void onItemUseEnd(PlayerContext player, boolean fromServer) {
+        buttons.onUseEnd(player, fromServer);
+    }
+
+    @Override
+    public void onServerSlot(PlayerContext player) {
+        buttons.onServerSlot();
+    }
+
+    @Override
+    public void onServerUseFlag(PlayerContext player, boolean using) {
+        buttons.onServerFlag(player, using);
+    }
+
+    @Override
+    public void onOwnStackChange(PlayerContext player) {
+        buttons.onUseEnd(player, false);
     }
 
     @Override
@@ -96,12 +130,13 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         boolean breaks = action == ConnectionEvents.DIG_START || action == ConnectionEvents.DIG_FINISH;
         if (breaks || action == ConnectionEvents.DIG_ABORT) {
             slot.onDig(player, action);
+            buttons.onDig(player, action);
+            pendingDig = action;
         }
         if (breaks) {
             screen.afterClose(player, "a dig", false);
             digs++;
             lastDig = action;
-            pendingDig = action;
             // The position follows in digTarget (platform record); until then the block is unknown.
             target.block(DIG, false, 0, 0, 0);
         }
@@ -112,8 +147,11 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
         if (pendingDig < 0) {
             return;
         }
+        buttons.onTarget(player, pendingDig, x, y, z);
+        if (pendingDig != ConnectionEvents.DIG_ABORT) {
+            target.block(DIG, true, x, y, z);
+        }
         pendingDig = -1;
-        target.block(DIG, true, x, y, z);
     }
 
     @Override
@@ -135,13 +173,13 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        screen.onWindowClick(player, slot, mode);
+        screen.onWindowClick(player, windowId, slot, mode);
     }
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         if (!fromServer) {
-            screen.onWindowClose(player);
+            screen.onWindowClose(player, player.window().closing());
         }
     }
 
@@ -156,6 +194,7 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
                 && !player.gameMode().possibly(GameModeTracker.SPECTATOR);
         target.onTick(player, ownCamera && oneTick);
         keys.onTick(player, ownCamera);
+        buttons.onTick(player);
         if (player.ends().read()) {
             judgeMoves(player);
         }
@@ -217,6 +256,11 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
     /** Ticks with a key packet, or a sneak action to compare with the shift key, judged by PacketOrderG. */
     public long judgedKeyTicks() {
         return keys.judged;
+    }
+
+    /** Digs, from START to ABORT or FINISH, judged by PacketOrderH. */
+    public long judgedDigs() {
+        return buttons.judged;
     }
 
     /** Ticks judged by PacketOrderF. */
