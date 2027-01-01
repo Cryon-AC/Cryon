@@ -58,7 +58,7 @@ final class ShieldPage {
     private void renderWalls(Inventory inv) {
         BehindWalls now = checks.settings().shield().behindWalls();
         inv.setItem(WALLS, glow(button(Icon.toggle(now != BehindWalls.OFF), "Behind walls", now.description()
-                        + " (only on a 1.8.8 server).", null, stat("Status", now.key()),
+                        + ".", null, stat("Status", now.key()),
                 ChatColor.GRAY + "anti-esp." + BehindWalls.KEY + " (default " + BehindWalls.DEFAULT.key() + ")", "",
                 bullet("Click for " + now.next().key())), now != BehindWalls.OFF));
     }
