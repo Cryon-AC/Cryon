@@ -42,6 +42,11 @@ public final class ActionOrder {
     private int deadActionThisTick = -1;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
+    /** {@link PlayerContext#clientPackets} of the last arm swing, and what the first swing of its row found here. */
+    private long swingPacket = -1L;
+    private int actionsBefore;
+    private int orderKindBefore;
+    private int afterMovementBefore;
 
     ActionOrder(PlayerContext player, LatencyTracker latency, WindowState window) {
         this.player = player;
@@ -69,6 +74,29 @@ public final class ActionOrder {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
             orderAnswers = player.packetAnswers();
+        }
+    }
+
+    /** An arm swing. */
+    void swing() {
+        if (swingPacket != player.clientPackets() - 1L) {
+            actionsBefore = actionsThisTick;
+            orderKindBefore = orderKind;
+            afterMovementBefore = afterMovement;
+            window.beforeSwing();
+        }
+        swingPacket = player.clientPackets();
+        action(ORDER_SWING);
+        worldAction(PlayerContext.WORLD_SWING);
+    }
+
+    /** A window click: the swings right before it were its items' ({@link Protocols#menuDropsSwing}). */
+    void windowClick() {
+        if (swingPacket == player.clientPackets() - 1L && Protocols.menuDropsSwing(player.protocol())) {
+            actionsThisTick = actionsBefore;
+            orderKind = orderKindBefore;
+            afterMovement = afterMovementBefore;
+            window.dropSwings();
         }
     }
 

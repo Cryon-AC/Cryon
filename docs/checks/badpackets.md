@@ -151,7 +151,7 @@ and closed source: ideas only, own implementation from the 1.8.9 client code).
 | Check | Fails | Client rule |
 |---|---|---|
 | BadPacketsG | sprinting at the end of a tick while blocking with a sword (`C08`, no release since), unless the next tick brings a `C09` or, from 1.9, a click on the slot in hand (until 2026-12-22 also up to 1.8.9, where the release comes before any click: `docs/checks/killaura.md`, KillAuraE; the durability `S2F` ends the block only once the client may have processed it) | `onLivingUpdate` scales `moveForward` by 0.2 while an item is used; sprinting needs 0.8, so `setSprinting(false)` runs in the tick the block starts and `C0B STOP_SPRINTING` goes out before that tick's flying packet. A slot change ends the use in the client's tick, but its `C09` is only sent by `updateController` at the start of the next tick |
-| BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
+| BadPacketsH | an attack, arm swing, `C07 START_DESTROY_BLOCK` or `C08` while a window is proven open; from 1.21.2 also a drop (`C07`), another hotbar slot (`C09`) or a right click on an entity (`C02`); on newer servers also the start of a glide and the key of a horse's inventory | `displayGuiScreen` calls `KeyBinding.unPressAllKeys()` and mouse input goes to the screen until `closeScreen` sends `C0D` |
 
 BadPacketsG judges swords only: a bow is drawn only when the client has arrows, and an arrow pickup may reach the
 client after the server. Not judged while riding (no 0.2 scaling there). A block whose `C08` was sent before the client
@@ -164,13 +164,37 @@ BadPacketsH: the window is open from `C16` (own inventory) or the first click in
 respawn. A click sent before the client processed the server's `S2E` (still in flight) does not prove the window:
 the proof must come with a transaction answered that was written after the last close. A screen closed without a
 packet (a nether portal closes it) could give one failure; after every failure the window must be proven again
-(another click or `C16`), so that case is never confirmed. Targets: KillAura with inventory open (AutoArmor,
+(another click or `C16`), so that case is never confirmed.
+
+From 1.21.2 the client tells where its ticks end, and two more actions count, which a program that moves items or takes a
+totem in hand behind the player's screen makes:
+- **The drop key** (`C07 DROP_ITEM`, `DROP_ALL_ITEMS`). `Minecraft.handleKeybinds`, its only sender, runs without a screen;
+  dropping out of a window is a click.
+- **Another hotbar slot** (`C09`). Slot keys and the wheel reach the hotbar without a screen only, but
+  `MultiPlayerGameMode.tick` tells of the slot at the start of the *next* tick, under any screen. So the first tick after the
+  window was proven does not count, nor does a slot the server gave with an `S09` that the client may not have answered yet.
+
+On a newer server a glide that starts (`START_FALL_FLYING`: the jump key, pressed anew in the air) and the request for a
+horse's inventory (the inventory key) count too: no key gets past an open screen. A program that puts an elytra on behind
+its own inventory and opens it at once does the first.
+
+**Items thrown out of a window** are no actions on the world. From 1.16 to 26.2 `Player.drop(ItemStack, boolean, boolean)`
+swings the arm on the client for every stack it throws, also behind a screen, and `handleInventoryMouseClick` sends the
+click after it: a held drop key makes about 30 such swings a second, a row of crafted items several for one click. Until
+2026-12-31 BadPacketsH and BadPacketsK took them for swings at the world. Arm swings directly before a window click now count
+for neither, and one with a window proven open is no click of the mouse (`ActionOrder.windowClick`, `MenuDropTest`).
+
+Targets: KillAura with inventory open (AutoArmor,
 InvManager, ChestStealer while fighting), Inventory Move cheats that keep clicking the world.
 
 Measured: all 191 uploaded traces (incl. 250 sword/bow uses with item records and 1,738 ticks with a proven open
 window) and all corpus traces: **0 failures** for G and H. `BadPacketsChecksTest` covers block stops sprint, the
 silent slot change, kept sprint (once per block), the attack after `C16`, re-proof, and a click in flight after `S2E`.
 No cheat trace has either yet: wanted are NoSlow (sword, sprint on) and an inventory KillAura/AutoArmor.
+
+1.21.2+: `OpenScreenTest`, 200,000 ticks of a client whose slot keys, wheel, drops, clicks and closes come in any order around
+screens that it or the server opens, up to 5 ticks behind the server: 0 failures. Drop and slot are adapted from TotemGuard's
+`InventoryA` (`CREDITS.md`).
 
 Cost: O(1) per tick, no allocation unless a failure is reported. Alerts and `violations.log`, ban-vl 0.
 

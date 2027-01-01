@@ -173,13 +173,13 @@ public final class PacketOrderChecks extends CheckFamily implements PlayerContex
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        screen.onWindowClick(player, slot, mode);
+        screen.onWindowClick(player, windowId, slot, mode);
     }
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
         if (!fromServer) {
-            screen.onWindowClose(player);
+            screen.onWindowClose(player, player.window().closing());
         }
     }
 

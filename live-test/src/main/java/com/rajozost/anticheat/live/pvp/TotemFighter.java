@@ -26,6 +26,8 @@ public final class TotemFighter extends PvpPlayer {
         MODULE_POPS
     }
 
+    /** Until the server has carried out a swap: a hit before that would kill. */
+    private static final long ARRIVES_NANOS = 200_000_000L;
     private static final int TOTEM_POP = 35;
     private static final int S_SET_SLOT = 0x14;
     private static final int S_SET_PLAYER_INVENTORY = 0x6A;
@@ -45,6 +47,7 @@ public final class TotemFighter extends PvpPlayer {
     private int last;
     private double camera;
     private volatile boolean ready = true;
+    private volatile long readySince = System.nanoTime();
     private boolean popped;
     /** {@link Way#MODULE_LOOKS}: the off hand holds a totem, as this client knows it. */
     private boolean holds = true;
@@ -58,9 +61,14 @@ public final class TotemFighter extends PvpPlayer {
         this.way = way;
     }
 
-    /** It holds a totem again: the next hit may come. */
+    /** It holds a totem again, and the server knows: the next hit may come. */
     public boolean ready() {
-        return ready && phase == 0;
+        return ready && phase == 0 && System.nanoTime() - readySince > ARRIVES_NANOS;
+    }
+
+    private void nowReady() {
+        readySince = System.nanoTime();
+        ready = true;
     }
 
     /** The server is about to hit it. */
@@ -123,7 +131,7 @@ public final class TotemFighter extends PvpPlayer {
     @Override
     void fight() throws IOException {
         if (way == Way.MODULE_LOOKS && popped && holds && phase == 0) {
-            ready = true; // the hit came before the sword was back, and took the main hand's
+            nowReady(); // the hit came before the sword was back, and took the main hand's
             popped = false;
         }
         if (way == Way.MODULE_LOOKS && !holds && phase == 0) {
@@ -170,7 +178,9 @@ public final class TotemFighter extends PvpPlayer {
             slot = 0; // back to the sword in the next tick: a totem in the main hand would pop first
         }
         phase = 0;
-        ready |= popped; // one that was only a look-alike is no reason to hit
+        if (popped) { // one that was only a look-alike is no reason to hit
+            nowReady();
+        }
         popped = false;
     }
 
@@ -193,7 +203,7 @@ public final class TotemFighter extends PvpPlayer {
         } else {
             closeInventory();
             phase = 0;
-            ready = true;
+            nowReady();
         }
     }
 }
