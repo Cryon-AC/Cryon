@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.CrystalSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Hand;
+import com.rajozost.anticheat.core.sim.SwapSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -154,5 +155,81 @@ class ModernPacketsTest {
             assertEquals(Math.max(0, Math.min(tick, 7) - 3), checks.failures(CheckType.BADPACKETS_U), "tick " + tick);
         }
         assertEquals(0L, checks.failures(CheckType.BADPACKETS_C));
+    }
+
+    /** Fights of 5 minutes with items taken out for a click; how many were confirmed for a click after its tick. */
+    private static long confirmedAfterTheirTick(int runs, Consumer<SwapSimulation.Config> tweak) {
+        return IntStream.range(0, runs).parallel().filter(seed -> {
+            Random r = new Random(seed * 131L + 5L);
+            SwapSimulation.Config c = new SwapSimulation.Config();
+            c.seed = seed;
+            c.ticks = 6000;
+            c.protocol = seed % 2 == 0 ? Protocols.V1_21_11 : Protocols.V1_21_4;
+            c.fps = 25D + r.nextInt(250);
+            c.uses = seed % 3 == 0;
+            c.onBlocks = seed % 2 == 0;
+            c.weapon = 1 + seed % 8;
+            tweak.accept(c);
+            PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+            boolean[] confirmed = new boolean[1];
+            player.addListeners(new BadPacketsChecks(CheckConfig::defaults,
+                    v -> confirmed[0] |= v.confirmed && v.check == CheckType.BADPACKETS_K));
+            new SwapSimulation(c, player).run();
+            return confirmed[0];
+        }).count();
+    }
+
+    /** Cart, spear and totem macros that run when a tick has ended, whatever delays they draw. */
+    @Test
+    void macrosThatClickWhenATickHasEndedAreCaught() {
+        assertEquals(0L, confirmedAfterTheirTick(48, c -> {
+            c.jitter = c.seed % 3 * 20D;
+            c.hitches = 1D;
+            c.frameSpread = 0.3D;
+        }));
+        assertEquals(24L, confirmedAfterTheirTick(24, c -> {
+            c.afterTick = true;
+            c.macroMin = (int) (c.seed % 3);
+            c.macroMax = c.macroMin + 3;
+        }));
+        assertEquals(24L, confirmedAfterTheirTick(24, c -> { // most clicks are the player's own
+            c.afterTick = true;
+            c.macroMin = 1;
+            c.macroMax = 4;
+            c.swordHits = 0.95D;
+            c.uses = false;
+        }));
+    }
+
+    /** 26.4 sends no swing with a stab. */
+    @Test
+    void aStabAloneAfterItsTickIsCaught() {
+        PlayerContext player = new PlayerContext(UUID.randomUUID(), "t");
+        BadPacketsChecks checks = attach(player);
+        long now = 1_000L * MS;
+        player.serverVersion(now, Protocols.V26_4);
+        player.clientVersion(now, Protocols.V26_4);
+        player.serverJoinGame(now, 1);
+        player.clientFlying(now, true, 0.5D, 64D, 0.5D, true, -90F, 0F, true);
+        short ping = -1;
+        for (int tick = 0; tick < 200; tick++) {
+            boolean stabs = tick % 25 == 24;
+            boolean late = tick >= 100;
+            now += 50L * MS;
+            player.serverTransaction(now, 0, ping, false);
+            player.clientTransaction(now + 20L * MS, 0, ping--, true);
+            if (stabs && !late) {
+                player.clientHiddenAttack(now + 21L * MS, ConnectionEvents.STAB);
+            }
+            player.clientFlying(now + 22L * MS, false, 0, 0, 0, false, 0F, 0F, true);
+            player.clientTickEnd(now + 22L * MS);
+            if (stabs && late) {
+                player.clientHiddenAttack(now + 22L * MS, ConnectionEvents.STAB);
+            }
+            if (!late) {
+                assertEquals(0L, checks.failures(CheckType.BADPACKETS_K));
+            }
+        }
+        assertEquals(3L, checks.failures(CheckType.BADPACKETS_K)); // the last one's tick has not ended
     }
 }

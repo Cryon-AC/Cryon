@@ -50,7 +50,8 @@ public enum Check {
     BLOCKBREAK("BlockBreak", "Digs or uses blocks too fast, too many at once, through walls or as a bot (FastBreak,"
             + " Nuker, AutoTool, AutoMine).", "FastBreak", "Nuker", "Interact", "AutoTool", "AutoMine"),
     AUTOITEM("AutoItem", "Uses items and inventories faster than a human (ChestStealer, AutoPot, Refill,"
-            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoTotem"),
+            + " AutoFish).", "ChestStealer", "Refill", "AutoPot", "FastBow", "AutoFish", "AutoTotem",
+            "AutoToolD"),
     BADPACKETS("BadPackets", "Sends packets, or an order of packets, a vanilla client never sends.",
             "BadPackets", "PacketOrder", "VehicleC"),
     CRASHER("Crasher", "Sends packets that only exist to lag or crash the server.", "Crasher"),
