@@ -317,6 +317,11 @@ recovers; a fixed delay does not. G now also asks that the longest and the short
 judgements (250 intervals) differ by at most 2 %. `HumanClicks`, 40 sessions of 5 minutes in fights of 4-16 s each, confirmed
 by G:
 
+**Long fights (2027-01-01).** 224 simulated sessions of 30 minutes of near-constant fighting: G confirmed 45 without the
+tempo and 18 with it (1,864 and 91 confirmed failures), all 18 by `velocity-LEGITCPS029`, once fatigue has reached the
+model's cap, where its tempo no longer moves. Not every steady hand passes. 24 judgements in a row instead of 8 leave 4
+of the 224, but take about twice as long to the first confirmed failure.
+
 | Simulated | Before | After |
 |---|---|---|
 | `velocity-LEGITCPS029` / `-034` / `legit-sprint-held-01` / the other four fitted hands | 34 / 2 / 1 / 0 | 0 |
