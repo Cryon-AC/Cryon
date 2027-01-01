@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.MainTick;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
+import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.TraceCells;
 import org.bukkit.Bukkit;
@@ -20,6 +21,10 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -35,6 +40,8 @@ import java.util.logging.Level;
  */
 public final class ModernEngine implements ServerEngine {
 
+    private static final String TICK_END = "com.destroystokyo.paper.event.server.ServerTickEndEvent";
+
     private final int protocol;
     private final String release;
     private PacketBlocks blocks;
@@ -44,6 +51,7 @@ public final class ModernEngine implements ServerEngine {
     private BaitBlocks baits;
     /** For 1.8 clients; null without ViaVersion for them here. */
     private OldClientEngine old;
+    private ServerTracker tracker;
 
     public ModernEngine(int protocol, String release) {
         this.protocol = protocol;
@@ -107,7 +115,31 @@ public final class ModernEngine implements ServerEngine {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read what a 1.8 client sees of this server.", e);
         }
+        try {
+            tracker = new ServerTracker(old == null ? null : old.opaque());
+        } catch (RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read whom this server sends its players: nobody is hidden"
+                    + " behind walls.", e);
+        }
         ServerNames.forget();
+    }
+
+    @Override
+    public PlayerTracker tracker() {
+        return tracker;
+    }
+
+    /** Paper's: nothing is sent behind its end. */
+    @Override
+    public Runnable atTickEnd(Runnable task) {
+        Listener listener = new Listener() { };
+        try {
+            Bukkit.getPluginManager().registerEvent(Class.forName(TICK_END).asSubclass(Event.class), listener,
+                    EventPriority.LOWEST, (l, e) -> task.run(), JavaPlugin.getProvidingPlugin(ModernEngine.class));
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("this server has no " + TICK_END, e);
+        }
+        return () -> HandlerList.unregisterAll(listener);
     }
 
     @Override

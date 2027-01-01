@@ -58,11 +58,11 @@ final class SightService {
     private double[] zs = new double[64];
     private int count;
 
-    SightService(Plugin plugin, SessionRegistry sessions, ServerEngine engine, PlayerTracker tracker,
+    SightService(Plugin plugin, SessionRegistry sessions, PlayerTracker tracker,
                  Supplier<BehindWalls> setting, ParallelDrain pool, FailureLog failures) {
         this.plugin = plugin;
         this.sessions = sessions;
-        this.engine = engine;
+        this.engine = sessions.engine();
         this.tracker = tracker;
         this.setting = setting;
         this.pool = pool;
@@ -70,7 +70,7 @@ final class SightService {
         this.blocks = new OpaqueBlocks[pool.lanes()];
         this.scratch = new SightLine.Scratch[pool.lanes()];
         for (int i = 0; i < blocks.length; i++) {
-            blocks[i] = new OpaqueBlocks(engine.numbers());
+            blocks[i] = new OpaqueBlocks(tracker);
             scratch[i] = new SightLine.Scratch();
         }
     }
@@ -124,7 +124,7 @@ final class SightService {
 
     private void read(BehindWalls whom) {
         for (Session session : sessions.all()) {
-            Player player = session.engine() != engine || session.user().getUUID() == null ? null
+            Player player = session.user().getUUID() == null ? null
                     : plugin.getServer().getPlayer(session.user().getUUID());
             if (player == null || session.packets.eventLoop() == null) {
                 continue;
@@ -137,7 +137,7 @@ final class SightService {
                 xs = Arrays.copyOf(xs, count * 2);
                 zs = Arrays.copyOf(zs, count * 2);
             }
-            moved |= session.sight.read(player, whom == BehindWalls.SNEAKING);
+            moved |= session.sight.read(tracker, player, whom == BehindWalls.SNEAKING);
             if (whom == BehindWalls.OFF) {
                 session.sight.range = 0;
             } else if (session.sight.range == 0) {
@@ -164,7 +164,7 @@ final class SightService {
         // The copy stands behind its guard, whom the client has to have.
         sight.guard = copy == null || copy.gone() ? -1 : copy.guardId();
         sight.eyeKnown = false;
-        blocks[lane].use(sight.world());
+        blocks[lane].use(sight.world(), tickSessions[viewer].engine() != engine);
         sight.full = moved || (tick + ids[viewer]) % FULL_EVERY == 0;
         if (!sight.full) {
             for (int n = 0; n < sight.hiddenCount; n++) {
@@ -206,7 +206,7 @@ final class SightService {
         pair.tick = tick;
         OpaqueBlocks world = blocks[lane];
         if (!mayHide || pair.line.seen(sight.x(), sight.eyeY(), sight.z(), other.body, world)
-                || !pair.line.hidden(sight.eye(tickSessions[viewer], tickPlayers[viewer], world), other.body, world,
+                || !pair.line.hidden(sight.eye(tracker, tickSessions[viewer], tickPlayers[viewer], world), other.body, world,
                         scratch[lane])) {
             pair.lastSeen = tick;
         }
@@ -256,7 +256,7 @@ final class SightService {
             // After a /reload the client has players the core was never told of.
             if (session.context().entities().get(id) != null || session.startedLate()) {
                 // As if the server had taken it away: the core and the rest of the shield follow the packet.
-                user.sendPacket(new WrapperPlayServerDestroyEntities(id));
+                session.engine().send(user, new WrapperPlayServerDestroyEntities(id));
             }
             sight.hidden.hide(id);
         });
@@ -268,7 +268,17 @@ final class SightService {
         Player target = target(id);
         try {
             if (target != null) {
-                tracker.respawn(target, viewer, (x, y, z) -> onLoop(session, () -> sight.hidden.comesBack(id, x, y, z)));
+                tracker.respawn(target, viewer, new PlayerTracker.Last() {
+                    @Override
+                    public void at(int x, int y, int z) {
+                        onLoop(session, () -> sight.hidden.comesBack(id, x, y, z));
+                    }
+
+                    @Override
+                    public void asSent() {
+                        onLoop(session, () -> sight.hidden.comesBack(id));
+                    }
+                });
             }
         } catch (RuntimeException e) {
             failures.failed("Sending a player again", e);

@@ -20,7 +20,7 @@ touched.
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata, `S20` | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. The movement speed is not sent: its modifiers name Speed and Slowness. |
 | `equipment` | off | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. A stack is sent as one item: vanilla draws no number on it. All NBT goes, enchantments included, except an empty `ench` list on enchanted gear (glint only, no enchantment or level), `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
 | `names` | on | `S38 PlayerInfo` (add, display name, remove), `S0C`, `S13`, `S15`, `S17`, `S18`, `S1B`, `S1C`, `S3E` (read only) | Other connected players are added under one shared name (`fake-name`, default `ANTICHEAT`), same UUID and skin; its own nametag is hidden by a client-only team. The real name is drawn at vanilla's height by an invisible armor stand that follows the player, and is the tab entry's display name. |
-| `behind-walls` | `sneaking` | Every packet that names the player | On a 1.8.8 server a player the client cannot see behind full blocks is not sent at all: `sneaking` only those who sneak, `all` everyone, `off` nobody ([below](#players-behind-walls)). |
+| `behind-walls` | `sneaking` | Every packet that names the player | A player the client cannot see behind full blocks is not sent at all: `sneaking` only those who sneak, `all` everyone, `off` nobody ([below](#players-behind-walls)). |
 | `fake-name` | `ANTICHEAT` | | 1-16 of `A-Z a-z 0-9 _`; anything else falls back to `ANTICHEAT` (logged). |
 
 Defaults (the owner, 2026-12-20): health, effects and names on, equipment off. Health and effects change nothing a
@@ -120,6 +120,10 @@ camera may look round a corner the eye does not.
 checks the client does not have that player either. Hiding sends the client one `S13 DestroyEntities`, half a second after
 the player was last in sight. To show it again the server itself sends the player anew (spawn, metadata, equipment), at the place its
 later relative moves count from, so the client's copy stands exactly where it should.
+
+**Modern servers** do the same for their own clients and for 1.8 clients on them (`ServerTracker`, `ModernOutboundBridge`). What hides
+is the server's own list of whole opaque blocks (`BlockState.isSolidRender`); for a 1.8 client also what ViaVersion shows it
+must be one. Nobody is hidden from or while being a player who glides, swims, levitates or is larger or jumps higher than usual.
 
 **Cost.** Main thread at the end of the tick, shared with the drain threads; `/cryon perf` shows it as `players behind
 walls`. With 80 fighting players in range of each other: 0.4 ms per tick with `sneaking`, 1.0-1.7 ms with `all`. Hidden

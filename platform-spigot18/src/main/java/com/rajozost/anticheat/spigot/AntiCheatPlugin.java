@@ -210,12 +210,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
-        PlayerTracker tracker = engine.tracker();
-        if (tracker != null) {
-            sight = new SightService(this, sessions, engine, tracker, () -> checks.settings().shieldInUse().behindWalls(),
-                    mainTick.pool(), mainTick.failures());
-            sight.start();
-        }
+        startSight();
         velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
         lastHits = new LastHitService(this, sessions, checks);
@@ -277,6 +272,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new WindowKinds(checks, sessions), this);
     }
 
+    /** Players behind walls: after the first drains, whose pool it shares. */
+    private void startSight() {
+        PlayerTracker tracker = sessions.engine().tracker();
+        if (tracker != null) {
+            sight = new SightService(this, sessions, tracker, () -> checks.settings().shieldInUse().behindWalls(),
+                    mainTick.pool(), mainTick.failures());
+            sight.start();
+        }
+    }
+
     /**
      * A server whose engine does not run the whole plugin yet ({@link ServerEngine#fullPlatform()}): the modern packet
      * bridges, one ping per tick, the checks of {@code CheckRegistry.attachModern} with their setbacks and refused hits,
@@ -321,6 +326,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             oldClients = new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick,
                     statusProbe);
         }
+        startSight();
         mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);

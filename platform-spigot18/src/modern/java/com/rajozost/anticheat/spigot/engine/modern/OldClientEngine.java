@@ -9,21 +9,16 @@ import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.movement.BreakSpeed;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import com.rajozost.anticheat.spigot.engine.OpaqueIds;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.TraceCells;
-import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.HandlerList;
-import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * This server as ViaVersion, ViaBackwards and ViaRewind show it to a 1.8 client: a 1.8.8 server, with its own blocks and
@@ -32,7 +27,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 final class OldClientEngine implements ServerEngine {
 
     private static final Enchantment EFFICIENCY = Enchantment.getByKey(NamespacedKey.minecraft("efficiency"));
-    private static final String TICK_END = "com.destroystokyo.paper.event.server.ServerTickEndEvent";
 
     /** The client's world is no higher. */
     private static final int HIGHEST = 255;
@@ -48,6 +42,15 @@ final class OldClientEngine implements ServerEngine {
         this.blocks = blocks;
         this.items = items;
         this.numbers = new OldNumbers(blocks, items);
+    }
+
+    /** By the server's block states: what such a client is shown hides what is behind it. */
+    boolean[] opaque() {
+        boolean[] opaque = new boolean[blocks.length];
+        for (int i = 0; i < opaque.length; i++) {
+            opaque[i] = OpaqueIds.holds(blocks[i] >> 4);
+        }
+        return opaque;
     }
 
     @Override
@@ -136,17 +139,9 @@ final class OldClientEngine implements ServerEngine {
         return ServerBlocks.holdsBack(player);
     }
 
-    /** Paper's: nothing is sent behind its end. */
     @Override
     public Runnable atTickEnd(Runnable task) {
-        Listener listener = new Listener() { };
-        try {
-            Bukkit.getPluginManager().registerEvent(Class.forName(TICK_END).asSubclass(Event.class), listener,
-                    EventPriority.LOWEST, (l, e) -> task.run(), JavaPlugin.getProvidingPlugin(OldClientEngine.class));
-        } catch (ClassNotFoundException e) {
-            throw new IllegalStateException("this server has no " + TICK_END, e);
-        }
-        return () -> HandlerList.unregisterAll(listener);
+        return server.atTickEnd(task);
     }
 
     @Override
