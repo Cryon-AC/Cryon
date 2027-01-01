@@ -705,8 +705,7 @@ public final class TrackedPlayer implements PickTarget {
         long must = queue.writtenThrough(queue.head, ackedLo - 1L);
         long may = queue.writtenThrough(must, ackedHi);
 
-        next.count = 0;
-        next.groups = 0;
+        next.clear();
         if (optional) {
             for (int b = 0; b < branchCount; b++) {
                 int o = b * STRIDE;
@@ -721,25 +720,12 @@ public final class TrackedPlayer implements PickTarget {
             }
         }
         for (int b = 0; b < branchCount; b++) {
-            if (state[b * STRIDE + CLOCK] + cost > allowance) {
-                // The time since the flying packets this branch's ticks were counted against allows no more.
-                continue;
-            }
-            long applied = key[b] >> INC_BITS;
-            long lo = Math.max(applied, must);
-            long hi = Math.max(applied, may);
-            for (long count = lo; count <= hi; count++) {
-                if (steps != null) {
-                    if (queue.withinPacket(count)) {
-                        continue;
-                    }
-                    steps.advance(this, next, coarse, b, applied, count, state[b * STRIDE + CLOCK] + cost, optional);
-                } else {
-                    emit(next, coarse, b, count, cost);
-                }
+            double clock = state[b * STRIDE + CLOCK] + cost;
+            // Else the time since the flying packets this branch's ticks were counted against allows no more.
+            if (clock <= allowance) {
+                follow(next, coarse, optional, b, must, may, clock);
             }
         }
-
         if (steps != null) {
             steps.thin(next);
         }
@@ -781,6 +767,30 @@ public final class TrackedPlayer implements PickTarget {
             }
         } else {
             cleanTicks = 0;
+        }
+    }
+
+    /** Branch {@code b} with at least {@code must} and at most {@code may} updates handled, one tick on, into {@code next}. */
+    private void follow(Generation next, boolean coarse, boolean optional, int b, long must, long may, double clock) {
+        long applied = key[b] >> INC_BITS;
+        long handled = applied;
+        if (steps == null) {
+            next.walk.begin(state, b * STRIDE, (int) (key[b] & INC_MASK));
+        }
+        for (long count = Math.max(applied, must); count <= Math.max(applied, may); count++) {
+            while (steps == null && handled < count) {
+                next.walk.handle(this, handled++);
+            }
+            if (steps != null && queue.withinPacket(count)) {
+                continue;
+            }
+            if (next.refuses(count)) {
+                lose();
+            } else if (steps == null) {
+                next.walk.step(this, next, coarse, clock, count);
+            } else {
+                steps.advance(this, next, coarse, b, applied, count, clock, optional);
+            }
         }
     }
 
@@ -986,16 +996,6 @@ public final class TrackedPlayer implements PickTarget {
         if (steps != null) {
             steps.fog(0, state[X], state[Y], state[Z], state[R], serverX, serverY, serverZ, UNKNOWN_WORK);
         }
-    }
-
-    /**
-     * Builds the successor of branch {@code b} with updates applied up to {@code count} into {@code next}, merging
-     * where possible.
-     */
-    private void emit(Generation next, boolean coarse, int b, long count, double cost) {
-        int o = b * STRIDE;
-        EntityInterpolation.emit(this, next, coarse, state[o + X], state[o + Y], state[o + Z], state[o + TX], state[o + TY], state[o + TZ],
-                state[o + R], state[o + CLOCK] + cost, (int) (key[b] & INC_MASK), key[b] >> INC_BITS, count);
     }
 
     /** Branch {@code b}'s position and radius into {@code out} from {@code at}. */

@@ -50,8 +50,14 @@ public final class Generation {
     final int[] link = new int[MAX_BRANCHES];
     int count;
     int groups;
+    /** Full, and every branch has applied another number of updates: nothing in it can be merged any more. */
+    boolean packed;
+    /** How often {@link QueueRows} followed both successors of an update. */
+    int splits;
     /** For a 26.3+ viewer's entities, made with the first. */
     private QueueRows.Scratch steps;
+    /** For every other viewer's: what one branch can be after the updates it handles. */
+    final UpdateWalk walk = new UpdateWalk();
 
     QueueRows.Scratch steps() {
         if (steps == null) {
@@ -80,6 +86,23 @@ public final class Generation {
 
     long applied(int b) {
         return key[b] >> INC_BITS;
+    }
+
+    void clear() {
+        count = 0;
+        groups = 0;
+        packed = false;
+        splits = 0;
+    }
+
+    /** Whether there is no room for a branch that has applied {@code updates}: the work on it would be for nothing. */
+    boolean refuses(long updates) {
+        for (int b = 0; packed && b < count; b++) {
+            if (applied(b) == updates) {
+                return false;
+            }
+        }
+        return packed;
     }
 
     /** Branch {@code b} also stands for another ball and skip clock. */
@@ -179,11 +202,12 @@ public final class Generation {
             ns[io + CLOCK] = Math.min(ns[io + CLOCK], clock);
             return true;
         }
-        if (count0 == MAX_BRANCHES && group < 0) {
+        if (count0 == MAX_BRANCHES && group < 0 && !packed) {
             // Full: each kind becomes one branch, and if that leaves no room, kinds that differ only in steps left
             // become one at rest ({@link #compact}).
             compact();
             count0 = count;
+            packed = count0 == MAX_BRANCHES;
         }
         if (count0 == MAX_BRANCHES) {
             return false;
