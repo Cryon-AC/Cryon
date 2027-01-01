@@ -1,8 +1,8 @@
-# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG
+# PacketOrderA, PacketOrderB, PacketOrderC, PacketOrderD, PacketOrderE, PacketOrderF, PacketOrderG, PacketOrderH
 
 What one 1.8.9 client tick can hold. Exact rules from `Minecraft.runTick`, judged at each tick-ending flying packet.
 Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and judges B, `CrosshairRule` A, `SlotRule` C,
-`ScreenRules` D and E, `KeyPacketRule` G; F and G are for 1.21.2+ clients only. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
+`ScreenRules` D and E, `KeyPacketRule` G, `TwoButtonsRule` H; F and G are for 1.21.2+ clients only. Alerts and `violations.log` only (ban-vl 0, no mitigation). Ideas from Grim's `MultiActionsF` and `NoSwingBreak` (see
 `CREDITS.md`).
 
 | Check | Fails when | Targets |
@@ -14,6 +14,7 @@ Code: `core/.../check/packetorder/`: `PacketOrderChecks` gets the packets and ju
 | PacketOrderE | one tick holds a pickup (`C0E` mode 0 on a slot, or the double click's mode 6) and a shift-click (mode 1) | AutoArmor, InventoryCleaner, Refill and ChestStealer modules that mix both kinds of click |
 | PacketOrderF | 1.21.2+: a tick sends a second movement packet before its `CLIENT_TICK_END` | packet criticals, MaceKill, TPAura, NoFall and Blink modules that send positions of their own |
 | PacketOrderG | 1.21.2+: `PLAYER_INPUT` twice in a tick, with the keys sent last, behind the tick's movement packet, or before a dig or right click of its tick; up to 1.21.5 a sneak action that is not the shift key | modules that spoof keys or sneaking for the server, and clicks sent from the movement hook |
+| PacketOrderH | a `C07` START while the client is still using an item (1.8 and 1.17+ clients); a right click (item use, block or entity) while it is still breaking a block (1.17+) | Nuker and BedBreaker modules that dig while the player blocks, eats or draws a bow, MultiTask; from 1.17 also while it builds |
 
 ## Rules
 
@@ -132,6 +133,10 @@ the window closes. A window the server closes sends no `C0D` and is not judged.
 - 1.13+: keys and clicks come from GLFW callbacks between the ticks, and the attack behind a closed screen is stopped by
   `Minecraft.missTime = 10000` (`MouseHandler.grabMouse`). Mods that bring 1.8's click-delay fix to these clients take
   that away, and a hand may press the inventory key and click inside 50 ms, so the tick must also hold a window click.
+- 1.21.2+, whose ticks end with a packet of their own: a click in the player's own inventory behind a close of the same tick,
+  and a second close of the own inventory in one tick. A close comes from the screen, between two ticks, and only
+  `Minecraft.handleKeybinds`, inside the next tick, opens the inventory again. A module that opens nothing sends click and
+  close for each item it moves. `OpenScreenTest`; adapted from TotemGuard's `InventoryC` (`CREDITS.md`).
 
 - Not judged: a tick with an action sent after the previous flying packet (BadPacketsK's "post"), a camera on another
   entity, possible spectator mode (hotbar keys and middle click drive the spectator menu), 1.9+ clients except above.
@@ -259,6 +264,43 @@ one again, and up to 5 status packets so the server takes the long move. Fights 
 
 Spread over more ticks, one move in each, it is PredictionA's and GroundSpoofB's on a modern server
 ([prediction.md](prediction.md), "A fall made up for a mace").
+
+## PacketOrderH: both mouse buttons at once (2026-12-31)
+
+Read in Mojang's own clients (1.8.9 and 26.4.1):
+
+1. `rightClickMouse` (`startUseItem`) returns at once while `isHittingBlock` (`isDestroying`): no `C08`, no `C02`
+   interact from the first hit on a block until it breaks or the button is released.
+2. `clickMouse` and `sendClickBlockToController` (`continueAttack`) do nothing while the player uses an item: no START.
+
+**Whom it judges.** Honest players have mods that bring 1.7 back, where neither guard exists, so what those do was read in
+their code:
+
+| Client | Dig during a use | Right click while breaking |
+|---|---|---|
+| 1.7.10 | allowed by the game | allowed by the game |
+| 1.8.9 | **judged**: old animations mods only move the arm (OverflowAnimations) | allowed by those mods |
+| 1.9-1.16.5 | allowed by Golden Age Combat, on by default | the same |
+| 1.17+ | **judged**: Golden Age Combat has it off, OverflowAnimations and Animatium wait for the server to allow it | **judged**, the same |
+
+**Dig during a use.** The use must have started in an earlier tick and surely still go on: `UseTicks`, the same
+tracking KillAuraE uses for hits (a slot change of the client's or the server's, a window click, a new stack from the server,
+a food or potion eaten to the end and the server's own flag all end it).
+
+**Right click while breaking.** A START alone does not tell whether the block broke at once and left the client not
+hitting it. The client's next dig packet does: it sends an ABORT only while it is hitting a block, and a FINISH only for
+the last block it hit. It keeps that one also after it broke, so a FINISH proves it only when the START did not follow a
+dig packet for the same block. The right clicks since a START are judged there.
+
+Two *different* blocks in one tick are PacketOrderA's, a hit during a use is KillAuraE's. Alerts and `violations.log` only.
+
+**Known false positive.** A server plugin can allow players of Animatium or OverflowAnimations to mine and use items at
+once (`mining_item_usage`, `left_click_item_usage`). Turn PacketOrderH off there.
+
+**Measured.** `sim-breaker-and-block` (`AutomationSimulation`) fails at every block it breaks; `sim-legit-old-animations`,
+a 1.8.9 player who places and blocks while breaking, fails nothing. 0 failures on every other recorded and simulated trace.
+`TwoButtonsTest`: each release above with and without the module. Ideas from Grim's `MultiActionsB` and DuckyAntiCheat's
+`MultiActionsA` (`CREDITS.md`).
 
 ## Modern servers (from 2026-12-22)
 

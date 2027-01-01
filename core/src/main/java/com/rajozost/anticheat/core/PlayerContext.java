@@ -224,6 +224,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             clicks.mayUseSwing();
         }
         order.deadAction(WORLD_INTERACT);
+        if (ends.read()) {
+            window.worldAction(WORLD_INTERACT);
+        }
         if (skipsTicks()) {
             // The click's pick came after the ticks the client may have run since its last flying packet: the entities
             // take them first, as for an attack judged at arrival (AttackQueue.enqueue); not an anchor, the next
@@ -570,9 +573,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         boolean ofAttack = clicks.swing();
         charge.onSwing();
-        order.action(ActionOrder.ORDER_SWING);
-        order.worldAction(WORLD_SWING);
-        clicks.countSwing(ofAttack, nanos);
+        order.swing();
+        if (!window.certainlyOpen() || !Protocols.menuDropsSwing(protocol)) {
+            clicks.countSwing(ofAttack, nanos);
+        }
     }
 
     @Override
@@ -596,6 +600,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             // which serverSetSlot reports as a server end. Eat + jump + drop is legit full speed only from that tick
             // on.
             hand.dropped();
+            if (ends.read()) {
+                window.worldAction(WORLD_DROP);
+            }
         }
         listeners.onDig(action, nanos);
     }
@@ -715,8 +722,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         if (action == ACTION_START_GLIDING && modernSelf != null) {
             modernSelf.onGlide(latency.ackedSequence());
+            window.worldAction(WORLD_GLIDE);
         }
         if (action == ACTION_OPEN_HORSE_INVENTORY) {
+            if (modernSelf != null) {
+                window.worldAction(WORLD_HORSE);
+            }
             listeners.onHorseInventory(nanos);
         }
         if (action == ACTION_START_SPRINTING) {
@@ -1689,6 +1700,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         clientPackets++;
         charge.onHeldItemChange(slot);
         order.action(ActionOrder.ORDER_HELD_ITEM);
+        if (ends.read() && !hand.mayAnswer(slot)) {
+            window.slotAction();
+        }
         hand.clientSlot(nanos, slot);
     }
 
@@ -1711,6 +1725,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientWindowClick(long nanos, int windowId, int slot, int button, int mode) {
         clientPackets++;
+        order.windowClick();
         charge.onWindowClick();
         hand.windowClicked();
         // 1.13+ handle the screen's input while the frame polls its events, after its ticks: no tick's action.
@@ -1733,7 +1748,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientCloseWindow(long nanos, int windowId) {
         clientPackets++;
-        window.clientClose();
+        window.clientClose(windowId);
         clicks.translatorWindow(false);
         listeners.onWindowClose(false);
         listeners.onClientClose(nanos);
