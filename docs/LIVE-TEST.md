@@ -412,6 +412,11 @@ without a password). Report `live-rough-report.md`, traces in `rough/corpus/`.
   after it), freezes of up to 1.5 s and stutter. A freeze comes anywhere, also in the middle of a tick, and two in five
   stop the network thread as well.
 - **Styles**: the fights of `pvp`, a player who eats and fights, and lone bots that walk, build, bridge and empty chests.
+- **The server** stands still itself every 5 to 15 s, for 0.3 to 1.4 s (`ServerStops`, SIGSTOP), as in a long garbage
+  collection or on a busy machine.
+
+A hit that is refused as Backtrack is explained in the report: its trace is played again, and what the client, the server
+and the server's kernel said in the 2.5 s before it is printed (`RefusedWindow`).
 
 The bot follows the client in two more things since: `Minecraft.Timer` loses what is over ten ticks in a frame, and the
 network thread waits while a frame empties its queue (`Minecraft.scheduledTasks` is locked), so keep-alives wait as well.

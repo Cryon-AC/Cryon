@@ -910,6 +910,23 @@ verbose` counts the hits aimed at a world over a second old apart ("of backtrack
 | legit, same as a cheat: bad wifi only while fighting | 283 of 1,277 | 253 |
 | every other line, Backtrack and Blink of the table above | | the same |
 
+**When the server itself stands still (2027-01-01).** In a garbage collection, on a busy machine or while the host takes the
+CPU away, the server reads nothing. Afterwards it reads all at once, and the hits in it looked as late as after a long silence
+of the client. `UplinkClock` now takes the server's own pauses (`LatencyTracker.serverPausedNanos`, as BlinkF does) off a
+silence, and the burst goes on for 200 ms after one: the server reads what waited in several parts. A client that is silent
+beyond the server's pause is judged by the rest.
+
+| Hits refused | Before | Now |
+|---|---|---|
+| live: a server that stood still 24 times in 150 s, for 0.4 to 1.4 s (70 bots on bad lines, 6,435 hits, replayed) | 10 | 0 |
+| two more live runs, 13 and 14 times (12,749 hits) | | 0 |
+| 58,523 recorded hits, with pauses of 0.3-0.9 s put in every 3 s | 28 | 7 |
+| the same, 0.5-1.5 s | 140 | 7 |
+| the same, 1-3 s | 268 | 3 |
+| the same without pauses | 7 | 7 |
+
+The live test `rough` now stops its server now and then (`LIVE-TEST.md`).
+
 ## FakeLagC
 
 Added 2026-11-16. fakelag-cheat-02 sends its ticks at ~12 per second for up to 15 s while its backlog grows
