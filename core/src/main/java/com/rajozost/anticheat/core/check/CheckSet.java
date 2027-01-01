@@ -333,7 +333,7 @@ public final class CheckSet {
         // Baits, aim and turns of a mining player; O(1) per tick, 21 angles per newly dug block.
         host.add(new AutoMineChecks(config, sink));
         host.add(new BadPacketsChecks(config, sink));
-        host.add(new PacketOrderChecks(config, sink));
+        host.add(new PacketOrderChecks(config, sink, swordBlocks));
     }
 
     private void viaInventory(int protocol) {
