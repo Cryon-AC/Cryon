@@ -128,6 +128,10 @@ the window closes. A window the server closes sends no `C0D` and is not judged.
 - 1.13+: keys and clicks come from GLFW callbacks between the ticks, and the attack behind a closed screen is stopped by
   `Minecraft.missTime = 10000` (`MouseHandler.grabMouse`). Mods that bring 1.8's click-delay fix to these clients take
   that away, and a hand may press the inventory key and click inside 50 ms, so the tick must also hold a window click.
+- 1.21.2+, whose ticks end with a packet of their own: a click in the player's own inventory behind a close of the same tick,
+  and a second close of the own inventory in one tick. A close comes from the screen, between two ticks, and only
+  `Minecraft.handleKeybinds`, inside the next tick, opens the inventory again. A module that opens nothing sends click and
+  close for each item it moves. `OpenScreenTest`; adapted from TotemGuard's `InventoryC` (`CREDITS.md`).
 
 - Not judged: a tick with an action sent after the previous flying packet (BadPacketsK's "post"), a camera on another
   entity, possible spectator mode (hotbar keys and middle click drive the spectator menu), 1.9+ clients except above.
