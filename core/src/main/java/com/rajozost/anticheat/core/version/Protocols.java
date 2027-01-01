@@ -383,7 +383,7 @@ public final class Protocols {
         return protocol >= V1_21_5;
     }
 
-    /** 1.14+: the sneak slowdown follows the pose of the end of the last tick ({@code isMovingSlowly}). */
+    /** 1.14+: the pose of the end of the last tick slows ({@code isMovingSlowly}); up to 1.14.4 the key itself, too. */
     public static boolean sneakSlowsByPose(int protocol) {
         return protocol >= V1_14;
     }

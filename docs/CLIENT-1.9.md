@@ -365,7 +365,7 @@ see CREDITS.md, checked against the decompiled clients where they were at hand):
 | Motion cutoff | 0.005 per axis | 0.003 per axis; 1.21.5+ x and z together when `x^2 + z^2 < 9.0E-6` |
 | Input rotation | `yaw * (float) PI / 180` | `yaw * 0.017453292F` (`Mth.DEG_TO_RAD`) |
 | Input vector | floats (`moveFlying`) | 1.9-1.13.2 the same floats; 1.14+ doubles (`getInputVector`: normalised past length 1, by a float length before 1.17); 1.21.5+ keys normalised first, x0.98, item x0.2, sneak x0.3, then scaled for square movement |
-| Sneak slowdown | the shift key this tick | 1.14+: the crouching pose of the end of the last tick |
+| Sneak slowdown | the shift key this tick | 1.14-1.14.4: the shift key this tick, or the crouching pose of the end of the last tick; 1.15+ the pose alone |
 | Ground acceleration | `0.16277136F / (f * 0.91F)^3` | 1.13 `0.16277137F`; 1.14+ `0.21600002F / f^3` |
 | Air speed | 0.02, +0.006 after a sprinting tick | the same up to 1.18.1; 1.18.2 `0.02F + 0.006F`; 1.19.4+ `0.025999999F` while sprinting now |
 | Jump | `0.42F` (+ `0.1F` per Jump Boost level, in double) | 1.14+ in float, the boost in 1.17-1.19.4 as a double; 1.20.5+ none below `1.0E-5F`; 1.21.2+ `max(power, motionY)`; sprint push `x0.2F`, 1.20.5+ `x0.2` (double) |
@@ -617,7 +617,7 @@ diagonal). The branches:
 | What ends it | `C07`, `C09`, a server packet for the stack | also the flag byte without the bit, a window click that may move the stack, a drop |
 | Cutoff, idle ticks, pushing, floor | | as Speed (above): no verdict on a span that may hold idle ticks, near players and mobs, or on a floor that is not plain under the whole box |
 | Slime | | no verdict on the move after the one that ended on it, which slime slowed by more than friction |
-| Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.14 the slowdown follows the pose, so the first tick of the shift key may keep a full sprint jump's motion |
+| Sneak edge | on the ground, 0.3 at once | from 1.16.2 in the air too; from 1.15 the slowdown follows the pose alone, so the first tick of the shift key may keep a full sprint jump's motion |
 
 ### On a modern server (from 2026-12-30)
 
