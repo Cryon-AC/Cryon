@@ -44,7 +44,8 @@ public final class LatencyTracker {
     private final KeepAlives keepAlives = new KeepAlives(this);
 
     private long anomalyCount;
-    private boolean overflowed;
+    /** The transaction whose write last dropped an unanswered one: answered, the dropped ones are behind. 0 none. */
+    private long overflowSequence;
     private volatile long answerDueNanos = Stamps.NEVER;
 
     /** True if the transaction is one this tracker owns (window 0, negative id, not yet accepted). */
@@ -61,7 +62,7 @@ public final class LatencyTracker {
         pauses.onSent(nanos);
         if (pendingSize == PENDING_CAPACITY) {
             // The client has not answered ~50 s of transactions. Treat the oldest as lost; timing is unreliable.
-            overflowed = true;
+            overflowSequence = seq;
             pendingHead = (pendingHead + 1) % PENDING_CAPACITY;
             pendingSize--;
         }
@@ -131,11 +132,6 @@ public final class LatencyTracker {
         long sent = pendingNanos[pendingHead];
         pendingHead = (pendingHead + 1) % PENDING_CAPACITY;
         pendingSize--;
-        if (overflowed && pendingSize == 0) {
-            // Every transaction kept after the drop is answered in order, so the dropped ones' answers (which came
-            // first) are behind: sequence-based reasoning holds again.
-            overflowed = false;
-        }
 
         if (ackedSequence == 0) {
             firstAckNanos = nanos;
@@ -291,10 +287,11 @@ public final class LatencyTracker {
     }
 
     /**
-     * True if pending transactions had to be dropped and not every transaction kept since then has been answered yet;
-     * sequence-based reasoning is unreliable meanwhile.
+     * True if pending transactions had to be dropped and not every transaction kept at the last drop has been answered
+     * yet; sequence-based reasoning is unreliable meanwhile. Answers come in order, so after those the dropped ones'
+     * are behind. Later transactions do not matter: above one tick of ping some are always pending.
      */
     public boolean hasOverflowed() {
-        return overflowed;
+        return ackedSequence < overflowSequence;
     }
 }
