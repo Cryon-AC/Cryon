@@ -161,6 +161,8 @@ client's screens and ticks.
   changes, and it covers window input after clicks too.
 - ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
   Ours also fails a click after the client's own close.
+- InventoryWalkE (the debug modifier key on a movement key): the case and asking the client for its bindings are from
+  TotemGuard's `DebugModifierKeybinds` (same project; idea only, no code copied).
 - ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
   code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
   asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits

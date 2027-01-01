@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  *       window 0 with movement keys still down, closed again ({@code C0D}) before the next tick, was never behind a
  *       screen: AutoTotem, AutoArmor and Refill modules that click while the player runs or fights. A window left open
  *       with keys down is InventoryWalkC's. Not judged when that tick sent no position (riding, or before 1.21.4 a
- *       chunk not loaded: the player's tick may not have run).</li>
+ *       chunk not loaded: the player's tick may not have run), nor the one key of {@code ScreenKeys}.</li>
  *   <li><b>RefillB</b>: the screen opened no earlier than the tick of the last attack, use or dig, or the last tick the
  *       mouse turned the player ({@code MouseHandler.turnPlayer} needs a grabbed mouse), as if a {@code C16} had come
  *       then. An armour slot, or a second slot, clicked within {@value RefillChecks#FAST_TICKS} tick and
@@ -199,6 +199,10 @@ public final class ModernRefillChecks extends CheckFamily implements PlayerConte
     private void judgeKeys(PlayerContext player, int slot, int mode, boolean opened) {
         int keys = player.keys().inputKeys() & InputKeys.screenReleases(player.protocol());
         if (opened && playerTicked) {
+            player.keys().behindScreen().held(keys);
+            if (player.keys().behindScreen().mayHold(keys, player.protocol())) {
+                return; // InventoryWalkE's
+            }
             clicksJudged++;
             if (keys != 0) {
                 heldKeys = keys;
