@@ -22,8 +22,10 @@ class TrackedPlayerGoldenTest {
      * (merge groups, then branches with the same update count) before tracking is lost. Degraded ticks in these
      * scenarios: 111317 before, 3684 after. Then merged balls became the smallest ball holding both (the centre moves)
      * instead of growing around the first member.
+     * 2027-01-01: lost tracking starts over as soon as the client has processed what was lost, and is {@code degraded}
+     * until its balls are small (3044 such ticks). Until a scenario loses tracking, every value is as before.
      */
-    private static final long EXPECTED = 0x02aa1abfadb61ef0L;
+    private static final long EXPECTED = 0xbe6a21c191b43805L;
 
     private static final double[] FRESH = new double[4 * 64];
 
