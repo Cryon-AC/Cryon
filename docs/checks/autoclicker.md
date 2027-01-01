@@ -383,6 +383,23 @@ other hole unchanged. Simulator: `killaura-cheat-04` loses its one H flag (A, Hi
 | Corpus, archive and simulator, 563 traces | | unchanged |
 | Every attack and honest player of the red team, 4,574 runs | | unchanged but for three honest players on a slow PC, who no longer fail H |
 
+**Double clicks (#987).** A shortest gap of 0 ticks is a double click. A hand with 5-8 % of them has one in nearly every
+block, so its lower bound repeats by itself and only the longest gap says something. Drawn delays with a shortest gap of 0
+ticks now take 6 blocks (twice `margin`) instead of 3; over 20 clicks a second nothing changes.
+
+| Simulated, 40 sessions of 5 minutes each, confirmed by H | Before | After |
+|---|---|---|
+| 32 hands with 5-8 % double clicks (8.7-12.5 clicks/s, `HumanClicks`), 1,280 sessions | 61 | 3 |
+| 32 hands with 0-2 %, 1,280 sessions | 34 | 33 |
+| The seven hands fitted to the corpus | 0 | 0 |
+| Programs: uniform 40-120, 45-100, 50-150, 60-150, 70-130 ms | 40 of 40 each | the same |
+| Uniform 20-120 / 30-150 ms | 40 of 40 after 32 / 42 s | 40 of 40 after 67 / 87 s |
+| Log-normal 90 ms, cv 0.4 | 4 of 40 | 3 of 40 |
+| Corpus, archive and simulator | | unchanged |
+
+The hands that never double-click and seldom hesitate (2 %) are the risk that is left. Requires more testing: a legit
+recording with many double clicks.
+
 **Known false-positive risk:** a hand below 5 clicks a second that never misses and is off by less than about 30 ms. No
 legit trace clicks that slowly.
 
@@ -490,7 +507,7 @@ What the clicker attacks in `RedTeam.java` changed here:
 | D | 1 (100) | 10 (190) | 3 |
 | E | 5 (140; 25 (340) for a beat) | 40 (490) | 26 |
 | G | 8 (170) | 24 (330) | 18 |
-| H | 3 blocks (150; 6 with clicks around a dig or a beat) | 9 (450) | 8 |
+| H | 3 blocks (150; 6 with clicks around a dig, a shortest gap of 0 ticks or a beat) | 9 (450) | 8 |
 | J | 4 (230) | 25 (440) | 11 |
 
 The last column is the longest run in 5,040 sessions of 60 fights (seven fitted hands, fights of 2-15 s, breaks of

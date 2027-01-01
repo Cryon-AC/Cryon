@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.autoclicker;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.sim.HumanClicks;
 import com.rajozost.anticheat.core.sim.TwoFingers;
 import org.junit.jupiter.api.Test;
 
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,11 +28,11 @@ class TwoFingersTest {
     private static final double SESSION_MS = 180_000.0D;
 
     /** Sessions with a confirmed flag, per rule. */
-    private static Map<CheckType, Integer> confirmed(int sessions, ToDoubleFunction<Random> delay, TwoFingers hand) {
+    private static Map<CheckType, Integer> confirmed(int sessions, ToDoubleFunction<Random> delay, Function<Random, List<Double>> hand) {
         Map<CheckType, Integer> all = new EnumMap<>(CheckType.class);
         for (int k = 0; k < sessions; k++) {
             Random r = new Random(k * 7_919L + 17);
-            List<Double> presses = hand != null ? hand.session(r, SESSION_MS) : new ArrayList<>();
+            List<Double> presses = hand != null ? hand.apply(r) : new ArrayList<>();
             for (double t = 1_000.0D; hand == null && t < SESSION_MS; t += delay.applyAsDouble(r)) {
                 presses.add(t);
             }
@@ -63,7 +65,7 @@ class TwoFingersTest {
                 TwoFingers hand = new TwoFingers();
                 hand.cps = cps;
                 hand.turn = turn;
-                Map<CheckType, Integer> found = confirmed(SESSIONS, null, hand);
+                Map<CheckType, Integer> found = confirmed(SESSIONS, null, r -> hand.session(r, SESSION_MS));
                 if (!found.isEmpty()) {
                     flagged.put(cps + " CPS, turn " + turn, found);
                 }
@@ -80,6 +82,40 @@ class TwoFingersTest {
         for (int[] b : bounds) {
             Map<CheckType, Integer> found = confirmed(10, r -> b[0] + r.nextDouble() * (b[1] - b[0]), null);
             assertTrue(found.values().stream().mapToInt(n -> n).max().orElse(0) >= 9, b[0] + "-" + b[1] + " ms " + found);
+        }
+    }
+
+    /** A double click in every block is a hand's, not a shortest delay: AutoClickerH confirmed 13 of these 80 sessions. */
+    @Test
+    void doubleClicksAreNoLowerBound() {
+        int found = 0;
+        for (double mean : new double[]{80.0D, 90.0D}) {
+            HumanClicks.Skill skill = new HumanClicks.Skill("double clicks", mean, 0.15D, 0.08D, 0.02D, 200.0D, 0.1D, 0.2D);
+            found += confirmed(SESSIONS, null, r -> oneFinger(skill, r)).getOrDefault(CheckType.AUTOCLICKER_H, 0);
+        }
+        assertTrue(found <= 2, found + " of " + 2 * SESSIONS);
+    }
+
+    /** Fights of 4-16 s with 1-9 s between them. */
+    private static List<Double> oneFinger(HumanClicks.Skill skill, Random r) {
+        HumanClicks hand = new HumanClicks(skill, r);
+        List<Double> presses = new ArrayList<>();
+        for (double t = 1_000.0D; t < SESSION_MS; t += 1_000.0D + r.nextInt(8_000)) {
+            hand.start(t);
+            for (double end = t + 4_000.0D + r.nextInt(12_000); t < end; t += hand.interval()) {
+                presses.add(t);
+            }
+            hand.stop(t);
+        }
+        return presses;
+    }
+
+    /** A program whose shortest delay is under a tick has gaps of 0 ticks as well, and is still caught. */
+    @Test
+    void delaysUnderATickAreCaught() {
+        for (int[] b : new int[][]{{20, 120}, {30, 150}}) {
+            Map<CheckType, Integer> found = confirmed(10, r -> b[0] + r.nextDouble() * (b[1] - b[0]), null);
+            assertTrue(found.getOrDefault(CheckType.AUTOCLICKER_H, 0) >= 9, b[0] + "-" + b[1] + " ms " + found);
         }
     }
 

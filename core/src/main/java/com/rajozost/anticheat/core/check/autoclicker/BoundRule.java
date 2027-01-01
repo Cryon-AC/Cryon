@@ -31,6 +31,11 @@ final class BoundRule {
     private static final double MIXED_FACTOR = 2.0D;
     private static final double LONG_FACTOR = 3.0D;
     /**
+     * Times {@code margin} blocks in a row for drawn delays whose shortest gap is 0 ticks: that is a double click, which
+     * a hand has in nearly every block too, so only the longest gap says something. Not over 20 clicks a second.
+     */
+    private static final double DOUBLE_CLICK_FACTOR = 2.0D;
+    /**
      * Blocks in a row (300 intervals) without a double click or a hesitation: no hand has them, also when they do not
      * look drawn (two fingers in turns stay between two bounds for some blocks too). The second one confirms.
      */
@@ -168,7 +173,8 @@ final class BoundRule {
         lastLongest = longest;
         CheckSettings s = rule.settings();
         boolean drawn = run >= s.margin && !twoRhythms()
-                && (spread.drawnWide(run * BLOCK) || spread.fasterThanTicks(run * BLOCK));
+                && (run >= (shortest > 0 ? 1.0D : DOUBLE_CLICK_FACTOR) * s.margin && spread.drawnWide(run * BLOCK)
+                || spread.fasterThanTicks(run * BLOCK));
         boolean beat = run >= BEAT_RUN && shortest > 0 && !twoRhythms();
         boolean enough = cleanRun >= s.margin || fightRun >= MIXED_FACTOR * s.margin || run >= LONG_FACTOR * s.margin;
         if (ceilingRun >= CEILING_RUN) {
