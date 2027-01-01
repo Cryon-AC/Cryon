@@ -83,4 +83,18 @@ class QuickTotemHandsTest {
         });
         assertEquals(Collections.emptySet(), raised);
     }
+
+    /** A frame that takes longer than the hand for both clicks sends them together: explosions make a slow client hang. */
+    @Test
+    void soDoQuickClicksAtAFewFramesASecond() {
+        fights(c -> {
+            c.hand = Hand.CLICK;
+            c.fps = 4D + c.seed % 4 * 2D;
+            c.hitches = 1D;
+            c.perBit = 40D;
+            c.tap = 40D;
+            c.ticks = 12_000;
+        });
+        assertEquals(Collections.emptySet(), raised);
+    }
 }

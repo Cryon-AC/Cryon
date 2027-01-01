@@ -159,7 +159,7 @@ public final class AutoTotemChecks extends CheckFamily
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
             action(player, off, nanos);
         }
-        double says = clicks.click(player, windowId, slot, mode, nanos);
+        double says = clicks.click(player, windowId, slot, mode == MODE_PICKUP, nanos);
         if (says != 0D && slot == OFFHAND_SLOT) {
             moves++;
             atOnce += says > 0D ? 1 : 0;
@@ -187,6 +187,7 @@ public final class AutoTotemChecks extends CheckFamily
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         grid.acked(player, sequence, nanos);
+        clicks.answered(nanos);
         if (seenNanos == 0L && pop != NONE && sequence >= pop) {
             seenNanos = nanos;
         }

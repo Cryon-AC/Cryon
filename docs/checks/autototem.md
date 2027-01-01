@@ -42,7 +42,8 @@ the second confirms.
 - **Two clicks at once:** a totem from the inventory takes two clicks, on its slot and on the off hand's, and a mouse moves
   from one to the other in between. +3.9 when the second comes within 5 ms of the first, in the same tick and with no
   answer to one of our transactions between them (packets that the line held back arrive at once too); -3.5 otherwise
-  (0.97 against 0.02). Every such move counts, after a pop or not.
+  (0.97 against 0.02). Every such move counts, after a pop or not. At less than ten frames a second a hand's two clicks can
+  fall into one frame. Such a client answers two transactions at once as well, and then the clicks say nothing.
 - **Own explosions are left out:** a pop within 75 ms after the player hit a crystal or set off an anchor. That one a hand
   knows, and the next totem is on its way with the click.
 - Judged are only pops whose ticks are all certain, the one that saw it included. Clients that skip idle ticks (up to
@@ -62,6 +63,8 @@ No allocation unless the check reports.
   onto a totem or still flying from the fight, the swap key or two clicks, and the inventory key again, with 20-90 ms from
   one to the next; one pop after another; up to 300 ms of ping with 40 ms of jitter and a line that holds packets back
   for up to 400 ms. 1.20.4 and 1.21.11, 11,100 fights of 10 minutes: 0 flags. AutoTotemB and C, the same hands: 0.
+- **Slow clients:** 4-30 frames a second with a hang every second, and a mouse that needs 40 or 60 ms a bit for two clicks,
+  2,400 fights of 10 minutes: 0 failures.
 - A hand that keeps the inventory open with the mouse on a totem and answers every pop 150 ms after it, off by 20 ms (one
   standard deviation) and never more: 1 of 480 fights. Off by 25 ms, or around 170 ms: 0 of 1,920.
 - A hand that expects every single pop, off by 55-70 ms (one standard deviation), 3,840 fights: 3 flags. Off by 40 ms: 144 of

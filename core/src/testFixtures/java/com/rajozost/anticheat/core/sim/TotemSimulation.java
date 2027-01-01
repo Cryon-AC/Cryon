@@ -149,6 +149,8 @@ public final class TotemSimulation {
     private final PriorityQueue<Double> openKeys = new PriorityQueue<>();
     private final InventoryCursor cursor = new InventoryCursor();
     private int known;
+    /** Slots the mouse clicked on since the last frame. */
+    private final ArrayDeque<Integer> clicks = new ArrayDeque<>();
     private boolean ownClick;
     private boolean ownArrived;
     private long moduleAt = Long.MAX_VALUE;
@@ -366,8 +368,8 @@ public final class TotemSimulation {
         double there = now + cursor.flicks(now, known, cfg.perBit, r);
         if (cfg.hand == Hand.CLICK) {
             double placed = there + InventoryCursor.between(known, OFF_HAND, cfg.perBit) + tap();
-            at(there + tap(), () -> click(known));
-            at(placed, () -> click(OFF_HAND));
+            at(there + tap(), () -> clicks.add(known));
+            at(placed, () -> clicks.add(OFF_HAND));
             openKeys.add(placed + tap());
             return;
         }
@@ -397,6 +399,9 @@ public final class TotemSimulation {
     }
 
     private void pressKeys() {
+        while (!clicks.isEmpty()) {
+            click(clicks.poll());
+        }
         pressInventoryKey();
         int pressed = 0;
         for (; !keys.isEmpty() && keys.peek() <= now; keys.poll()) {
