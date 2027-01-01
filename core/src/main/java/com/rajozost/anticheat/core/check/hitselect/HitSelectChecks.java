@@ -73,6 +73,8 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
 
     // HitSelectB state.
     private boolean usingItem;
+    /** The use goes on until the client has processed the server packet after this transaction, or -1. */
+    private long useEndSeq = -1L;
     /** A right click with an item came in this tick, kept in use or not. */
     private boolean usedItem;
     private int silent;
@@ -250,6 +252,10 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
             kbTick = -1;
             return;
         }
+        if (useEndSeq >= 0L && player.latency().ackedSequence() > useEndSeq) {
+            usingItem = false;
+            useEndSeq = -1L;
+        }
         int enough = firstSilent(player);
         if (kbPending && player.latency().ackedSequence() > kbSeq) {
             kbPending = false;
@@ -380,13 +386,27 @@ public final class HitSelectChecks extends CheckFamily implements PlayerContext.
         usedItem = true;
         // A snowball or a rod is not kept in use, so no end of it ever comes.
         usingItem = kind != ConnectionEvents.USE_NONE;
+        useEndSeq = -1L;
     }
 
     @Override
     public void onItemUseEnd(PlayerContext player, boolean fromServer) {
         if (!fromServer) {
             usingItem = false;
+            useEndSeq = -1L;
+        } else if (usingItem) {
+            useEndSeq = player.latency().sentSequence();
         }
+    }
+
+    @Override
+    public void onItemUseMayEnd(PlayerContext player) {
+        // It may go on: no end.
+    }
+
+    @Override
+    public void onItemUseMayGoOn(PlayerContext player) {
+        useEndSeq = -1L;
     }
 
     private int slotOf(int id) {
