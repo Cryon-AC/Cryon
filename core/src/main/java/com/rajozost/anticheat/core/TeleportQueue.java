@@ -74,7 +74,7 @@ final class TeleportQueue {
      * none), position, the answer's rotation and which axes the S08 left alone ({@link #lateAnswer}).
      */
     private long answeredSeq = -1;
-    private int answeredFlags;
+    int answeredFlags;
     /** Its relative axes; not 0 only if it left the client where it was. */
     private int answeredRelative;
     private double answeredX;

@@ -373,6 +373,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         } else {
             startTick(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         }
+        if (!hasLook && teleports.answeredTwice() && (teleports.answeredFlags & RELATIVE_YAW) != 0
+                && (teleports.answeredFlags & RELATIVE_PITCH) != 0) {
+            // One of two answers from one place may have been a tick's, whose look this one then leaves out. After an
+            // S08 that turned the view it is rather the one from before both, which the hand went back to.
+            self.tickedAtAnswer(self.x(), self.y(), self.z());
+        }
         // A teleport answer is sent from the packet handler, not from a tick, so it does not end a tick.
         self.onFlying(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround, teleportAnswer);
         if (hasPos) {

@@ -55,6 +55,25 @@ class TeleportHandlingTest {
         assertEquals(10F, ctx.self().pitch());
     }
 
+    /** As above, but the tick after the first of two setbacks to one place was taken for the second's answer. */
+    @Test
+    void aTickWithoutALookAfterOneTakenForAnAnswer() {
+        int keepsLook = PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH;
+        ctx.clientFlying(1, true, 0.5, 64, 0.5, true, 30F, 10F, true);
+        ctx.serverTransaction(2, 0, (short) -1, false);
+        ctx.serverPlayerPosLook(2, 3, 65, 3, 0F, 0F, keepsLook);
+        ctx.serverPlayerPosLook(2, 3, 65, 3, 0F, 0F, keepsLook);
+        ctx.serverTransaction(2, 0, (short) -2, false);
+        ctx.clientTransaction(3, 0, (short) -1, true);
+        ctx.clientFlying(3, true, 3, 65, 3, true, 30F, 10F, false); // the first answer
+        ctx.clientFlying(4, true, 3, 65, 3, true, 31F, 11F, false); // a tick: it does not move, the hand had turned
+        ctx.clientFlying(5, true, 3, 64.9216, 3.1, false, 0F, 0F, false); // the next one in the same frame
+        assertEquals(31F, ctx.self().yaw());
+        assertEquals(11F, ctx.self().pitch());
+        ctx.clientFlying(6, true, 3, 65, 3, true, 31F, 11F, false); // the second answer
+        assertEquals(0, ctx.pendingTeleports());
+    }
+
     @Test
     void teleportAnsweredBeforeLaterTransactionAck() {
         ctx.serverTransaction(0, 0, (short) -10, false);
