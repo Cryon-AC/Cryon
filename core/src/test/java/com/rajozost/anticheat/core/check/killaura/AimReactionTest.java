@@ -110,7 +110,7 @@ class AimReactionTest {
             AimReactionTest x = new AimReactionTest();
             x.fight(new Random(7), 0, gain, 0.3D, 3.0D, 0.9D, 2000);
             assertTrue(x.raised.stream().anyMatch(v -> v.check == CheckType.AIM_P && v.confirmed),
-                    "gain " + gain + ": " + x.checks.reflexScore());
+                    "gain " + gain + ": " + x.checks.reflexEvidence());
         }
     }
 

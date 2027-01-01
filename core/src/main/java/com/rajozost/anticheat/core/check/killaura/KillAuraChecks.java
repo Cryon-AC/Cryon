@@ -59,8 +59,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final TurnSpeedCheck turnSpeed = new TurnSpeedCheck(checks[AIM_H + 2]);
     private final CorrectionCheck correction = new CorrectionCheck(sub(CheckType.AIM_M));
     private final FrozenPitchCheck frozenPitch = new FrozenPitchCheck(sub(CheckType.AIM_P));
-    private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P));
-    private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P));
+    private final WindowEvidence reflexes = new WindowEvidence();
+    private final ReflexCheck reflex = new ReflexCheck(sub(CheckType.AIM_P), reflexes);
+    private final PitchReflexCheck pitchReflex = new PitchReflexCheck(sub(CheckType.AIM_P), reflexes);
     private final BodyPointCheck bodyPoint = new BodyPointCheck(sub(CheckType.AIM_Q));
 
     private final CameraWatch camera;
@@ -293,14 +294,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return checks[AIM_H + 1].judged;
     }
 
-    /** AimP: the largest score of any judged window or run of windows (research), or -Infinity. */
-    public double reflexScore() {
-        return reflex.maxScore();
-    }
-
-    /** AimP: the largest score of the pitch's answer to moves up and down (research), or -Infinity. */
-    public double pitchReflexScore() {
-        return pitchReflex.maxScore();
+    /** AimP: the most the answers ever spoke against the hand, in the units of the evidence (research). */
+    public double reflexEvidence() {
+        return reflexes.most();
     }
 
     /** AimP: windows whose pitch was judged (research). */

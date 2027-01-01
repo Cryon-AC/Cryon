@@ -428,14 +428,23 @@ while the target slips out of the crosshair and swings into the air now and then
 **No click beside the target (2026-12-29).** A *slip* is a time the crosshair was just off a player in the middle of
 clicking: the last click hit at most 3 ticks before it, the crosshair stayed within 1 block of a player's box, and the right
 hand did nothing (while a sword blocks, the client drops the clicks). A hand needs time to react to a slip, so for its first
-4 ticks (200 ms) it clicks on in its own rhythm: its last 50 gaps between two clicks on a player. With `a` ticks from the last
-click to the slip and `b` to its end (at most 4 ticks later), it makes no click in it as often as its gaps of `a` ticks or
-more are `b` or longer. It may also have stopped by itself. For that it is given 25 % of the slips after which it hits again
+4 ticks (200 ms) it clicks on in its own rhythm: the last 100 times it waited on a player after a hit, until its next click
+or until something else ended the wait (the crosshair left, the weapon changed, 20 ticks passed). For every tick from the
+last click, that says how often a hand that has waited so long clicks now (Kaplan and Meier's estimate), and so how often
+it makes no click from the start of the slip to its end (at most 4 ticks later). It may also have stopped by itself. For that it is given 25 % of the slips after which it hits again
 within 3 ticks, and 60 % of the others (it turned away, or the opponent did). A bot makes no click in 98 %.
 
 Every slip is weighed as "a bot" against "a hand" (`Evidence`): one without a click speaks for the bot by at most e^1.4, one
 click beside the player speaks against it by e^3. The first failure needs a million to one, the second ten times more, and
-confirms. Hands slower than 4 clicks a second, which may time each click, are not judged (KillAuraO and KillAuraP).
+confirms. Hands slower than 4 clicks per second on a player, which may time each click, are not judged (KillAuraO and
+KillAuraP).
+
+**Every wait counts (2026-12-31, #978).** The rhythm was the last 50 gaps from a hit to the next, but only of those
+where the crosshair never left the player. Whoever waits for a weapon to charge mostly has it off for a moment in between,
+or changes weapon, so what was left were the few double clicks: 30 of 4,300 clicks, most of them one tick apart, said that
+this hand clicks all the time. With axe hits between the sword hits 1-3 of 36 simulated hands were confirmed in an hour,
+and with a weapon that charges in 3 ticks 13 of 72 in half an hour. Now 0 of 144 hours with an axe, 0 of 72 half hours at
+each of 4, 6, 10 and 20 hits a second (`LongFightTest`).
 
 Until 2026-12-29 one click beside a player started over, so a triggerbot that misses once in a while, or whose player clicks
 too, took minutes; only slips with a hit right after them counted; and a hand's own stops had no share, so its threshold was
@@ -452,6 +461,9 @@ same sessions for both rules. Median time to a confirmed flag:
 | The same, one click in ten at nothing | - | 56 of 56, 116 s | 73 s |
 | Triggerbot with a random delay of 0-150 ms, opponents move | - | - | 83 s, 9 in 10 within 148 s |
 | Triggerbot, opponent stands still | 53 of 56, 162 s | 55 of 56, 272 s | 97 s, 9 in 10 within 314 s |
+
+Since every wait counts (2026-12-31): opponents move 52 of 56 (all 56 with the old rhythm; the four are of a hand that
+clicks 3 times a second), 93 s against 85 s in the same sessions; one that stands still 55 of 56 and 237 s, as before.
 
 On the recorded traces no legit one fails, and the strongest evidence against a person is 3.6 of the 13.8 it takes. A silent
 aura turns to its target for every hit, so it never clicks beside anyone; KillAuraD, AimH and AimM confirm it.

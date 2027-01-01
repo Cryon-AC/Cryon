@@ -240,7 +240,7 @@ hand at 15-18 FPS stays under 0.06).
 One check for aim that tracks without a hand: an aura, an aim assist alone, or one on top of the player's own hand.
 Three signs fail into one buffer: the turn answers a move before a hand can have seen it, the pitch follows a jump faster
 than a hand does, or the yaw turns while the pitch stays frozen. It replaces AimJ and AimO. Code: `ReflexCheck`,
-`PitchReflexCheck` (both on `ReflexFit` and `RunningScore`) and `FrozenPitchCheck`; tests `AimReflexTest`,
+`PitchReflexCheck` (both on `ReflexFit` and `WindowEvidence`) and `FrozenPitchCheck`; tests `AimReflexTest`,
 `PitchReflexTest`, `AimReactionTest`, `AimEvasionTest`, `FrozenPitchCheckTest`.
 
 ### Reflexes
@@ -262,10 +262,23 @@ count. Over 400 rows the regression gives a heteroscedasticity-robust t value, f
 | tick k - 1 | foresight again: half as sure there as in tick k, so it counts 3 times | its positive t is taken off the in-tick score |
 
 An answer in tick k alone also shows in ticks k - 1 and k together, at 1 / sqrt(2) of its t value, so the in-tick score is
-at most sqrt(2) times that one; a chance peak in one tick is not. For a hand both scores are close to normal with
-standard deviation 1.5. A window fails when the sum of a score's last 1-12 values, over the root of their number, passes
-`margin` (**5**), so a weak assist adds up over minutes. Weight 2 at the margin up to 3.5 at 1.75 times it, threshold
-3.5: one clear window or two in a row confirm. Alerts only, ban-vl 0, no mitigation. 1.9+ clients too.
+at most sqrt(2) times that one; a chance peak in one tick is not.
+
+**How windows add up (2026-12-31, #978).** A person's scores scatter with a standard deviation of 1.4-1.5 around a mean
+of their own, which is not zero: over the 2,219 people of the public recordings it is 0.1-0.9, depending on how late the
+recording shows the opponent, and it differs by 0.3 (standard deviation) from one to the next. So each window is weighed
+against a hand with a mean of **1.5** for the yaw and **-0.5** for the pitch (the highest of theirs is -0.6), and a deviation
+of 1.6. For four slopes s, a score x is evidence of `s * (x - mean - s * 1.6^2 / 2)`. `Evidence` adds it up over the windows
+of the yaw, over those of the pitch, and over both: a steep slope sees an aura in one or two windows, a flat one a weak
+assist over many. A report is evidence of a million to one over all 24 kinds, and the next takes ten times more, so it does
+not matter for how many hours a player fights. The first weighs 2 of the 3.5 that confirm (3.5 at 1.75 times the evidence),
+and a passed window takes 0.05 only while less than half the evidence of a report is left. `margin` (**5**) scales the
+scores: at 10 each counts half. Alerts only, ban-vl 0, no mitigation. 1.9+ clients too. Code: `WindowEvidence`.
+
+Until then a window failed when the sum of the last 1-12 scores, over the root of their number, passed 5. That takes the
+mean for zero: a hand at 0.9 adds 3 to it with 12 windows, and it was asked again every 20 seconds. In fights of one hour
+on a modern server three of 36 simulated hands were confirmed, and the public recordings failed 62-687 times in 26,000
+windows.
 
 ### Up and down (2026-12-30, #871)
 
@@ -282,8 +295,8 @@ at once. People hardly do: they keep the crosshair at one height and let the opp
 | Tested against | no answer | what the quickest hands do: 0.6 degrees per degree of the move, 0.35 in tick k itself |
 | Left out | error over 30, turn over 20, move over 15 degrees | yaw off by over 30 or turned by over 20, pitch move or turn over 45 |
 
-Foresight is taken off in the same way, the last 1-12 windows add up in the same way, and `margin` (5), the weight and
-the buffer are the same. Only the yaw's windows take from the buffer: an assist that leaves the pitch alone passes here.
+Foresight is taken off in the same way, the windows add up with those of the yaw, and `margin` (5), the weight and the
+buffer are the same. Only the yaw's windows take from the buffer: an assist that leaves the pitch alone passes here.
 A window counts rows and skips the ticks between them, so an opponent who jumps now and then fills one too.
 
 How far people follow: over 282 hours of public recordings of 2,045 players the pitch answers 0.14 degrees within three
@@ -321,51 +334,31 @@ at most 328), whose client had an aim assist too. Nobody knows whether it was on
 
 ### Measured
 
-Simulated cheats in the recorded fights of the corpus' legit players (`FightTracks`, moving opponents, 20 minutes a
-session, 79 settings x 4 sessions; "before" is AimJ, AimO and the first AimP side by side):
+Fitted hands (`docs/HUMAN-MODEL.md`) in 28 sessions of 20 minutes in the corpus' recorded fights (`FightTracks`, moving
+opponents), confirmed by AimP alone, 2026-12-31:
 
-| Cheat | Sessions | Confirmed before | Now | Median time |
-|---|---|---|---|---|
-| Aura, turns at once | 20 | 0 by the first AimP | 12 | 36 s |
-| Smoothing aura (share, constant speed, eased, momentum) | 240 | 170 by the first AimP | 215 | 93 s |
-| Yaw only | 24 | 23 by the first AimP | 24 | 64 s |
-| Assist on a human hand, 0.35-0.5 of the angle a tick | 16 | 16 | 16 | 155-312 s |
-| Assist on a human hand, 0.1-0.2 | 16 | 5 | 5 | 14-15 min |
-| All | 316 | 254 by any of the three | **272**, none of the 254 lost | 97 s (before 167 s) |
-
-Against opponents who stand still or walk in a line nothing changed (30 of 284 sessions, the yaw-only ones): there is
-nothing new in such a target's move, and other checks judge those fights.
-
-Legit: 14 fitted hands (`docs/HUMAN-MODEL.md`), 112 sessions of 20 minutes in recorded fights, 2,001 windows: highest
-score 3.9, **0 failures**. Frozen pitch: 0 failures on 180 corpus and archive traces (longest run 6) and on the
-simulated hand at 0-200 % sensitivity, cinematic, zoom and 8-400 FPS.
-
-Up and down, 2026-12-30, on 56 sessions of 20 minutes in the same recorded fights (sessions confirmed, median seconds of
-fighting to the first confirmation by any Aim or KillAura rule):
-
-| Cheat | Before | Now |
+| | The old sum | Now |
 |---|---|---|
-| Assist on a human hand, both axes, 0.2 of the angle a tick | 28, - | 43, 667 s |
-| The same, 0.3 | 52, 532 s | 56, 129 s |
-| The same, 0.5 | 56, 169 s | 56, 41 s |
-| Assist on a human hand, yaw only, 0.3 / 0.5 | 51, 398 s / 56, 173 s | 50, 427 s / 56, 173 s |
-| Aura, a random 0.1-0.6 / 0.3-0.9 of the angle a tick | 56, 181 s / 56, 111 s | 56, 89 s / 56, 42 s |
-| Aura, 0.2 / 0.5 / 0.8 of the angle a tick | 56, 245 s / 67 s / 56 s | 56, 224 s / 40 s / 34 s |
-| Aura, at most 10 / 20 degrees a tick | 56, 82 s / 60 s | 56, 66 s / 38 s |
-| Aura, eased path over 7 / 4 / 2 ticks | 56, 233 s / 161 s / 65 s | 56, 83 s / 58 s / 40 s |
-| Aura with half its last turn as momentum, 0.2 / 0.4 | 56, 180 s / 93 s | 56, 90 s / 35 s |
+| Hand alone | 0 | 0 |
+| Assist on a hand, both axes, 0.1 / 0.2 of the angle a tick | 1 / 16 | 0 / 10 |
+| The same, 0.3 / 0.5 | 28, 108 s / 28, 38 s | 28, 168 s / 28, 55 s |
+| Assist on a hand, yaw only, 0.2 / 0.3 | 9 / 20 | 1 / 3 |
+| The same, 0.5 | 28, 181 s | 18, 972 s |
+| Aura, 0.2 / 0.5 / 0.8 of the angle a tick | 28, 69 s / 42 s / 36 s | 28, 71 s / 55 s / 36 s |
+| Aura, a random 0.1-0.6 of the angle a tick | 28, 103 s | 28, 280 s |
+| Aura, turns at once | 28, 24 s | 28, 32 s |
 
-Legit: 0 failures of the pitch rule on the fitted hands, on all corpus and archive traces (highest 1.5, and 4.4 on
-`legit-player-lag75-190ms`, see below) and on the 2,219 players of the public recordings (54,762 windows, highest 4.8).
-The AimAssist trace (`aimassist-cheat-01`) now fails both on the yaw and the pitch, and is confirmed.
+An assist that turns the yaw alone, and only part of the way, looks like a player who foresees a little more than others:
+it takes long, or shows in the player's profile only.
 
-Recorded traces, yaw: every legit trace stays at 3.8 or below except two of 2026-10, `legit-player-lag75-190ms` (6.7) and
-`legit-player-lag150-330ms` (8.6), which fail one window each, unconfirmed (`?AimP` in `corpus.tsv`). Eight traces of
-other cheats fail too (reach, backtrack, lag range, fake lag; three are confirmed), as does the AimAssist trace (7.7,
-unconfirmed: it holds one window). On the two legit traces the turn answers 50-100 ms after the move, as on the
-AimAssist trace; on every other legit trace after 200-250 ms. The clients used there had an aim assist, and it is not
-known whether it was on, so **AimP only alerts until legit traces without a cheat client settle it**; those now hold 36
-windows, too few to tell.
+Legit: 144 simulated hands in fights of one hour with weapons that charge (`LongFightTest` keeps a few of them): no
+report. The 2,219 people of the public recordings (282 hours), with the opponent shown up to three ticks later or not: no
+report, the most evidence 7.3 of the 13.8 it takes. Frozen pitch: 0 failures on 180 corpus and archive traces (longest run
+6) and on the simulated hand at 0-200 % sensitivity, cinematic, zoom and 8-400 FPS.
+
+Recorded traces: the AimAssist trace (`aimassist-cheat-01`) is confirmed by its yaw and pitch together, and
+`reach-cheat-06` reported once. No legit trace is reported, nor are the two of 2026-10 with clients that had an aim assist
+(`legit-player-lag75-190ms`, `legit-player-lag150-330ms`), which failed a window each until 2026-12-31.
 
 The score of every window also goes into the player's long-term profile (`profile.md`): shown to staff, never a flag.
 
@@ -376,9 +369,6 @@ tick more.
 
 **Known risk.** A mouse with angle snapping (or a player who moves the mouse purely sideways) who also tracks a strafing
 player for 12+ ticks at 100 % sensitivity or below, or turns a full circle in a fight.
-
-**Needs.** Long legit traces of strafing fights by several players without a cheat client, also at 150-200 % sensitivity
-and with angle snapping.
 
 ## AimQ: one exact point of the body (2026-12-31, #925)
 
