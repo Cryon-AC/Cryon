@@ -127,25 +127,7 @@ public final class ServerSettings {
         String command = values.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
         banMinutes = Math.max(0L, values.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
-        ShieldSettings nextShield = ShieldSettings.defaults();
-        for (ShieldOption option : ShieldOption.values()) {
-            nextShield = nextShield.with(option, values.getBoolean("anti-esp." + option.key(), option.defaultValue()));
-        }
-        Object behind = values.get("anti-esp." + BehindWalls.KEY, BehindWalls.DEFAULT.key());
-        BehindWalls behindWalls = BehindWalls.of(behind);
-        if (behindWalls == null) {
-            behindWalls = BehindWalls.DEFAULT;
-            plugin.getLogger().warning("anti-esp." + BehindWalls.KEY + " '" + behind + "' is not off, sneaking or all; using "
-                    + behindWalls.key());
-        }
-        nextShield = nextShield.withBehindWalls(behindWalls);
-        String fakeName = values.getString("anti-esp.fake-name", ShieldSettings.DEFAULT_FAKE_NAME);
-        nextShield = nextShield.withFakeName(fakeName);
-        if (!nextShield.fakeName().equals(fakeName)) {
-            plugin.getLogger().warning("anti-esp.fake-name '" + fakeName + "' is not a valid player name (1-16 of"
-                    + " A-Z, a-z, 0-9, _); using " + nextShield.fakeName());
-        }
-        shield = nextShield;
+        shield = AntiEspValues.read(values, plugin.getLogger());
         watchOnly = watch;
     }
 

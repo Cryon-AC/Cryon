@@ -102,7 +102,7 @@ final class ModernOutboundBridge implements PacketListener {
             }
             return;
         }
-        if (HiddenPackets.keepsBack(event, type, session.sight.hidden) || !reads) {
+        if (HiddenPackets.keepsBack(event, type, session.drained.sight.hidden) || !reads) {
             return;
         }
         read(event, type, session, now);

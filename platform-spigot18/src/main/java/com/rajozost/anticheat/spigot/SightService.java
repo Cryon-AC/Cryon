@@ -75,7 +75,19 @@ final class SightService {
         }
     }
 
-    void start() {
+    /** After the first drains, whose pool it shares; null if the server's tracker is not one it knows. */
+    static SightService start(Plugin plugin, SessionRegistry sessions, CheckService checks, MainTick main) {
+        PlayerTracker tracker = sessions.engine().tracker();
+        if (tracker == null) {
+            return null;
+        }
+        SightService service = new SightService(plugin, sessions, tracker,
+                () -> checks.settings().shieldInUse().behindWalls(), main.pool(), main.failures());
+        service.start();
+        return service;
+    }
+
+    private void start() {
         Runnable timed = MainTick.timed(Perf.Part.SIGHT, () -> tick(setting.get()));
         endOfTick = engine.atTickEnd(() -> {
             try {
@@ -137,15 +149,15 @@ final class SightService {
                 xs = Arrays.copyOf(xs, count * 2);
                 zs = Arrays.copyOf(zs, count * 2);
             }
-            moved |= session.sight.read(tracker, player, whom == BehindWalls.SNEAKING);
+            moved |= session.drained.sight.read(tracker, player, whom == BehindWalls.SNEAKING);
             if (whom == BehindWalls.OFF) {
-                session.sight.range = 0;
-            } else if (session.sight.range == 0) {
-                session.sight.range = tracker.range(player); // the same for as long as it stays in the world
+                session.drained.sight.range = 0;
+            } else if (session.drained.sight.range == 0) {
+                session.drained.sight.range = tracker.range(player); // the same for as long as it stays in the world
             }
-            xs[count] = session.sight.x();
-            zs[count] = session.sight.z();
-            sights[count] = session.sight;
+            xs[count] = session.drained.sight.x();
+            zs[count] = session.drained.sight.z();
+            sights[count] = session.drained.sight;
             ids[count] = player.getEntityId();
             indexes.put(ids[count], count, -1);
             tickSessions[count] = session;
@@ -218,7 +230,7 @@ final class SightService {
     // ---- what follows, on the main thread -------------------------------------------------------------------------
 
     private void apply(Session session, Player viewer) {
-        ViewerSight sight = session.sight;
+        ViewerSight sight = session.drained.sight;
         for (int i = 0; i < sight.changes; i++) {
             int id = sight.changed[i];
             ViewerSight.Pair pair = sight.pairs.get(id);
@@ -250,7 +262,7 @@ final class SightService {
     }
 
     private void hide(Session session, int id) {
-        ViewerSight sight = session.sight;
+        ViewerSight sight = session.drained.sight;
         User user = session.user();
         onLoop(session, () -> {
             // After a /reload the client has players the core was never told of.
@@ -264,7 +276,7 @@ final class SightService {
 
     /** Between two tasks of the network thread, which has the server's packets about it in between. */
     private void show(Session session, Player viewer, int id) {
-        ViewerSight sight = session.sight;
+        ViewerSight sight = session.drained.sight;
         Player target = target(id);
         try {
             if (target != null) {
