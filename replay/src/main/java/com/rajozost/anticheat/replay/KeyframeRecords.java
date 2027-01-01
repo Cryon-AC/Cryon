@@ -1,21 +1,19 @@
 package com.rajozost.anticheat.replay;
 
-import com.rajozost.anticheat.core.PlayerContext;
-
 /**
- * Records that can start a new trace at any event: the {@link Keyframe} it starts with follows what the context does not
- * keep.
+ * Records that can start a new trace at any event: the {@link Keyframe} it starts with follows what the
+ * player's state does not keep.
  */
 abstract class KeyframeRecords extends TraceRecords {
 
     final Keyframe keyframe;
 
-    KeyframeRecords(PlayerContext context) {
-        this.keyframe = new Keyframe(context);
+    KeyframeRecords(Keyframe keyframe) {
+        this.keyframe = keyframe;
     }
 
     /** Written into every keyframe from now on, after the context's own records. */
-    public void keyframeExtra(ReplayRecorder.KeyframeExtra extra) {
+    public void keyframeExtra(KeyframeExtra extra) {
         keyframe.extra = extra;
     }
 

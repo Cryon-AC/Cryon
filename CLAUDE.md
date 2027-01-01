@@ -15,7 +15,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | 1.9+-klienter | `docs/CLIENT-1.9.md` (også hvor det står i koden) |
 | moderne servere | `docs/design/multi-server-version.md` |
 | tests, simulator, red team, fuzzer, orakler, JMH, live-test | `docs/TESTING.md` |
-| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
+| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; pluginnet, der kun optager: `docs/RECORDER.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
 | config, kommandoer | `docs/CONFIG.md`, `docs/COMMANDS.md` |
 | API til andre plugins | `docs/API.md` |
 | ydelse | `docs/PERFORMANCE.md` |
@@ -32,6 +32,7 @@ Gradle Kotlin DSL, `./gradlew build`; Java 8-bytecode, CI på JDK 17. PacketEven
 | `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
 | `replay/` | Trace-format, optager, corpus, simulator, red team, benchmarks. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, kommandoer, menu, `config.yml`, viewer. |
+| `recorder/` | Et selvstændigt plugin, der kun optager kampe (`docs/RECORDER.md`): egen lille pakkelæser, ingen PacketEvents, ingen checks. |
 | `live-test/` | Rigtig server med scriptede bots, og fysik-oraklerne. |
 
 Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
