@@ -261,7 +261,7 @@ final class EntityUpdates {
         mobs.onSpawnMob(entityId, h.type, h.serverX(), h.serverY(), h.serverZ(), h.spawnSeq);
         TrackedPlayer mob = mobs.get(entityId);
         h.positionBox(dismountScratch);
-        mob.seatWithin(dismountScratch);
+        mob.seatWithin(dismountScratch, latency.sentSequence());
         mobHulls.forget(entityId);
     }
 
@@ -328,7 +328,7 @@ final class EntityUpdates {
         // until its next updates are interpolated.
         TrackedPlayer rider = trackedEntity(entityId);
         if (rider != null && seats.dismountBox(from, dismountScratch)) {
-            rider.seatWithin(dismountScratch);
+            rider.seatWithin(dismountScratch, latency.sentSequence());
         } else if (rider != null) {
             // A boat, a minecart, a seat of armor stands: no model of where it is.
             riding.unplace(entityId);
