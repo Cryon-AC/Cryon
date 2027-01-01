@@ -187,7 +187,7 @@ final class InboundHolds {
             return;
         }
         int recent = rate.addCombat(nanos);
-        boolean steady = equal.row(floor) && equal.tooOften();
+        boolean steady = equal.row(floor) && equal.tooOften(floor);
         if (recent >= FightHolds.HOLDS_TO_FAIL && steady || tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(maxExcess), maxExcess / 1e6, String.format(

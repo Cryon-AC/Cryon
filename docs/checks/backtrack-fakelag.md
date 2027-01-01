@@ -95,7 +95,7 @@ the prior alone, which a stream passes at once. `SteadyHolds` now keeps its own 
   (chance under 0.5 % at 1.5 times the rate at rest). Little rest proves little.
 - With less than 10 s of rest and no such hold in it, the prior stands in as before (backtrack-cheat-02 above), but the
   row's length must be that of more than a third of the fight's holds: among very many of any length, six in a row are
-  alike by chance.
+  alike by chance. Holds as long as a lost packet's need more: see "Lost packets without a rest".
 
 And a hold only counts when it lies more than 40 ms above the fastest answer since a second before it. A route that gets
 40-50 ms longer lifts every answer to the limit, and its jitter then looked like hold after hold.
@@ -216,6 +216,29 @@ the floor + 50 ms + twice the player's usual excess (+ 3 ms), and more than half
 within 25 ms, as everything behind a resent packet does). Such holds are judged like uneven ones again (3x the
 calm rate beyond chance, 10 s of calm time). 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
 the bound without the 3 ms.
+
+**Lost packets without a rest (2027-01-01).** The bound above covers a row only when most of its holds let go at once. On a
+line that loses many packets one loss runs into the next, so such rows also came about without it. With 10 s of rest the
+rate at rest explains them, but a player who fights from the first second has none, and neither has one whose ping is so
+close to 80 ms that the rest is hardly judged. The prior stood in, and honest players were confirmed. Now, with less than
+10 s of rest, a row whose mean is as long as a lost packet can hold, or a tick more, only counts if none of its six holds
+let go at once, and at least 75 % of at least 12 combat holds are as long. A lost packet also holds for the sender's
+timeout (200 ms on Linux, and up to the floor + 50 ms + twice the usual excess more) when too little follows it; a row that
+mostly lets go at once is its as well, whatever the rest.
+
+| Simulated, 3 minutes: failed / confirmed | Before | Now |
+|---|---|---|
+| Legit, ten lines of 20-83 ms with 2-8 % loss, 60 fps, jitter 4 ms | 290 / 91 of 5,000 | 0 / 0 |
+| Legit, the same with jitter 1-30 ms each way, 20-200 fps, 1-4 transactions a tick, Wi-Fi bursts, one packet a tick and a sender without RACK, drawn for each session | 473 / 326 of 5,000 | 3 / 1 |
+| Backtrack that holds from a hit, 20 s of rest before each fight, four settings of 20-75 ms and 100-200 ms: confirmed, median time | 160 of 160, 21-23 s | 160, 21-23 s |
+| The same for 150 ms at 20 / 40 / 75 ms, fighting from the first second | 120 of 120, 9 / 6 / 5 s | 119, 9 / 35 / 34 s |
+| The same for 100 ms | 120 of 120, 7-12 s | 33, 90-98 s |
+
+Left: a cheat that never lets a fight rest and holds for about as long as a lost packet is judged later, or not by this
+rule. That is the price of not taking a bad line for one. backtrack-cheat-05 and -06 (80 ms on a 7 ms line) fight from their
+first second: as recorded they no longer fail BacktrackA, after 40 s of walking (`LagWarmup`) they do as before. A looser
+rule for holds a tick longer than a lost packet's kept 05, but failed 31 of the 5,000 mixed legit sessions instead of 3.
+Tests: `LossWithoutRestTest`.
 
 **Jitter alone.** When a line's ping jumps far enough, that alone brings answers more than 50 ms above the floor. The
 longest of many round trips all lie near the top of the jitter, so six such holds in a row are often within 15 ms of each
