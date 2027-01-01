@@ -179,7 +179,7 @@ final class CheckRegistry {
             + " Criticals, WTap, HitSelect, KnockbackDisplaceC,"
             + " PhaseA-D, BadPackets, JumpA and B, ClientA-D, G, I and J,"
             + " CrystalAuraA and B, AnchorAuraA, AutoTotemA and B, AutoToolA and C, FastPlaceA-C,"
-            + " InteractA, B and D-F, ScaffoldD-F, H and I, NukerA-C, FastBreakA, RefillA-C, ChestStealer, InventoryWalkB/C,"
+            + " InteractA, B and D-F, ScaffoldD-F, H and I, NukerA-C, FastBreakA, RefillA-C and F, ChestStealer, InventoryWalkB/C,"
             + " FastBowB, AutoPot, AutoMine, XRayA, AutoFish, AntiFireball,"
             + " VehicleA-C, PredictionA, GroundSpoofA/B, KillAuraH and the rules of the keys (docs/checks/input-rules.md)";
 

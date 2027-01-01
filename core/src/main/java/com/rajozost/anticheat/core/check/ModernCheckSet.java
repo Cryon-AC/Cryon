@@ -46,6 +46,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ArmourClickChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
@@ -278,6 +279,7 @@ public final class ModernCheckSet {
         host.add(new ClosedWindowChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
+        host.add(new ArmourClickChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.
         host.add(new FastBowChecks(config, sink));
         host.add(new AutoPotChecks(config, sink));
