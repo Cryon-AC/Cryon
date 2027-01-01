@@ -108,8 +108,6 @@ public final class Session {
             return markDone;
         }
     };
-    /** Whom walls hide from it ({@link SightService}). */
-    final ViewerSight sight = new ViewerSight();
     private ShieldView shieldView;
     private volatile boolean spoofNames;
 

@@ -130,7 +130,7 @@ final class OutboundBridge implements PacketListener {
             }
             return;
         }
-        if (HiddenPackets.keepsBack(event, type, session.sight.hidden)) {
+        if (HiddenPackets.keepsBack(event, type, session.drained.sight.hidden)) {
             return;
         }
         long now = System.nanoTime();
