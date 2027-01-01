@@ -82,6 +82,38 @@ class LatencyTrackerWrapTest {
         assertEquals(0, unknown, "answers before the first match are not judged");
     }
 
+    /** The server never stops asking, so above one tick of ping something is always pending. */
+    @Test
+    void overflowClearsWhileTransactionsKeepComing() {
+        LatencyTracker tracker = new LatencyTracker();
+        long now = 0L;
+        ArrayDeque<Short> inFlight = new ArrayDeque<>();
+        int c = 0;
+        for (; c < 1100; c++) {
+            tracker.onTransactionSent(id(c), now += TICK);
+            inFlight.add(id(c));
+        }
+        // The next one is written before the first answer is read, and drops one more.
+        long lastKept = tracker.sentSequence() + 1L;
+        // The client is back, 3 ticks behind: it answers all but the newest 3, every tick.
+        for (int end = c + 200; c < end; c++) {
+            tracker.onTransactionSent(id(c), now += TICK);
+            inFlight.add(id(c));
+            while (inFlight.size() > 3) {
+                tracker.onTransactionAck(inFlight.poll(), now);
+                assertEquals(tracker.ackedSequence() < lastKept, tracker.hasOverflowed(),
+                        "at " + tracker.ackedSequence());
+            }
+            assertTrue(tracker.pendingCount() > 0);
+        }
+        assertFalse(tracker.hasOverflowed());
+        // Another silence sets it again.
+        for (int end = c + 1100; c < end; c++) {
+            tracker.onTransactionSent(id(c), now += TICK);
+        }
+        assertTrue(tracker.hasOverflowed());
+    }
+
     @Test
     void keepAliveIdsMatchAnyLongAndStayBounded() {
         LatencyTracker tracker = new LatencyTracker();
