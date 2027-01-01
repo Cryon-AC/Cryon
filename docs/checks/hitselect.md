@@ -42,6 +42,8 @@ processed the knockback. A hand that waits must see the hit first: 150 ms+ = 3+ 
 clicking and without using an item when its client processed its own `S12` (answered the transaction after it); the
 first click within 20 ticks decides it: *fast* at most 1 tick. A silence that ended while the hit was still on its way is
 none. An item that is not kept in use (a snowball, a rod) ends the silence only in the tick it is used.
+A use the server ends is over once the client has answered the transaction after it (2027-01-01). 300 simulated sessions
+of honest hands that eat before every fight, 60,991 engagements: one failure, none confirmed; recordings unchanged.
 
 **The player's own silences (2026-12-23, #244).** A hand is silent next to a player for reasons of its own too: it rests
 a moment, or hits once per knockback. Its next click is due with or without a hit, so now and then it comes right after
