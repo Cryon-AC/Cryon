@@ -20,6 +20,12 @@ final class LookBack {
     /** Packets of two ticks that come closer together than this may be one frame's. */
     private static final long APART = 25_000_000L;
 
+    /** {@link #snap}: a slow frame or a module's turn, which the client's packets do not tell apart. */
+    private static final double UNKNOWN = -1.0D;
+
+    /** Short frames this long before the turn, too: the longer, the surer one of the slow ones shows. */
+    private static final long LEAD = 150_000_000L;
+
     private final SubCheck snaps;
     private final SubCheck exact;
     private final LookReturns returns = new LookReturns();
@@ -36,6 +42,8 @@ final class LookBack {
     private final long[] mostTicks = new long[LookReturns.RING];
     /** When their packets came. */
     private final long[] arrived = new long[LookReturns.RING];
+    /** Since when the client's frames had been short by then ({@link ShortFrames#since}). */
+    private final long[] brief = new long[LookReturns.RING];
     /** The ticks of the clicks that wait for what the look does after them. */
     private final long[] clicks = new long[ScaffoldChecks.MAX_PENDING];
     private int waiting;
@@ -60,10 +68,12 @@ final class LookBack {
     }
 
     /**
-     * A flying packet, at most the client's tick {@code most}; {@code blind}: its look may not be the player's own.
+     * A flying packet, at most the client's tick {@code most}; {@code blind}: its look may not be the player's own;
+     * {@code brief}: since when its frames were surely short.
      */
-    void tick(PlayerContext player, long nanos, long most, boolean blind) {
+    void tick(PlayerContext player, long nanos, long most, boolean blind, long brief) {
         tick++;
+        this.brief[slot(tick)] = brief;
         arrived[slot(tick)] = nanos;
         mostTicks[slot(tick)] = most;
         returns.add(tick, player.self().yaw(), player.self().pitch(), blind);
@@ -99,6 +109,9 @@ final class LookBack {
             }
             snapsJudged++;
             double snap = snap(t, SNAP_MIN + s.margin);
+            if (snap == UNKNOWN) {
+                continue;
+            }
             if (snap == 0.0D || !s.enabled) {
                 snaps.pass();
                 continue;
@@ -116,10 +129,12 @@ final class LookBack {
      * turning to a block and back speeds up and slows down over several ticks. 0 if there is none.
      *
      * <p>The look only changes with a frame, so under 20 fps a flick of any client is one step, and its look is held for
-     * the frame's other ticks: with frames that slow it is not judged.
+     * the frame's other ticks: with frames that slow it is not judged. Ticks without a packet are {@link #UNKNOWN}, unless
+     * the client showed that it drew frames meanwhile.
      */
     private double snap(long t, double min) {
         double best = 0.0D;
+        boolean unknown = false;
         for (long s = t - longest; s <= t; s++) {
             for (long e = Math.max(s, t - 1); e <= Math.min(s + longest - 1, t + wait - 2); e++) {
                 double in = angle(s - 1, s);
@@ -132,7 +147,7 @@ final class LookBack {
                 if (most > longest) {
                     continue; // ticks without a packet may have held the look longer than its packets show
                 }
-                if (most > e - s + 1 || slowFrames(s - 2, e + 2)) {
+                if (slowFrames(s - 2, e + 2)) {
                     continue;
                 }
                 double drift = m * PLATEAU_SHARE;
@@ -141,11 +156,13 @@ final class LookBack {
                     held = angle(j, j + 1) <= drift;
                 }
                 if (held && angle(s - 1, e + 1) <= m * RETURN_SHARE) {
-                    best = m;
+                    boolean shown = most <= e - s + 1 || brief[slot(e + 1)] <= arrived[slot(s)] - LEAD;
+                    unknown |= !shown;
+                    best = shown ? m : best;
                 }
             }
         }
-        return best;
+        return best == 0.0D && unknown ? UNKNOWN : best;
     }
 
     /** Two of these ticks may be one frame's: they came together and with the same look. */

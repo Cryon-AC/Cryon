@@ -104,11 +104,17 @@ and anchor auras, surrounds and scaffolds turn the same way. Three differences:
   kit fights on slow computers (packet fuzzer, `kits`) had one such failure, none confirmed; 0 after. Every scaffold of the
   tests, the simulator and the red team is still caught; the simulator's two snapping ones have 11-13 % fewer failures of D
   (jitter also brings two ticks together).
-- D does not judge a click the client's idle ticks leave open.
+- A 1.9-1.21.1 client sends nothing in a tick that holds the look, which one slow frame looks like as well. It counts once
+  the client has answered the server's transactions a tick apart (25-90 ms) from 150 ms before the turn until the look is
+  back (`ShortFrames`): a slow frame answers several at once. Otherwise the click says nothing, for or against
+  (2027-01-01). Simulated crystal auras on 1.12-1.21.1 that keep their look 1, 2 or 3 ticks after the click: 96, 76 and 40
+  of 100 fights confirmed (88, 49 and 15 before); on 1.21.2+ all of them.
 
 Measured with hands fitted to real players that flick from block to block up to three times a second at 8-144 fps, 2,058
 fights and 574,000 judged clicks: 26 single failures, 0 flags. Hands in an anchor fight, 2,800 fights of 5 minutes: 69
-single failures, 0 flags. A crystal or anchor aura that turns for its click is confirmed after four clicks.
+single failures, 0 flags. Hands that rest quite still, turn 25-105 degrees within 140 ms on average, click and turn back,
+10-144 fps, 1.20.4 and 1.21.11: 1,600 fights, 0 flags (`FlickSimulation`). A crystal or anchor aura that turns for its
+click is confirmed after four clicks.
 
 ## ScaffoldE: the same point of every new block (2026-12-08)
 
