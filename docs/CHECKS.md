@@ -22,7 +22,7 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 | Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |
 | Velocity | Takes less knockback than the server sent, or takes it late. | VelocityE, VelocityG, VelocityI; KnockbackDelayB, KnockbackDelayC, KnockbackDelayD, KnockbackDelayE |
-| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA, BlockHitB; HitSelectA, HitSelectB, HitSelectC; WTapA, WTapB, WTapD, WTapE |
+| HitTiming | Hits, blocks or resets its sprint with a timing no hand keeps (WTap, HitSelect, BlockHit). | BlockHitA, BlockHitB; HitSelectA, HitSelectB, HitSelectC; WTapA, WTapB, WTapD, WTapE, WTapF |
 | Criticals | Critical hits without a real fall. | CriticalsC, CriticalsD |
 | Movement | Moves where vanilla physics cannot lead: Speed, Fly, Jump, Sprint, NoFall, NoSlow, KeepSprint, less knockback, ladders, boats and mounts. | GroundSpoofA, GroundSpoofB; HorseJumpA; JumpA, JumpB; PredictionA; VehicleA, VehicleB |
 | Phase | Moves into or through blocks (Phase, NoClip, VClip). | PhaseA, PhaseB, PhaseC, PhaseD |

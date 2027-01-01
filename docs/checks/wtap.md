@@ -2,7 +2,7 @@
 
 Sprint reset modules (WTap, SprintReset, NoStop) reset the sprint after every hit, so the next hit gives extra
 knockback. A 1.8 server only gives the sprint bonus on the first hit after `START_SPRINTING` (the hit turns off the
-server's sprint flag), so players release W and press it again. Seven checks cover it:
+server's sprint flag), so players release W and press it again. These checks cover it:
 
 | Check | Catches | Rule |
 |---|---|---|
@@ -12,6 +12,7 @@ server's sprint flag), so players release W and press it again. Seven checks cov
 | WTapA | WTap modules that really stop for one tick | 12 of the last 16 resets after a sprint hit stopped in the hit tick and started again the tick after (a start the server's echo may explain is not judged unless a stop 1+ ticks after a hit proved the sprint key). |
 | WTapD | WTap modules that stop in the hit tick and start 1-3 ticks later (random hold) | 18 of the last 20 resets after a sprinting hit on a player stopped in the hit tick itself and started again without a double tap or the server's echo to explain it. |
 | WTapE | WTap modules with a fixed "delay after attack" (in ticks) on every hit | 40 resets in a row stopped the same number of ticks (1+) after the hit. |
+| WTapF | WTap modules with a random delay and hold on every hit | 80 resets in a row stopped 0-3 ticks after the hit and started again 1-3 ticks later. |
 
 ## WTapB: details (NoStop)
 
@@ -161,6 +162,43 @@ ticks: WTapD 9 failures (caught in 20 of 20 seeds, best 18-20 of 20; WTapA 46 be
 without echo reports: WTapD best 13-16, and WTapA judges only the starts no guessed echo explains (a third fast): open.
 A module with a fixed 2-tick delay on every hit: WTapE 495 (20 of 20 seeds).
 
+## WTapF: details (2027-01-01, issue #1008)
+
+WTapD wants the stop in the tick of the hit, WTapE one fixed delay. WTapF counts the resets in a row that stay inside
+narrow limits, whatever they are in between: the stop 0-3 ticks after the first sprinting hit on a player, the start 1-3
+ticks after the stop. A module that draws both at random never leaves them. A hand now and then does not reset at a hit
+(the stop then comes after a later one), is late, or holds W up longer. One such reset ends the run. From `margin` (80) in
+a row every further one fails (weight 1, threshold 2.5, decay 1 per other reset), so 82 in a row confirm.
+
+The resets are WTapD's (`BoundedResets`, O(1) per reset): no item use in the tick of the stop, on 1.9+ only charged hits
+with every tick proven. Two differences:
+- A reset counts only while the sprint key is proven (a stop 1+ ticks after a hit among the last 20). Without the key
+  every hit stops the sprint in its tick, so a quick double tap looks bounded: without this, a simulated
+  1.21.11 double-tap hand reached 192 in a row.
+- A reset left out because ticks may be missing still ends the run when it is longer than the limits.
+
+**Why 80 in a row.** Share of resets inside the limits, 53 recordings of hands with 8+ resets (3,066 resets, without the
+sprint reset cheats): 26 % of all, 56 % in the highest trace (`legit-pvp-a-01`, 53 of 95); after one inside 37 %. So a
+window of 20 is not safe (14 of 20 measured), a long run is:
+
+| Player | Longest run |
+|---|---|
+| The 53 recordings | 7 |
+| The 41 with 30+ resets, each drawn out to 300 sessions of 1,000 resets (blocks of 10, which keep the rhythm) | 14 |
+| Simulated hand, W-tap after every hit, 252 sessions of 10 minutes | 18 |
+| Simulated stress hand, 27 % in the hit tick, rhythm 0.2, 84 sessions | 26 |
+| Simulated stress hand, 62 % at 2 ticks, rhythm 0.15, 252 sessions | 51 |
+| Double tap sprinter, blockhitting hand, 84 and 42 sessions | 0 |
+
+Measured with the rule as it is: 0 failures on 191 bundled traces (3,586 resets; longest run of a hand 7, of the recorded
+sprint reset module 14, which WTapA judges). Simulated fights on recorded movement (`FightTracks`), 10 minutes, 42 each:
+modules with a delay of 0-2, 1-2 or 1-3 ticks and W up 1-2 or 1-3 on every hit are confirmed in 42 of 42, after 1.6-1.9
+minutes (median; at most 3.2), and WTapA, D and E see none of them. 1.9, 1.14.4, 1.21.1 and 1.21.11 at 40-250 ms:
+`ViaResetSimulationTest`; nine releases from 1.9 to 1.21.11 at 20-210 ms: `ModernWTapTest` (the longest run of a hand 9).
+
+Alerts only. No recording of a module with a random delay exists yet, and no long one of a hand that W-taps every hit on
+purpose: see "Known false positives".
+
 ## Measured (2026-11-17, all 136 project traces + corpus)
 
 | Trace | Fast of 10 (max) | WTapA | SpeedC | BadPacketsF |
@@ -176,7 +214,7 @@ sprint, sneak, jump, sprint hits and Speed effects: 0 failures; a NoStop client 
 
 ## 1.9+ clients (from 2026-12-22)
 
-WTapA-E judge 1.9+ clients (ViaVersion) by their release's `LocalPlayer.aiStep` (facts: `docs/CLIENT-1.9.md`, "Sprint
+WTapA-F judge 1.9+ clients (ViaVersion) by their release's `LocalPlayer.aiStep` (facts: `docs/CLIENT-1.9.md`, "Sprint
 resets"). The rules above stay; what differs:
 
 - **Which hits stop the sprint.** Only one the attack charge surely let through (`AttackCharge` FULL). After a weaker
@@ -210,7 +248,7 @@ every echo is reported. No legit 1.9+ trace yet.
 
 ## Modern servers
 
-WTapA-E judge 1.16.2+ clients on servers from 1.20 on as above. The attack charge is real there: only a hit of a charged
+WTapA-F judge 1.16.2+ clients on servers from 1.20 on as above. The attack charge is real there: only a hit of a charged
 weapon stops the sprint, so a sword gives one reset to judge every 12.5 ticks at the most and the rules need longer fights.
 
 Measured: `ModernWTapTest` with 1.20.6, 1.21.1, 1.21.11 and 26.4 servers (`SimClient.modern`): hands 0 failures, every module
@@ -221,6 +259,8 @@ caught. A real Paper: `LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).
 - WTapD, theoretical false positive: a player who does not hold the sprint key and starts the sprint with the sprint
   key (one press, not held) 1-3 ticks after 18 of 20 hits, or who lets go of W in the very tick of the click, on
   purpose and precisely (see above). The highest measured is 7 of 20.
+- WTapF, theoretical: a hand that resets at every single hit, always within 3 ticks and never with W up for more than 3,
+  82 times in a row. The highest measured is 7. A long legit trace of a hand that W-taps every hit would settle it.
 - WTapA: remaining session risk for the most regular hand modelled: 0.7 % of 1,000-reset sessions (table above).
   Long legit traces of hands that W-tap every hit would settle it.
 - A legit player who lets go of W in the click tick and presses it the next tick after 12 of 16 hits would flag; the
@@ -231,4 +271,4 @@ caught. A real Paper: `LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).
 - SpeedC: none known. Plugins that raise walk speed are not known to the model (like SpeedA).
 - WTapB: no known false positives. A NoStop that sends STOP+START in the same tick instead is caught by BadPacketsF.
 - NoStop with W held is PredictionA's (`input-rules.md`).
-- Alerts only (ban-vl 0); SpeedC and WTapA, B, D, E have `mitigate: false`.
+- Alerts only (ban-vl 0); SpeedC and WTapA, B, D, E, F have `mitigate: false`.

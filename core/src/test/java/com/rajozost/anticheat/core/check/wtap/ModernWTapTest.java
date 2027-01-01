@@ -29,7 +29,8 @@ class ModernWTapTest {
     private static final int SELF = 1;
     private static final int[] RELEASES = {Protocols.V1_9, 340, Protocols.V1_13, 754, Protocols.V1_18_2,
         Protocols.V1_21, 769, Protocols.V1_21_5, Protocols.V1_21_11};
-    private static final CheckType[] CHECKS = {CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E};
+    private static final CheckType[] CHECKS = {CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E,
+        CheckType.WTAP_F};
 
     private enum Hand {
         /** Holds the sprint key; lets W go 0-6 ticks after some hits for 1-4 ticks. */
@@ -46,6 +47,8 @@ class ModernWTapTest {
         MODULE_RANDOM,
         /** A module: lets W go two ticks after every hit. */
         MODULE_DELAY,
+        /** A module: lets W go 0-2 ticks after every hit, for 1-2 ticks. */
+        MODULE_BOUNDED,
         /** NoStop: START_SPRINTING again after every hit. */
         NO_STOP
     }
@@ -231,6 +234,10 @@ class ModernWTapTest {
                         release = 2;
                         hold = 1;
                         break;
+                    case MODULE_BOUNDED:
+                        release = r.nextInt(3);
+                        hold = 1 + r.nextInt(2);
+                        break;
                     case NO_STOP:
                         forceStart = sentSprint;
                         break;
@@ -334,7 +341,7 @@ class ModernWTapTest {
 
     @Test
     void handsOfEveryReleasePass() {
-        int[][] most = new int[Hand.values().length][3];
+        int[][] most = new int[Hand.values().length][4];
         long judged = 0;
         long excused = 0;
         for (SimClient client : SimClient.all(RELEASES)) {
@@ -354,14 +361,15 @@ class ModernWTapTest {
                         m[0] = Math.max(m[0], f.checks.bestFast());
                         m[1] = Math.max(m[1], f.checks.bestLocked());
                         m[2] = Math.max(m[2], f.checks.bestDelayRun());
+                        m[3] = Math.max(m[3], f.checks.bestBounded());
                     }
                 }
             }
         }
         for (Hand hand : new Hand[]{Hand.KEY, Hand.DOUBLE_TAP, Hand.CROUCHED, Hand.FORWARD_ONLY}) {
             int[] m = most[hand.ordinal()];
-            System.out.printf("1.9+ WTap legit %s: at most %d of 16 fast, %d of 20 locked, %d the same delay in a row%n",
-                    hand, m[0], m[1], m[2]);
+            System.out.printf("1.9+ WTap legit %s: at most %d of 16 fast, %d of 20 locked, %d the same delay in a row,"
+                            + " %d inside the bounds in a row%n", hand, m[0], m[1], m[2], m[3]);
         }
         System.out.printf("1.9+ WTap legit: %d resets judged by WTapA, %d excused%n", judged, excused);
         assertTrue(judged > 5000);
@@ -401,6 +409,10 @@ class ModernWTapTest {
                             ping);
                     assertTrue(delay.checks.violations(CheckType.WTAP_E) > 0, "WTapE " + where + " "
                             + delay.checks.bestDelayRun() + " of " + delay.checks.lockJudged());
+                    Fight bounded = fight(client, speed, Hand.MODULE_BOUNDED, 11, ping, ping / 4, 6000,
+                            ping);
+                    assertTrue(bounded.checks.violations(CheckType.WTAP_F) > 0, "WTapF " + where + " "
+                            + bounded.checks.bestBounded() + " of " + bounded.checks.lockJudged());
                     Fight noStop = fight(client, speed, Hand.NO_STOP, 11, ping, ping / 4, 3000, ping);
                     assertTrue(noStop.checks.violations(CheckType.WTAP_B) > 0, "WTapB " + where);
                 }

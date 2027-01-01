@@ -330,7 +330,8 @@ sim-legit-wtap-hand-steady-delay	legit	-
 sim-wtap-module-perfect	cheat	WTapA=382
 sim-wtap-module-random-hold	cheat	WTapD=9
 sim-wtap-module-random-hold-old	cheat	-
-sim-wtap-module-delay2	cheat	WTapE=495
+sim-wtap-module-delay2	cheat	WTapE=495 WTapF=455
+sim-wtap-module-bounded	cheat	WTapF=619
 sim-legit-human-pvp-a-01	legit	-
 sim-legit-human-pvp-b-01	legit	-
 sim-legit-human-player-02	legit	-
