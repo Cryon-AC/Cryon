@@ -25,12 +25,12 @@ draft do not.
 
 - `0.x.y` until the checks have been proven on live servers. Minor (`0.3.0`): new checks or changed defaults. Patch
   (`0.2.1`): fixes only.
-- `0.2.0-beta.1`, `0.2.0-rc.1`: a pre-release of `0.2.0`. The next release lists what changed since it.
+- `0.2.0-beta.1`, `0.2.0-rc.1`: a pre-release of `0.2.0`. The next release lists what changed since it, if it was published.
 - Builds that are not releases keep `0.1.0-build<run>-<sha7>` (CI) and `0.1.0-SNAPSHOT` (local).
 
 ## Changelog
 
-`.github/scripts/changelog.py` lists every PR merged into `main` since the previous `v*` tag (main's first-parent
+`.github/scripts/changelog.py` lists every PR merged into `main` since the previous published release (main's first-parent
 history: `(#N)` or `Merge #N:`), grouped by check category with the dev log's rules (`devlog.py`): a `Devlog: <English
 sentence>` line in the PR body wins over the title; maintenance PRs (CI, docs, tests) are only counted; a PR labelled
 `security`/`hole` or describing an open hole becomes "Security hardening (details withheld for now)"; e-mail

@@ -3,7 +3,8 @@
 
 Modes:
   daily    PRs merged into main since the last real daily post (max 48 h), or DEVLOG_DATE's 22:00 UTC day.
-  release  PRs merged between the previous published release and DEVLOG_TAG. The first one has no list.
+  release  PRs merged between the previous published release and DEVLOG_TAG (an existing tag), from the
+           local history, which needs every commit and tag. The first one has no list.
 
 The webhook comes only from DISCORD_DEVLOG_WEBHOOK and is never printed. With DRY_RUN=1 the
 payload is printed instead of sent; without the secret a real run fails.
@@ -51,6 +52,7 @@ OPEN_HOLE = re.compile(
 MODERN = re.compile(r"viaversion|1\.(9|1[0-9]|2[0-1])\b|1\.9\+|newer clients?|nyere klient|modern client", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 MENTION = re.compile(r"(?<![\w`])@[\w-]+")
+PR_NUMBER = re.compile(r"\(#(\d+)\)\s*$|^Merge (?:pull request )?#(\d+)\b")
 PR_REF = re.compile(r"\s*\(#\d+\)\s*$")
 
 
@@ -177,27 +179,48 @@ def merged_between(start, end):
     return sorted(out, key=lambda p: p["merged_at"])
 
 
-def previous_release(tag):
-    """The newest published release before {tag}'s, or the newest of all while {tag} is not published (a dry run)."""
-    published = sorted((r for r in gh("/repos/%s/releases?per_page=100" % REPO) if not r["draft"]),
-                       key=lambda r: r["published_at"])
-    tags = [r["tag_name"] for r in published]
-    before = tags[:tags.index(tag)] if tag in tags else tags
-    return before[-1] if before else None
+def git(*args):
+    return subprocess.check_output(("git",) + args, text=True).strip()
 
 
-def merged_in_release(tag):
-    prev = previous_release(tag)
-    if not prev:
-        return [], None
-    commits = gh("/repos/%s/compare/%s...%s" % (REPO, prev, tag)).get("commits", [])
-    seen, out = set(), []
-    for c in commits:
-        for pr in gh("/repos/%s/commits/%s/pulls" % (REPO, c["sha"])):
-            if pr.get("merged_at") and pr["number"] not in seen:
-                seen.add(pr["number"])
-                out.append(pr)
-    return sorted(out, key=lambda p: p["merged_at"]), prev
+def previous_release(tag, ref):
+    """The newest published release, other than {tag}, in the history of {ref}; None for the first. A draft and a tag without a
+    release do not count: nobody has read their changes. The release notes (changelog.py) start from the same one."""
+    published = sorted((r for r in gh("/repos/%s/releases?per_page=100" % REPO)
+                        if not r["draft"] and r["tag_name"] != tag), key=lambda r: r["published_at"], reverse=True)
+    for r in published:
+        name = r["tag_name"]
+        if subprocess.run(["git", "merge-base", "--is-ancestor", "refs/tags/" + name, ref],
+                          stderr=subprocess.DEVNULL).returncode == 0:
+            return name
+    return None
+
+
+def pr_numbers(prev, ref):
+    """The numbers in the subjects of main's first-parent history, oldest first."""
+    out = []
+    for subject in git("log", "--first-parent", "--format=%s", "%s..%s" % (prev, ref)).splitlines():
+        m = PR_NUMBER.search(subject)
+        if m:
+            n = int(m.group(1) or m.group(2))
+            if n not in out:
+                out.append(n)
+    return list(reversed(out))
+
+
+def merged_prs(prev, ref):
+    out = []
+    for n in pr_numbers(prev, ref):
+        try:
+            pr = gh("/repos/%s/pulls/%d" % (REPO, n))
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            print("PR #%d skipped (HTTP 404)" % n, file=sys.stderr)
+            continue
+        if pr.get("merged_at"):
+            out.append(pr)
+    return out
 
 
 def last_post():
@@ -311,7 +334,8 @@ def main():
     end = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     if mode == "release":
         tag = os.environ["DEVLOG_TAG"]
-        prs, prev = merged_in_release(tag)
+        prev = previous_release(tag, tag)
+        prs = merged_prs(prev, tag) if prev else []
         print("release %s: %d merged PRs since %s" % (tag, len(prs), prev or "the start"))
         text = render(prs, dt.datetime.now(LOCAL), release=tag)
     else:

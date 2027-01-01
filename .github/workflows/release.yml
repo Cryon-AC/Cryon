@@ -2,7 +2,7 @@ name: Release
 run-name: Release ${{ github.event_name == 'push' && github.ref_name || format('v{0} (dry run)', inputs.version) }}
 
 # docs/RELEASING.md. A pushed tag v<major>.<minor>.<patch>, or the same with -beta.<n> or -rc.<n>, on main builds Cryon-<version>.jar,
-# writes the changelog from the PRs merged since the previous v* tag and opens a DRAFT
+# writes the changelog from the PRs merged since the previous published release and opens a DRAFT
 # GitHub release with the jar (a beta or rc as a pre-release); the owner reads it and presses Publish. By hand (Actions -> Release -> Run workflow)
 # it is a dry run: the same jar and changelog as an artifact, no tag and no release.
 # The tagged commit must have a green "build" run (every test job), so a release is never cut from a red main.

@@ -60,6 +60,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
+          fetch-depth: ${{ (github.event_name == 'release' || inputs.mode == 'release') && '0' || '1' }}
           persist-credentials: false
       - name: Post dev log
         env:
