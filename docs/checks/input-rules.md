@@ -81,7 +81,8 @@ way, a position left out or a respawn make a tick unstrict, so none of them need
 - **NoJumpDelay**: the jump key is not sent, and one tick with the key up clears the delay, so an early jump proves a
   re-press and no cheat. Under a 2-block ceiling the next jump can come 3 ticks after the last: the key must go up and
   down again within 2 ticks, which a hand mashing space misses now and then (`legit-jumpspam-ceiling-01`: 57 of 76, 16 in
-  a row at most). The 17th in a row fails, and every one after it. A jump that waited on the ground, 1.5 s without such a
+  a row at most). From the 17th in a row every one fails, once 41 came without one that waited on the ground (pauses do
+  not count as waiting). A jump that waited on the ground, 1.5 s without such a
   jump, a teleport or an unknown tick ends the run; one jump in the open between two head-hitters does not.
 
 ## Other versions
@@ -116,7 +117,12 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
   7,767 sprints started by a double tap) and for 1,500 fuzzed connections with respawns, teleports and modern servers. A
   target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`). No
   trace of a real client with keys and tick ends yet: requires more testing.
-- `nojumpdelay-ceiling-01`: 87 failures, 84 of them flags, the first after 3.4 s.
+- **NoJumpDelay, 41 jumps without a late one** (2027-01-01, #991): a hand that taps every 150 ms lands in time with the
+  ceiling and makes runs over 16 by luck. Simulated honest hands (`MovementSimulation.tapHand`), 60 sessions of 5 minutes
+  each, that failed (were confirmed) by the run of 16 alone: 39 (23) at an evenness of 0.12, 19 (3) at 0.16, 8 (1) at 0.2.
+  Now 0 of 540 sessions at 140-160 ms. The evenness is that of the corpus's clicking hands; no trace has a longer
+  jump spam. Of the simulated modules over head-hitters, 15 of 16 are still caught.
+- `nojumpdelay-ceiling-01`: 87 failures, 84 of them flags, the first after 3.4 s; 42 failures since 2027-01-01.
 
 ## Open
 

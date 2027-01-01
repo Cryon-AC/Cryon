@@ -341,6 +341,13 @@ public final class MovementSimulation {
     private int tapsDone;
     private int tapPauseLeft;
     private boolean tapRelease;
+    /** {@link #tapHand}: ms from press to press (0: off) and how uneven. */
+    private double tapMean;
+    private double tapCv;
+    private Random tapRandom;
+    /** When the key goes up and down again, ms. */
+    private double tapUp;
+    private double tapDown;
     /** NoFall cheat: once per fall of over 3 blocks one tick is sent look-only with on-ground (a packet NoFall). */
     public boolean noFallOmit;
     /** NoFall "Packet": once per fall of over 3 blocks one tick claims on-ground with its position sent as is. */
@@ -702,6 +709,24 @@ public final class MovementSimulation {
         lastNoFallSpoof = noFallClock;
         noFallSpoofs++;
         return true;
+    }
+
+    /** Space tapped by a hand at its own pace: {@code mean} ms from press to press, log-normal. */
+    public void tapHand(double mean, double cv, long seed) {
+        tapMean = mean;
+        tapCv = cv;
+        tapRandom = new Random(seed);
+    }
+
+    /** Whether the tapping hand ({@link #tapMean}) has the key down at {@code ms}. It holds it about half the time. */
+    private boolean tapped(double ms) {
+        while (ms >= tapDown) {
+            double sigma = Math.sqrt(Math.log(1.0D + tapCv * tapCv));
+            double interval = tapMean * Math.exp(sigma * tapRandom.nextGaussian() - sigma * sigma / 2.0D);
+            tapUp = tapDown + interval * (0.35D + 0.2D * tapRandom.nextDouble());
+            tapDown += interval;
+        }
+        return ms < tapUp;
     }
 
     /** Sets the motion cheats' change to the motion before the move ({@link PlayerPhysics#corrX}), from a dry run. */
@@ -1097,6 +1122,9 @@ public final class MovementSimulation {
                     keyJump = !tapRelease;
                     tapRelease = false;
                 }
+            }
+            if (tapMean > 0.0D) {
+                keyJump = tapped(i * 50.0D);
             }
             if (resetNow) {
                 // The module: W, sprint and a jump in the knockback tick.

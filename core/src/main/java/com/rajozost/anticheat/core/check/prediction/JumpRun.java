@@ -26,6 +26,12 @@ final class JumpRun {
      */
     static final int STREAK = 16;
     /**
+     * And this many without one that waited on the ground, however many pauses lie between. A hand that taps space about
+     * as often as it lands makes longer runs than {@link #STREAK} by luck (35 in 540 simulated sessions of 5 minutes),
+     * but it is late now and then; a module never is.
+     */
+    static final int NEVER_LATE = 40;
+    /**
      * Ticks after the last short jump in which the run still continues (1.5 s). One open-ground jump between
      * head-hitters (3 + 13 + 3 ticks from short jump to short jump) keeps it; a longer pause ends it, as a hand that
      * stopped mashing starts a new run.
@@ -45,6 +51,8 @@ final class JumpRun {
     private long since;
     private boolean groundBefore;
     private int streak;
+    /** Short jumps since the last one that waited on the ground. */
+    private int sinceWait;
     private int longest;
     private long jumps;
     private long shorts;
@@ -74,12 +82,12 @@ final class JumpRun {
 
     /**
      * A proven ground jump with {@link #last} known. One {@link #CYCLE} or fewer ticks after it needed the key up in a
-     * tick between and down again (a re-press in 2 ticks or less): the run grows, and past {@link #STREAK} it is a
-     * break. One that came a tick or more after the first tick it stood on the ground within the delay (a held key, a
-     * late press) ends the run. One the delay never touched (it landed after the delay ran out: open ground) or one 4-9
-     * ticks after the last right at landing (a re-press a hand makes at ease) says nothing and leaves the run as it is,
-     * so one open-ground jump between head-hitters does not reset NoJumpDelay's run. A pause of more than {@link #GAP}
-     * ticks after the last short jump, a teleport or an unknown tick ends it.
+     * tick between and down again (a re-press in 2 ticks or less): the run grows, and past {@link #STREAK} and
+     * {@link #NEVER_LATE} it is a break. One that came a tick or more after the first tick it stood on the ground
+     * within the delay (a held key, a late press) ends the run. One the delay never touched (it landed after the delay
+     * ran out: open ground) or one 4-9 ticks after the last right at landing (a re-press a hand makes at ease) says
+     * nothing and leaves the run as it is, so one open-ground jump between head-hitters does not reset NoJumpDelay's
+     * run. A pause of more than {@link #GAP} ticks after the last short jump, a teleport or an unknown tick ends it.
      */
     private boolean jump() {
         since = now - last;
@@ -91,10 +99,14 @@ final class JumpRun {
             lastShort = now;
             streak++;
             longest = Math.max(longest, streak);
-            return streak > STREAK;
+            sinceWait++;
+            return streak > STREAK && sinceWait > NEVER_LATE;
         }
         if (landed != NONE && landed < now && landed < last + DELAY) {
             waited++;
+            if (now - landed <= DELAY) {
+                sinceWait = 0; // longer: it stopped, not late
+            }
             streak = 0;
         }
         return false;

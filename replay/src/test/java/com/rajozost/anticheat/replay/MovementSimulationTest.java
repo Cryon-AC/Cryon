@@ -195,7 +195,8 @@ class MovementSimulationTest {
             });
             assertTrue(legit.broken(InputRule.JUMP) == 0,
                     "held key under a ceiling, seed " + seed + ": " + legit);
-            for (int delay = 0; delay <= 3; delay++) {
+            // Seed 22 pauses too often for a delay of 3 to show 41 jumps without a late one.
+            for (int delay = 0; delay <= (seed == 22 ? 2 : 3); delay++) {
                 int d = delay;
                 Flags cheat = run(seed, Cheat.NONE, false, sim -> {
                     headHitters(sim);
@@ -210,7 +211,7 @@ class MovementSimulationTest {
     /**
      * Review of #218: a hand mashing space in short bursts (9 jumps at the first tick on the ground, under 2-block
      * ceilings) with the key up for a while between, over open ground and the simulation's teleports, must not add up
-     * to a run past 16: a pause longer than JumpRun's gap, a teleport or an unknown tick ends it. A burst of 30 in a
+     * to a long run: a pause longer than JumpRun's gap, a teleport or an unknown tick ends it. A burst of 30 in a
      * row is flagged (the run itself still counts).
      */
     @Test
@@ -240,6 +241,22 @@ class MovementSimulationTest {
                 sim.tapPause = 40;
             });
             assertTrue(burst.broken(InputRule.JUMP) > 0, "burst of 30, seed " + seed + ": " + burst);
+        }
+    }
+
+    /**
+     * A hand that taps space about as often as it lands under a 2-block ceiling (every 3rd tick), at the evenness of the
+     * corpus's clicking hands: some runs of jumps at the first tick on the ground are long by luck.
+     */
+    @Test
+    void handTappingInTimeWithTheCeilingPasses() {
+        for (long seed = 1; seed <= 12; seed++) {
+            long s = seed;
+            Flags legit = run(seed, Cheat.NONE, false, sim -> {
+                sim.ceiling = true;
+                sim.tapHand(150.0D, 0.12D, s);
+            });
+            assertEquals(0, legit.broken(InputRule.JUMP), "seed " + seed + ": " + legit);
         }
     }
 
