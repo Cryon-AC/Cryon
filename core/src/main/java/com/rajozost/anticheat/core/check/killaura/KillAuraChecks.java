@@ -272,11 +272,6 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return chance == null ? trigger.evidence() : Math.max(trigger.evidence(), chance.evidence());
     }
 
-    /** What speaks for a shield breaker so far, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
-    double shieldEvidence() {
-        return shields == null ? 0D : shields.evidence();
-    }
-
     /** The clicks of the tick that ended may have been on a player within reach. */
     boolean mayMeet() {
         return trigger.mayMeet();

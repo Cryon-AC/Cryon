@@ -82,9 +82,4 @@ final class ShieldBreakCheck {
                     : stops.text(kind - ShieldReaction.KINDS, "a shield could stop a hit"));
         }
     }
-
-    /** What speaks against a hand, in the units of {@link Evidence}. */
-    double evidence() {
-        return evidence.value();
-    }
 }
