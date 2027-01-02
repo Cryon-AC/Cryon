@@ -353,6 +353,32 @@ class KnockbackDelayChecksTest {
     }
 
     /**
+     * Packet fuzzer, kits: 6-9 fps in every fight after a calm first one. Each frame is so long that the client falls silent
+     * in it, before a knockback as after it.
+     */
+    @Test
+    void framesAsLongAsASilenceDoNotFailKnockbackDelayD() {
+        for (int seed = 0; seed < 20; seed++) {
+            Random rnd = new Random(seed);
+            Wire w = new Wire(30, 30);
+            w.sameFlush = true;
+            for (long t = 5_000; t < 40_000; t += 2_000 + rnd.nextInt(1_000)) {
+                w.knockbacks.add(t + 1 + rnd.nextInt(48));
+            }
+            long frame = 112 + 3 * seed;
+            for (long t = 40_500; t < 71_500; t += frame) {
+                w.hitches.add(new long[]{t, t + frame});
+            }
+            for (long t = 41_000; t < 71_000; t += 600 + rnd.nextInt(300)) {
+                w.knockbacks.add(t + 1 + rnd.nextInt(48));
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(75_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+        }
+    }
+
+    /**
      * A PC that stands still for 250-450 ms at any moment, ten times a minute: a knockback comes in the frozen frame as
      * often as the frame is long, while only one tick in it begins a reference. And a fight has few of them.
      */

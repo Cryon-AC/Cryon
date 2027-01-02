@@ -15,11 +15,12 @@ import com.rajozost.anticheat.core.version.TickGaps;
  *
  * <p>A frame rate that drops for ten seconds of a combo is in none of those references. It makes the ticks right before a
  * knockback late as often as those right after it, a timer only the latter. So of the knockbacks with one of the two late
- * clearly more must have the later one ({@link #MOSTLY_AFTER}).
+ * clearly more must have the later one ({@link Sides}).
  *
  * <p>A PC that freezes, or a line that stops, at any moment: a knockback often comes in the frozen frame, a reference
  * rarely begins in it, and a fight has only a few of them. So windows in which the client fell silent are counted apart
- * ({@link #stood}), by how long they are ({@link #span}), and with what so few freezes leave unknown.
+ * ({@link #stood}), by how long they are ({@link #span}), and with what so few freezes leave unknown. Under 10 fps every
+ * frame is such a silence, so these too must come mostly after the knockbacks and not before them.
  *
  * <p>A client that skips idle ticks ({@link PlayerContext#skipsTicks}): a late tick may have followed skipped ones, so a
  * window counts only when each tick after its first is proven by its own move to come one tick after the one before, and
@@ -63,12 +64,15 @@ final class LateTicks {
     /** Between the tick and the next one, neither a tick nor an answer came for {@value #SILENT_MS} ms. */
     private final boolean[] silent = new boolean[RING];
     private long lastPacket = -1;
-    /** Of a knockback after the tick: how many ticks before it were measured (0: too few), and how late they were. */
+    /**
+     * Of a knockback after the tick: how many ticks before it were measured, how late they were ({@link #VOID}: not known),
+     * and whether the client fell silent in them.
+     */
     private final int[] beforeTicks = new int[RING];
     private final long[] beforeLate = new long[RING];
-    /** The last knockbacks with both: late only after it, and only before it. */
-    private final RecentFlags onlyAfter = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
-    private final RecentFlags onlyBefore = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
+    private final boolean[] beforeSilent = new boolean[RING];
+    private final Sides lateSides = new Sides();
+    private final Sides silentSides = new Sides();
     private final TickGaps gaps = new TickGaps();
     private long gapAnswers = -1;
     private int gapRespawns;
@@ -155,8 +159,9 @@ final class LateTicks {
             from++;
         }
         boolean enough = lastKnockback >= 0L && tick - from >= MIN_BEFORE;
-        beforeTicks[slot(tick)] = enough ? (int) (tick - from) : 0;
-        beforeLate[slot(tick)] = enough && !silent(from, tick) ? lateness(player, from, tick, false) : VOID;
+        beforeTicks[slot(tick)] = (int) (tick - from);
+        beforeLate[slot(tick)] = enough ? lateness(player, from, tick, false) : VOID;
+        beforeSilent[slot(tick)] = enough && silent(from, tick);
     }
 
     /**
@@ -194,15 +199,17 @@ final class LateTicks {
             }
             return;
         }
-        if (stood.references() >= MIN_REFERENCES) {
-            stood.judge(player, isLate && isSilent, late, "nothing came after the knockback, its ticks %.0fms behind",
-                    "like that");
+        boolean judgeStood = stood.references() >= MIN_REFERENCES;
+        boolean judgeLate = !isSilent && share.references() >= MIN_REFERENCES;
+        compare(player, base, judgeStood, judgeLate);
+        if (judgeStood) {
+            stood.judge(player, isLate && isSilent, silentSides.mostlyAfter(), late,
+                    "nothing came after the knockback, its ticks %.0fms behind", "like that");
         }
-        if (!isSilent && share.references() >= MIN_REFERENCES) {
+        if (judgeLate) {
             judged++;
-            compare(player, base);
-            share.judge(player, isLate, mostlyAfter(), late, "ticks %.0fms behind their schedule after the knockback",
-                    "this late");
+            share.judge(player, isLate, lateSides.mostlyAfter(), late,
+                    "ticks %.0fms behind their schedule after the knockback", "this late");
         }
     }
 
@@ -230,20 +237,38 @@ final class LateTicks {
     }
 
     /** As many ticks after the knockback as were measured before it. */
-    private void compare(PlayerContext player, long base) {
-        long before = beforeLate[slot(base)];
+    private void compare(PlayerContext player, long base, boolean judgeStood, boolean judgeLate) {
+        int slot = slot(base);
+        long before = beforeLate[slot];
         if (before == VOID) {
             return;
         }
+        long end = base + beforeTicks[slot];
         boolean wasLate = before > LATE_MS * MS;
-        boolean isLate = lateness(player, base, base + beforeTicks[slot(base)], true) > LATE_MS * MS;
-        onlyAfter.add(isLate && !wasLate);
-        onlyBefore.add(wasLate && !isLate);
+        boolean isLate = lateness(player, base, end, true) > LATE_MS * MS;
+        if (judgeStood) {
+            silentSides.add(wasLate && beforeSilent[slot], isLate && silent(base, end));
+        }
+        if (judgeLate && !beforeSilent[slot]) {
+            lateSides.add(wasLate, isLate);
+        }
     }
 
-    private boolean mostlyAfter() {
-        int after = onlyAfter.count();
-        return Chance.log10Binomial(after + onlyBefore.count(), after, 0.5D) <= MOSTLY_AFTER;
+    /** The last knockbacks with ticks on both sides of them: how many had it only before, and how many only after. */
+    private static final class Sides {
+        private final RecentFlags onlyBefore = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
+        private final RecentFlags onlyAfter = new RecentFlags(KnockbackDelayChecks.LONG_WINDOW);
+
+        void add(boolean before, boolean after) {
+            onlyBefore.add(before && !after);
+            onlyAfter.add(after && !before);
+        }
+
+        /** True if chance, a coin each, puts that many after the knockbacks at most once in 10^-{@link #MOSTLY_AFTER}. */
+        boolean mostlyAfter() {
+            int after = onlyAfter.count();
+            return Chance.log10Binomial(after + onlyBefore.count(), after, 0.5D) <= MOSTLY_AFTER;
+        }
     }
 
     long judged() {
