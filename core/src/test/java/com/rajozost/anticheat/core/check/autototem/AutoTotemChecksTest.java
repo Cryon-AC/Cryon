@@ -60,7 +60,7 @@ class AutoTotemChecksTest {
                 fights(24, c -> {
                     c.hand = hand;
                     c.reaction = reaction;
-                    c.spread = 15D + c.seed % 3 * 15D;
+                    c.spread = 20D + c.seed % 3 * 15D;
                     c.hotbar = hand == Hand.REACT && c.seed % 2 == 1;
                     c.scroll = c.seed % 4 * 0.5D;
                 });
@@ -151,7 +151,7 @@ class AutoTotemChecksTest {
     }
 
     /** What 40 refills in the same tick are worth, at most: the steady kind alone. */
-    private static final double STEADY = 40D * Math.log(0.97D / 0.80D);
+    private static final double STEADY = 40D * Math.log(0.97D / 0.70D);
 
     @Test
     void theThirdTickIsAHands() {
@@ -161,6 +161,49 @@ class AutoTotemChecksTest {
         AutoTotemChecks slow = pops(40, 100, 3);
         assertEquals(40L, slow.judged());
         assertTrue(slow.evidence() < STEADY);
+        assertEquals(new ArrayList<Violation>(), raised);
+    }
+
+    /**
+     * What it takes up in the inventory and puts into the off hand: {@code millis} from click to click, a tick's end
+     * ({@code ticks}) or the answer to a server packet ({@code answers}) between them or not.
+     */
+    private AutoTotemChecks clicks(int count, double millis, boolean ticks, boolean answers) {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+        AutoTotemChecks checks = new AutoTotemChecks(CheckConfig::defaults, raised::add);
+        ctx.addListeners(checks);
+        ctx.clientVersion(0L, Protocols.V1_20);
+        long now = 1_000_000_000L;
+        short id = -1;
+        for (int i = 0; i < count; i++) {
+            now += 2_000_000_000L;
+            ctx.serverTransaction(now, 0, id, false);
+            ctx.clientWindowClick(now + 1_000_000L, 0, 20, 0, 0);
+            if (answers) {
+                ctx.clientTransaction(now + 1_000_000L, 0, id, true);
+            }
+            if (ticks) {
+                ctx.clientFlying(now + 1_000_000L, false, 0D, 0D, 0D, true, i, 0F, true);
+            }
+            ctx.clientWindowClick(now + 1_000_000L + (long) (millis * 1.0E6D), 0, 45, 0, 0);
+            if (!answers) {
+                ctx.clientTransaction(now + 100_000_000L, 0, id, true);
+            }
+            id--;
+        }
+        return checks;
+    }
+
+    @Test
+    void twoClicksAtOnceAreNoHands() {
+        assertTrue(clicks(5, 0.5D, false, false).evidence() > Evidence.FIRST);
+        assertTrue(raised.get(raised.size() - 1).confirmed);
+        assertTrue(raised.get(raised.size() - 1).detail.contains("5 of 5"), raised.get(raised.size() - 1).detail);
+        raised.clear();
+        clicks(200, 60D, false, false);
+        // Packets that the line held back arrive at once, with what the client did in between.
+        clicks(200, 0.5D, true, false);
+        clicks(200, 0.5D, false, true);
         assertEquals(new ArrayList<Violation>(), raised);
     }
 

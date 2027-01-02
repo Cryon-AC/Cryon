@@ -212,6 +212,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverSpareTotems(long nanos, long slots, int real) {
+        listeners.onSpareTotems(slots, real, nanos);
+    }
+
+    @Override
     public void clientRawFields(long nanos, int kind, int a, int b, int c, int d, int e) {
         listeners.onRawFields(kind, a, b, c, d, e, nanos);
     }
@@ -392,6 +397,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private void teleportAnswered(long nanos, boolean onGround) {
         idleTickOver(nanos); // before the S08: from where the client last reported itself, not where it put it
         spans.onAnswer(nanos);
+        if (teleports.answeredTwice()) {
+            self.tickAmongAnswers();
+        }
         if (respawns.pending() > 0 && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
             respawnProcessed();
@@ -686,6 +694,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         order.worldAction(WORLD_USE);
         if (kind == OFFHAND_USE_ON) {
             clicked(x, y, z);
+            listeners.onOffhandUse(item, x, y, z, nanos);
         } else if (kind == OFFHAND_USE && use != USE_NONE) {
             hand.usedOffhand(item, modernSelf == null ? use : modernSelf.uses(use, protocol));
         }
@@ -2338,7 +2347,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return turns == null ? teleports.unanswered() : teleports.unanswered() + turns.unanswered();
     }
 
-    /** Teleport ids the client confirmed that no pending teleport has (a vanilla client confirms each one once). */
+    /** Teleport ids the client confirmed that the server never sent, or twice (a vanilla client confirms each one once). */
     public long unknownTeleportConfirms() {
         return teleports.unknownConfirms();
     }

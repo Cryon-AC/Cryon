@@ -22,6 +22,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -175,16 +176,39 @@ class CrystalBaitTest {
     }
 
     @Test
-    void notWithTheLastFewOrInTheOffHand() {
+    void notWithTheLastFew() {
         Client client = new Client();
-        client.wire.engine.offHand = CRYSTAL;
-        assertFalse(client.bait.deal(true));
-        client.wire.engine.offHand = 0;
         client.wire.engine.plain[REST] = 1;
         client.wire.engine.plain[FULL] = 3;
         assertFalse(client.bait.deal(true));
         client.wire.engine.plain[FULL] = 4;
         assertTrue(client.bait.deal(true));
+    }
+
+    /** One there would otherwise be enough to never get a look-alike. They never leave the hand. */
+    @Test
+    void theOffHandsAreAmongThem() {
+        Client client = new Client();
+        client.wire.engine.offHand = CRYSTAL;
+        client.wire.engine.plain[ServerEngine.SLOT_OFFHAND] = 1;
+        assertFalse(client.bait.deal(false));
+        do {
+            assertTrue(client.bait.deal(true));
+        } while (!client.fake());
+        assertEquals(3, client.own.size());
+        assertEquals(ItemTypes.ARMOR_STAND, client.own.get(ServerEngine.SLOT_OFFHAND).getType());
+        client.own.clear();
+        ItemStack written = client.wire.rewritten(new WrapperPlayServerSetSlot(0, 7, TotemBait.OFFHAND, plain(5)), client.now);
+        assertEquals(ItemTypes.ARMOR_STAND, written.getType());
+        assertEquals(5, written.getAmount());
+        client.wire.engine.plain[ServerEngine.SLOT_OFFHAND] = 5;
+        client.wire.session.sink().clientOffhand(client.now, ConnectionEvents.OFFHAND_USE_ON, CRYSTAL,
+                ConnectionEvents.USE_NONE, 2, 63, 0, 1);
+        client.clicksDone();
+        assertEquals(1, client.own.size(), "it placed nothing at the server");
+        assertEquals(5, client.own.get(ServerEngine.SLOT_OFFHAND).getAmount());
+        assertTrue(client.bait.putBack(true));
+        assertEquals(ItemTypes.END_CRYSTAL, client.own.get(ServerEngine.SLOT_OFFHAND).getType());
     }
 
     /** The client moves the items of a click itself: ours must not land in a slot it has just emptied. */

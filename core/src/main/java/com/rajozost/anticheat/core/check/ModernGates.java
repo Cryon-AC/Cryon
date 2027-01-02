@@ -132,7 +132,7 @@ public final class ModernGates {
         if (check == HorseJumpChecks.class) {
             return Protocols.sendsTickEnd(client) || server < Protocols.V1_21_2; // else its keys come at any time
         }
-        if (check == ModernRefillChecks.class || check == InventoryWalkChecks.class || check == JumpChecks.class) {
+        if (check == InventoryWalkChecks.class || check == JumpChecks.class) {
             return Protocols.sendsTickEnd(client); // its keys: from the server's own packets or ViaInputTap
         }
         return true;

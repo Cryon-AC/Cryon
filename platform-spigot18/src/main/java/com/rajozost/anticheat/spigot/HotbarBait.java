@@ -9,10 +9,11 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import java.util.function.Supplier;
 
 /**
- * Look-alikes of something in the hotbar that is used up on blocks: a click that does nothing at the server leaves one less
+ * Look-alikes of something in the hotbar, and the off hand or not, that is used up on blocks: a click that does nothing at the server leaves one less
  * in the client's slot, and nobody tells it of a look-alike's.
  */
-abstract class HotbarBait extends ItemBait implements PlayerContext.PlaceListener, PlayerContext.BlockClickListener {
+abstract class HotbarBait extends ItemBait
+        implements PlayerContext.PlaceListener, PlayerContext.BlockClickListener {
 
     /** Window 0's first hotbar slot. */
     static final int HOTBAR_SLOT = 36;
@@ -26,8 +27,9 @@ abstract class HotbarBait extends ItemBait implements PlayerContext.PlaceListene
     protected int number;
     private int usedNumber;
 
-    HotbarBait(CheckType rule, int item, int kind, Session session, Supplier<CheckConfig> config, WatchOnly watch) {
-        super(rule, item, kind, HOTBAR, session, config, watch);
+    HotbarBait(CheckType rule, int item, int kind, boolean offHand, Session session, Supplier<CheckConfig> config,
+               WatchOnly watch) {
+        super(rule, item, kind, HOTBAR, offHand, session, config, watch);
     }
 
     @Override
@@ -67,19 +69,19 @@ abstract class HotbarBait extends ItemBait implements PlayerContext.PlaceListene
         number = sequence;
     }
 
-    /** The click just told of was with one of ours, or of those that were. */
-    protected final void used() {
-        used = session.heldSlot();
+    /** The click just told of was with one of ours, or of those that were, in this slot. */
+    protected final void used(int slot) {
+        used = slot;
         usedNumber = number;
     }
 
     @Override
     protected boolean ready() {
-        return most() >= LEAST && session.engine().heldItemId(player, ServerEngine.SLOT_OFFHAND) != item;
+        return most() >= LEAST;
     }
 
     private int most() {
-        int most = 0;
+        int most = amount(ServerEngine.SLOT_OFFHAND);
         for (int slot = 0; slot < HOTBAR; slot++) {
             most = Math.max(most, amount(slot));
         }

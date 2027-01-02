@@ -23,11 +23,16 @@ public final class TotemFighter extends PvpPlayer {
          * A module that wakes at the pop and never looks at the off hand: it swaps 2-8 ticks later if it finds a totem in the
          * hotbar, by the item. If it finds none, its player does it by hand.
          */
-        MODULE_POPS
+        MODULE_POPS;
+
+        /** It fights with a sword in the first slot, and has totems in the others only. */
+        public final boolean sword = name().startsWith("MODULE_") && !name().equals("MODULE_INVENTORY");
     }
 
     /** Until the server has carried out a swap: a hit before that would kill. */
     private static final long ARRIVES_NANOS = 200_000_000L;
+    /** {@link Way#MODULE_LOOKS}: a fight that leaves time to ask it. */
+    private static final long SLOWLY_NANOS = 2_000_000_000L;
     private static final int TOTEM_POP = 35;
     private static final int S_SET_SLOT = 0x14;
     private static final int S_SET_PLAYER_INVENTORY = 0x6A;
@@ -63,7 +68,7 @@ public final class TotemFighter extends PvpPlayer {
 
     /** It holds a totem again, and the server knows: the next hit may come. */
     public boolean ready() {
-        return ready && phase == 0 && System.nanoTime() - readySince > ARRIVES_NANOS;
+        return ready && phase == 0 && System.nanoTime() - readySince > (way == Way.MODULE_LOOKS ? SLOWLY_NANOS : ARRIVES_NANOS);
     }
 
     private void nowReady() {
@@ -152,14 +157,15 @@ public final class TotemFighter extends PvpPlayer {
 
     private void keys() throws IOException {
         if (phase == 1) {
-            if (way == Way.MODULE_POPS && !byHand && others[1 + (last + 1) % 8]) {
+            int found = way == Way.MODULE_POPS && !byHand ? found() : 0;
+            if (found < 0) {
                 byHand = true;
                 nextPress += around(700.0D, 150.0D);
                 return;
             }
             byHand = false;
             slot = !armed() ? (slot + between(1, 2)) % HOTBAR // the test has filled the last ones again when their turn comes
-                    : 1 + ++last % 8;
+                    : found > 0 ? found : 1 + ++last % 8;
             if (way != Way.KEYS) {
                 syncSlot(); // a module sends it itself
                 refilled();
@@ -170,6 +176,16 @@ public final class TotemFighter extends PvpPlayer {
             return;
         }
         refilled();
+    }
+
+    /** The first totem in the hotbar behind the sword, by the item; -1: none. */
+    private int found() {
+        for (int i = 1; i < HOTBAR; i++) {
+            if (!others[i]) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void refilled() throws IOException {
@@ -186,7 +202,7 @@ public final class TotemFighter extends PvpPlayer {
 
     /** A sword in the first slot. */
     private boolean armed() {
-        return way == Way.MODULE_LOOKS || way == Way.MODULE_POPS;
+        return way.sword;
     }
 
     /** Open, swap, close. */

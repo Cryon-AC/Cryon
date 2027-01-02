@@ -144,6 +144,7 @@ class TeleportIdTest {
 
     @Test
     void madeUpConfirmationsHideNoTick() {
+        teleport(1, 5, 0);
         ctx.clientTeleportConfirm(1, 1);
         position(2, 5, false);
         for (int i = 0; i < 20; i++) {
@@ -152,6 +153,17 @@ class TeleportIdTest {
         }
         assertEquals(20, ticks.size());
         assertEquals(20, ctx.unknownTeleportConfirms());
+        ctx.clientTeleportConfirm(30, 1);
+        assertEquals(21, ctx.unknownTeleportConfirms(), "once more");
+    }
+
+    /** Sent before this plugin was there: a reload with players online. */
+    @Test
+    void whatWasOnItsWayBeforeTheSessionIsKnownToNobody() {
+        ctx.clientTeleportConfirm(1, 57);
+        teleport(58, 5, 0);
+        ctx.clientTeleportConfirm(2, 57);
+        assertEquals(0, ctx.unknownTeleportConfirms());
     }
 
     @Test

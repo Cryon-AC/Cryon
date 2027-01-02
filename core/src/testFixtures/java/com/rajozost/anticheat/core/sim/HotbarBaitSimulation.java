@@ -23,10 +23,13 @@ public abstract class HotbarBaitSimulation implements BaitWindows.Table {
         public int ticks = 12_000;
         public double oneWay = 25D;
         public double jitter = 2D;
+        /** The items are in the off hand, and never out of sight; the main hand has a sword. */
+        public boolean offHand;
     }
 
     protected static final double TICK = 50D;
     private static final double FAKES = 0.5D;
+    private static final int SWORD = 276;
 
     protected final Random r;
     protected final ConnectionEvents sink;
@@ -128,7 +131,7 @@ public abstract class HotbarBaitSimulation implements BaitWindows.Table {
 
     @Override
     public final boolean deal(boolean evenInHand) {
-        if (serverSlot == items && !evenInHand) {
+        if (inHand() && !evenInHand) {
             return false;
         }
         boolean fake = coin.nextDouble() < FAKES;
@@ -140,11 +143,15 @@ public abstract class HotbarBaitSimulation implements BaitWindows.Table {
 
     @Override
     public final boolean putBack(boolean evenInHand) {
-        if (serverSlot == items && !evenInHand) {
+        if (inHand() && !evenInHand) {
             return false;
         }
         give(false, 0);
         return true;
+    }
+
+    private boolean inHand() {
+        return link.offHand || serverSlot == items;
     }
 
     /** The client used one: it has the real ones again at once, look-alikes or not. */
@@ -186,6 +193,9 @@ public abstract class HotbarBaitSimulation implements BaitWindows.Table {
     /** The hand takes this slot, with this item in it. */
     protected final void select(int to, int item) {
         slot = to;
+        if (link.offHand) {
+            return;
+        }
         up(() -> {
             serverSlot = to;
             sink.traceUsedItem(nanos(), item, 0);
@@ -196,10 +206,13 @@ public abstract class HotbarBaitSimulation implements BaitWindows.Table {
     /** A click on the top of this block with this item, and what it does at the server. */
     protected final void useOn(int item, int x, int y, int z, Runnable then) {
         up(() -> {
-            sink.traceUsedItem(nanos(), item, 0);
+            sink.traceUsedItem(nanos(), link.offHand ? SWORD : item, 0);
             sink.traceItemUse(nanos(), ConnectionEvents.USE_NONE);
             sink.clientBlockPlace(nanos(), 1);
             sink.placeTarget(nanos(), x, y, z, 8, 16, 8);
+            if (link.offHand) {
+                sink.clientOffhand(nanos(), ConnectionEvents.OFFHAND_USE_ON, item, ConnectionEvents.USE_NONE, x, y, z, 1);
+            }
             then.run();
         });
     }
