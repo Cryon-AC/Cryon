@@ -89,6 +89,11 @@ public final class TimerChecks extends CheckFamily implements PlayerContext.Tick
     public void onClientTick(PlayerContext player, long nanos) {
         fast.excessTick = false;
         boolean proven = followsPrevious(player);
+        if (player.ends().read() && player.maybeTeleportAnswer()) {
+            // If it is a teleport's answer, the tick that was taken for that has had its packet from its own end.
+            slow.giveBack(TickRate.NORMAL_NANOS);
+            return;
+        }
         TickRate rate = player.tickRate();
         if (rate != null && rate.changes() != seenRateChanges) {
             seenRateChanges = rate.changes();

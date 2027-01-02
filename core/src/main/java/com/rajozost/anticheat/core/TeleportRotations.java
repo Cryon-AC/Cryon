@@ -14,12 +14,23 @@ final class TeleportRotations {
     private final int[] flags;
     private final float[] yaws;
     private final float[] pitches;
+    /** The rotation of the last S08 of each entry. */
+    private final float[] lastYaws;
+    private final float[] lastPitches;
+    /** The last entry matched to its answers: which axes it left alone, the last one's rotation, and its last S08's. */
+    private int answeredFlags;
+    private float answeredYaw;
+    private float answeredPitch;
+    private float setYaw;
+    private float setPitch;
 
     TeleportRotations(int capacity) {
         counts = new int[capacity];
         flags = new int[capacity];
         yaws = new float[capacity * MOST];
         pitches = new float[capacity * MOST];
+        lastYaws = new float[capacity];
+        lastPitches = new float[capacity];
     }
 
     /** A new entry without a rotation yet. */
@@ -32,6 +43,7 @@ final class TeleportRotations {
     void unknown(int entry) {
         counts[entry] = -1;
         flags[entry] = 0;
+        lastYaws[entry] = Float.NaN;
     }
 
     /**
@@ -40,6 +52,12 @@ final class TeleportRotations {
      * (absolute axes; a relative axis adds the client's own rotation, which the server cannot know to the bit).
      */
     void add(int protocol, int entry, float yaw, float pitch, int relativeFlags) {
+        // Per release (Protocols.teleportYaw/teleportPitch): 1.8.9 % 360, 1.9-1.19.2 also clamps the pitch, 1.19.3+
+        // keeps the values as sent, 1.21.2+ clamps the pitch again; 1.7.10 answers with the S08's own.
+        float y = Protocols.teleportYaw(protocol, yaw);
+        float p = Protocols.teleportPitch(protocol, pitch);
+        lastYaws[entry] = y;
+        lastPitches[entry] = p;
         int n = counts[entry];
         if (n < 0) {
             return;
@@ -48,10 +66,6 @@ final class TeleportRotations {
             counts[entry] = -1;
             return;
         }
-        // Per release (Protocols.teleportYaw/teleportPitch): 1.8.9 % 360, 1.9-1.19.2 also clamps the pitch, 1.19.3+
-        // keeps the values as sent, 1.21.2+ clamps the pitch again; 1.7.10 answers with the S08's own.
-        float y = Protocols.teleportYaw(protocol, yaw);
-        float p = Protocols.teleportPitch(protocol, pitch);
         int base = entry * MOST;
         for (int i = 0; i < n; i++) {
             if (yaws[base + i] == y && pitches[base + i] == p) {
@@ -72,6 +86,28 @@ final class TeleportRotations {
         System.arraycopy(flags, 1, flags, 0, count - 1);
         System.arraycopy(yaws, MOST, yaws, 0, (count - 1) * MOST);
         System.arraycopy(pitches, MOST, pitches, 0, (count - 1) * MOST);
+        System.arraycopy(lastYaws, 1, lastYaws, 0, count - 1);
+        System.arraycopy(lastPitches, 1, lastPitches, 0, count - 1);
+    }
+
+    /** The first pending teleport is matched to its answers, the last of them in this rotation. */
+    void answered(float yaw, float pitch) {
+        answeredFlags = flags[0];
+        answeredYaw = yaw;
+        answeredPitch = pitch;
+        setYaw = lastYaws[0];
+        setPitch = lastPitches[0];
+    }
+
+    /**
+     * Whether one more answer to that teleport may have this rotation: the last one's, or where a tick was taken for the
+     * answer to the first of several S08s, the last S08's. An axis they left alone has the client's own.
+     */
+    boolean answersAgain(float yaw, float pitch, float ownYaw, float ownPitch) {
+        boolean keepsYaw = (answeredFlags & PlayerContext.RELATIVE_YAW) != 0;
+        boolean keepsPitch = (answeredFlags & PlayerContext.RELATIVE_PITCH) != 0;
+        return yaw == (keepsYaw ? ownYaw : answeredYaw) && pitch == (keepsPitch ? ownPitch : answeredPitch)
+                || yaw == (keepsYaw ? ownYaw : setYaw) && pitch == (keepsPitch ? ownPitch : setPitch);
     }
 
     /** Whether the first pending teleport's answer can be told by its rotation. */

@@ -71,17 +71,14 @@ final class TeleportQueue {
     private boolean answerDeferred;
     /**
      * The last teleport matched to an answer, until the transaction written after it is answered: its sequence (-1
-     * none), position, the answer's rotation and which axes the S08 left alone ({@link #lateAnswer}).
+     * none) and position ({@link #lateAnswer}).
      */
     private long answeredSeq = -1;
-    private int answeredFlags;
     /** Its relative axes; not 0 only if it left the client where it was. */
     private int answeredRelative;
     private double answeredX;
     private double answeredY;
     private double answeredZ;
-    private float answeredYaw;
-    private float answeredPitch;
     private long deferredAnswerNanos;
     private float deferredAnswerYaw;
     private float deferredAnswerPitch;
@@ -190,12 +187,10 @@ final class TeleportQueue {
                     answeredSeq = relative[0] != 0 && !(self.hasPosition() && self.x() == x && self.y() == y
                             && self.z() == z) ? -1L : lastSeqs[0];
                     answeredRelative = relative[0];
-                    answeredFlags = rotations.flags();
                     answeredX = x;
                     answeredY = y;
                     answeredZ = z;
-                    answeredYaw = yaw;
-                    answeredPitch = pitch;
+                    rotations.answered(yaw, pitch);
                     removeFirst();
                 }
             }
@@ -210,9 +205,7 @@ final class TeleportQueue {
             answerZ = z;
             laterAnswers++;
         } else if (answerShape && !seatConfirmed && !acted && laterAnswers > 0 && answeredRelative == 0
-                && atAnswered(x, y, z)
-                && ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 || yaw == answeredYaw)
-                && ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 || pitch == answeredPitch)) {
+                && atAnswered(x, y, z) && rotations.answersAgain(yaw, pitch, yaw, pitch)) {
             maybeAnswer = true;
             laterAnswers--;
         }
@@ -537,9 +530,7 @@ final class TeleportQueue {
      * rotation it sent before.
      */
     private boolean lateAnswer(double x, double y, double z, float yaw, float pitch) {
-        if (!self.hasPosition()
-                || yaw != ((answeredFlags & PlayerContext.RELATIVE_YAW) != 0 ? self.yaw() : answeredYaw)
-                || pitch != ((answeredFlags & PlayerContext.RELATIVE_PITCH) != 0 ? self.pitch() : answeredPitch)) {
+        if (!self.hasPosition() || !rotations.answersAgain(yaw, pitch, self.yaw(), self.pitch())) {
             return false;
         }
         boolean stays = self.x() == x && self.y() == y && self.z() == z;
