@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What the client itself does with an item in its hand on the blocks where an end crystal can stand: whether it swings, and
+ * What the client itself does with an item in either hand on the blocks where an end crystal can stand: whether it swings, and
  * how many it has left. CrystalAuraB's look-alike has to do there what a crystal does, whatever stands on the block.
  */
 final class CrystalClicks {
@@ -17,24 +17,30 @@ final class CrystalClicks {
 
     private final RealClient client;
     private final Reach reach;
+    private final String hand;
 
-    private CrystalClicks(RealClient client) {
+    private CrystalClicks(RealClient client, String hand) {
         this.client = client;
+        this.hand = hand;
         this.reach = client.reach;
     }
 
     /** Adds what differs to {@code wrong}. */
     static void compare(RealClient client, Object crystal, Object other, List<String> wrong) throws ReflectiveOperationException {
-        CrystalClicks clicks = new CrystalClicks(client);
+        new CrystalClicks(client, "MAIN_HAND").compare(crystal, other, wrong);
+        new CrystalClicks(client, "OFF_HAND").compare(crystal, other, wrong);
+    }
+
+    private void compare(Object crystal, Object other, List<String> wrong) throws ReflectiveOperationException {
         int placed = 0;
         for (String block : new String[] {"obsidian", "bedrock"}) {
             for (double[] body : new double[][] {NOBODY, CRYSTAL, BODY}) {
                 for (boolean above : new boolean[] {false, true}) {
-                    String real = clicks.on(block, body, above, crystal);
-                    String now = clicks.on(block, body, above, other);
+                    String real = on(block, body, above, crystal);
+                    String now = on(block, body, above, other);
                     placed += real.endsWith(" " + (ITEMS - 1)) ? 1 : 0;
                     if (!Objects.equals(real, now)) {
-                        wrong.add("on " + block + (body == null ? "" : body == CRYSTAL ? " with a crystal" : " with somebody")
+                        wrong.add(hand + " on " + block + (body == null ? "" : body == CRYSTAL ? " with a crystal" : " with somebody")
                                 + (above ? " under a block" : "") + ": " + now + " instead of " + real);
                     }
                 }
@@ -56,7 +62,7 @@ final class CrystalClicks {
         client.entities = box -> body != null && box[0] < body[3] && box[3] > body[0] && box[1] < body[4] && box[4] > body[1]
                 && box[2] < body[5] && box[5] > body[2] ? List.of(client.player) : List.of();
         try {
-            Object hand = reach.constant("world.InteractionHand", "MAIN_HAND");
+            Object hand = reach.constant("world.InteractionHand", this.hand);
             Object stack = reach.call(item, "copyWithCount", ITEMS);
             client.call("setItemInHand", hand, stack);
             Object at = reach.type("world.phys.Vec3").getConstructor(double.class, double.class, double.class)

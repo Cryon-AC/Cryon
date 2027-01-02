@@ -84,6 +84,7 @@ class WatchOnlyGuardTest {
             {"write", "2"}}) {
             known("FishBait." + bait[0], Integer.parseInt(bait[1]), "FishBaitService.no");
         }
+        known("FakePops.pop", 2, "FakePops.allowed");
         known("ForgeProbe.send", 2, "CheckRegistry.clientRules");
         known("ModProbe.ask", 5, "CheckRegistry.clientRules");
         known("ModProbe.named", 1, "CheckRegistry.clientRules"); // the answer to it

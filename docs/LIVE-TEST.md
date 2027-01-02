@@ -563,7 +563,8 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 | PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
 | Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
 
-Both with a sword must have been shown KillAuraP's invisible players, and keep none.
+Both with a sword must have been shown KillAuraP's invisible players, and keep none. After the fight, with nobody hurt,
+`/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
 
 `-Dlive.pvp.seconds` (90). Report: `live-modern-pvp-report.md`.
 

@@ -93,13 +93,8 @@ final class StaffTabs {
         if (entry == StaffCommands.Entry.LASTHIT) {
             return lastHit.complete(args);
         }
-        if (entry == StaffCommands.Entry.PROBE && args.length == 3) {
-            return StaffCommands.matching(args[2], ProbeCommand.PROBES);
-        }
-        if (entry == StaffCommands.Entry.PROBE && args.length == 4 && args[2].equalsIgnoreCase("autofish")) {
-            List<String> variants = new ArrayList<>(FishBait.ids());
-            variants.add(0, "levels");
-            return StaffCommands.matching(args[3], variants);
+        if (entry == StaffCommands.Entry.PROBE && args.length > 2) {
+            return probe(args);
         }
         if (args.length == 2 && (entry == StaffCommands.Entry.LOOKUP || entry == StaffCommands.Entry.PROFILE)) {
             String prefix = args[1].toLowerCase(Locale.ROOT);
@@ -128,5 +123,18 @@ final class StaffTabs {
             return StaffCommands.matching(args[1], options);
         }
         return StaffCommands.playerArgument(args) ? null : Collections.emptyList();
+    }
+
+    private static List<String> probe(String[] args) {
+        if (args.length == 3) {
+            return StaffCommands.matching(args[2], ProbeCommand.PROBES);
+        }
+        if (args.length == 4 && args[2].equalsIgnoreCase("autofish")) {
+            List<String> variants = new ArrayList<>(FishBait.ids());
+            variants.add(0, "levels");
+            return StaffCommands.matching(args[3], variants);
+        }
+        return args.length == 4 && args[2].equalsIgnoreCase("totem")
+                ? StaffCommands.matching(args[3], Collections.singletonList("pop")) : Collections.emptyList();
     }
 }

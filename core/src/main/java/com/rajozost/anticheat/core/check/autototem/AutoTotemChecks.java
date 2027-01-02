@@ -7,6 +7,7 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Evidence;
+import com.rajozost.anticheat.core.check.PutDown;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.MobSizes;
@@ -20,7 +21,7 @@ import java.util.function.Supplier;
  * that its totem popped from entity status 35, handled at the start of a frame, before the frame's ticks. A hand fills
  * the off hand with the swap key ({@code handleKeybinds}, in a tick) or, in an open inventory, with that key on a slot or
  * a click on the off-hand slot; or it takes a totem into the main hand with a slot key. The first of these after the pop
- * counts, for each hand on its own ({@link Hand}). One {@link Evidence}, with two kinds for each:
+ * counts, for each hand on its own ({@link Hand}). One {@link Evidence}, with two kinds for each hand and one for both:
  *
  * <ul>
  *   <li><b>Fast</b>: it comes in the tick that saw the pop or one of the next two, within {@value #FAST_MS} ms. The pop
@@ -28,10 +29,12 @@ import java.util.function.Supplier;
  *       That happens now and then, and before the pop too: an action before it, or
  *       {@link #REACTION} ticks after it and more, counts against, and {@value #HAND_FAST} is above a hand that expects
  *       every pop and is off by 50 ms (one standard deviation).</li>
- *   <li><b>Steady</b>: the same number of ticks from pop to totem, pop after pop. A hand's reaction spreads by 25 ms (one
+ *   <li><b>Steady</b>: the same number of ticks from pop to totem, pop after pop. A hand's reaction spreads by 20 ms (one
  *       standard deviation) and more; cut to ticks the same number comes back at most {@value #HAND_SAME} of the time. A
- *       module is known after about 80. One pop in other ticks takes 10 of them back. Within {@link #GUESS} ticks it is
+ *       module is known after about 70. One pop in other ticks takes 8 of them back. Within {@link #GUESS} ticks it is
  *       {@value #HAND_GUESS} at most, and 25 pops are enough.</li>
+ *   <li><b>Together</b>: in the inventory, the click that takes something up and the one that puts it into the off hand come
+ *       at one moment, pop or not ({@link PutDown}).</li>
  * </ul>
  *
  * <p>The key repeats while it is held ({@code KeyboardHandler.keyPress} counts repeats as clicks), so a pop with such an
@@ -57,7 +60,7 @@ public final class AutoTotemChecks extends CheckFamily
     private static final double EARLY = Math.log(MODULE_FAST / HAND_FAST);
     private static final double LATE = Math.log((1D - MODULE_FAST) / (1D - HAND_FAST));
     /** Share of refills as many ticks after the pop as the one before: more than any hand's, and a module's. */
-    private static final double HAND_SAME = 0.80D;
+    private static final double HAND_SAME = 0.75D;
     private static final double MODULE_SAME = 0.97D;
     private static final double SAME = Math.log(MODULE_SAME / HAND_SAME);
     private static final double OTHER = Math.log((1D - MODULE_SAME) / (1D - HAND_SAME));
@@ -74,6 +77,7 @@ public final class AutoTotemChecks extends CheckFamily
     /** Kinds of evidence: a hand's {@link Hand#kind} plus one of these. */
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
+    private static final int CLICKS = 4;
 
     /** Window 0's off-hand slot, and the button of a swap with it ({@code Inventory.SLOT_OFFHAND}). */
     private static final int OFFHAND_SLOT = 45;
@@ -83,7 +87,7 @@ public final class AutoTotemChecks extends CheckFamily
     private static final long NONE = Long.MIN_VALUE;
 
     private final SubCheck check = sub(CheckType.AUTOTOTEM_A);
-    private final Evidence evidence = new Evidence(4);
+    private final Evidence evidence = new Evidence(5);
     private final TickGrid grid = new TickGrid(this);
 
     // The pop followed: the transaction before it (NONE: no pop), the first tick that may have seen it and the first
@@ -97,6 +101,11 @@ public final class AutoTotemChecks extends CheckFamily
     private final Hand off = new Hand(0);
     private final Hand main = new Hand(2);
     private long judged;
+
+    /** Items put into the off hand by clicks since those last spoke for a hand, and those taken up at the same moment. */
+    private final PutDown clicks = new PutDown();
+    private int moves;
+    private int atOnce;
 
     public AutoTotemChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.AUTOTOTEM_A);
@@ -150,6 +159,16 @@ public final class AutoTotemChecks extends CheckFamily
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
             action(player, off, nanos);
         }
+        double says = clicks.click(player, windowId, slot, mode == MODE_PICKUP, nanos);
+        if (says != 0D && slot == OFFHAND_SLOT) {
+            moves++;
+            atOnce += says > 0D ? 1 : 0;
+            if (!evidence.add(CLICKS, says)) {
+                moves = 0;
+                atOnce = 0;
+            }
+            settle(player, off);
+        }
     }
 
     private void action(PlayerContext player, Hand hand, long nanos) {
@@ -168,6 +187,7 @@ public final class AutoTotemChecks extends CheckFamily
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         grid.acked(player, sequence, nanos);
+        clicks.answered(nanos);
         if (seenNanos == 0L && pop != NONE && sequence >= pop) {
             seenNanos = nanos;
         }
@@ -175,6 +195,7 @@ public final class AutoTotemChecks extends CheckFamily
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
+        clicks.tick();
         grid.tick(player, nanos);
     }
 
@@ -211,12 +232,18 @@ public final class AutoTotemChecks extends CheckFamily
         hand.judgeSpeed();
         hand.judgeRhythm((int) (hand.refill - surelySeen));
         hand.done();
+        settle(player, evidence.strongest() < main.kind ? off : main);
+    }
+
+    private void settle(PlayerContext player, Hand hand) {
         int result = evidence.settle();
         CheckSettings s = settings(CheckType.AUTOTOTEM_A);
         if (result < 0) {
             check.pass(s);
         } else if (result > 0 && s.enabled) {
-            check.fail(player, s, sink, 1.0D, (evidence.strongest() < main.kind ? off : main).detail());
+            check.fail(player, s, sink, 1.0D, evidence.strongest() != CLICKS ? hand.detail()
+                    : String.format("moved an item into the off hand with two clicks at the same moment, %d of %d times",
+                    atOnce, moves));
         }
     }
 

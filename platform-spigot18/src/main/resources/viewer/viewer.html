@@ -162,7 +162,7 @@ const REC = {
   SERVER_BLOCK_BAIT: 113, SERVER_SELF_USE: 114,
   SERVER_ENTITY_BODY: 115, SERVER_ROCKET: 116, DIG_SPEED: 117, SERVER_TRANSACTION_WAITS: 118, SERVER_OFFHAND_TOTEM: 119, SERVER_HOTBAR_ITEMS: 120, SERVER_USE_DONE: 121,
   SERVER_ENTITY_STARTS_AT_ONCE: 122, SERVER_SPAWN_FIREBALL: 123, SERVER_FIREBALL_MOTION: 124,
-  TRACE_BLOCK_STATE: 125, SERVER_PISTON: 126, SERVER_ROD_PULL: 127, SERVER_ENTITY_PUSHES: 128, SERVER_ENTITY_BOAT: 129, SERVER_WINDOW_KIND: 131, SERVER_ORE_BAIT: 132
+  TRACE_BLOCK_STATE: 125, SERVER_PISTON: 126, SERVER_ROD_PULL: 127, SERVER_ENTITY_PUSHES: 128, SERVER_ENTITY_BOAT: 129, SERVER_WINDOW_KIND: 131, SERVER_ORE_BAIT: 132, SERVER_SPARE_TOTEMS: 133
 };
 const MAGIC = 0x41435452;
 
@@ -515,6 +515,12 @@ function parseTrace(buf, fileName) {
         case REC.SERVER_HOTBAR_ITEMS: {
           const shown = r.u8();
           if (shown & 3) ev(t, "use", (shown & 2 ? "shown look-alike " : "shown new ") + (shown & 4 ? "glowstone" : "crystals"));
+          break;
+        }
+        case REC.SERVER_SPARE_TOTEMS: {
+          r.i64();
+          const real = r.i8();
+          if (real >= 0) ev(t, "use", "shown look-alike spare totems, the real one in slot " + real);
           break;
         }
         case REC.CLIENT_OFFHAND: {

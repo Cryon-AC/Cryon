@@ -54,9 +54,10 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
 | AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |
 | CrystalAura, AnchorAura | LBn MT TH WU | `sim19-crystalaura*`, `sim19-crystal-triggerbot`, `sim19-anchoraura*` | CrystalAuraA, AnchorAuraA on a modern server (a 1.8.8 server has neither); the client rules they break are judged on both (`modern-clients.md`, section 5) | 🔒 |
-| AutoTotem, Offhand, AutoDoubleHand | LBn MT TH WU | `sim19-autototem*` | AutoTotemA on a modern server; without an open inventory also RefillA/B, InventoryWalkC on both (`modern-clients.md`, section 5) | 🔒 |
+| AutoTotem, Offhand, AutoDoubleHand | LBn MT TH WU | `sim19-autototem*` | AutoTotemA, AutoTotemB and AutoTotemC on a modern server; without an open inventory also RefillA/B, InventoryWalkC on both (`modern-clients.md`, section 5) | 🔒 |
 | MaceKill | LBn MT TH WU | `sim19-mace-kill*` | PacketOrderF, TimerA; over several ticks PredictionA, GroundSpoofB on a modern server (`modern-clients.md`, section 5) | 🔒 |
-| Surround, Burrow, SelfTrap, AutoCity, AutoAnvil, NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
+| Surround, SelfTrap, AutoWeb, Burrow, AutoCity, AutoAnvil | LBn MT TH WU | none | Blocks placed as any others, only faster than a hand turns: two in one tick FastPlaceB and PacketOrderA, without a look at them ScaffoldA and ScaffoldB, turned to them for the click only ScaffoldD and ScaffoldI, a made-up point or number on a modern server InteractF | — |
+| NoMissCooldown, ElytraTarget | LBn MT TH WU | none | 1.9+ items and mechanics a 1.8.8 server does not have; the client rules they break are judged for 1.9+ clients (`modern-clients.md`, section 5) | — |
 
 ## Movement
 

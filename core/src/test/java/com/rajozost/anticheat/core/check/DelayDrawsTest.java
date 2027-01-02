@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Random;
 
 class DelayDrawsTest {
@@ -54,6 +55,49 @@ class DelayDrawsTest {
         }
     }
 
+    /** One of several is real: whichever a hand takes, and whenever, that is worth nothing on average either. */
+    @Test
+    void takingOneOfSeveralWinsNothing() {
+        Random r = new Random(3L);
+        for (int hotbar = 1; hotbar <= 3; hotbar++) {
+            for (int habit = 0; habit < 3; habit++) {
+                double won = 0D;
+                int runs = 200_000;
+                int ways = hotbar + 1; // the others are out of a hand's reach
+                for (int run = 0; run < runs; run++) {
+                    DelayDraws draws = new DelayDraws();
+                    double sum = 0D;
+                    int last = 0;
+                    for (int window = 0; window < 5; window++) {
+                        int takes = habit == 0 ? 0 : habit == 1 ? r.nextInt(hotbar) : last % hotbar;
+                        int real = r.nextInt(ways);
+                        boolean acts = habit != 1 || r.nextInt(4) != 0;
+                        sum += draws.says(acts && takes == real, acts ? 1D / ways : 0D, real == hotbar, 1D / ways, false,
+                                acts ? (150L + r.nextInt(400)) * MILLI : DelayDraws.NEVER);
+                        last = real;
+                    }
+                    won += Math.exp(sum);
+                }
+                assertEquals(1D, won / runs, 0.15D, hotbar + " slots, habit " + habit);
+            }
+        }
+    }
+
+    @Test
+    void theMoreThereAreTheSoonerAModuleWins() {
+        int[] windows = new int[4];
+        for (int ways = 2; ways <= 4; ways++) {
+            DelayDraws draws = new DelayDraws();
+            for (double sum = 0D; sum < Evidence.FIRST; windows[ways - 1]++) {
+                sum += draws.says(true, 1D / ways, false, 0D, false, 200L * MILLI);
+            }
+            assertTrue(draws.evidence() == 0D, "says alone adds nothing");
+            assertTrue(draws.detail("took one").contains(windows[ways - 1] + " of " + windows[ways - 1] + " times"),
+                    draws.detail("took one"));
+        }
+        assertTrue(windows[1] <= 26 && windows[2] <= 17 && windows[3] <= 14, Arrays.toString(windows));
+    }
+
     @Test
     void aModuleWinsSoon() {
         DelayDraws draws = new DelayDraws();
@@ -66,7 +110,7 @@ class DelayDrawsTest {
             windows++;
         }
         assertTrue(windows <= 32, "" + windows);
-        assertTrue(draws.detail("used it").startsWith("used it within 400 ms in "), draws.detail("used it"));
+        assertTrue(draws.detail("used it").startsWith("used it within 400 ms only where "), draws.detail("used it"));
         draws.forget();
         assertEquals(0D, draws.says(true, DelayDraws.IDLE) - new DelayDraws().says(true, DelayDraws.IDLE), 1.0E-12D);
     }

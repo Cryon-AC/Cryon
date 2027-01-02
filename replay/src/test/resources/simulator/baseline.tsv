@@ -536,9 +536,9 @@ sim19-legit-totem-panic	legit	-
 sim19-legit-totem-own-anchors	legit	-
 sim19-autototem	cheat	AutoTotemA=81
 sim19-autototem-random-delay	cheat	AutoTotemA=36
-sim19-autototem-slow	cheat	AutoTotemA=21 InventoryWalkB=328 RefillB=1
+sim19-autototem-slow	cheat	AutoTotemA=325 InventoryWalkB=328 RefillB=1
 sim19-autototem-hotbar	cheat	AutoTotemA=49
-sim19-autototem-inventory	cheat	RefillA=272
+sim19-autototem-inventory	cheat	AutoTotemA=269 RefillA=272
 sim19-legit-mace-swap	legit	-
 sim19-legit-mace-swap-wheel	legit	-
 sim19-legit-stun-slam	legit	-

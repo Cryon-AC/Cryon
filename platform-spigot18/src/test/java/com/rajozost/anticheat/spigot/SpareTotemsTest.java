@@ -9,13 +9,13 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -34,12 +34,14 @@ class SpareTotemsTest {
     private static final long TICK = 50_000_000L;
 
     /** A client with a totem in the off hand, one in the hotbar and one in the main inventory. */
-    private static final class Client implements PlayerContext.HotbarItemsListener, PlayerContext.OffhandListener {
+    private static final class Client implements PlayerContext.OffhandListener {
         final ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 1, v -> { });
         final SpareTotems spares = wire.session.check(SpareTotems.class);
         final TotemBait offhand = wire.session.check(TotemBait.class);
         final Map<Integer, ItemStack> own = new TreeMap<>();
-        final List<Integer> told = new ArrayList<>();
+        /** What the checks were told last. */
+        long slots;
+        int real = SpareTotemChecks.NONE;
         int inOffhand;
         long now = 1_000_000_000L;
 
@@ -60,8 +62,9 @@ class SpareTotemsTest {
         }
 
         @Override
-        public void onHotbarItems(PlayerContext player, int flags, long nanos) {
-            told.add(flags);
+        public void onSpareTotems(PlayerContext player, long slots, int real, long nanos) {
+            this.slots = slots;
+            this.real = real;
         }
 
         @Override
@@ -77,15 +80,12 @@ class SpareTotemsTest {
             return one;
         }
 
-        void deal(boolean fake) {
+        /** Until this one is the real one. */
+        void deal(int slot) {
             do {
                 own.clear();
                 assertTrue(spares.deal(false));
-            } while (spares.hidden() != fake);
-        }
-
-        int last() {
-            return told.get(told.size() - 1);
+            } while (real != slot);
         }
 
         /** Until the off hand's own bait gives a look-alike there. */
@@ -107,42 +107,58 @@ class SpareTotemsTest {
     }
 
     @Test
-    void everySpareTotemIsTheSameKind() {
+    void oneSpareTotemIsReal() {
         Client client = new Client();
-        int fakes = 0;
+        int inBar = 0;
         for (int i = 0; i < 400; i++) {
             client.own.clear();
             assertTrue(client.spares.deal(false));
             assertEquals(Arrays.asList(BAR, BAG), new ArrayList<>(client.own.keySet()), "not the off hand's");
-            for (ItemStack item : client.own.values()) {
-                assertEquals(client.spares.hidden() ? ItemTypes.RECOVERY_COMPASS : ItemTypes.TOTEM_OF_UNDYING,
-                        item.getType());
+            assertEquals(1L << BAR | 1L << BAG, client.slots);
+            for (Map.Entry<Integer, ItemStack> item : client.own.entrySet()) {
+                assertEquals(item.getKey() == client.real ? ItemTypes.TOTEM_OF_UNDYING : ItemTypes.RECOVERY_COMPASS,
+                        item.getValue().getType());
             }
-            assertEquals(ConnectionEvents.HOTBAR_TOTEMS | ConnectionEvents.HOTBAR_SHOWN
-                    | (client.spares.hidden() ? ConnectionEvents.HOTBAR_LOOKALIKE : 0), client.last());
-            fakes += client.spares.hidden() ? 1 : 0;
+            inBar += client.real == BAR ? 1 : 0;
         }
-        assertEquals(0.5D, fakes / 400D, 0.1D);
+        assertEquals(0.5D, inBar / 400D, 0.1D);
+    }
+
+    @Test
+    void aSingleOneIsRealHalfOfTheTime() {
+        Client client = new Client();
+        client.wire.engine.plain[BAG] = 0;
+        int real = 0;
+        for (int i = 0; i < 400; i++) {
+            client.own.clear();
+            assertTrue(client.spares.deal(false));
+            assertEquals(1L << BAR, client.slots);
+            assertEquals(client.real == BAR ? ItemTypes.TOTEM_OF_UNDYING : ItemTypes.RECOVERY_COMPASS,
+                    client.own.get(BAR).getType());
+            real += client.real == BAR ? 1 : 0;
+        }
+        assertEquals(0.5D, real / 400D, 0.1D);
     }
 
     /** One it picks up, or one that a swap brings back. */
     @Test
     void whatTheServerWritesMatches() {
         Client client = new Client();
-        client.deal(true);
-        for (int slot : new int[] {BAR, 3, BAG, 35}) {
+        client.deal(BAG);
+        for (int slot : new int[] {BAR, 3, 35}) {
             ItemStack item = client.written(slot, totem());
             assertNotNull(item);
             assertEquals(ItemTypes.RECOVERY_COMPASS, item.getType());
         }
         ItemStack named = ItemStack.builder().type(ItemTypes.TOTEM_OF_UNDYING).amount(1)
                 .component(ComponentTypes.REPAIR_COST, 3).build();
+        assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.written(BAG, totem()).getType(), "the real one stays real");
         assertNull(client.written(BAG, named));
         assertNull(client.written(BAR, ItemStack.EMPTY));
         assertTrue(client.spares.putBack(false));
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(BAR).getType());
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(BAG).getType());
-        assertEquals(ConnectionEvents.HOTBAR_TOTEMS, client.last());
+        assertEquals(0L, client.slots);
         assertNull(client.written(BAG, totem()));
     }
 
@@ -164,14 +180,10 @@ class SpareTotemsTest {
     void theOffhandsBaitWaitsForRealOnes() {
         Client client = new Client();
         client.totemInOffhand();
-        client.deal(true);
+        client.deal(BAR);
         assertFalse(client.offhand.deal());
         client.totemInOffhand();
         assertEquals(0, client.inOffhand & ConnectionEvents.TOTEM_MORE);
-        client.deal(false);
-        assertTrue(client.offhand.deal());
-        assertTrue((client.inOffhand & ConnectionEvents.TOTEM_MORE) != 0);
-        client.deal(true);
         client.spares.putBack(true);
         assertTrue(client.offhand.deal());
     }
@@ -179,10 +191,10 @@ class SpareTotemsTest {
     @Test
     void aClickEndsItAndTheServersComeBack() {
         Client client = new Client();
-        client.deal(true);
+        client.deal(BAR);
         client.own.clear();
         client.wire.session.sink().clientWindowClick(client.now, 0, BAG, 0, 0);
-        assertEquals(ConnectionEvents.HOTBAR_TOTEMS, client.last());
+        assertEquals(0L, client.slots);
         assertFalse(client.spares.deal(true));
         client.wire.session.packets.tickBegan(WindowClicks.TICKS);
         client.spares.onClientTick(client.wire.session.context(), client.now);
@@ -200,7 +212,7 @@ class SpareTotemsTest {
         client.wire.config = on.with(CheckType.AUTOTOTEM_C, on.get(CheckType.AUTOTOTEM_C).withEnabled(false));
         assertFalse(client.spares.deal(true));
         client.wire.config = on;
-        client.deal(true);
+        client.deal(BAG);
         client.wire.session.sink().serverGameMode(client.now, 1);
         client.own.clear();
         client.spares.onClientTick(client.wire.session.context(), client.now);

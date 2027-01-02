@@ -26,6 +26,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 /**
  * {@link OutboundBridge} of a modern server, its own class for the same reason as {@link ModernInboundBridge}: the
@@ -37,7 +38,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 final class ModernOutboundBridge implements PacketListener {
 
     /** {@code EntityEvent.TALISMAN_ACTIVATE}. */
-    private static final int TOTEM_POP = 35;
+    static final int TOTEM_POP = 35;
 
     private final SessionRegistry sessions;
     private final FailureLog failures;
@@ -326,22 +327,29 @@ final class ModernOutboundBridge implements PacketListener {
         Object buf = event.getByteBuf();
         int slot = inventory ? windows.setPlayerInventory(buf, session.sink(), now) : windows.setSlot(buf, session.sink(), now);
         if (slot == TotemBait.OFFHAND) {
+            // All counts first: whoever rewrites the packet reads it to the end.
+            boolean one = ModernWindows.plain(buf, inventory, totem) == 1;
+            blockItems(event, session, buf, inventory, ServerEngine.SLOT_OFFHAND, one);
             TotemBait bait = session.check(TotemBait.class);
             if (bait != null) {
-                bait.sent(event, ModernWindows.plain(buf, inventory, totem) == 1, now);
+                bait.sent(event, one, now);
             }
         } else if (slot >= SpareTotems.MAIN_INVENTORY && slot < TotemBait.OFFHAND) {
-            // All counts first: whoever rewrites the packet reads it to the end.
             int totems = ModernWindows.plain(buf, inventory, totem);
             int own = slot % HotbarBait.HOTBAR_SLOT;
             if (slot >= HotbarBait.HOTBAR_SLOT) {
-                int crystals = totems > 0 ? 0 : ModernWindows.plain(buf, inventory, crystal);
-                int glowstones = totems + crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
-                sent(session.check(CrystalBait.class), event, own, crystals);
-                sent(session.check(AnchorBait.class), event, own, glowstones);
+                blockItems(event, session, buf, inventory, own, totems > 0);
             }
             sent(session.check(SpareTotems.class), event, own, totems);
         }
+    }
+
+    /** The hotbar and the off hand. */
+    private void blockItems(PacketSendEvent event, Session session, Object buf, boolean inventory, int slot, boolean totem) {
+        int crystals = totem ? 0 : ModernWindows.plain(buf, inventory, crystal);
+        int glowstones = totem || crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
+        sent(session.check(CrystalBait.class), event, slot, crystals);
+        sent(session.check(AnchorBait.class), event, slot, glowstones);
     }
 
     private static void sent(ItemBait bait, PacketSendEvent event, int slot, int amount) {

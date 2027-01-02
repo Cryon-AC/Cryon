@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -30,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernPvpTest {
 
     private static final long SECONDS = Long.getLong("live.pvp.seconds", 90L);
+    private static final int PROBE_SECONDS = 90;
     private static final int Y = ModernServer.GROUND;
     private static final int X = 300;
     /** Between two fighters. */
@@ -92,14 +94,14 @@ class LiveModernPvpTest {
         totemNames.add(name);
         StringBuilder items = new StringBuilder("weapon.offhand with totem_of_undying");
         for (int i = 0; i < 9; i++) {
-            items.append(",hotbar.").append(i).append(i == 0 && (way == TotemFighter.Way.MODULE_LOOKS || way == TotemFighter.Way.MODULE_POPS)
+            items.append(",hotbar.").append(i).append(i == 0 && way.sword
                     ? " with diamond_sword" : " with totem_of_undying");
         }
         for (int i = 0; i < 27; i++) {
             items.append(",inventory.").append(i).append(" with totem_of_undying");
         }
-        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.pops, (int) SECONDS / 2,
-                "obsidian", items.toString(), flags));
+        fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.pops,
+                (int) SECONDS / (way == TotemFighter.Way.MODULE_LOOKS ? 4 : 2), "obsidian", items.toString(), flags));
     }
 
     /** {@code least}: hits. */
@@ -234,6 +236,20 @@ class LiveModernPvpTest {
             }
             Thread.sleep(POP_MS);
         }
+        // Nobody fills up the others' items any more.
+        fighters.values().stream().filter(f -> !(f.script instanceof TotemFighter)).forEach(f -> f.stop.run());
+        Thread.sleep(1500L);
+        Map<String, String> says = new LinkedHashMap<>();
+        if (ModernServer.chosen().hasItemModels()) {
+            says.put("LegitTotem", "nothing replaces its totem");
+            says.put("SlowTotem", "AutoTotem. ");
+            probe(server, "totem", says, problems);
+        }
+        server.command("item replace entity LegitInventory hotbar.0 with air"); // a totem in the main hand would pop first
+        says.clear();
+        says.put("LegitInventory", "no answer faster than a hand");
+        says.put("FastTotem", "AutoTotem. ");
+        probe(server, "totem pop", says, problems);
         fighters.values().forEach(f -> f.stop.run());
         Thread.sleep(1500L);
         triggers.forEach((name, f) -> {
@@ -250,6 +266,28 @@ class LiveModernPvpTest {
             f.client.disconnect();
         }
         Thread.sleep(1000L);
+    }
+
+    /**
+     * {@code /cryon probe <player> <what>} with nobody hurt: the module answers the look-alikes and the hand sees none; at
+     * a pop that only its client sees the hand is slower than the module.
+     */
+    private static void probe(TestServer server, String what, Map<String, String> says, List<String> problems)
+            throws Exception {
+        int from = server.output(0).size();
+        for (String name : says.keySet()) {
+            server.command("cryon probe " + name + " " + what);
+        }
+        for (int i = 0; i < PROBE_SECONDS && !says.isEmpty(); i++) {
+            Thread.sleep(1000L);
+            for (String line : server.output(from)) {
+                says.entrySet().removeIf(e -> line.contains("Totem probe on " + e.getKey() + ": ") && line.contains(e.getValue()));
+            }
+        }
+        for (String name : says.keySet()) {
+            problems.add("the probe on " + name + " should say '" + says.get(name) + "': " + server.output(from).stream()
+                    .filter(l -> l.contains("probe on " + name)).collect(Collectors.toList()));
+        }
     }
 
     private static void give(TestServer server, String name, Fighter f) throws Exception {

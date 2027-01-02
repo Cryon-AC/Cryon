@@ -17,6 +17,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.autoclicker.AutoClickerChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
+import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
@@ -86,7 +87,7 @@ class ProxyNamedReleaseTest {
                 "ViaBackwards makes both up for it");
         assertEquals(Protocols.V1_20_3, wire.session.protocol());
         assertEquals(Protocols.name(Protocols.V1_20_3), wire.session.versionName());
-        assertNull(wire.session.check(ModernRefillChecks.class), "the keys it judges by are a 1.21.2+ client's");
+        assertNull(wire.session.check(InventoryWalkChecks.class), "the keys it judges by are a 1.21.2+ client's");
         assertNotNull(wire.session.check(AutoClickerChecks.class));
         assertFalse(wire.session.versionPending());
         assertFalse(admits(wire));
