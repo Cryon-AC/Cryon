@@ -1273,12 +1273,24 @@ final class SimScenarios {
             p.flicks = 200;
             p.fps = 18.0D;
         }));
+        s.add(hitFlick("sim-legit-hitflick-slow", "legit", "-", "200 hits flicked by hand, 110 ms a stroke, always clicking",
+                795, p -> {
+                    p.flicks = 200;
+                    p.strokeMs = 110.0D;
+                    p.spamMs = 90.0D;
+                }));
         s.add(hitFlick("sim-hitflick", "cheat", "KnockbackDisplaceD", "turned 80 degrees away for its hits, in whole mouse steps",
                 793, p -> p.module = true));
         s.add(hitFlick("sim-hitflick-added", "cheat", "KnockbackDisplaceC,KnockbackDisplaceD", "an angle added to the yaw for its"
                 + " hits", 794, p -> {
                     p.module = true;
                     p.wholeSteps = false;
+                }));
+        s.add(hitFlick("sim-hitflick-slow", "cheat", "KnockbackDisplaceE", "turned 80 degrees away for its hits over 3 ticks",
+                796, p -> {
+                    p.module = true;
+                    p.turnTicks = 3;
+                    p.turnsBackSo = true;
                 }));
         // Auras of KillAuraSimulation at their defaults, one per way to aim and to pick targets.
         s.add(aura("sim-aura-no-swing", "KillAuraA", "attacks without the arm swing", 361, p -> p.aura = KillAuraSimulation.Aura.NO_SWING));
