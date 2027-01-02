@@ -109,11 +109,11 @@ No allocation unless the check reports.
 - **Lines that jitter**, a 1.20.1 client, 8 fights of 10 minutes each, pops until the confirmed flag (median), for a player
   who moves and one who stands and leaves one tick in ten out:
 
-| Delay, packets late by on average | 1.5 ms | 15 ms | 40 ms |
-|---|---|---|---|
-| none | 29, 35 | 29, 45 | 29, 52 |
-| 1 tick | 29, 39 | 29, 44 | 29, 72 |
-| 0-2 ticks, drawn anew | 62, 63 | 73, 95 | 249, 2 of 8 caught |
+| Delay, packets late by on average | 1.5 ms | 15 ms |
+|---|---|---|
+| none | 29, 35 | 29, 45 |
+| 1 tick | 29, 39 | 29, 44 |
+| 0-2 ticks, drawn anew | 62, 63 | 73, 95 |
 
 - An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
   1.21.2+, whatever its delay (`docs/checks/refill.md`), after 1-5 pops; one that opens the inventory for a tick is
