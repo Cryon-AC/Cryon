@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * KillAuraP's trap on a real server: a hand and a triggerbot, each before a player of its own. The triggerbot clicks at the
+ * TriggerBotC's trap on a real server: a hand and a triggerbot, each before a player of its own. The triggerbot clicks at the
  * invisible players only its client is shown, the hand does not, no client keeps one, and nobody is shown any in watch-only
  * mode. {@code -Dlive.scenario=trigger}; {@code -Dlive.trigger.client=763} or {@code 769}: both on that
  * release, through ViaVersion on {@code live.java17}.
@@ -80,7 +80,7 @@ class LiveTriggerTest {
             List<String> flags = log.of("Hand").stream().filter(e -> !e.check.equals("ClientE")).map(e -> e.line)
                     .collect(Collectors.toList());
             assertTrue(flags.isEmpty(), "a legit player: " + flags);
-            assertTrue(log.of("Trigger").stream().anyMatch(e -> e.check.equals("KillAuraP") && e.confirmed), "the triggerbot");
+            assertTrue(log.of("Trigger").stream().anyMatch(e -> e.check.equals("TriggerBotC") && e.confirmed), "the triggerbot");
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
             assertTrue(errors.isEmpty(), () -> String.join("\n", errors));
         }

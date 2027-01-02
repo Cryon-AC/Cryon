@@ -87,7 +87,7 @@ class PushersTest {
         assertFalse(pushers.any());
     }
 
-    /** KillAuraP's, which nobody sees: the client that has it collides with it all the same, until it hears that it went. */
+    /** TriggerBotC's, which nobody sees: the client that has it collides with it all the same, until it hears that it went. */
     @Test
     void whoOnlyThisClientIsShownPushesIt() {
         joins(Protocols.V1_21_11);

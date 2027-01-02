@@ -1,6 +1,6 @@
-# The 22 checks
+# The 23 checks
 
-An owner sees 22 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
+An owner sees 23 checks: in `/ac menu`, `/ac checks`, alerts, bans, `violations.log` and `config.yml`. Each is made of
 rules, which look at the same cheat from different sides. A rule judges on its own, with its own buffer and limits, and
 an alert's hover text and the console name it in brackets: `Reach (A)`, `Backtrack (BlinkG)`. The alert in chat says in
 plain words what the player did (`flags.properties`). `violations.log` writes the same without the space:
@@ -8,6 +8,8 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 
 - A rule keeps its ID (`ReachA`) in traces, replays, telemetry, the player history and the documents in
   [checks/](checks/), which describe what each rule measures.
+- A rule that moved to another check is still found by its former ID, and a config.yml that uses it is rewritten at
+  start: KillAuraI, O and P are TriggerBotA, B and C.
 - In `config.yml` a rule is `checks.<check>.rules.<rule>`: its letter (`checks.Reach.rules.A`), or its whole ID when it
   came from another family (`checks.Reach.rules.MisplaceA`). See [CONFIG.md](CONFIG.md#checks).
 - `/ac toggle Reach` switches a check, `/ac toggle ReachA` one rule; `/ac checks Reach` lists a check's rules.
@@ -17,7 +19,8 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 |---|---|---|
 | Reach | Hits or clicks players from further away than vanilla can. | ReachA, ReachB, ReachC, ReachD; AntiFireballA, AntiFireballB; MisplaceA, MisplaceB |
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
-| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP, KillAuraQ, KillAuraR; AnchorAuraA, AnchorAuraB; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA, CrystalAuraB; KnockbackDisplaceC, KnockbackDisplaceD |
+| KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraJ, KillAuraL, KillAuraM, KillAuraQ, KillAuraR; AnchorAuraA, AnchorAuraB; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA, CrystalAuraB; KnockbackDisplaceC, KnockbackDisplaceD |
+| TriggerBot | Clicks by itself when a player comes under the crosshair. | TriggerBotA, TriggerBotB, TriggerBotC |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP, AimQ, AimR; KillAuraD |
 | Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |

@@ -18,7 +18,7 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraP in sword fights on a modern server, one on one, where somebody is near all the time. */
+/** TriggerBotC in sword fights on a modern server, one on one, where somebody is near all the time. */
 class TriggerTrapFightTest {
 
     private static final int FIGHTS = 24;
@@ -60,7 +60,7 @@ class TriggerTrapFightTest {
         }
 
         boolean confirmed() {
-            return trap.violations(CheckType.KILLAURA_P) > 0;
+            return trap.violations(CheckType.TRIGGERBOT_C) > 0;
         }
     }
 
@@ -95,7 +95,7 @@ class TriggerTrapFightTest {
         int stolen = 0;
         int touches = 0;
         for (Fight f : hands) {
-            assertEquals(0, f.trap.failures(CheckType.KILLAURA_P));
+            assertEquals(0, f.trap.failures(CheckType.TRIGGERBOT_C));
             shown += (int) f.trap.shown();
             hits += f.hits;
             stolen += f.server.stolen();

@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 final class ChargedFightScenarios {
 
     /** The fight is one on one on flat ground without knockback mods: aim and the moment of the hits are modelled. */
-    private static final String[] SCOPE = {"Aim", "KillAura"};
+    private static final String[] SCOPE = {"Aim", "KillAura", "TriggerBot"};
 
     private ChargedFightScenarios() {
     }
@@ -40,7 +40,7 @@ final class ChargedFightScenarios {
             c.dives = true;
             c.attackSpeed = 0.6D;
         }));
-        s.add(fight("sim19-triggerbot-charged", "cheat", "KillAuraO", "1.21.11, aimed by hand, a triggerbot that hits in the"
+        s.add(fight("sim19-triggerbot-charged", "cheat", "TriggerBotB", "1.21.11, aimed by hand, a triggerbot that hits in the"
                 + " first tick with a full charge", 463, c -> c.module = new Module()));
         s.add(fight("sim19-legit-shield-duel", "legit", "-", "1.21.11, 15 minutes against a shield, the axe by hand", 469,
                 c -> {

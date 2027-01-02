@@ -46,17 +46,17 @@ class LiveModernServerTest {
         CHEATS.put(ModernClient.Cheat.REACH, Arrays.asList("ReachA", "ReachB"));
         // A ray past the side of the box meets the grown box closer than the real one (ReachB, or MisplaceB when its own
         // aim misses the box); one that meets both can enter the real one just beyond 3 blocks (ReachA).
-        // Its clicks hit whether the crosshair is on the player or beside it (KillAuraI).
+        // Its clicks hit whether the crosshair is on the player or beside it (TriggerBotA).
         CHEATS.put(ModernClient.Cheat.HITBOX, Arrays.asList("HitboxA", "HitboxB", "ReachA", "ReachB",
-                "MisplaceB", "KillAuraI"));
+                "MisplaceB", "TriggerBotA"));
         CHEATS.put(ModernClient.Cheat.NO_SWING, Arrays.asList("KillAuraA"));
         // All but one of its targets are off its crosshair, some at the edge of its reach; three hits a click are more
         // clicks than a hand makes, and several in one tick: the shortest gap of every block is 0 (AutoClickerH).
-        CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("KillAuraI", "KillAuraM", "HitboxA", "HitboxB",
+        CHEATS.put(ModernClient.Cheat.MULTI, Arrays.asList("TriggerBotA", "KillAuraM", "HitboxA", "HitboxB",
                 "ReachA", "ReachB", "AutoClickerA", "AutoClickerC", "AutoClickerH", "AutoClickerJ"));
         // On its target in a single tick: its turns are fastest in the first one, a hand's build up (AimH). And back in
         // the next: a flick for every hit, both turns one jump (KnockbackDisplaceD), always at the middle of its target (AimQ).
-        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "KillAuraI", "AimH", "AimP", "AimQ",
+        CHEATS.put(ModernClient.Cheat.SNAP, Arrays.asList("KillAuraG", "TriggerBotA", "AimH", "AimP", "AimQ",
                 "KnockbackDisplaceD"));
         CHEATS.put(ModernClient.Cheat.CLICKER, Arrays.asList("AutoClickerD", "AutoClickerE", "AutoClickerI"));
         CHEATS.put(ModernClient.Cheat.PLACER, Arrays.asList("InteractF"));

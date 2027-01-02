@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.check.Evidence;
 
 /**
- * KillAuraI on a bot that only clicks on a player: how seldom the hand clicks beside its target, where a hand cannot help it.
+ * TriggerBotA on a bot that only clicks on a player: how seldom the hand clicks beside its target, where a hand cannot help it.
  *
  * <p>A slip is a time the crosshair was just off a player in the middle of its clicks: the last one hit at most {@value
  * #GAP} ticks before, and it was never more than {@link #BESIDE} blocks from the player. For {@value #REACTION} ticks the

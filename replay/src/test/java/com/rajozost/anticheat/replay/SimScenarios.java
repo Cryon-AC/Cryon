@@ -1771,7 +1771,7 @@ final class SimScenarios {
      * {@link HumanClicks}, {@code docs/HUMAN-MODEL.md}): the aim and click families. The opponents stand still, so
      * the bearings change slower than in a real fight.
      */
-    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace", "AutoClicker"};
+    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "TriggerBot", "Reach", "Hitbox", "Misplace", "AutoClicker"};
 
     /** Ping, jitter and fps the fitted players are spread over (index by player, cycled). */
     private static final double[][] HUMAN_LINES = {{40, 10}, {80, 20}, {150, 40}};
@@ -1830,7 +1830,7 @@ final class SimScenarios {
             p.assistPitch = true;
             new KillAuraSimulation(p, 380 + offset).run(sink);
         }));
-        s.add(new Scenario("sim-triggerbot-hand" + suffix, "cheat", "KillAuraI", "-", "a fitted hand aims, its clicks go out"
+        s.add(new Scenario("sim-triggerbot-hand" + suffix, "cheat", "TriggerBotA", "-", "a fitted hand aims, its clicks go out"
                 + " only on a player and one in ten misses on purpose, 10 minutes of recorded fights", AURA_SCOPE, sink -> {
             KillAuraSimulation.Profile p = fighter(3, FightTracks.session(3, 12_000));
             p.aura(KillAuraSimulation.Aura.TRIGGER);
@@ -1889,7 +1889,7 @@ final class SimScenarios {
         }
     }
 
-    static final String[] AURA_SCOPE = {"Aim", "KillAura", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall",
+    static final String[] AURA_SCOPE = {"Aim", "KillAura", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall",
             "AutoClicker", "BadPacketsF", "BadPacketsK", "BadPacketsV"};
 
     /** An aura of {@link KillAuraSimulation}, client defaults: silent or visible rotations, several targets, no swing. */
@@ -1903,7 +1903,7 @@ final class SimScenarios {
         });
     }
 
-    static final String[] FLICK_SCOPE = {"Aim", "KillAura", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall"};
+    static final String[] FLICK_SCOPE = {"Aim", "KillAura", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall"};
 
     /** A fight whose hits push the target to the side: the look turned away and back for them, by a hand or a module. */
     private static Scenario hitFlick(String name, String label, String expected, String notes, long seed,
@@ -2021,7 +2021,7 @@ final class SimScenarios {
      * the checks that count what an aim does are out ({@code CrystalPvpTest} has them).
      */
     static final String[] CRYSTAL_SCOPE = {"CrystalAura", "AnchorAura", "KillAuraA", "KillAuraG",
-            "KillAuraI", "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF",
+            "TriggerBotA", "AutoClicker", "FastPlace", "FastBreak", "AutoTool", "Nuker", "InteractB", "InteractC", "InteractF",
             "BadPackets", "PacketOrder"};
 
     private static Scenario crystal(String name, String label, String expected, String notes, long seed, int protocol,

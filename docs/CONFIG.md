@@ -31,7 +31,7 @@ last-hit trap, anti-ESP, sword or item fix, kick or ban. Use it to try Cryon on 
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
-`/ac checks <check>` and `/ac menu` show the values in use. The [22 checks](CHECKS.md) are made of rules, and a value is
+`/ac checks <check>` and `/ac menu` show the values in use. The [23 checks](CHECKS.md) are made of rules, and a value is
 set for a whole check or for one rule:
 
 ```yaml
