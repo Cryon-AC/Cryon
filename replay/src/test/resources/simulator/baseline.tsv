@@ -361,7 +361,7 @@ sim-legit-fight-sprint-held-01	legit	-
 sim-legit-fight-velocity-LEGITCPS034	legit	AimM=1
 sim-legit-fight-highping-200ms-25min	legit	-
 sim-aimassist-hand	cheat	AimM=1 AimP=20
-sim-triggerbot-hand	cheat	TriggerBotA=32
+sim-triggerbot-hand	cheat	TriggerBotA=29 TriggerBotD=4
 sim-legit-net-human-velocity-LEGITCPS029	legit	-
 sim-legit-net-human-velocity-LEGITCPS034	legit	-
 sim-legit-net-human-sprint-held-01	legit	-
@@ -561,21 +561,22 @@ sim19-stun-slam-same-tick	cheat	PacketOrderC=591
 sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4201
 sim19-mace-kill-tick-ends	cheat	TimerA=4340
 sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=963
-sim19-legit-charged-fight	legit	-
-sim19-legit-charged-fight-1.20.4	legit	-
-sim19-legit-mace-dives	legit	-
-sim19-triggerbot-charged	cheat	TriggerBotB=12
-sim19-legit-shield-duel	legit	-
-sim19-shield-breaker	cheat	KillAuraR=9
-sim19-aura-eyes	cheat	AimM=1 AimP=18 AimQ=215 TriggerBotB=14
-sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=108 TriggerBotB=14
-sim19-aura-silent	cheat	AimQ=100 KillAuraG=3 TriggerBotB=12
 sim19-legit-rocket-swap	legit	-
 sim19-legit-spear-swap	legit	-
 sim19-rocket-macro	cheat	AutoToolD=59
 sim19-spear-macro	cheat	AutoToolC=16
 sim19-spear-macro-after-tick	cheat	BadPacketsK=707
 sim19-item-macro-after-tick	cheat	BadPacketsK=699
+sim19-legit-charged-fight	legit	-
+sim19-legit-charged-fight-1.20.4	legit	-
+sim19-legit-mace-dives	legit	-
+sim19-triggerbot-charged	cheat	TriggerBotB=12 TriggerBotD=11
+sim19-triggerbot-random	cheat	TriggerBotD=10
+sim19-legit-shield-duel	legit	-
+sim19-shield-breaker	cheat	KillAuraR=9
+sim19-aura-eyes	cheat	AimM=1 AimP=18 AimQ=215 TriggerBotB=14 TriggerBotD=11
+sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=108 TriggerBotB=14 TriggerBotD=9
+sim19-aura-silent	cheat	AimQ=100 KillAuraG=3 TriggerBotB=12 TriggerBotD=16
 sim19-legit-glide-fight	legit	-
 sim19-legit-glide-fight-best	legit	-
 sim19-legit-glide-on-foot	legit	-
