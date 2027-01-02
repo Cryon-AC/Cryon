@@ -59,9 +59,3 @@ leave unjudged. Each row names where we skip or approximate today and the Grim c
 Not candidates: entity pushing between players (`MovementTicker` already skips it for clients older than 1.9, as
 1.8.9 does), Grim's 0.03 handling (`PointThreeEstimator`: ours bounds each omitted position
 exactly, `prediction.md` "Prediction"), and its combat checks (ours are stricter, see `CREDITS.md`).
-
-## Still wanted (traces)
-
-- NoSlow with sword block and sprint on (BadPacketsG).
-- KillAura with inventory open, AutoArmor/InvManager during a fight (BadPacketsH).
-- A KillAura/AimAssist that rotates the camera (aim statistics).

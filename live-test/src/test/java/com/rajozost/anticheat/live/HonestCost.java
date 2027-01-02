@@ -89,6 +89,11 @@ final class HonestCost {
         return problems;
     }
 
+    /** {@code problem} is a hit of {@code x} that was refused as Backtrack. */
+    static boolean refusedHit(String problem, LiveHumansTest.Human x) {
+        return problem.startsWith(x.name + " (") && problem.endsWith(BACKTRACK);
+    }
+
     /** -1: the line is not there, which is a problem too. */
     private static int count(Pattern of, String info) {
         Matcher m = of.matcher(info);

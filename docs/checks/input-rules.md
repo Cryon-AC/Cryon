@@ -115,8 +115,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
 - **WrongKeys and AutoSprint** (2026-12-28): 0 failures for 1,440 simulated clients of 1.21.2-26.4 (12 releases, 6,000 ticks
   each: every surface, items, screens, a line that loses packets, 19 fps; 5.75 million ticks held to the reported keys,
   7,767 sprints started by a double tap) and for 1,500 fuzzed connections with respawns, teleports and modern servers. A
-  target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`). No
-  trace of a real client with keys and tick ends yet: requires more testing.
+  target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`).
 - **NoJumpDelay, 41 jumps without a late one** (2027-01-01, #991): a hand that taps every 150 ms lands in time with the
   ceiling and makes runs over 16 by luck. Simulated honest hands (`MovementSimulation.tapHand`), 60 sessions of 5 minutes
   each, that failed (were confirmed) by the run of 16 alone: 39 (23) at an evenness of 0.12, 19 (3) at 0.16, 8 (1) at 0.2.

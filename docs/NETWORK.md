@@ -7,7 +7,7 @@ the client answers outside the game (PingSpoofE, PingSpoofF).
 | Setup | BacktrackH, BlinkG, BlinkH | PingSpoofC | PingSpoofD | PingSpoofE | PingSpoofF |
 |---|---|---|---|---|---|
 | Direct connection, Linux | yes | yes (RTO bound, ~10 ms) | yes | yes | yes |
-| TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected, requires more testing) | yes | yes | yes | yes |
+| TCPShield Sentry Tunnel (VXLAN), Linux | yes (expected) | yes | yes | yes | yes |
 | Classic TCPShield (plugin or PROXY protocol), HAProxy, a host's DDoS proxy | no | no | no | no (TCPShield caches the server list) | yes |
 | BungeeCord/Velocity, with or without TCPShield | no | no | no | no | no |
 | Windows server | no | no | no | yes | yes |

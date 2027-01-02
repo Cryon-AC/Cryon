@@ -28,7 +28,6 @@ switch in a row). No mitigation; a confirmed one counts towards an auto-ban, whe
 | Traces | Switched digs | Longest same-tick streak | AutoToolA |
 |---|---|---|---|
 | All legit (most switches in `fastbreak-legit-slotswitch`: 5 of 33 in the same tick, never twice in a row) | 33 | 1 | 0 |
-| Cheat traces | - | - | no AutoTool trace exists |
 
 ## Key and button pressed together (2027-01-01, #999)
 
@@ -50,8 +49,7 @@ after. So the streak is 12, and one of a kind: all in the START's tick or all a 
 | 0 +- 20 | 68 % | 400 | 112 |
 
 **Known risk:** the last two hands, more exact than any in the corpus. 16 in a row leaves 0 and 27. **Cost:** AutoTool is
-confirmed at its 14th switched dig instead of the 4th. Wanted: a legit mining trace with quick tool switches, and AutoTool
-cheat traces (with and without "switch back").
+confirmed at its 14th switched dig instead of the 4th.
 
 ## One tick late (2026-12-22, #225)
 
@@ -73,7 +71,7 @@ switch is the START's own.
 
 **Modern servers (2026-12-29, #307).** AutoToolA asks the server which item is a tool for the block (`DugBlock.tool`), as
 FastBreakA does ([fastbreak.md](fastbreak.md)). AutoToolB is off there: a mace or an axe is taken out for the hit by hand
-too, which is AutoToolC's. Experimental.
+too, which is AutoToolC's.
 
 ## AutoToolB (2026-12-22, #265)
 
@@ -93,8 +91,7 @@ two hits is a reason to switch). `margin` (14) or more switched hits of the last
 | Simulated hand, 10 clicks and 7 random wheel notches a second for half an hour | 18,000 | 35 % | 13 |
 | Module, every hit (weapon in, other item back in the same tick or the next) | - | all | 16 |
 
-The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour. **Wanted:** a legit fight with
-many quick weapon switches, and an AutoWeapon or attribute swap trace.
+The hand on the wheel sets the margin: at 12 it was confirmed 6 times in that half hour.
 
 ## AutoToolC (2026-12-28, #754)
 

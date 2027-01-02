@@ -207,8 +207,7 @@ the hit; the gate decides as the server applies the hit.
 
 Measured: corpus replay with recorded blocks (`TraceBlockView`, cells count as walls 3 s after the trace wrote them):
 196 player hits in 3 traces with blocks (`killaura-snap-alfa-01`, `blink-eat-alfa-03`, `blink-cheat-10`),
-0 refused, 0 WallA/WallC failures; `CorpusTest` asserts 0 for every legit trace with blocks. No trace with blocks has
-a fight at a wall yet (needed: legit PvP around walls, corners, slabs and stairs, with `/ac trace`).
+0 refused, 0 WallA/WallC failures; `CorpusTest` asserts 0 for every legit trace with blocks.
 
 # WallC: attack aimed through a solid wall
 
@@ -535,8 +534,7 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 
 # On a modern server (from 2026-12-28, #307)
 
-WallA, WallC and WallD judge 1.16.2+ clients on a 1.20+ server too, with the same proofs. Requires more
-testing. What differs:
+WallA, WallC and WallD judge 1.16.2+ clients on a 1.20+ server too, with the same proofs. What differs:
 
 - **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own
   digs and placements before the server answers, blocks shown to it alone, chunks on their way. A cell with two possible

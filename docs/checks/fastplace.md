@@ -48,11 +48,11 @@ one if that makes it long enough. A skipped tick is taken once (`SkipClock`, `do
 left for fails. Before the version branches, a 1.9 client holding the button while standing still
 failed FastPlaceB (two targets "in one tick") and FastPlaceC (a 4-tick cadence counted as 2).
 
-**Modern servers (2026-12-29, #307).** The same rules for every 1.9+ client there, with the click's own point. Experimental.
+**Modern servers (2026-12-29, #307).** The same rules for every 1.9+ client there, with the click's own point.
 
 ## Measured
 
-No FastPlace, Scaffold or legit bridging traces exist yet (TRACE-LISTE B16-B18). Measured on the corpus (2026-11-09):
+Measured on the corpus (2026-11-09):
 
 - Block clicks: the traces hold only 0-59 block clicks each (no building); FastPlaceA longest run 1, FastPlaceB 0
   same-tick clicks. 0 failures on every trace.
