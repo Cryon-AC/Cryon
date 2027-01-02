@@ -418,6 +418,7 @@ final class ModernEncoder implements InvocationHandler {
                         (int) a[7]);
                 break;
             case "serverTransaction":
+                wire.session.packets.pings.make((short) a[2]);
                 wire.send(new WrapperPlayServerPing((short) a[2]), t);
                 break;
             case "serverKeepAlive":

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.blocks.OwnBody;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
@@ -48,6 +49,9 @@ final class ReplayBlocks implements PredictionWorld {
      */
     private int[] asked = new int[64];
     private int askedSize;
+    /** Clicks that placed a block, and those of them that did where {@link OwnBody} says that the player stands. */
+    int placements;
+    int intoItself;
 
     private long acked;
     private long nanos;
@@ -143,8 +147,14 @@ final class ReplayBlocks implements PredictionWorld {
                 placed = held;
             }
             held = placed;
-            blocks.clicked(x, y, z, face, cursorY / 16.0F, item(placed >>> 4), placed & 15,
-                    player.self().sneaking(), player.latency().ackedSequence(), at);
+            int item = item(placed >>> 4);
+            int body = OwnBody.at(player, item, x, y, z, face, at);
+            placements += here != 0 || next != 0 ? 1 : 0;
+            if (here != 0 && (body & 1) != 0 || here == 0 && next != 0 && (body & 2) != 0) {
+                intoItself++;
+            }
+            blocks.clicked(x, y, z, face, cursorY / 16.0F, item, placed & 15, player.self().sneaking(), body,
+                    player.latency().ackedSequence(), at);
             ask(x, y, z, here);
             ask(nx, ny, nz, next);
         }

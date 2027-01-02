@@ -7,6 +7,7 @@ import static com.rajozost.anticheat.core.check.lag.LagLine.TICK_NANOS;
 
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.latency.SocketAcks;
 import com.rajozost.anticheat.core.self.SelfState;
 import com.rajozost.anticheat.core.util.Stamps;
 
@@ -20,6 +21,10 @@ import com.rajozost.anticheat.core.util.Stamps;
  * answer was due by more than that jitter, from a frame that ran without answering. Without it the hold only counts for a
  * client whose frames are shorter than a tick ({@link AnswerFrames}, and no stutter within a second), and only by as much
  * as it is longer than any tick gap beyond that jitter. See {@code docs/checks/backtrack-fakelag.md}.
+ *
+ * <p><b>The line.</b> A lost packet, and all behind it, reaches the player's machine only when the game answers it; what
+ * a cheat holds, its machine has acknowledged long before ({@link SocketAcks}). So a hold is the line's if that machine
+ * had its longest waiting packet so late that a frame explains what is left ({@link #onLine}).
  */
 final class InboundHolds {
 
@@ -45,6 +50,10 @@ final class InboundHolds {
      * a hold is also this much above the fastest answer since a second before it.
      */
     static final int ABOVE_RECENT_MS = 40;
+    /** A machine acknowledges within this (Linux and Windows), and sooner when the game writes. */
+    static final long DELAYED_ACK_MS = 40L;
+    /** The line held what was not acknowledged this long before the answer, also where every frame is short. */
+    static final long ON_LINE_MS = 20L;
 
     private final SubCheck check;
     private final LagLine line;
@@ -67,6 +76,11 @@ final class InboundHolds {
     private long lineJitter;
     /** The frame before one of the held answers ran several ticks. */
     private boolean severalTicks;
+    /** The client ran a tick without one of them that its machine had. */
+    private boolean unread;
+    /** The transaction of this hold that waited longest, and when its answer arrived. */
+    private long longest;
+    private long longestAt;
     /** The view at the last tick. */
     private float yaw;
     private float pitch;
@@ -112,10 +126,11 @@ final class InboundHolds {
         holding = false;
     }
 
-    void onAnswer(PlayerContext player, long nanos, long rttNanos, long floor) {
+    void onAnswer(PlayerContext player, long sequence, long nanos, long rttNanos, long floor) {
         long excess = rttNanos - floor;
         if (excess > INBOUND_EXCESS_MS * MS + Math.round(check.settings().margin * MS)) {
-            held(player, nanos, rttNanos, floor);
+            held(player, sequence, nanos, rttNanos, floor);
+            unread |= UnreadTicks.ranWithout(player.socket(), sequence);
             return;
         }
         line.onCalmAnswer(excess);
@@ -138,12 +153,13 @@ final class InboundHolds {
             boolean known = !waited || quick || frames.turned();
             share.onHold(player, start, maxExcess, floor, known);
             if (maxExcess - excessBefore > ABOVE_RECENT_MS * MS) {
-                ended(player, nanos, floor, !full && heldBeyondFrame(nanos, gap, skips), known);
+                boolean held = !full && heldBeyondFrame(nanos, gap, skips) && !onLine(player.socket(), gap);
+                ended(player, nanos, floor, held, known);
             }
         }
     }
 
-    private void held(PlayerContext player, long nanos, long rttNanos, long floor) {
+    private void held(PlayerContext player, long sequence, long nanos, long rttNanos, long floor) {
         if (!holding) {
             holding = true;
             start = nanos - rttNanos;
@@ -153,11 +169,16 @@ final class InboundHolds {
             first = nanos;
             overdue = Long.MIN_VALUE;
             severalTicks = false;
+            unread = false;
             long calm = player.calmAllowanceNanos(nanos, floor);
             lineJitter = calm < 0 ? LINE_MAX_MS * MS : Math.max(LINE_MIN_MS * MS, Math.min(LINE_MAX_MS * MS, calm));
         }
         long excess = rttNanos - floor;
-        maxExcess = Math.max(maxExcess, excess);
+        if (excess > maxExcess) {
+            maxExcess = excess;
+            longest = sequence;
+            longestAt = nanos;
+        }
         answers++;
         severalTicks |= frames.onHeld();
         span = nanos - first;
@@ -167,9 +188,10 @@ final class InboundHolds {
     }
 
     /**
-     * A hold has ended. {@code proven}: false if the client's own frames explain it. Such a hold never fails, but it is
-     * still what this player's line and game do, so it counts for the calm rate and breaks a row of equal holds.
-     * {@code known}: false if they may still turn out to. It counts once they do not ({@link FightHolds#settle}).
+     * A hold has ended. {@code proven}: false if the line or the client's own frames explain it. Such a hold never
+     * fails, but it is still what this player's line and game do, so it counts for the calm rate and breaks a row of
+     * equal holds. {@code known}: false if they may still turn out to. It counts once they do not
+     * ({@link FightHolds#settle}).
      */
     private void ended(PlayerContext player, long nanos, long floor, boolean proven, boolean known) {
         if (!rate.inCombat(start)) {
@@ -177,7 +199,7 @@ final class InboundHolds {
             equal.addCalm(start, maxExcess, !frames.betweenTicks(lineJitter / 2, player.skipsTicks()));
             return;
         }
-        equal.addCombat(start, maxExcess, answers, span);
+        equal.addCombat(start, maxExcess, answers, span, unread);
         check.judged++;
         if (!proven) {
             return;
@@ -187,7 +209,7 @@ final class InboundHolds {
             return;
         }
         int recent = rate.addCombat(nanos);
-        boolean steady = equal.row(floor) && equal.tooOften();
+        boolean steady = equal.row(floor) && equal.tooOften(floor);
         if (recent >= FightHolds.HOLDS_TO_FAIL && steady || tooOften(recent)) {
             // Every failed hold is reported; only confirmed ones count as violations for punishment.
             check.failWeighted(player, FightHolds.weight(maxExcess), maxExcess / 1e6, String.format(
@@ -204,6 +226,15 @@ final class InboundHolds {
     private boolean tooOften(int recent) {
         return line.resendHolds() ? rate.tooOftenOnBadLine(recent, LOSSY_RATIO * rate.busier(), 0.0D)
                 : rate.tooOften(recent);
+    }
+
+    /**
+     * True if the line held the packet that waited longest: the player's machine had it so late that the game held it for
+     * no longer than the longest {@code gap} between two ticks, which is no hold.
+     */
+    private boolean onLine(SocketAcks socket, long gap) {
+        long late = Math.max(ON_LINE_MS * MS, gap - DELAYED_ACK_MS * MS);
+        return socket.acknowledgedBy(longestAt - late) < longest;
     }
 
     /** True if no frame of this client explains the hold that just ended. */

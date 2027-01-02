@@ -11,8 +11,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
@@ -130,11 +130,13 @@ final class TcpQueueProbe {
     /** Main thread, every 5 s. */
     private void classify() {
         long now = System.nanoTime();
+        // One list for both rounds: who joins in between is judged in the next pass, with everyone at that address.
+        List<Session> online = new ArrayList<>(sessions.all());
         if (guard != null) {
-            markShared();
+            addAll(online);
         }
         int forwardedNow = 0;
-        for (Session session : sessions.all()) {
+        for (Session session : online) {
             NetRoute route = route(session, now);
             forwardedNow += route == NetRoute.FORWARDED || route == NetRoute.REWRITTEN ? 1 : 0;
             session.route(route);
@@ -152,13 +154,12 @@ final class TcpQueueProbe {
         }
     }
 
-    /** Two players online from one address. */
-    private void markShared() {
-        Map<InetAddress, Integer> players = new HashMap<>();
-        for (Session session : sessions.all()) {
+    /** Who is online from which address, before anyone is judged by it. */
+    private void addAll(List<Session> online) {
+        for (Session session : online) {
             InetAddress address = socketAddress(session);
-            if (address != null && players.merge(address, 1, Integer::sum) == 2) {
-                guard.markShared(address);
+            if (address != null) {
+                guard.add(address, session.context().uuid());
             }
         }
     }
@@ -171,7 +172,7 @@ final class TcpQueueProbe {
                 : guard.judge(socket, session.context().uuid(), now);
         PlayerSocket kernel = session.socket;
         return NetRoute.of(bungee, socket, game == null ? null : game.getAddress(), verdict,
-                kernel != null && kernel.missing());
+                kernel != null && kernel.missing(), kernel != null && kernel.machine.shown());
     }
 
     /** Without a {@link SocketSampler} nothing else brings the route to the checks, and to a trace that starts later. */

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.ClickEffects;
+import com.rajozost.anticheat.core.blocks.OwnBody;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
 
@@ -58,7 +59,8 @@ final class ClientBlockChanges {
                 // What the client says it held is what it placed, also where the server's inventory has moved on. (Any item
                 // it could be would leave blocks around unknown that the server's answer does not name: for good.)
                 own.clicked(x, y, z, face, (cursor >> 8 & 0xFF) / 16.0F, packetItem, damage,
-                        session.context().self().sneaking(), acked, now);
+                        session.context().self().sneaking(), OwnBody.at(session.context(), packetItem, x, y, z, face, now),
+                        acked, now);
             }
             // ScaffoldF/H: what the client held at the clicked block, before this click marks it.
             sync.clickTarget(x, y, z, face << 24 | (cursor & 0xFFFFFF), now, acked);

@@ -3,7 +3,7 @@
 family	Reach	18	18	15	179	0	0
 family	Hitbox	15	15	13	179	0	1
 family	Timer	29	28	13	179	0	0
-family	Lag	51	45	10	179	0	1
+family	Lag	51	44	10	179	0	1
 family	PingSpoof	10	10	3	179	0	0
 family	AutoClicker	31	26	0	179	0	0
 # attack	family	ours	grim	open	kind

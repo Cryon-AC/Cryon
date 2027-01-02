@@ -297,7 +297,7 @@ final class CheckPages {
                     Preset next = Preset.next(type, s);
                     checks.rules().update(type, next.apply(type, s), player.getName());
                     player.sendMessage(prefix() + Check.label(type) + " strictness " + ChatColor.AQUA + next.label
-                            + ChatColor.WHITE + " (threshold " + num(next.threshold) + ", decay "
+                            + ChatColor.WHITE + " (threshold " + num(next.threshold(type)) + ", decay "
                             + num(next.decay(type)) + ")");
                 } else {
                     checks.rules().setEnabled(type, !s.enabled, player.getName());
