@@ -312,8 +312,8 @@ held. `cancel-hits` still takes the hits after a confirmed check; this takes the
 - Live (`LiveHumansTest` `pvp`, 46 legit bots, up to 300 ms, jitter, loss, low fps, 60 s): 1,956 hits passed, 0 refused
   (`HeldHits` checks it on every run). `LiveLagTest` (100-300 ms, 2 % loss): 728 passed, 0 refused.
 - 39 legit traces (10,087 ticks with a hit): the flying packet comes 0.03 ms after the hit (median;
-  90 % 0.65 ms, 99 % 32 ms). 98 % of the hits reach the server in the same server tick as before, the others one later;
-  6 % come later on the worst Wi-Fi.
+  90 % 0.65 ms, 99 % 32 ms). 98 % of the hits reached the server in the same server tick as before, the others one
+  later; 6 % came later on the worst Wi-Fi. From 2027-01-02 most hits do not wait ("What it costs an honest player").
 - A player whose connection hangs can lose a hit made meanwhile, when the target had long left (BacktrackE).
 
 The server decides every hit itself. A 1.8.9 client sends a tick's attacks (`C02`) before the flying packet that
@@ -321,8 +321,8 @@ carries the tick's rotation, so the ray of an attack is known only when that fly
 (PacketEvents `MONITOR`, after every other plugin) therefore holds each attack that reached the checks uncancelled,
 together with every packet after it, until the flying packet that ends its client tick; then `HitValidator` has the
 attack's `AttackResult` and the held packets go on to the server in their original order (a sprint stop after a hit
-never overtakes it), without the attacks that do not connect. On the wire the delay is the gap between the click and
-the end of the same client tick, normally under 1 ms.
+never overtakes it), without the attacks that do not connect. An attack that connects as the client last aimed is not
+held at all ("What it costs an honest player" below).
 
 An attack is refused when no legitimate interpretation connects (every eye, rotation, Fast Math variant and
 transaction-tracked target position already tried by `AttackGeometry`): nearest point beyond reach (ReachB), every
@@ -338,6 +338,31 @@ killaura-cheat-01 629/708, -02 32/117, -04 94/144, -03 249/472, -05 259/425, -06
 hitbox-cheat-01 323/335, -03 35/40. Before (arrival-only
 `cancel-impossible-hits`) the aura and hitbox-cheat-03 traces lost 0 hits. Legit: 0 refused in the corpus and on all
 171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks.
+
+### What it costs an honest player (2027-01-02)
+
+The gap between a click and the end of its tick is normally 0.03 ms on the wire. But a slow tick makes it several ms, and
+when the flying packet is the one a line loses, the attack waits for it to be sent again. A 1.8 server reads what came once
+a tick, so a hit that waits over that moment lands a tick later, or as late as the flying packet.
+
+So an attack does not wait if it connects as the client last aimed (`AttackQueue.ifIdle`), which most of an honest player's
+do; only the others are held for the rotation of their tick. A client whose answers are late, or come late more often than
+a line's, still waits: BacktrackE judges it at the end of the tick. So does a 1.21.2+ client on a modern server, which
+applies a hit the moment it comes, before WallC could know how it was aimed.
+
+| 4,970 hits of honest 1.8 players, recorded (21 traces; good lines, wifi, 3-4 % loss, 190-340 ms) | Every hit held | Now |
+|---|---|---|
+| wait at all | 100 % | 17 % |
+| wait more than 1 ms | 11.2 % | 2.2 % |
+| wait more than 50 ms (the longest: 420 ms) | 32 hits | 6 hits |
+| land a server tick later than without Cryon | 2.1 % | 0.4 % |
+| refused | 0 | 0 |
+
+On a real 1.8.8 server with fighting bots on bad lines (`rough`, two runs of 150 s): 13,280 honest hits, none refused,
+98.7 % without waiting. The hit itself costs the network thread about 10 microseconds, its whole tick included.
+
+`OldHitHoldTest` plays a fight through the hold: every honest hit reaches the server in its order, over 80 % of them at
+once, and none from 3.2 to 3.6 blocks does. `/ac info` counts those that did not wait.
 
 ### Modern servers (2026-12-30)
 
@@ -361,8 +386,8 @@ transaction between two ticks (`Minecraft.runTick`: the server's packets first, 
 tick. So an attack that still waits when an answer comes was made in an idle tick, aimed as the client last said
 (`PlayerContext.idleTickOver`), and has its verdict then, up to 50 ms after the click.
 
-An honest hit does not wait for that: one that connects as the client last aimed (`AttackQueue.ifIdle`) goes on at once,
-so does one on something no rule judges (a crystal, a boat), and only a miss is held. If its tick turned the client, the
+An honest hit does not wait for that: one that connects as the client last aimed goes on at once, as a 1.8 client's does, so
+does one on something no rule judges (a crystal, a boat), and only a miss is held. If its tick turned the client, the
 flying packet right behind it lets it go. Keep-alives never wait (the network thread answers them while the game hangs).
 
 - `HitHoldBridgeTest` (1.20, 1.20.5, 1.21; from the bytes up): all of some 5,000 honest hits of each reach the server in

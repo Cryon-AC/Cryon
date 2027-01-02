@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
+
 /**
  * Plugins that share the players' connections with Cryon, in a version too old to share them. The packet library
  * inside Cryon stops at those with a stack trace; beside ProtocolLib 4.8.0 on a 1.8.8 server it indeed cannot read a
@@ -12,6 +15,16 @@ final class OldCompanions {
     static final String PROTOCOLLIB = "5.2.0";
 
     private OldCompanions() {
+    }
+
+    /** Why Cryon cannot run beside the plugins on this server, or null. */
+    static String refusal(PluginManager plugins) {
+        return refusal(versionOf(plugins, "ProtocolLib"), versionOf(plugins, "ViaVersion"));
+    }
+
+    private static String versionOf(PluginManager plugins, String name) {
+        Plugin plugin = plugins.getPlugin(name);
+        return plugin == null ? null : plugin.getDescription().getVersion();
     }
 
     /** Why Cryon cannot run beside these versions ({@code null}: the plugin is not there), or null. */

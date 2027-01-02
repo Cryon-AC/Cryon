@@ -90,9 +90,10 @@ final class InfoCommand {
         boolean held = session.check(HitValidator.class) != null;
         sender.sendMessage(ChatColor.WHITE + " hit validation "
                 + (!held ? "not for this client" : checks.settings().validateHits() ? "on" : "off")
-                + ": hits passed " + hold.passed + ", refused reach " + hold.refusedReach + ", hitbox "
+                + ": hits passed " + (hold.passed + hold.passedAtOnce) + ", refused reach " + hold.refusedReach + ", hitbox "
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
-                + ", no tick end " + hold.refusedOverflow + ", of backtrack over a second late " + hold.refusedStalled);
+                + ", no tick end " + hold.refusedOverflow + ", of backtrack over a second late " + hold.refusedStalled
+                + ", passed without waiting " + hold.passedAtOnce);
         StringBuilder vl = new StringBuilder();
         for (CheckType type : RuleGroups.leads()) {
             int n = session.penalties.confirmed(type);
