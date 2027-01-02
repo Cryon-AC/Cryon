@@ -38,6 +38,8 @@ Drag stages (2026-12-22): `GuiContainer.mouseReleased` sends the start (stage 0)
 added slot (stage 1) on its slot. The 1.8.8 server looks the slot of stage 1 up (`Container.getSlot`), so stage 1 at
 -999 threw on the main thread once a drag had begun, in every click, which CrasherB let through. Now stage 1 must name
 a slot and stages 0 and 2 must be at -999.
+Mode 2 with button 40 is the off-hand key over a slot (1.16+), which ViaVersion passes on unchanged: dropped, since the
+1.8.8 server throws on it, but no evidence.
 Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots 5-42) passes.
 
 ## CrasherC: books, signs and plugin messages
@@ -47,7 +49,8 @@ Measured: every window click in all traces (modes 1/0, 2/1, 2/2, 4/0, 4/1; slots
 - Other plugin messages: a bucket of 64 refilling 20 a second (an anvil sends `MC|ItemName` per key; Forge's login
   handshake sends a few dozen at once).
 - The book itself is read with PacketEvents (1.8 item format, at most 32,767 bytes, the server's own payload limit):
-  more than 50 pages, a page over 256 characters or a title over 16 characters fails (`GuiScreenBook` limits).
+  more than 50 pages, a page over 256 characters or a title over 16 characters fails (`GuiScreenBook` limits; 1.14+:
+  100 pages of 1,023). A 1.8 client signs with every page as JSON, so the page's own text is counted, not the JSON.
   A payload PacketEvents cannot read fails too (2026-12-20): the client writes books with the server's own serializer,
   so a legit edit always reads, while the 1.8.8 reader accepts one more level of NBT nesting than PacketEvents (513
   against 512), which let a book of any length through unjudged.

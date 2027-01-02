@@ -61,7 +61,7 @@ final class BookPayloads {
             pages = list == null ? 0 : list.size();
             for (int i = 0; i < pages; i++) {
                 String page = list.getTag(i).getValue();
-                longest = Math.max(longest, page == null ? 0 : page.length());
+                longest = Math.max(longest, page == null ? 0 : CrasherChecks.pageLength(page));
             }
             String t = tag.getStringTagValueOrNull("title");
             title = t == null ? 0 : t.length();

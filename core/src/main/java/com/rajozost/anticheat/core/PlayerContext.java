@@ -130,6 +130,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     /** {@link #clientPackets} at the last window click of a 1.20.5-1.21.4 client; the translator's answer follows it. */
     private long translatorAnswerDue = Long.MIN_VALUE;
     private int translatorAnswerWindow;
+    /** {@link #translatorAnswerWindow}: a click was written, but its window did not get here. */
+    private static final int DROPPED_CLICK = Integer.MIN_VALUE;
     private volatile int protocol = 47;
     /** The server's protocol ({@link #serverVersion}); 47 for 1.8.8. Set before any packet, read when checks attach. */
     private volatile int serverProtocol = Protocols.V1_8;
@@ -801,8 +803,8 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     /** An answer to a transaction of the server's own (a rejected window click), or to none. */
     private void foreignAnswer(long nanos, int windowId, short actionId, boolean accepted) {
-        if (translatorAnswerDue == clientPackets - 1 && windowId == translatorAnswerWindow && actionId == 0
-                && accepted) {
+        if (translatorAnswerDue == clientPackets - 1 && actionId == 0 && accepted
+                && (windowId == translatorAnswerWindow || translatorAnswerWindow == DROPPED_CLICK)) {
             // ViaVersion's own answer right after a 1.20.5-1.21.4 click (Protocols.translatorAnswersClicks): not
             // the client's, and it answers nothing the server wrote.
             translatorAnswerDue = Long.MIN_VALUE;
@@ -1742,6 +1744,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientClickAction(long nanos, int actionNumber) {
         window.clickAction(actionNumber);
+        if (Protocols.translatorAnswersClicks(protocol)) {
+            // The translator also answers a click CrasherB drops, which comes no further than here.
+            translatorAnswerDue = clientPackets;
+            translatorAnswerWindow = DROPPED_CLICK;
+        }
     }
 
     @Override
