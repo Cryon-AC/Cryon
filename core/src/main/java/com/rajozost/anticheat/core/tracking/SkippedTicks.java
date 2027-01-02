@@ -116,7 +116,8 @@ public final class SkippedTicks {
      * Whether the client's frames may be as long as a tick, so that one of them can have run an idle tick before the one
      * whose packet arrives at {@code nanos}. A tick runs in the first frame after it is due, so later than that by a frame
      * at most ({@link #late}): each anchor tells whether that leaves room for one more tick than the time since it does.
-     * All of them should, but jitter on the line makes a frame look shorter now and then, so more than half are asked.
+     * All of them should, but jitter on the line makes a frame look shorter now and then, so two in five are
+     * enough: of 3,000 simulated players at 20 fps 7 failed a check for it within two minutes with half, 3 with these.
      */
     public boolean longFrames(long nanos) {
         int anchors = (int) Math.min(recorded, WINDOW);
@@ -127,7 +128,7 @@ public final class SkippedTicks {
             long most = (since + late[anchor] + FRAME_MARGIN_NANOS) / TICK_NANOS;
             room += most > (since + SLACK_NANOS) / TICK_NANOS ? 1 : 0;
         }
-        return 2 * room > WINDOW;
+        return 5 * room > 2 * WINDOW;
     }
 
     /**

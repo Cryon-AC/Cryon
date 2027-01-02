@@ -280,6 +280,8 @@ timing tells has weight 1: the first alone is not reported, the second within ab
 Where the client's tick ends are read, where it sends a packet every tick or where the move proves the tick it stays 2.
 From 2027-01-02 jitter of up to 12 ms no longer makes a frame look like two: of 1,800 simulated players that stay at
 20 fps for two minutes K had reported 100 and L 12 (`PacketFuzzTest`, `-Dfuzz.fps=20`), now neither reports any.
+The anchors that have to say so went from half to 40 %, and the share of one-tick spans that are proven on a steady line
+from 35 to 34 % at 60-240 fps, from 33 to 30 % at 30-40 fps and from 27 to 19 % at 25 fps.
 
 Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: the recorded clients send
 their actions in the pre event). Several ticks in one frame

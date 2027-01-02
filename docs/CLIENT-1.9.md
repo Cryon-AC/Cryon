@@ -787,10 +787,10 @@ frame runs two of them; if the first is an idle one, its packet is missing and t
 legit 1.12.2 bot at 20 fps failed PredictionA so in a live test (2026-12-23), and 14 of 750 simulated runs of 5 minutes
 at 18-22 fps on five releases did. The frames show themselves: a client answers a transaction at the start of a frame,
 and a tick was not due yet in the last frame before its own. `SkippedTicks.longFrames` therefore asks each anchor whether
-the lateness its frame allows, instead of 20 ms, leaves room for one more tick; where more than half of them say so, the
+the lateness its frame allows, instead of 20 ms, leaves room for one more tick; where more than 40 % of them say so, the
 two checks allow one more. Packets up to 12 ms apart count as one frame, so that jitter on the line does not make frames
 look shorter than they are (4 ms until 2027-01-02: one frame seen as two hid the lateness, and 100 of 1,800 simulated
-players who stay at 20 fps failed BadPacketsK, 36 PredictionA and 20 FastBreakA within two minutes; now 0, 2 and 2, none
+players who stay at 20 fps failed BadPacketsK, 36 PredictionA and 20 FastBreakA within two minutes; now 0, 3 and 0, none
 confirmed). BadPackets' K, F, L and D ask it too, and so does what counts the ticks between clicks and digs
 (`SkipClock`). `PacketFuzzTest.framesOfATick` plays every kind of client at 20 fps.
 

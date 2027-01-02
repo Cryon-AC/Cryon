@@ -84,8 +84,9 @@ class FakeFallTest {
         List<int[]> before = Arrays.asList(BEFORE_1_21);
         List<int[]> pairs = pairs();
         pairs.removeAll(before);
-        assertTrue(latest(pairs, Cheat.KEEP_FALL, sim -> sim.holdJump = true) <= 3, "from 1.21 on");
-        assertTrue(latest(before, Cheat.KEEP_FALL, sim -> sim.holdJump = true) <= 4, "before 1.21");
+        long from = latest(pairs, Cheat.KEEP_FALL, sim -> sim.holdJump = true);
+        long old = latest(before, Cheat.KEEP_FALL, sim -> sim.holdJump = true);
+        assertTrue(from <= 3 && old <= 4, "fall " + from + " from 1.21 on, " + old + " before");
     }
 
     @Test
