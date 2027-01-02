@@ -27,6 +27,8 @@ final class NmsTracker implements PlayerTracker {
     private final MethodHandle z;
     private final MethodHandle clear;
     private final MethodHandle update;
+    private final MethodHandle hook;
+    private final MethodHandle id;
 
     /** @param craftServer the class of {@code Bukkit.getServer()} */
     NmsTracker(Class<?> craftServer) throws ReflectiveOperationException {
@@ -49,13 +51,16 @@ final class NmsTracker implements PlayerTracker {
         y = lookup.unreflectGetter(one.getField("yLoc"));
         z = lookup.unreflectGetter(one.getField("zLoc"));
         clear = lookup.unreflect(one.getMethod("clear", player.getReturnType()));
+        Class<?> hooks = player.getReturnType().getField("hookedFish").getType();
+        hook = lookup.unreflectGetter(player.getReturnType().getField("hookedFish"));
+        id = lookup.unreflect(hooks.getMethod("getId"));
         update = lookup.unreflect(one.getMethod("updatePlayer", player.getReturnType()));
     }
 
     @Override
     public int range(Player target) {
         try {
-            Object e = entry(target);
+            Object e = entry(target, target.getEntityId());
             return e == null ? 0 : (int) range.invoke(e);
         } catch (Throwable t) {
             throw failed(t);
@@ -65,7 +70,7 @@ final class NmsTracker implements PlayerTracker {
     @Override
     public boolean respawn(Player target, Player viewer, Last last) {
         try {
-            Object e = entry(target);
+            Object e = entry(target, target.getEntityId());
             Object to = playerHandle.invoke(viewer);
             if (e == null || !((Set<?>) viewers.invoke(e)).contains(to)) {
                 return false;
@@ -73,6 +78,12 @@ final class NmsTracker implements PlayerTracker {
             last.at((int) x.invoke(e), (int) y.invoke(e), (int) z.invoke(e));
             clear.invoke(e, to);
             update.invoke(e, to);
+            Object fish = hook.invoke(playerHandle.invoke(target));
+            Object line = fish == null ? null : entry(target, (int) id.invoke(fish));
+            // Not clear: for anything but a player it sends the destroy a tick later, after the new spawn.
+            if (line != null && ((Set<?>) viewers.invoke(line)).remove(to)) {
+                update.invoke(line, to);
+            }
             return true;
         } catch (Throwable t) {
             throw failed(t);
@@ -97,9 +108,19 @@ final class NmsTracker implements PlayerTracker {
                 && OpaqueIds.holds(world.getBlockTypeIdAt(x, y, z));
     }
 
-    private Object entry(Player target) throws Throwable {
+    @Override
+    public boolean fishing(Player player) {
+        try {
+            return hook.invoke(playerHandle.invoke(player)) != null;
+        } catch (Throwable t) {
+            throw failed(t);
+        }
+    }
+
+    /** Of the entity {@code id} in the player's world. */
+    private Object entry(Player target, int id) throws Throwable {
         World world = target.getWorld();
-        return entry.invoke(entries.invoke(tracker.invoke(worldHandle.invoke(world))), target.getEntityId());
+        return entry.invoke(entries.invoke(tracker.invoke(worldHandle.invoke(world))), id);
     }
 
     private static RuntimeException failed(Throwable t) {

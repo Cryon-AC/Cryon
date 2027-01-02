@@ -50,6 +50,10 @@ final class ServerTracker implements PlayerTracker {
     private static final MethodHandle GET_JUMP_BOOST = hidden(LIVING, "getJumpBoostPower")
             .asType(MethodType.methodType(float.class, Object.class));
 
+    private static final MethodHandle GET_HOOK = field("net.minecraft.world.entity.player.Player", "fishing").asType(GET);
+    private static final MethodHandle GET_ID = find("net.minecraft.world.entity.Entity", "getId", "int")
+            .asType(MethodType.methodType(int.class, Object.class));
+
     private static final double WALK = 0.1D;
     private static final double SPRINT = 1.3D;
     /** What a player's jump gives without effects, and a little more. */
@@ -97,7 +101,7 @@ final class ServerTracker implements PlayerTracker {
     @Override
     public int range(Player target) {
         try {
-            Object tracked = tracked(target);
+            Object tracked = tracked(target, target.getEntityId());
             return tracked == null ? 0 : (int) GET_RANGE.invokeExact(tracked);
         } catch (Throwable e) {
             throw ServerBlocks.failed(e);
@@ -107,7 +111,7 @@ final class ServerTracker implements PlayerTracker {
     @Override
     public boolean respawn(Player target, Player viewer, Last last) {
         try {
-            Object tracked = tracked(target);
+            Object tracked = tracked(target, target.getEntityId());
             Object to = ServerBlocks.player(viewer);
             if (tracked == null || !((Set<?>) GET_SEEN_BY.invokeExact(tracked))
                     .contains((Object) GET_CONNECTION.invokeExact(to))) {
@@ -116,16 +120,31 @@ final class ServerTracker implements PlayerTracker {
             last.asSent();
             REMOVE.invokeExact(tracked, to);
             UPDATE.invokeExact(tracked, to);
+            Object hook = (Object) GET_HOOK.invokeExact(ServerBlocks.player(target));
+            Object line = hook == null ? null : tracked(target, (int) GET_ID.invokeExact(hook));
+            if (line != null) {
+                REMOVE.invokeExact(line, to);
+                UPDATE.invokeExact(line, to);
+            }
             return true;
         } catch (Throwable e) {
             throw ServerBlocks.failed(e);
         }
     }
 
-    private static Object tracked(Player target) throws Throwable {
+    private static Object tracked(Player target, int id) throws Throwable {
         Object source = (Object) GET_SOURCE.invokeExact(ServerBlocks.level(target.getWorld()));
         Object entities = (Object) GET_ENTITIES.invokeExact((Object) GET_MAP.invokeExact(source));
-        return (Object) GET_ENTITY.invokeExact(entities, target.getEntityId());
+        return (Object) GET_ENTITY.invokeExact(entities, id);
+    }
+
+    @Override
+    public boolean fishing(Player player) {
+        try {
+            return (Object) GET_HOOK.invokeExact(ServerBlocks.player(player)) != null;
+        } catch (Throwable e) {
+            throw ServerBlocks.failed(e);
+        }
     }
 
     @Override

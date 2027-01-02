@@ -42,8 +42,6 @@ final class ViewerSight {
     private static final double STANDING = 1.62D;
     /** A longer way in a tick is a teleport. */
     private static final double TELEPORT = 4.0D;
-    /** The speed a hit may give before the server hears of it. */
-    private static final double PUSH = 0.5D;
     private static final double SPRINT = 0.13D;
     private static final long TICK_NANOS = 50_000_000L;
     /** A longer trip counts as this one: else a client that answers late would be told of everybody. */
@@ -82,6 +80,10 @@ final class ViewerSight {
     /** Others may be hidden from it now. */
     boolean judged;
     int range;
+    /** In this tick it joined, teleported or changed worlds. */
+    boolean moved;
+    /** Null until it is a viewer here for the first time. */
+    private ViewerActs acts;
     private int trip;
 
     World world() {
@@ -101,13 +103,17 @@ final class ViewerSight {
         return zs[at];
     }
 
-    /** Main thread, once per tick: takes over where the player is. True if it did not walk there. */
-    boolean read(PlayerTracker server, Player player, boolean sneakingOnly) {
+    /** Main thread, once per tick: takes over where the player is. */
+    void read(Session session, Player player, PlayerTracker server, boolean sneakingOnly) {
+        if (acts == null) {
+            acts = new ViewerActs();
+            session.context().addListeners(acts);
+        }
         Location l = player.getLocation();
         double dx = l.getX() - xs[at];
         double dy = l.getY() - ys[at];
         double dz = l.getZ() - zs[at];
-        boolean moved = l.getWorld() != world || dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT;
+        moved = l.getWorld() != world || dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT;
         if (moved) {
             world = l.getWorld();
             range = 0;
@@ -123,9 +129,13 @@ final class ViewerSight {
         boolean plain = !player.isDead() && player.getGameMode() != GameMode.SPECTATOR && !player.isInsideVehicle()
                 && server.walks(player);
         hideable = plain && player.getPassenger() == null && !player.isSleeping()
-                && (!sneakingOnly || player.isSneaking());
-        judged = plain && !player.isFlying();
-        return moved;
+                && (!sneakingOnly || player.isSneaking()) && !server.fishing(player);
+        judged = plain && !player.isFlying() && !acts.pushed();
+    }
+
+    /** See {@link ViewerActs#dug}. */
+    long dug() {
+        return acts.dug(x(), eyeY(), z());
     }
 
     private void box(double[] out) {
@@ -169,7 +179,7 @@ final class ViewerSight {
             minZ = Math.min(minZ, zs[newer] - zs[older]);
             maxZ = Math.max(maxZ, zs[newer] - zs[older]);
         }
-        double push = player.getNoDamageTicks() > player.getMaximumNoDamageTicks() / 2 ? PUSH : 0.0D;
+        double push = player.getNoDamageTicks() > player.getMaximumNoDamageTicks() / 2 ? ViewerActs.PUSH : 0.0D;
         m.minVx = minX - push;
         m.maxVx = maxX + push;
         m.minVz = minZ - push;

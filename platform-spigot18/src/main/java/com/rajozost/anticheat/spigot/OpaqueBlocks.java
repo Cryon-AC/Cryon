@@ -28,13 +28,18 @@ final class OpaqueBlocks implements BlockView {
     /** Tells the blocks of one world from another's. */
     private long salt;
     private int tick;
+    private long open;
 
     OpaqueBlocks(PlayerTracker server) {
         this.server = server;
     }
 
-    /** From here on the blocks of {@code world}; {@code old}: as a 1.8 client has them on a modern server. */
-    void use(World world, boolean old) {
+    /**
+     * From here on the blocks of {@code world}, where the one at {@code open} ({@link #place}) hides nothing; {@code old}:
+     * as a 1.8 client has them on a modern server.
+     */
+    void use(World world, boolean old, long open) {
+        this.open = open;
         if (this.world != world || this.old != old) {
             this.world = world;
             this.old = old;
@@ -52,9 +57,18 @@ final class OpaqueBlocks implements BlockView {
         }
     }
 
+    /** One number per block of a world. */
+    static long place(int x, int y, int z) {
+        return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
+    }
+
     @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
-        long key = ((x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL) ^ salt;
+        long place = place(x, y, z);
+        if (place == open) {
+            return false;
+        }
+        long key = place ^ salt;
         int slot = (int) (key * 0x9E3779B97F4A7C15L >>> 64 - BITS);
         if (keys[slot] != key || tick >= until[slot]) {
             boolean opaque = server.opaque(world, x, y, z, old);

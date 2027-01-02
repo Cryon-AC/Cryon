@@ -35,6 +35,7 @@ class LiveBehindWallsTest {
             server.command("fill 297 3 297 303 9 303 stone");
             server.command("fill 298 4 298 302 8 302 air");
             server.command("give " + TARGET + " iron_sword 1");
+            server.command("give " + TARGET + " fishing_rod 1");
             Watcher viewer = new Watcher();
             join(server, viewer, 312.5);
 
@@ -57,6 +58,24 @@ class LiveBehindWallsTest {
             assertMovesAlong(viewer, target, walk);
             server.command("fill 303 4 298 303 8 302 stone");
             await("the opening is closed", () -> !viewer.has(), viewer);
+
+            // Its client has the line of a hidden player only if the player comes first.
+            walk.rod = true;
+            Thread.sleep(200);
+            walk.cast = true;
+            await("its hook is out", () -> viewer.sees(target) && viewer.hooks == 1, viewer);
+            walk.cast = true;
+            await("the hook is back", () -> !viewer.has(), viewer);
+
+            // The client opens the wall it digs a trip before the server does.
+            server.command("tp Viewer 304.5 4 300.5 90 0");
+            Thread.sleep(1000);
+            assertTrue(!viewer.has());
+            viewer.dig = true;
+            await("its client may open the wall", () -> viewer.sees(target), viewer);
+            viewer.dig = false;
+            await("it let go", () -> !viewer.has(), viewer);
+            server.command("tp Viewer 312.5 4 300.5 0 0");
 
             set(server, "off");
             await("off: everybody is sent", () -> viewer.sees(target), viewer);
@@ -147,9 +166,18 @@ class LiveBehindWallsTest {
     private static final class Walk implements Bot.Script {
         volatile boolean sneak;
         volatile int forward;
+        /** Uses the rod once: throws the hook or takes it back. */
+        volatile boolean cast;
+        volatile boolean rod;
 
         @Override
         public void tick(Bot b) {
+            b.selectSlot(rod ? 1 : 0);
+            if (cast) {
+                b.send(0x08, new Buf().writeLong(-1L).writeByte(255).writeItem(346, 1, 0).writeByte(0).writeByte(0)
+                        .writeByte(0));
+                cast = false;
+            }
             b.sneakKey = sneak;
             b.forward = forward;
         }
@@ -161,6 +189,11 @@ class LiveBehindWallsTest {
         private volatile RemotePlayer shown;
         volatile int spawns;
         volatile int swords;
+        /** Fishing hooks it was sent while it had their owner. */
+        volatile int hooks;
+        /** The attack key, down on the wall before it: it never lasts until the block breaks. */
+        volatile boolean dig;
+        private boolean digs;
         /** Packets that name it while the client does not have it. */
         volatile int aboutHidden;
 
@@ -170,6 +203,10 @@ class LiveBehindWallsTest {
 
         /** The bot's thread. Not by name: the anti-ESP gives everyone the same. */
         private void look() {
+            if (dig != digs) {
+                digs = dig;
+                assertTrue(dig(dig), "a block under the crosshair");
+            }
             shown = players().stream().filter(r -> r.entityId == id).findFirst().orElse(null);
         }
 
@@ -205,6 +242,9 @@ class LiveBehindWallsTest {
                     has = true;
                     spawns++;
                 }
+            } else if (packet == 0x0E) {
+                in.readVarInt();
+                hooks += in.readByte() == 90 && has ? 1 : 0;
             } else if (packet == 0x13) {
                 for (int n = in.readVarInt(); n > 0; n--) {
                     if (in.readVarInt() == id) {

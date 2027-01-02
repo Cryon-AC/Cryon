@@ -21,8 +21,12 @@ public interface PlayerTracker {
     /** How far away the server sends the player from, in blocks on each axis; 0 if it is not tracked now. */
     int range(Player target);
 
+    /** Its fishing hook is out: a client makes the hook only if it has the player. */
+    boolean fishing(Player player);
+
     /**
-     * Has the server take the player from the viewer and send it anew, with all it tells of a player that comes into range.
+     * Has the server take the player from the viewer and send it anew, with all it tells of a player that comes into range,
+     * and its fishing hook after it.
      * False, and nothing is done, if it does not send it to that viewer now.
      */
     boolean respawn(Player target, Player viewer, Last last);
