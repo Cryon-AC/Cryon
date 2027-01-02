@@ -657,7 +657,7 @@ class LiveHumansTest {
             for (Human x : humans) {
                 x.bot.go = true;
             }
-            ServerStops stops = rough ? ServerStops.start(out.resolve("server"), seed) : null;
+            ServerStops stops = ServerStops.start(server, seed, rough ? ServerStops.Kind.NORMAL : ServerStops.Kind.NONE);
             boolean debug = Boolean.getBoolean("live.humans.debug");
             for (long s = 0; s < seconds; s++) {
                 // Not a whole number of server ticks: the commands come at every place in the drains' rhythm.
@@ -696,9 +696,7 @@ class LiveHumansTest {
                     }
                 }
             }
-            if (stops != null) {
-                report.append(stops.end()).append("\n\n");
-            }
+            report.append(stops.end());
             for (Human x : humans) {
                 x.bot.go = false;
             }

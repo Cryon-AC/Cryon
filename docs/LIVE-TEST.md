@@ -71,6 +71,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.humans.seconds` | 120 | play time of the `humans`, `via`, `pvp`, `rough`, `viapvp` and `versions` scenarios (CI: 100 for the last three) |
 | `live.humans.seed` | 0 | the same scenarios with other hands and choices; `rough`: other lines and computers meet |
 | `live.rough.ways` | all | rough scenario: only these lines (`RoughRoster.Way`), e.g. `JITTER,UPLOAD`, for as many bots |
+| `live.stops` | `NORMAL` in `rough`, otherwise `NONE` | what ails the server or the players (`ServerStops.Kind`): `NORMAL` a stop of 0.3-1.4 s now and then, `SHORT` of 0.1-0.4 s all the time, `LONG` of 2-8 s, `MAIN` its main thread alone for 0.3-3 s, `SLOW` 8-15 ticks a second; or the players' computers, all at once: `PLAYERS` a stop of 0.2-0.6 s every 1-4 s |
 | `live.java17` | the test JVM | Java 17+ for the `via`, `viapvp` and `versions` scenarios' server (ViaVersion 5) |
 
 Output in `live-test/build/live/`: `live-test-report.md` (table per bot, problems, violations.log), `live-perf-report.md`,
@@ -412,8 +413,10 @@ without a password). Report `live-rough-report.md`, traces in `rough/corpus/`.
   after it), freezes of up to 1.5 s and stutter. A freeze comes anywhere, also in the middle of a tick, and two in five
   stop the network thread as well.
 - **Styles**: the fights of `pvp`, a player who eats and fights, and lone bots that walk, build, bridge and empty chests.
-- **The server** stands still itself every 5 to 15 s, for 0.3 to 1.4 s (`ServerStops`, SIGSTOP), as in a long garbage
-  collection or on a busy machine.
+- **The server** stands still itself every 5 to 15 s, for 0.3 to 1.4 s (`ServerStops`): the whole of it (SIGSTOP), as in a
+  long garbage collection or on a busy machine, or its main thread alone, as with a slow plugin. `-Dlive.stops` gives it
+  other troubles, also in the main, `pvp`, `modern` duel and movement scenarios, where nobody may be flagged for them
+  either.
 
 A hit that is refused as Backtrack is explained in the report: its trace is played again, and what the client, the server
 and the server's kernel said in the 2.5 s before it is printed (`RefusedWindow`).

@@ -10,13 +10,15 @@ import java.util.regex.Pattern;
  * What server-side hit validation ({@code mitigation.validate-hits}) did with the hits of the legit bots, from the
  * console's {@code /ac info}: hits must have been held and judged, and none refused for its reach, its aim or a tick
  * that did not end. A hit made while a bad line hung may be refused as Backtrack, at most one in
- * {@value #PER_BACKTRACK}.
+ * {@value #PER_BACKTRACK}, or in {@value #PER_STOPPED} when the players' computers stop: their lines run in the same
+ * process ({@link LagProxy}), and hang every few seconds as well.
  */
 final class HeldHits {
 
     /** Fewer judged hits say nothing about a rule that refuses one in hundreds. */
     private static final int LEAST = 200;
     private static final int PER_BACKTRACK = 100;
+    private static final int PER_STOPPED = 10;
     private static final Pattern LINE = Pattern.compile("hit validation on: hits passed (\\d+), refused reach (\\d+),"
             + " hitbox (\\d+), backtrack (\\d+), .*no tick end (\\d+)");
 
@@ -61,7 +63,8 @@ final class HeldHits {
         if (passed < least) {
             problems.add("only " + passed + " hits were judged on the server (at least " + least + "): are they held?");
         }
-        if (backtrack * PER_BACKTRACK > passed) {
+        boolean stopped = ServerStops.asked(ServerStops.Kind.NONE) == ServerStops.Kind.PLAYERS;
+        if (backtrack * (stopped ? PER_STOPPED : PER_BACKTRACK) > passed) {
             problems.add(backtrack + " legit hits refused as Backtrack, " + passed + " passed");
         }
         return problems;
