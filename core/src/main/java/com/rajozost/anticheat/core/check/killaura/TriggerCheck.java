@@ -241,9 +241,4 @@ final class TriggerCheck {
     private boolean leftOften(Totals s) {
         return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
     }
-
-    /** What the edges say against a hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */
-    double evidence() {
-        return quiet.evidence();
-    }
 }

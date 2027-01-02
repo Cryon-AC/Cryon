@@ -1,4 +1,4 @@
-# TriggerBotA, TriggerBotB
+# TriggerBotA, TriggerBotB, TriggerBotD
 
 A triggerbot leaves the aim to the player and only clicks for them: the moment somebody is under the crosshair. These were
 KillAuraI and KillAuraO until 2027-01-02, and a config.yml that still uses those names is rewritten at start. Alerts only.
@@ -7,13 +7,13 @@ KillAuraI and KillAuraO until 2027-01-02, and a config.yml that still uses those
 |---|---|---|---|
 | TriggerBotA | the crosshair keeps slipping off a player in the middle of clicking and hardly a click comes beside it, or the clicks on end crystals come the same number of ticks late (triggerbot) | click next to a player | the evidence, ln of the odds |
 | TriggerBotB | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, or never sooner, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
+| TriggerBotD | clicks hit in moments when, by all a hand could have seen in time, the crosshair was not heading for the player (triggerbot, also with a random delay) | click after half a second without a hit | the evidence, ln of the odds |
 
 Code: `core/.../check/killaura/`, next to the rules they share the crosshair with ([killaura.md](killaura.md)): `TriggerCheck`,
-`QuietSlips` and `CrystalRhythmCheck` (A), `FirstChanceCheck` and `FirstChance` (B).
+`QuietSlips` and `CrystalRhythmCheck` (A), `FirstChanceCheck` and `FirstChance` (B), `ForesightCheck` (D).
 
-TriggerBotC (KillAuraP) told the client of invisible players under its crosshair and judged the clicks on them. It was taken
-out on 2027-01-02: a module that skips invisible players never saw them, and now and then they cost an honest player a hit.
-TriggerBotA and TriggerBotB judge the hits on real opponents and show the client nothing. The letter is not used again.
+All of them judge the hits on real opponents, and nothing is shown to anybody. TriggerBotC, which did that, is gone
+([removed.md](removed.md)).
 
 ## TriggerBotA: triggerbot (2026-11-22)
 
@@ -54,7 +54,8 @@ and 60 % of the others, and the longer it has made no click, the likelier it is.
 
 Every slip is weighed as "a bot" against "a hand" (`Evidence`): one without a click speaks for the bot by at most e^1.9, one
 click beside the player speaks against it by e^3. The first failure needs a million to one, the second ten times more, and
-confirms. Hands slower than 4 clicks per second on a player, which may time each click, are not judged (TriggerBotB).
+confirms. Hands slower than 4 clicks per second on a player, which may time each click, are not judged (TriggerBotB and
+TriggerBotD).
 
 **The later ticks on their own, and no slip that ends a fight (2027-01-02, #1056).** Ticks 3-4 of a slip, and tick 4, are two
 more kinds of evidence: what came before them only says how long the hand has waited. A hand is given more stops of its own
@@ -207,3 +208,40 @@ to the rhythm of the charge.
 | Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
 
 Tests: `FirstChanceTest`.
+
+## TriggerBotD: hits that no hand could foresee (2027-01-02, #1083)
+
+A hand sees the other player late: what is on the screen was drawn a frame ago, and eye and finger need more than 100 ms
+after that. Its own look and steps it knows at once. So when it clicks, it can only go by where the other one was heading
+two ticks earlier. Mostly that is where the other one is. But now and then the other one turns, stops or is pushed in
+those two ticks, and then a hand that clicks misses more often than not, whoever it is. A triggerbot asks the client
+who is under the crosshair right now, and hits every time. How long it waits before it does, and how randomly, makes no
+difference.
+
+**What is asked.** At a click with no hit in the ten ticks before (how somebody flies from a hit, the hand that made it
+does foresee): where would the opponent be by its last step two ticks ago, 1.7 times that step further on? If the crosshair of
+this tick would have met it there, the click says nothing. If it would have missed by up to 0.1, 0.1 to 0.2 or 0.2 to 0.4
+blocks, a hand's clicks hit in at most 45 %, 20 % and 12 % (more than any hand measured below), a module's in 95 %. Each
+click is weighed by that ratio (`Evidence`). Only to the side: how somebody falls, a hand knows. An opponent that
+moves more than half a block a tick (a glide, a horse) goes straight on, and is not asked about. The first report needs a
+million to one, the second ten times more, and confirms. All versions; a 1.8.9 client by both its picks.
+
+| Simulated sword fights, clients 1.20.4 to 1.21.11, 10-90 ms one way, jitter 1.5 or 15 ms, 20 minutes each | TriggerBotD | With TriggerBotA and B |
+|---|---|---|
+| Hands of five styles (any, exact to 110 ms, careful, with a mace, a reaction of 80 ms) at 1.6 to 20 hits a second, 512 hours | 0 reports, strongest evidence 5.2 of 13.8 | - |
+| Triggerbot, hits at once | 64 of 64 | 64 of 64, 100-156 s (median) |
+| 0 to 3 ticks late, at random | 64 of 64 | 64 of 64, 288-457 s |
+| 0 to 5 ticks late, at random | 63 of 64 | 63 of 64, 406-730 s |
+| 1 to 4 ticks late, at random | 36 of 64 | 64 of 64, 496-868 s |
+| 2 to 5 ticks late, at random | 9 of 64 | 58 of 64, 544-1069 s |
+
+| Simulated 1.8.9 fights against recorded opponents, 10 minutes each | TriggerBotD | With TriggerBotA |
+|---|---|---|
+| Hands, also such that stop after a slip, 192 hours | 0 reports, strongest evidence 4.4 of 13.8 | - |
+| Triggerbot | 56 of 56, 317 s | 56 of 56, 111 s |
+| The same, one click in ten at nothing | 53 of 56, 341 s | 55 of 56, 121 s |
+
+On the recorded 1.8.9 traces no person is reported (strongest evidence 3.8 of 13.8). Tests: `ForesightTest`,
+`LongFightTest`, simulator `sim19-triggerbot-random`.
+
+**Cost.** Nothing but a comparison in a tick without a click, up to four rays at one that is asked about, and no allocation.

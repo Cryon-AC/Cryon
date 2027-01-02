@@ -971,7 +971,7 @@ public enum CheckType {
             "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock with interact).",
             Rule.of(2.5D, 0.05D, 0.0D).mitigates()),
     // KillAuraB and N (caught by the others too) and K (fake player behind the view): deleted 2026-12-23
-    // (docs/checks/removed.md); I, O and P are TriggerBotA, B and C (RenamedRules). The IDs are never reused.
+    // (docs/checks/removed.md); I and O are TriggerBotA and B (RenamedRules), P was TriggerBotC. The IDs are never reused.
     /**
      * Attacked a copy of a guard that only it was shown, where a vanilla client picks the guard (aura choosing its target
      * from the entity list). Shown only while the server uses the last-hit trap ({@code last-hit} in the config).
@@ -1002,8 +1002,8 @@ public enum CheckType {
             "Hits exactly as soon as it can, always as many ticks later or never sooner, more often than a hand does "
                     + "(triggerbot or auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
-    // TriggerBotC (KillAuraP until 2027-01-02), hits on invisible players that only its client was told of, was retired
-    // 2027-01-02: the other rules judge the hits on the real ones. The letter is never used again.
+    // TriggerBotC (KillAuraP), hits on invisible players that only its client was told of, was deleted 2027-01-02
+    // (docs/checks/removed.md). The ID is never reused.
     /**
      * A 1.21.11+ client stabbed with a spear in fewer ticks after its last attack than the spear takes to charge.
      * {@code Minecraft.startAttack} sends nothing before ({@code Player.cannotAttackWithItem}).
@@ -1021,6 +1021,15 @@ public enum CheckType {
     KILLAURA_R("KillAura", "R", "took out another item the same number of ticks after a shield (shield breaker)",
             "Takes out its axe always the same number of ticks after an opponent raised a shield, more often than a hand "
                     + "does (shield breaker, modern servers).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * Clicks that hit although, by all a hand could have seen in time, the crosshair would have missed (triggerbot).
+     *
+     * <p>TriggerBotD: a failure is already evidence of a million to one; the second confirms.
+     */
+    TRIGGERBOT_D("TriggerBot", "D", "hit when nobody could know that it would (triggerbot)",
+            "Hit players again and again in moments when its crosshair was not heading for them, and hardly ever missed "
+                    + "there, as everyone does who clicks by hand (triggerbot).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",

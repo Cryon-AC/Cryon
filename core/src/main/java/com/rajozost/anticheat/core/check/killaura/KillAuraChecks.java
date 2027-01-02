@@ -49,6 +49,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final SilentAimCheck silent = new SilentAimCheck(sub(CheckType.KILLAURA_G));
     private final Crosshair crosshair = new Crosshair();
     private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.TRIGGERBOT_A), crosshair);
+    private final ForesightCheck foresight = new ForesightCheck(sub(CheckType.TRIGGERBOT_D), crosshair);
     /** Created for the first tick on a modern server. */
     private FirstChanceCheck chance;
     private ShieldBreakCheck shields;
@@ -109,7 +110,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.TRIGGERBOT_A, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.TRIGGERBOT_B, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R);
+                CheckType.TRIGGERBOT_B, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R, CheckType.TRIGGERBOT_D);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -245,6 +246,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
             chance.onTick(t, oneTick, digStarted, mobAttacks, uses.surely(t.player));
             shields.onTick(t, oneTick, uses.surely(t.player));
         }
+        foresight.onTick(t, digStarted, mobAttacks);
         trigger.onTick(t, oneTick, digStarted, rightClick, mobAttacks);
         multiTarget.onTick(t);
         share.onTick(t, rotation.step());

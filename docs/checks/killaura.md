@@ -30,7 +30,7 @@ Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` wh
 `UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
 the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
 `RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck`, `QuietSlips` and `CrystalRhythmCheck` (TriggerBotA),
-`MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (TriggerBotB). `Crosshair` tells both who is under the crosshair.
+`MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (TriggerBotB), `ForesightCheck` (TriggerBotD). `Crosshair` tells them who is under the crosshair.
 
 ## KillAuraA: packet order
 
