@@ -21,8 +21,12 @@ final class MiddleWalk {
     static final int EXACT = 8;
     /** The sine of a tenth of a degree: half a mouse step at the default sensitivity is 0.075. */
     private static final double MOST_SINE = Math.sin(Math.toRadians(0.1D));
-    /** The same by the client's sine table, whose steps are 0.0055 degrees: most looks need no better sine. */
+    /**
+     * By the client's sine table a look is off by less than 0.01 degrees: a step of the table, and the rounding of a yaw of
+     * up to {@link #MOST_ROUGH}. One that is not within this by the table needs no better sine.
+     */
     private static final double ROUGH_SINE = Math.sin(Math.toRadians(0.12D));
+    private static final float MOST_ROUGH = 10_000.0F;
     private static final float RADIANS = (float) Math.PI / 180.0F;
     /** Walking: blocks in a tick, squared. Farther than two is a teleport of the client's own. */
     private static final double LEAST_MOVE_SQ = 0.05D * 0.05D;
@@ -72,7 +76,8 @@ final class MiddleWalk {
 
     private static boolean toMiddle(double fromX, double fromZ, float yaw) {
         float rough = yaw * RADIANS;
-        if (!toMiddle(fromX, fromZ, -VanillaMath.sin(rough), VanillaMath.cos(rough), ROUGH_SINE)) {
+        if (Math.abs(yaw) <= MOST_ROUGH
+                && !toMiddle(fromX, fromZ, -VanillaMath.sin(rough), VanillaMath.cos(rough), ROUGH_SINE)) {
             return false;
         }
         double angle = Math.toRadians(yaw);
