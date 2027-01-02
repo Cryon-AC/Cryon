@@ -3,6 +3,8 @@
 Records every player's packets from login to logout, so false flags and the lag checks can be studied on ordinary players
 and connections without anyone running `/cryon trace`. Off by default.
 
+A server without Cryon can record its fights with a [small plugin of its own](RECORDER.md).
+
 ## Use
 
 - `/cryon record on` and `/cryon record off` (or `recording.enabled` in `config.yml` and `/cryon reload`). It starts at
@@ -25,7 +27,7 @@ One short list for a whole folder of recordings: which checks flag, on whom, whe
   `recordings.out` the report is `replay/build/recordings-report.md`.
 - `recordings.legit` and `recordings.cheat`: who played honestly and who cheated, as the player names in the files
   (`player-xxxxxxxx`), separated by commas; `*` is everybody. Otherwise the file name decides (`legit...`, `...cheat...`), and the rest
-  is listed as unknown. Only the honest group's minutes say how often a check flags wrongly.
+  is listed as unknown. A `labels.csv` in the folder ([RECORDER.md](RECORDER.md)) counts as well. Only the honest group's minutes say how often a check flags wrongly.
 - Real names become `tester1`, `tester2`, ... Keep the report private like the files.
 - Every rule runs as the plugin runs it, with the default settings. The report also has the server's own flags from the
   recording, with the build and settings it had.

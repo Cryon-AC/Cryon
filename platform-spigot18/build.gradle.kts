@@ -99,7 +99,7 @@ tasks.compileTestJava {
 
 tasks.named<Test>("test") {
     // The sources CodeRulesTest holds to the code rules.
-    inputs.files(listOf("geometry", "core", "replay", "platform-spigot18").map { rootProject.fileTree("$it/src") {
+    inputs.files(listOf("geometry", "core", "replay", "platform-spigot18", "recorder").map { rootProject.fileTree("$it/src") {
         include("main/java/**", "modern/java/**")
     } }).withPropertyName("ruledSources").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(serverApiOldest, serverApiNewest).withPropertyName("serverApis").withNormalizer(ClasspathNormalizer::class)

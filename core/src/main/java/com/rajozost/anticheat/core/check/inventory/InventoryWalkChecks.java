@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.self.ScreenKeys;
 
 import java.util.function.Supplier;
 
@@ -24,10 +25,15 @@ import java.util.function.Supplier;
  * tick in a row (auto-jump presses it for one tick, {@code LocalPlayer.aiStep: input.makeJump()}, armed before the
  * screen opened); the sneak and sprint keys only from 1.21.9, before which a toggled one stays down behind a screen
  * ({@code ToggleKeyMapping.release} lets go of it from 1.21.9).
+ * <p>
+ * The one key a vanilla 1.21.9-26.1 client may hold is {@link ScreenKeys}'. It is not judged until the client was asked
+ * for its debug modifier key (modern servers), and never if it is that one: InventoryWalkE tells staff once.
  */
 public final class InventoryWalkChecks extends CheckFamily implements PlayerContext.TickListener {
 
     private final SubCheck walkC = sub(CheckType.INVENTORY_WALK_C);
+    private final SubCheck debugKey = sub(CheckType.INVENTORY_WALK_E);
+    private boolean toldStaff;
 
     /** The previous tick ended with the window certainly open and the jump key down. */
     private boolean jumpHeld;
@@ -35,7 +41,7 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
     private long keyTicks;
 
     public InventoryWalkChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.INVENTORY_WALK_C);
+        super(config, sink, CheckType.INVENTORY_WALK_C, CheckType.INVENTORY_WALK_E);
     }
 
     @Override
@@ -47,10 +53,6 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
             jumpHeld = false;
             return;
         }
-        CheckSettings s = settings(CheckType.INVENTORY_WALK_C);
-        if (!s.enabled) {
-            return;
-        }
         int keys = player.keys().inputKeys();
         int held = keys & InputKeys.screenReleases(player.protocol());
         boolean jump = (keys & InputKeys.JUMP) != 0;
@@ -58,6 +60,16 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
             held |= InputKeys.JUMP;
         }
         jumpHeld = jump;
+        ScreenKeys screen = player.keys().behindScreen();
+        screen.held(held);
+        if (screen.mayHold(held, player.protocol())) {
+            tellStaff(player, screen, held);
+            return;
+        }
+        CheckSettings s = settings(CheckType.INVENTORY_WALK_C);
+        if (!s.enabled) {
+            return;
+        }
         judged++;
         if (held == 0) {
             walkC.pass(s);
@@ -67,6 +79,15 @@ public final class InventoryWalkChecks extends CheckFamily implements PlayerCont
         walkC.failWeighted(player, s, sink, 1.0D, Integer.bitCount(held),
                 "keys " + InputKeys.names(held) + " down with window " + player.window().openWindow()
                         + " open (proven by a click); a screen lets go of every key");
+    }
+
+    private void tellStaff(PlayerContext player, ScreenKeys screen, int held) {
+        if (toldStaff || !screen.known() || !settings(CheckType.INVENTORY_WALK_E).enabled) {
+            return;
+        }
+        toldStaff = true;
+        debugKey.fail(player, 0.0D, "holds " + InputKeys.names(held) + " with a window open: its debug modifier key"
+                + " (Options, Controls) is on the same key. The game allows it, no cheat needed");
     }
 
     /** Ticks judged with the window certainly open. */

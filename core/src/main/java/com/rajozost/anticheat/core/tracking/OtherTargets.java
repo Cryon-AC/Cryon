@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.tracking;
 
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.util.IntObjectMap;
 
 /**
@@ -10,8 +9,6 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
  */
 public final class OtherTargets {
 
-    private static final int MINECART = 10;
-    private static final int ARMOR_STAND = 78;
     private static final int DRAGON = 63;
     /** The ender dragon is hit on its parts, whose ids follow its own: 7 up to 1.8, 8 since. */
     private static final int DRAGON_PARTS = 8;
@@ -25,12 +22,6 @@ public final class OtherTargets {
     private final int[] goneIds = new int[GONE];
     private final long[] goneSeqs = new long[GONE];
     private int goneNext;
-
-    /** The {@code S0E} types kept here; the rest cannot be picked, or are gone at once (TNT, falling blocks). */
-    public static boolean isObject(int type) {
-        return type == Boats.TYPE || type == MINECART || type == ARMOR_STAND
-                || type == ConnectionEvents.OBJECT_ENDER_CRYSTAL || Fireballs.isFireball(type);
-    }
 
     /** A mob of 1.8 {@code EntityList} id {@code type}. */
     public void onSpawnMob(int id, int type) {

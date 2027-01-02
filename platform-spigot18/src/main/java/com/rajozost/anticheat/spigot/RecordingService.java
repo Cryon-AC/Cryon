@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.rajozost.anticheat.replay.ContinuousRecorder;
+import com.rajozost.anticheat.replay.RecordingStore;
 import com.rajozost.anticheat.replay.TraceAnonymizer;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;

@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA-D, the sword block fix and the sword's wear
+# Inventory: InventoryWalkA-E, the sword block fix and the sword's wear
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`);
 sword fix in `platform-spigot18/.../ItemUseFix`.
@@ -103,6 +103,22 @@ moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the 
 jitter) raises nothing. An InvManager that opens, clicks and closes inside one tick is never on screen at a tick end, so
 this family cannot see it; RefillB (first click too soon after `C16`) and RefillA (no `C16`) catch it
 (`sim-invmanager-*`, `docs/checks/refill.md`).
+
+## The debug modifier key (InventoryWalkE, 1.21.9-26.1)
+
+From 1.21.9 the F3 of F3+B is a binding (`key.debug.modifier`). With a screen open `KeyboardHandler.keyPress` still lets that
+key through, and `KeyMapping.set` presses every binding on it. A player who puts it on W walks with the inventory open, with
+the plain game. 26.2 presses the modifier alone. Read in 1.21.11, 26.1, 26.2, 26.3 and 26.4.1.
+
+- It is one key of the keyboard (`ScreenKeys`), so two keys behind a screen, together or one after the other, are flagged as
+  before. One key alone is not judged by InventoryWalkC, InventoryWalkA or RefillA until the client has said more.
+- **On a modern server** the client is then asked once for the keys of its bindings, as for ClientJ (`client.md`, "Asking for
+  mods"; not with `client.mod-texts: []`). On the same key: InventoryWalkE tells staff once, and no rule judges that key.
+  Not on it: InventoryWalkC judges it from then on.
+- Servers that cannot ask judge by the keys alone.
+- PredictionA's InventoryWalk judges no 1.9+ client.
+
+InventoryWalkE is no cheat, but the advantage is real: the player walks while it sorts its inventory. Alert only.
 
 ## InventoryWalkD (2026-12-22, #268)
 

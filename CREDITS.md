@@ -151,6 +151,11 @@ client's screens and ticks.
 - KillAuraP (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
   who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
   drawn by lot, and the odds of those lots as the proof; no code taken.
+- AutoToolD and AimR (rocket macros, aim while gliding): DoneAntiTarget (GPL-3.0) and AntiElytraTarget (MIT) look at slot
+  changes around rockets and at looks that stay on a target while gliding (ideas only, no code taken). Theirs use fixed
+  limits in milliseconds and degrees; ours weigh how often a hand could do the same.
+- KillAuraQ (spear stabbed before it is charged): the idea is from GrimAC's `FastStab` (GPL-3.0; no code taken). Own rule
+  from the 1.21.11 client: counted ticks and the attack speed the client may know.
 - KillAuraM (switch aura): common idea ("multi/switch aura" over a short time). Own design and own window; no code
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
@@ -161,6 +166,8 @@ client's screens and ticks.
   changes, and it covers window input after clicks too.
 - ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
   Ours also fails a click after the client's own close.
+- InventoryWalkE (the debug modifier key on a movement key): the case and asking the client for its bindings are from
+  TotemGuard's `DebugModifierKeybinds` (same project; idea only, no code copied).
 - ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
   code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
   asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits

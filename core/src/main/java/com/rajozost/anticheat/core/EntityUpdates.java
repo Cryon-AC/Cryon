@@ -3,14 +3,15 @@ package com.rajozost.anticheat.core;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.self.SelfState;
-import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.Boats;
+import com.rajozost.anticheat.core.tracking.Bodies;
 import com.rajozost.anticheat.core.tracking.EntityTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
 import com.rajozost.anticheat.core.tracking.Generation;
 import com.rajozost.anticheat.core.tracking.Hangings;
 import com.rajozost.anticheat.core.tracking.MobHulls;
 import com.rajozost.anticheat.core.tracking.MobSizes;
+import com.rajozost.anticheat.core.tracking.ObjectTypes;
 import com.rajozost.anticheat.core.tracking.OtherTargets;
 import com.rajozost.anticheat.core.tracking.RidingTracker;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -138,7 +139,7 @@ final class EntityUpdates {
             return;
         }
         entitySpawned(entityId, nanos);
-        if (OtherTargets.isObject(type)) {
+        if (ObjectTypes.isPicked(type)) {
             others.onSpawn(entityId);
         }
         if (type == Boats.TYPE && followsBoats) {
