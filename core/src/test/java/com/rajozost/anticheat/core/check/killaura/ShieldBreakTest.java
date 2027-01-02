@@ -6,10 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.sim.ChargedFightSimulation;
 import com.rajozost.anticheat.core.sim.ChargedFightSimulation.Config;
-import com.rajozost.anticheat.core.sim.ChargedHand;
-import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.ShieldDuel;
-import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -27,28 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ShieldBreakTest {
 
     private static final CheckConfig CONFIG = CheckConfig.defaults();
-    /** Client and server releases. */
-    private static final int[][] RELEASES = {{Protocols.V1_21, Protocols.V1_21}, {Protocols.V1_21_11, Protocols.V1_21_11},
-            {Protocols.V1_21_4, Protocols.V1_21_11}, {Protocols.V26_2, Protocols.V1_21_11},
-            {Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_20_3, Protocols.V1_21_11}};
 
-    /** A player of any skill with any mouse, frame rate and connection, against one with a shield. */
-    private static Config player(int seed, double seconds) {
-        Random r = new Random(seed * 77L + 1L);
-        Config c = new Config();
-        c.seed = seed;
-        c.seconds = seconds;
-        c.protocol = RELEASES[seed % RELEASES.length][0];
-        c.server = RELEASES[seed % RELEASES.length][1];
-        c.fps = 60D + r.nextInt(200);
-        c.oneWay = 5D + r.nextInt(80);
-        c.jitter = 0.3D + 4D * r.nextDouble();
-        c.aim = HumanHand.CORPUS[r.nextInt(HumanHand.CORPUS.length)];
-        c.hand = ChargedHand.Skill.random(r);
-        c.jumps = r.nextDouble();
-        c.spacing = r.nextDouble();
+    /** {@link FirstChanceTest#player} against one with a shield, which it breaks as well as any hand does. */
+    static Config player(int seed, double seconds) {
+        Config c = FirstChanceTest.player(seed, seconds);
         c.shields = true;
-        c.shield = ShieldDuel.Skill.random(r);
+        c.shield = ShieldDuel.Skill.random(new Random(seed * 31L + 7L));
         return c;
     }
 
