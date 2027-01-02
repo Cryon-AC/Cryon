@@ -41,6 +41,13 @@ public final class ProfileStore {
     /** Reflex windows a player needs before its mean score is compared: about an hour of fights. */
     public static final long MIN_REFLEX_WINDOWS = 50L;
 
+    /**
+     * Most players kept, as in {@link com.rajozost.anticheat.core.alt.AltStore}: beyond it the longest-unseen profile
+     * is dropped when a new player arrives, so a server that has seen very many names (or a name-spamming bot on
+     * offline mode) cannot grow the file and heap without bound. Combat profiles only; bans and history are elsewhere.
+     */
+    public static final int MAX_RECORDS = 50_000;
+
     private final File file;
     private final Map<UUID, ProfileTotals> players = new HashMap<>();
     private final Map<String, UUID> byName = new HashMap<>();
@@ -158,6 +165,9 @@ public final class ProfileStore {
     public void add(UUID id, String name, long millis, ProfileTotals session) {
         ProfileTotals t = players.get(id);
         if (t == null) {
+            if (players.size() >= MAX_RECORDS) {
+                evictLongestUnseen();
+            }
             t = new ProfileTotals();
             players.put(id, t);
         } else if (!t.name.equalsIgnoreCase(name)) {
@@ -168,6 +178,22 @@ public final class ProfileStore {
         t.add(session);
         byName.put(name.toLowerCase(Locale.ROOT), id);
         dirty = true;
+    }
+
+    /** Drops the profile not seen for the longest, to stay within {@link #MAX_RECORDS}. */
+    private void evictLongestUnseen() {
+        UUID oldest = null;
+        long oldestMillis = Long.MAX_VALUE;
+        for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
+            if (e.getValue().lastMillis < oldestMillis) {
+                oldestMillis = e.getValue().lastMillis;
+                oldest = e.getKey();
+            }
+        }
+        if (oldest != null) {
+            ProfileTotals t = players.remove(oldest);
+            byName.remove(t.name.toLowerCase(Locale.ROOT), oldest);
+        }
     }
 
     private void put(UUID id, ProfileTotals t) {

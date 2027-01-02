@@ -95,6 +95,23 @@ class ProfileStoreTest {
     }
 
     @Test
+    void dropsTheLongestUnseenPastTheCap(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        ProfileTotals s = session(300, 3, 300, 300);
+        // The longest-unseen profile, added first; every later one is seen more recently.
+        store.add(new UUID(0L, 1L), "oldest", 1_000L, s);
+        for (int i = 0; i < ProfileStore.MAX_RECORDS; i++) {
+            store.add(new UUID(1L, i), "p" + i, 2_000L + i, s);
+        }
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, again.load(), "the store never grows past the cap");
+        assertNull(again.find("oldest"), "the longest-unseen profile was dropped to stay within the cap");
+        assertNotNull(again.find("p" + (ProfileStore.MAX_RECORDS - 1)), "the most recent profiles are kept");
+    }
+
+    @Test
     void aimBucketsSplitAtTheEdges() {
         assertEquals(0, CombatProfile.aimBucket(0.4));
         assertEquals(1, CombatProfile.aimBucket(1.0));
