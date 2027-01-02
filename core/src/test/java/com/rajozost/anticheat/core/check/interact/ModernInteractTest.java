@@ -169,6 +169,23 @@ class ModernInteractTest {
         assertEquals(0, checks.failures(CheckType.INTERACT_D));
     }
 
+    /** A dig behind the last tick's packet, before an answer: of an idle tick in the same long frame, with its look. */
+    @Test
+    void aTickThatSharedItsFrameDigsWithTheLastLook() {
+        start(Protocols.V1_16);
+        pitch = 40F;
+        tick();
+        tick();
+        ctx.clientDigging(now += MS, ConnectionEvents.DIG_START);
+        ctx.digTarget(now, 2, 63, 0, 1, 0, 0);
+        roundTrip();
+        yaw += 150F;
+        pitch = -40F;
+        tick();
+        assertEquals(1, checks.digsJudged());
+        assertEquals(0, checks.failures(CheckType.INTERACT_D));
+    }
+
     @Test
     void previousRotationFailsFrom111() {
         digThenTurn(Protocols.V1_11);

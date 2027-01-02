@@ -27,6 +27,7 @@ final class TickWriter {
     private final HeldUse use;
 
     private final Meetings meetings = new Meetings();
+    private final ShownBoats boats = new ShownBoats();
 
     private int ticksSinceAttack = Integer.MAX_VALUE;
     private long lastPutBacks;
@@ -165,6 +166,8 @@ final class TickWriter {
                     | (meetings.possible(player, teleported, back != null) ? TickQueue.MET : 0)
                     | (meetings.pushers.passed ? TickQueue.PASSED : 0)
                     | (modern.pulled(acked) ? TickQueue.FORGET : 0);
+        } else if (boats.met(player, teleported, reportedX, reportedY, reportedZ)) {
+            flags |= TickQueue.MET;
         }
         if (teleported) {
             flags |= TickQueue.RESET | player.teleportAnswerDoubt() << TickQueue.RESET_DOUBT;

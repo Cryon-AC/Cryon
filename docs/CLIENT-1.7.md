@@ -46,7 +46,9 @@ The other movement checks (PhaseA) keep their 1.8 bounds: 1.7 moves are a subset
 
 1.7.10's eye is `posY = minY + 1.62 - ySize`: 1.54 while sneaking (like 1.8), but after the key is released `ySize`
 decays by 0.4 per tick (0.032, 0.0128, ...), so the eye is between 1.54 and 1.62 for some ticks.
-`SelfState.eyeHeightUncertain()` tries both heights for 12 ticks after a sneak change (1.8: the tick of the change).
+`SelfState.eyeHeightUncertain()` tries both heights for 12 ticks after a sneak change (1.8: the tick of the change):
+they bound every distance. What a look hits need not lie between what the two ends hit, so a block click also tries the
+height the eye has in its tick (`BlockPick.risingEye`, 2027-01-02).
 1.7 always aims along the current look (no MC-67665); the 1.8 look interpretations include it.
 
 ## Aim before the tick's packets (Reach, Hitbox, ReachC, BadPacketsU, Interact)

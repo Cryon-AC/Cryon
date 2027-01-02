@@ -44,11 +44,13 @@ final class EntityUpdates {
     private final OtherTargets others = new OtherTargets();
     /** Fireballs as the client moves them (AntiFireball); empty storage until one is spawned. */
     private final FireballPackets fireballPackets;
-    /** The boats of a 1.8 client, which its player cannot move through (PredictionA). */
-    private final Boats boats = new Boats();
-    private boolean followsBoats = true;
-    /** A modern server's: whom the client's own player may be pushed or stopped by (PredictionA). */
+    /**
+     * A modern server's: whom the client's own player may be pushed or stopped by (PredictionA). Of a 1.8 server a 1.9+
+     * client's boats.
+     */
     private final Bodies bodies = new Bodies();
+    /** A 1.8 server's boats, which the client's player cannot move through (PredictionA), and the mounts it steers. */
+    private final VehiclePackets vehicles = new VehiclePackets(bodies, mobs);
     /** Paintings and item frames. */
     private final Hangings hangings = new Hangings();
     private final RidingTracker riding = new RidingTracker();
@@ -142,9 +144,7 @@ final class EntityUpdates {
         if (ObjectTypes.isPicked(type)) {
             others.onSpawn(entityId);
         }
-        if (type == Boats.TYPE && followsBoats) {
-            boats.onSpawn(entityId, fixedX, fixedY, fixedZ, latency.sentSequence());
-        }
+        vehicles.spawn(entityId, type, fixedX, fixedY, fixedZ, latency.sentSequence());
         fireballPackets.spawnObject(entityId, type, fixedX, fixedY, fixedZ, speedX, speedY, speedZ, floor);
     }
 
@@ -191,7 +191,7 @@ final class EntityUpdates {
     }
 
     void relativeMove(long nanos, int entityId, int deltaX, int deltaY, int deltaZ, boolean onGround) {
-        boats.onMove(entityId, deltaX, deltaY, deltaZ, onGround, latency.sentSequence());
+        vehicles.move(entityId, deltaX, deltaY, deltaZ, onGround, latency.sentSequence());
         fireballPackets.move(entityId, deltaX, deltaY, deltaZ);
         hangings.onMove(entityId, deltaX, deltaY, deltaZ);
         TrackedPlayer moved = entities.onRelativeMove(entityId, deltaX, deltaY, deltaZ, latency.sentSequence());
@@ -206,7 +206,7 @@ final class EntityUpdates {
     }
 
     void rotation(long nanos, int entityId, boolean onGround) {
-        boats.onMove(entityId, 0, 0, 0, onGround, latency.sentSequence());
+        vehicles.move(entityId, 0, 0, 0, onGround, latency.sentSequence());
         fireballPackets.rotation(entityId);
         hangings.onMove(entityId, 0, 0, 0);
         TrackedPlayer turned = entities.onRotation(entityId, latency.sentSequence());
@@ -224,7 +224,7 @@ final class EntityUpdates {
     }
 
     void teleport(long nanos, int entityId, int fixedX, int fixedY, int fixedZ, boolean onGround) {
-        boats.onTeleport(entityId, fixedX, fixedY, fixedZ, onGround, latency.sentSequence());
+        vehicles.teleport(entityId, fixedX, fixedY, fixedZ, onGround, latency.sentSequence());
         fireballPackets.teleport(entityId, fixedX, fixedY, fixedZ);
         riding.placed(entityId, latency.sentSequence());
         hangings.onTeleport(entityId, fixedX, fixedY, fixedZ);
@@ -280,7 +280,7 @@ final class EntityUpdates {
         mobs.onDestroy(entityId, seq);
         mobHulls.onDestroy(entityId, seq);
         fireballPackets.flown().onDestroy(entityId, seq);
-        boats.onDestroy(entityId, seq);
+        vehicles.boats().onDestroy(entityId, seq);
         hangings.onDestroy(entityId, seq);
         others.onDestroy(entityId, seq);
         bodies.destroyed(entityId, seq);
@@ -302,7 +302,7 @@ final class EntityUpdates {
      */
     void destroyAll() {
         fireballPackets.flown().clear();
-        boats.clear();
+        vehicles.boats().clear();
         hangings.clear();
         others.clear();
         entities.destroyAll(latency.sentSequence());
@@ -316,7 +316,7 @@ final class EntityUpdates {
     /** {@code S1B}; {@code vehicleId} -1 when it only gets off. */
     void attach(int entityId, int vehicleId, RidingReach seats) {
         int from = riding.vehicle(entityId);
-        boats.onAttach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
+        vehicles.attach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
         bodies.rides(entityId, vehicleId, latency.sentSequence());
         if (entityId == player.selfEntityId()) {
@@ -439,10 +439,7 @@ final class EntityUpdates {
         decoys.setVersion(protocol, serverProtocol);
         mobs.setVersion(protocol, serverProtocol);
         fireballPackets.flown().setVersion(protocol, serverProtocol);
-        followsBoats = protocol == Protocols.V1_8;
-        if (!followsBoats) {
-            boats.clear();
-        }
+        vehicles.setVersion(protocol, serverProtocol);
         hangings.setVersion(protocol, serverProtocol);
     }
 
@@ -479,7 +476,7 @@ final class EntityUpdates {
     }
 
     Boats boats() {
-        return boats;
+        return vehicles.boats();
     }
 
     Bodies bodies() {

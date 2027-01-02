@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SkippedTicksSimulationTest {
 
     private enum Net {
-        STEADY, JITTER_40, JITTER_120, SPIKES, STEPS, RAMPS, WIFI_BURSTS, STALLS, STALLS_THEN_SLOW, STALLS_MOVES_SLOW,
+        STEADY, JITTER_20, JITTER_40, JITTER_120, SPIKES, STEPS, RAMPS, WIFI_BURSTS, STALLS, STALLS_THEN_SLOW, STALLS_MOVES_SLOW,
         STALLS_ALL_THE_TIME, DOWN_JITTER, DOWN_SPIKES, SPIKES_BOTH_WAYS, SERVER_LAG, LOSS_BOTH_WAYS
     }
 
@@ -89,7 +89,7 @@ class SkippedTicksSimulationTest {
 
     /**
      * Where a frame is about as long as a tick, every tick of a second can come more than the slack late until one frame
-     * runs two, the first without a packet. The line itself is steady all the while.
+     * runs two, the first without a packet. The line itself is steady all the while, or makes the frames look shorter.
      */
     @Test
     void aFrameAsLongAsATickHidesNone() {
@@ -101,6 +101,12 @@ class SkippedTicksSimulationTest {
             System.out.println("skipped ticks at 18-22 fps, " + net + ": " + sum);
             assertEquals(0, sum.stillTooFew, net + ": " + sum);
         }
+        Count jitter = new Count();
+        for (double fps : new double[] {18, 19, 20, 20.5, 21, 22}) {
+            jitter.add(run(Net.JITTER_20, fps, 50));
+        }
+        System.out.println("skipped ticks at 18-22 fps, JITTER_20: " + jitter);
+        assertTrue(jitter.stillTooFew <= jitter.skipped / 5000, jitter.toString());
         Count fast = new Count();
         fast.add(run(Net.STEADY, 60, 50));
         fast.add(run(Net.STEADY, 144, 50));
@@ -255,6 +261,9 @@ class SkippedTicksSimulationTest {
         double send(double now, boolean move) {
             double extra;
             switch (net) {
+                case JITTER_20:
+                    extra = r.nextDouble() * 20;
+                    break;
                 case JITTER_40:
                     extra = r.nextDouble() * 40;
                     break;

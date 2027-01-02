@@ -785,7 +785,10 @@ from `NetHandlerPlayClient`, each with a unit test (`TeleportMotionTest`: all fi
    tick's own, so no idle tick lay within 0.03 of it.
 9. **1.14+: the first idle tick of a run** took its crouching pose from its own sneak key instead of the tick before
    (off 0.0037 when sneak was released in it; `IdleKeysTest`). **A new player entity** has its own sprint: its first
-   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed).
+   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed). A start that came between the
+   `S07` and its answer may be the old player's or the new one's, so the ticks until the next start or stop are followed,
+   not judged; from 2027-01-02 that stop's own tick too, which still has the air speed of the one before (off 0.0059 in
+   2 of 1,800 simulated players, both on 1.8.9; `RespawnKeysTest.theTickOfTheNextActionIsStillUnsure`).
 
 With all of it known, **the tick after any teleport is judged** when the state before it was: strictly after a settled
 one, where it was free before (`theFirstTickAfterATeleportIsJudged`). Ticks before the answer are followed, not judged.
@@ -965,6 +968,14 @@ one more is not compared.
 
 1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
 (`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test.
+
+From 2027-01-02 a 1.9+ client's tick is also not compared where a boat may be that only the client still has there
+(`VehiclePackets`, `Bodies`, `ShownBoats`): the server's world is read as it is when the tick is judged, so the edge of a
+boat it had just removed was a wall nobody knew of (off by 0.007 blocks on 1.21.11, 150 ms of ping). Each boat is
+followed by the places the client was sent, as on a modern server, until it has surely read that it is gone. One the
+player steered and got off may be anywhere until the client is sent its place ([CLIENT-VEHICLES.md](../CLIENT-VEHICLES.md));
+Cryon repeats that place right behind the `S1B` (`OwnPackets.placeVehicle`), so that takes a round trip and eleven
+ticks, not three seconds. Proof: `ShownBoatsTest` (fails before), `LeftVehicleWireTest`.
 
 ### Round 7: exact again at once (2026-12-26)
 

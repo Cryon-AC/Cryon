@@ -13,6 +13,8 @@ final class ShownBody {
     private static final double LEFT_OTHER = Math.pow(0.9D, 10.0D);
     /** Rounding. */
     static final double MARGIN = 1.0D / 64.0D;
+    /** How far a client may have steered its boat from the server's. */
+    private static final double FAR = 1024.0D;
     static final int NONE = -1;
     static final long NOT = Long.MIN_VALUE;
     /** Where it is on its way to is not known before it is sent anywhere again. */
@@ -73,6 +75,13 @@ final class ShownBody {
         clear(box, 0);
         clear(box, 6);
         shown(px, py, pz);
+    }
+
+    /** The client may show it at any place it could have steered it to, until it is sent somewhere again. */
+    void anywhere() {
+        changed = UNKNOWN_PLACE;
+        shown(x - FAR, y - FAR, z - FAR);
+        shown(x + FAR, y + FAR, z + FAR);
     }
 
     /** The client may show it there, too. */

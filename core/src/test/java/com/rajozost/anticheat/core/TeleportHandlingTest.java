@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.movement.ClientTick;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -39,6 +40,29 @@ class TeleportHandlingTest {
         assertEquals(0, ctx.pendingTeleports());
         spawnTargetAndAttack(10);
         assertEquals(AttackResult.Status.OK, statuses.get(0));
+    }
+
+    /**
+     * A 1.21.1 client turns, hits and jumps on the spot, to where an S08 on its way puts it: its tick's packet passes for
+     * the answer, and the hit is aimed with the look of that packet.
+     */
+    @Test
+    void aHitBeforeATickThatLooksLikeAnAnswerHasItsLook() {
+        ctx.clientVersion(0, Protocols.V1_21);
+        double[] distance = {Double.NaN};
+        ctx.addAttackListener((p, a) -> distance[0] = a.minRayDistance);
+        ctx.serverTransaction(0, 0, (short) -1, false);
+        ctx.serverSpawnPlayer(0, 7, 32 * 2, 64 * 32, 0);
+        ctx.serverTransaction(0, 0, (short) -2, false);
+        ctx.clientTransaction(1, 0, (short) -1, true);
+        ctx.clientTransaction(1, 0, (short) -2, true);
+        ctx.clientFlying(2, true, 0, 64, 0, true, -50F, 0F, true);
+        ctx.serverTransaction(3, 0, (short) -3, false);
+        ctx.serverPlayerPosLook(3, 0, 64.42, 0, 0F, 0F, PlayerContext.RELATIVE_YAW | PlayerContext.RELATIVE_PITCH);
+        ctx.clientTransaction(4, 0, (short) -3, true);
+        ctx.clientAttack(5, 7);
+        ctx.clientFlying(5, true, 0, 64.42, 0, true, -90F, 0F, false);
+        assertEquals(1.7D, distance[0], 1.0e-3D);
     }
 
     /** A tick without a look has the one the last tick reported: the hand moved back what the teleport turned. */

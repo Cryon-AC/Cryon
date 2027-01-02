@@ -50,6 +50,8 @@ class WatchOnlyGuardTest {
      * says it back, and that client is never told.
      */
     private static final String OWN_NUMBER = "-number";
+    /** A place the client was told before, by the server itself. */
+    private static final String TOLD = "-told";
     /** The staff member who uses the menu. */
     private static final String MENU = "-menu";
     /** The staff member who asked to see a replay with {@code /cryon play}: nobody else is moved or sent anything. */
@@ -116,6 +118,7 @@ class WatchOnlyGuardTest {
         known("ModernInboundBridge.handleReceive", 1, OWN_PING);
         known("ModernInboundBridge.keepAlive", 1, OWN_PING);
         known("OutboundBridge.handleSend", 1, "CheckRegistry.attach"); // the sword's wear
+        known("OwnPackets.placeVehicle", 1, TOLD);
         known("OwnPackets.send", 1, OWN_PING);
         known("OwnPackets.write", 1, "OreBaitService.tick"); // XRayA's ores
         known("OwnPackets.sendTransaction", 1, OWN_PING);

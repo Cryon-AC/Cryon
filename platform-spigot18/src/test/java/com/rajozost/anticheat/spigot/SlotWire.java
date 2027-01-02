@@ -77,6 +77,14 @@ final class SlotWire {
             }
 
             @Override
+            public void writePacket(PacketWrapper<?> packet) {
+                write(packet.getPacketTypeData().getPacketType(), buf -> {
+                    packet.buffer = buf;
+                    packet.write();
+                });
+            }
+
+            @Override
             public void sendPacket(Object buf) {
                 write((ByteBuf) buf);
             }

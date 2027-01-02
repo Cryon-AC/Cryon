@@ -30,6 +30,11 @@ package com.rajozost.anticheat.core.tracking;
  * ({@code LatencyTracker.answeredNanos}): the bound holds if {@link #VOUCHING} anchors were not further behind that than
  * this packet, give or take {@link #SLACK_NANOS} ({@link #sure}). Where it does not hold, the client's answers bound the
  * span instead ({@link #most}).
+ *
+ * <p>Nor do they where a frame is about as long as a tick (18-22 fps): every tick of a second can come more than
+ * {@link #SLACK_NANOS} late, until one frame runs two of them and the first, an idle one, has no packet.
+ * {@link #longFrames} tells whether the client's frames may be that long; what fails a single tick or dig asks it
+ * ({@link #mostUnsteady}, {@link SkipClock}).
  */
 public final class SkippedTicks {
 
@@ -62,8 +67,8 @@ public final class SkippedTicks {
     private static final int SPAN = 160;
 
     /** {@link #frame}: packets closer than this may come from one frame, spread by the client's work or the line. */
-    private static final long SAME_FRAME_NANOS = 4_000_000L;
-    /** {@link #byFrames}: how much later than its frame shows an anchor's tick may have come: the line's jitter. */
+    private static final long SAME_FRAME_NANOS = 12_000_000L;
+    /** {@link #longFrames}: how much later than its frame shows an anchor's tick may have come: the line's jitter. */
     private static final long FRAME_MARGIN_NANOS = 5_000_000L;
 
     private final long[] arrivals = new long[WINDOW];
@@ -86,6 +91,7 @@ public final class SkippedTicks {
     private double floor;
     private double allowed;
     private double floorBefore;
+    private boolean frames;
     private boolean counted;
 
     /**
@@ -104,6 +110,25 @@ public final class SkippedTicks {
             most = Math.max(most, ticks - back);
         }
         return (int) Math.min(Integer.MAX_VALUE, most);
+    }
+
+    /**
+     * Whether the client's frames may be as long as a tick, so that one of them can have run an idle tick before the one
+     * whose packet arrives at {@code nanos}. A tick runs in the first frame after it is due, so later than that by a frame
+     * at most ({@link #late}): each anchor tells whether that leaves room for one more tick than the time since it does.
+     * All of them should, but jitter on the line makes a frame look shorter now and then, so two in five are
+     * enough: of 3,000 simulated players at 20 fps 7 failed a check for it within two minutes with half, 3 with these.
+     */
+    public boolean longFrames(long nanos) {
+        int anchors = (int) Math.min(recorded, WINDOW);
+        int room = 0;
+        for (int back = 1; back <= anchors; back++) {
+            int anchor = (int) ((recorded - back) % WINDOW);
+            long since = nanos - arrivals[anchor];
+            long most = (since + late[anchor] + FRAME_MARGIN_NANOS) / TICK_NANOS;
+            room += most > (since + SLACK_NANOS) / TICK_NANOS ? 1 : 0;
+        }
+        return 5 * room > 2 * WINDOW;
     }
 
     /**
@@ -150,11 +175,10 @@ public final class SkippedTicks {
      * Most ticks the client can have run without a packet before one that arrives at {@code nanos}, whatever the delay did
      * each way, for checks that fail a single tick: {@code bound} on a {@link #steady} line. Elsewhere one more, or as many
      * as the anchor that leaves the least room does: it was sent no later than the server time answered by it plus the
-     * least any packet came behind. The packets of a burst all come late, by several ticks. A steady line does not show
-     * how late the client ran its ticks: at least as many as its frames leave room for ({@link #byFrames}).
+     * least any packet came behind. The packets of a burst all come late, by several ticks.
      */
     public int mostUnsteady(int bound, long nanos, long answered) {
-        return steady(nanos, answered) ? Math.max(bound, byFrames(nanos)) : Math.max(bound + 1, room(nanos, answered));
+        return steady(nanos, answered) && !longFrames(nanos) ? bound : Math.max(bound + 1, room(nanos, answered));
     }
 
     /**
@@ -190,35 +214,6 @@ public final class SkippedTicks {
             }
         }
         return missing == 0;
-    }
-
-    /**
-     * The most ticks without a packet before one that arrives at {@code nanos}, by how late each anchor's tick can have
-     * been: a tick runs in the first frame after it is due, so later than that by a frame at most. Where a frame is about
-     * as long as a tick (18-22 fps), every tick of a second can come more than {@link #SLACK_NANOS} late, until one frame
-     * runs two of them and the first, an idle one, has no packet: the {@link #bound} is 0 there. No anchor leaves less room
-     * than there was, so the least of them would do; the third least, as jitter can make a frame look shorter.
-     */
-    public int byFrames(long nanos) {
-        int anchors = (int) Math.min(recorded, WINDOW);
-        long least = Long.MAX_VALUE;
-        long second = Long.MAX_VALUE;
-        long third = Long.MAX_VALUE;
-        for (int back = 1; back <= anchors; back++) {
-            int anchor = (int) ((recorded - back) % WINDOW);
-            long room = nanos - arrivals[anchor] + late[anchor] + FRAME_MARGIN_NANOS - TICK_NANOS * back;
-            if (room < least) {
-                third = second;
-                second = least;
-                least = room;
-            } else if (room < second) {
-                third = second;
-                second = room;
-            } else if (room < third) {
-                third = room;
-            }
-        }
-        return third == Long.MAX_VALUE ? 0 : (int) Math.max(0L, third / TICK_NANOS);
     }
 
     /**
@@ -277,6 +272,7 @@ public final class SkippedTicks {
      */
     public void arrive(long nanos, long answered) {
         allowed = allowance(nanos, answered);
+        frames = longFrames(nanos);
         floorBefore = floor;
         counted = false;
     }
@@ -317,6 +313,11 @@ public final class SkippedTicks {
     /** The earliest {@link #clock} of the packets in the window, the last {@link #record}ed one included. */
     public double floor() {
         return floor;
+    }
+
+    /** {@link #longFrames} of the packet that last {@link #arrive}d. */
+    public boolean longFrames() {
+        return frames;
     }
 
     /** {@link #allowance} of the packet that last {@link #arrive}d. */

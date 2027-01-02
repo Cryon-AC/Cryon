@@ -155,13 +155,19 @@ public final class ActionOrder {
         }
     }
 
+    /**
+     * The first action of the span so far that came right behind the last tick's flying packet, or -1: a transaction or
+     * teleport answer followed it, and the client handles server packets only at the start of a frame, before its ticks.
+     * Where the client's own tick ends are read, no answer is needed to know ({@link TickEnds}).
+     */
+    int behindLastTick() {
+        return afterMovement >= 0 ? afterMovement : orderKind >= 0
+                && (latency.ackedSequence() != orderAcked || player.packetAnswers() != orderAnswers) ? orderKind : -1;
+    }
+
     /** The tick ended, before its listeners. */
     void endTick() {
-        // A transaction or teleport answer after an action of this span: the client handles server packets only
-        // at the start of a frame, before its ticks, so the action came after the previous tick's flying packet.
-        // Where the client's own tick ends are read, no answer is needed to know (TickEnds).
-        postActionThisTick = afterMovement >= 0 ? afterMovement : orderKind >= 0
-                && (latency.ackedSequence() != orderAcked || player.packetAnswers() != orderAnswers) ? orderKind : -1;
+        postActionThisTick = behindLastTick();
         afterMovement = -1;
         orderKind = -1;
         actionsThisTick = 0;

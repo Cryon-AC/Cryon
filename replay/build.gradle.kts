@@ -54,7 +54,8 @@ tasks.register<Test>("fuzz") {
     classpath = test.runtimeClasspath
     filter { includeTestsMatching("*PacketFuzzTest") }
     systemProperty("fuzz.seeds", System.getProperty("fuzz.seeds") ?: "300")
-    listOf("fuzz.seed", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "fuzz.world").forEach { k ->
+    listOf("fuzz.seed", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget", "fuzz.world",
+            "fuzz.fps").forEach { k ->
         System.getProperty(k)?.let { systemProperty(k, it) }
     }
     doFirst { delete(layout.buildDirectory.file("fuzz-report.md"), layout.buildDirectory.dir("fuzz")) }

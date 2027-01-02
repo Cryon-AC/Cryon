@@ -186,8 +186,8 @@ public final class LookReturns {
     }
 
     /**
-     * The weight of the return just found: a coarse mouse comes back like this now and then, which counts only with
-     * another one ({@link MouseStepLimit#returnWeight}), so 0.
+     * The weight of the return just found: a hand comes back like this now and then, which counts only with another
+     * one ({@link MouseStepLimit#returnWeight}), so 0.
      */
     public double weight(long now) {
         chance = mouse.returnChance(devYaw, devPitch);

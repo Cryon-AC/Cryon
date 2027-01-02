@@ -55,6 +55,25 @@ class RespawnKeysTest {
         }
     }
 
+    /** The stop of a sprint that the old or the new entity began: the tick it comes with may still move as sprinting. */
+    @Test
+    void theTickOfTheNextActionIsStillUnsure() {
+        PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");
+        ctx.serverJoinGame(0L, 1);
+        ctx.serverRespawn(4L);
+        ctx.clientEntityAction(5L, ConnectionEvents.ACTION_START_SPRINTING);
+        answered(ctx);
+        ctx.clientFlying(8L, true, 0.5D, 64.0D, 0.5D, true, 0.0F, 0.0F, true);
+        assertEquals(true, ctx.self().keysUnsureLastTick());
+        ctx.clientEntityAction(9L, ConnectionEvents.ACTION_STOP_SPRINTING);
+        ctx.clientEntityAction(9L, ConnectionEvents.ACTION_START_SNEAKING);
+        assertEquals(false, ctx.self().keysUnsure());
+        ctx.clientFlying(9L, true, 0.5D, 64.0D, 0.6D, true, 0.0F, 0.0F, true);
+        assertEquals(true, ctx.self().keysUnsureLastTick());
+        ctx.clientFlying(10L, true, 0.5D, 64.0D, 0.7D, true, 0.0F, 0.0F, true);
+        assertEquals(false, ctx.self().keysUnsureLastTick());
+    }
+
     /** A modern server's own client, which held forward and shift and sprinted, up to a respawn that keeps {@code kept}. */
     private static PlayerContext modern(int protocol, int kept) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "p");

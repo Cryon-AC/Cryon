@@ -13,10 +13,10 @@ public final class MouseStepLimit {
     private static final int WINDOW = 600;
 
     /**
-     * An exact return this rare or rarer is evidence by itself. Legit hands were seen to make returns of 5e-5 and up
-     * (steps of 0.2 to 0.44 degrees, about one in 300 fuzzed sessions); a finer step or a longer way is rarer.
+     * An exact return this rare or rarer is evidence by itself. Fuzzed hands made returns of 7.7e-6 and up; a wide
+     * silent turn of a client with a fine mouse has 5e-7 and less.
      */
-    static final double RETURN_CHANCE = 2.0e-5D;
+    static final double RETURN_CHANCE = 1.0e-6D;
     /** A commoner exact return counts only with another one at most this many ticks before or after it. */
     static final int RETURN_PAIR = 1200;
 
@@ -88,8 +88,8 @@ public final class MouseStepLimit {
 
     /**
      * The weight of an exact return at tick {@code now} that a hand makes with {@code chance}: 1 when it is too rare for
-     * a hand. A commoner one is held (0): a coarse mouse makes it once in a long while, silent rotations after every
-     * click, so the next one within {@link #RETURN_PAIR} ticks counts for both (2) and those after it for themselves.
+     * a hand. A commoner one is held (0): a hand makes it once in a long while, silent rotations after every click, so
+     * the next one within {@link #RETURN_PAIR} ticks counts for both (2) and those after it for themselves.
      */
     public double returnWeight(long now, double chance) {
         boolean paired = now - lastReturn <= RETURN_PAIR;

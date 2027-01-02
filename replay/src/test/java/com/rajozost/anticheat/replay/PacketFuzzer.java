@@ -272,6 +272,8 @@ final class PacketFuzzer {
      */
     boolean rough;
     private static final int ROUGH = 8;
+    /** A frame rate that never changes (frames still vary by 5 %), set before {@link #run}; 0: the seed's own. */
+    int fixedFps;
     /** Choices of the world events only, so the streams without them stay as they are. */
     private final Random w;
     private boolean serverDead;
@@ -555,7 +557,7 @@ final class PacketFuzzer {
         downJitter = r.nextInt(25) * MS;
         socket = mode == Mode.VANILLA ? new FuzzSocket(socketSeed, upBase, upJitter, downBase) : null;
         int fps = rough ? 5 + r.nextInt(16) : 30 + r.nextInt(211);
-        long baseFrame = 1_000_000_000L / fps;
+        long baseFrame = 1_000_000_000L / (fixedFps > 0 ? fixedFps : fps);
         long frame = baseFrame;
         // M5: sensitivity 20-180 % (0.0-1.0 on the slider is 0-200 %).
         float sens = 0.1F + r.nextFloat() * 0.8F;
@@ -573,6 +575,9 @@ final class PacketFuzzer {
         // The frame rate changes now and then: another scene, or the window in the background at a low cap (the
         // 1.8.9 slider goes down to 10 fps), for a few seconds, then back.
         long rateUntil = clientStart + (5 + r.nextInt(55)) * 1_000_000_000L;
+        if (fixedFps > 0) {
+            rateUntil = Long.MAX_VALUE;
+        }
         boolean rateChanged = false;
         long rateFrom = clientStart;
         int done = 0;
@@ -667,7 +672,7 @@ final class PacketFuzzer {
         }
         // All of the chunks it loads (chunks), as a knockback carries the client past R now and then: a cell of them
         // left out reads as air, so past R + 2 only the blocks are named.
-        int size = kit == null ? R : 3 * R; // launched far
+        int size = kit == null ? R : 4 * R; // launched far
         for (int x = -size - 2 >> 4 << 4; x < ((size + 1 >> 4) + 1) << 4 && !onModern; x++) {
             for (int z = -size - 2 >> 4 << 4; z < ((size + 1 >> 4) + 1) << 4; z++) {
                 boolean near = x >= -R - 2 && x < R + 2 && z >= -R - 2 && z < R + 2;
@@ -1861,6 +1866,11 @@ final class PacketFuzzer {
     }
 
     private long tickAt;
+    /** The movement keys that the frame's first tick read. */
+    private int frameForward;
+    private int frameStrafe;
+    private boolean frameJump;
+    private boolean frameSneak;
 
     private void clientTick(long ct, int index) {
         long at = ct;
@@ -2715,6 +2725,17 @@ final class PacketFuzzer {
         int keyStrafe = strafe;
         boolean keyJump = jumpKey;
         boolean keySneak = sneakKey;
+        if (!firstOfFrame && !screen) {
+            // The keyboard is read once a frame, so the ticks that catch up behind its first have the same keys.
+            keyForward = frameForward;
+            keyStrafe = frameStrafe;
+            keyJump = frameJump;
+            keySneak = frameSneak;
+        }
+        frameForward = keyForward;
+        frameStrafe = keyStrafe;
+        frameJump = keyJump;
+        frameSneak = keySneak;
         boolean jumpBefore = p.flying && keyJump;
         if (intent == I_FLY && allowFlying && !screen) {
             if (!p.flying && !p.onGround && p.motionY < 0.2D && flyLeft > 0) {

@@ -59,9 +59,17 @@ class AutoPotVersionTest {
     }
 
     private void tick() {
-        // The server writes a transaction every tick (Pinger), the client answers it before its own tick.
+        answer();
+        move();
+    }
+
+    /** The server writes a transaction every tick (Pinger), the client answers it before its own tick. */
+    private void answer() {
         ctx.serverTransaction(t, 0, --txId, false);
         ctx.clientTransaction(t, 0, txId, true);
+    }
+
+    private void move() {
         ctx.clientFlying(t, true, 0.5, 64, 0.5, true, yaw, pitch, true);
         t += 50 * MS;
     }
@@ -91,10 +99,11 @@ class AutoPotVersionTest {
         before = yaw;
         pitch = 80F;
         tick();
+        answer();
         use();
         pitch = 10F;
         yaw = before;
-        tick();
+        move();
         assertEquals(1, failures(CheckType.AUTOPOT_B));
     }
 
