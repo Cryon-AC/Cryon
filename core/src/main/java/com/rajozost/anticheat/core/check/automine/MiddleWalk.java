@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.automine;
 
+import com.rajozost.anticheat.geometry.VanillaMath;
+
 /**
  * AutoMineE: a player who walks and whose every new yaw goes exactly to the middle of a block beside the one it stands
  * in, worked out from where the last tick left it. Software that follows a path turns to its next block that way; a
@@ -19,9 +21,12 @@ final class MiddleWalk {
     static final int EXACT = 8;
     /** The sine of a tenth of a degree: half a mouse step at the default sensitivity is 0.075. */
     private static final double MOST_SINE = Math.sin(Math.toRadians(0.1D));
-    /** Walking: blocks in a tick. Farther is a teleport of the client's own. */
-    private static final double LEAST_MOVE = 0.05D;
-    private static final double MOST_MOVE = 2.0D;
+    /** The same by the client's sine table, whose steps are 0.0055 degrees: most looks need no better sine. */
+    private static final double ROUGH_SINE = Math.sin(Math.toRadians(0.12D));
+    private static final float RADIANS = (float) Math.PI / 180.0F;
+    /** Walking: blocks in a tick, squared. Farther than two is a teleport of the client's own. */
+    private static final double LEAST_MOVE_SQ = 0.05D * 0.05D;
+    private static final double MOST_MOVE_SQ = 2.0D * 2.0D;
 
     private boolean known;
     private double x;
@@ -42,8 +47,8 @@ final class MiddleWalk {
         double fromZ = z;
         float fromYaw = yaw;
         boolean turned = known && toYaw != yaw;
-        double moved = known ? Math.hypot(toX - fromX, toZ - fromZ) : 0.0D;
-        boolean walks = moved >= LEAST_MOVE && moved <= MOST_MOVE;
+        double movedSq = (toX - fromX) * (toX - fromX) + (toZ - fromZ) * (toZ - fromZ);
+        boolean walks = known && movedSq >= LEAST_MOVE_SQ && movedSq <= MOST_MOVE_SQ;
         boolean judged = turned && walks && walked;
         x = toX;
         z = toZ;
@@ -66,9 +71,15 @@ final class MiddleWalk {
     }
 
     private static boolean toMiddle(double fromX, double fromZ, float yaw) {
+        float rough = yaw * RADIANS;
+        if (!toMiddle(fromX, fromZ, -VanillaMath.sin(rough), VanillaMath.cos(rough), ROUGH_SINE)) {
+            return false;
+        }
         double angle = Math.toRadians(yaw);
-        double lookX = -Math.sin(angle);
-        double lookZ = Math.cos(angle);
+        return toMiddle(fromX, fromZ, -Math.sin(angle), Math.cos(angle), MOST_SINE);
+    }
+
+    private static boolean toMiddle(double fromX, double fromZ, double lookX, double lookZ, double mostSine) {
         double middleX = Math.floor(fromX) + 0.5D - fromX;
         double middleZ = Math.floor(fromZ) + 0.5D - fromZ;
         for (int i = -1; i <= 1; i++) {
@@ -77,7 +88,7 @@ final class MiddleWalk {
                 double dz = middleZ + k;
                 double across = lookX * dz - lookZ * dx;
                 if ((i != 0 || k != 0) && lookX * dx + lookZ * dz > 0.0D
-                        && across * across <= MOST_SINE * MOST_SINE * (dx * dx + dz * dz)) {
+                        && across * across <= mostSine * mostSine * (dx * dx + dz * dz)) {
                     return true;
                 }
             }
