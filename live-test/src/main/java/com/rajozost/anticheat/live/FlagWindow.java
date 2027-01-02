@@ -119,6 +119,11 @@ public final class FlagWindow extends NoOpConnectionEvents {
     }
 
     @Override
+    public void clientDigging(long nanos, int action) {
+        add(nanos, "client dig %d", action);
+    }
+
+    @Override
     public void clientInput(long nanos, int flags) {
         add(nanos, "client keys %d", flags);
     }
@@ -143,6 +148,16 @@ public final class FlagWindow extends NoOpConnectionEvents {
     @Override
     public void serverTransaction(long nanos, int windowId, short actionId, boolean accepted) {
         add(nanos, "  server transaction %d", actionId);
+    }
+
+    @Override
+    public void serverOpenWindow(long nanos, int windowId) {
+        add(nanos, "  server window %d", windowId);
+    }
+
+    @Override
+    public void clientCloseWindow(long nanos, int windowId) {
+        add(nanos, "client closed window %d", windowId);
     }
 
     @Override
