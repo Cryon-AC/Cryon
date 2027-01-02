@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerCommon;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.event.UserDisconnectEvent;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.User;
@@ -143,6 +144,13 @@ final class StatusPingProbe implements PacketListener, Listener {
         if (guard != null && joinPings.size() < MAX_OPEN) {
             joinPings.begin(user, System.nanoTime());
         }
+    }
+
+    @Override
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        // Drop the login ping at once; otherwise the entry (and its channel) lingers until the 30 s expire, which a
+        // flood of connections that log in and close can pile up.
+        joinPings.gone(event.getUser());
     }
 
     @Override
