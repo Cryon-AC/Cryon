@@ -860,6 +860,7 @@ NoSlowA or the NoSlow rule) and does not any more; none is a wider tolerance, on
 | Was taken to a slot by an `S09` and went back with a key in the same tick: the use goes on, though it reports both | The use was over at the first `C09` |
 | Is still full (`S06` on its way), or already hungry when the server has it full | The food was judged as eaten, or not at all |
 | Left out its position in the tick after a teleport's answer: it stands near where it last reported itself | NoSlowA measured from the teleport's target |
+| Ended a tick at the place of two teleports, between its answers to them, and then left out the look that tick had reported | That tick was taken for the second answer, so the next ones had the look from before the teleports: PredictionA |
 
 `HeldItem.handMayDiffer/handItemMayDiffer/handChangeSeq/mayBeFull/reportedSlot` hold these rules for both checks
 (`HandOnItsWayTest`). 0 failures and 0 flags: 13 scenarios x 15 mixes of events x 30 seeds. The harness can fail: the same
