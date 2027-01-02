@@ -16,14 +16,14 @@ float rounding) and is tuned against a corpus of real legit and cheat traces, so
 flagging legitimate players.
 
 Client facts: [`docs/reference/client-1.8.9.md`](docs/reference/client-1.8.9.md) ·
-Progress: [`STATUS.md`](STATUS.md) · The 23 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
+Progress: [`STATUS.md`](STATUS.md) · The 25 checks: [`docs/CHECKS.md`](docs/CHECKS.md) · Measurements: [`docs/checks/`](docs/checks/)
 
 ## What it detects
 
-23 checks, each made of rules that look at one kind of cheat from different sides ([`docs/CHECKS.md`](docs/CHECKS.md)):
+25 checks, each made of a few rules, one per kind of cheat ([`docs/CHECKS.md`](docs/CHECKS.md)):
 
-- **Combat:** Reach, Hitbox, KillAura (packet order, multi-target, rotations, AutoBlock), TriggerBot, Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
-  displacement.
+- **Combat:** Reach, Hitbox, KillAura (packet order, multi-target, rotations), AutoBlock, TriggerBot, Aim, Wall, AutoClicker, Criticals, KeepSprint, WTap, BlockHit, HitSelect, Velocity, Knockback delay and
+  displacement, and on modern servers Crystal (CrystalAura, AnchorAura, AutoTotem).
 - **Lag abuse:** Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
   GroundSpoof, Sprint, HorseJump, and on modern servers flight and speed of boats and mounts.
@@ -127,7 +127,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | Command | What it does |
 |---|---|
 | `/cryon menu` | Chest menu with every check by category (Combat, Movement, Lag, Players), toggles and settings. |
-| `/cryon checks [check]` | Lists the 23 checks, or the rules of one with their settings. |
+| `/cryon checks [check]` | Lists the 25 checks, or the rules of one with their settings. |
 | `/cryon toggle <check>` | Turns a check (`Reach`) or one of its rules (`ReachA`) on or off (saved to `config.yml`). |
 | `/cryon alerts` | Turns your own chat alerts on or off (receiving alerts needs `cryon.alerts`). |
 | `/cryon reload` | Reloads `config.yml`. |
@@ -178,7 +178,7 @@ main sections:
 | Section | Purpose |
 |---|---|
 | `watch-only` | `true`: flag, alert and log only; nothing happens to any player. |
-| `checks.<Check>` | Only what you change. For one of the [23 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/cryon checks <check>` lists the rules with their current values. |
+| `checks.<Check>` | Only what you change. For one of the [25 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/cryon checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; how long a flag counts towards adaptive strictness and auto-replay. |
 | `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |

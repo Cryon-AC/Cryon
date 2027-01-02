@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
@@ -9,7 +10,9 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 /** What one session has been confirmed for and what was dropped or cancelled for it. Any thread unless noted. */
 final class SessionPenalties {
 
-    /** Confirmed violations per {@link CheckType} ordinal; the auto-ban's counters live per UUID, across rejoins. */
+    /** Flags per rule ({@link RuleGroups#lead}, by ordinal), whichever of its signs judged. */
+    private final AtomicIntegerArray failed = new AtomicIntegerArray(CheckType.values().length);
+    /** Confirmed violations per rule; the auto-ban's counters live per UUID, across rejoins. */
     private final AtomicIntegerArray confirmedVl = new AtomicIntegerArray(CheckType.values().length);
     /** Confirmed flags per {@link Check} ordinal, also those that cost nothing (1.9+ clients). */
     private final AtomicIntegerArray flags = new AtomicIntegerArray(Check.values().length);
@@ -31,14 +34,19 @@ final class SessionPenalties {
         return cancelledAttacks.get();
     }
 
+    /** Any thread: one more flag of the rule {@code type} is a sign of; returns the session's total for it. */
+    int addFailed(CheckType type) {
+        return failed.incrementAndGet(RuleGroups.lead(type).ordinal());
+    }
+
     /** Any thread: one more confirmed violation of {@code type}; returns the session's total for it. */
     int addConfirmed(CheckType type) {
-        return confirmedVl.incrementAndGet(type.ordinal());
+        return confirmedVl.incrementAndGet(RuleGroups.lead(type).ordinal());
     }
 
     /** Confirmed violations of {@code type} this session. */
     int confirmed(CheckType type) {
-        return confirmedVl.get(type.ordinal());
+        return confirmedVl.get(RuleGroups.lead(type).ordinal());
     }
 
     void countFlag(CheckType type) {

@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -94,7 +95,7 @@ final class HistoryText {
         }
         AlertText.wrap(hover, ChatColor.GRAY, f.times == 1 ? date(e.millis)
                 : f.times + " flags, first " + date(f.firstMillis) + ", last " + date(e.millis));
-        String label = Check.labelOf(e.check);
+        String label = Check.labelAndSign(e.check);
         String evidence = e.detail + ", ping " + (e.pingMs < 0 ? "-" : e.pingMs + "ms");
         hover.append('\n').append(ChatColor.AQUA).append("For developers: ").append(label).append('\n');
         AlertText.wrap(hover, ChatColor.DARK_GRAY, evidence);
@@ -131,10 +132,13 @@ final class HistoryText {
         for (String line : live) {
             out.add(ChatColor.stripColor(line).trim());
         }
-        StringBuilder checks = new StringBuilder("Checks: ");
+        Map<String, Long> perRule = new LinkedHashMap<>();
         for (Map.Entry<String, PlayerHistory.CheckStat> e : h.checks()) {
-            checks.append(checks.length() > 8 ? ", " : "").append(Check.labelOf(e.getKey())).append(" x")
-                    .append(e.getValue().failed);
+            perRule.merge(Check.labelOf(e.getKey()), (long) e.getValue().failed, Long::sum);
+        }
+        StringBuilder checks = new StringBuilder("Checks: ");
+        for (Map.Entry<String, Long> e : perRule.entrySet()) {
+            checks.append(checks.length() > 8 ? ", " : "").append(e.getKey()).append(" x").append(e.getValue());
         }
         out.add(checks.toString());
         out.add("UUID " + h.player);

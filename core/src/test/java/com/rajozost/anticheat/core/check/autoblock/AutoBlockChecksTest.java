@@ -137,7 +137,7 @@ class AutoBlockChecksTest {
     void releaseAndBlockInOneTickFail() {
         block();
         tick();
-        // Aura AutoBlock around its hit: unblock, attack, block in one tick (attack is KillAuraE's).
+        // Aura AutoBlock around its hit: unblock, attack, block in one tick (attack is AutoBlockC's).
         for (int i = 0; i < 2; i++) {
             release();
             attack(7);

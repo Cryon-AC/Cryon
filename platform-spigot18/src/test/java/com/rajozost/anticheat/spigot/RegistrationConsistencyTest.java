@@ -83,7 +83,7 @@ class RegistrationConsistencyTest {
     void everyCheckHasOneMenuTileAndEveryRuleAText() throws Exception {
         List<Object> tiles = new ArrayList<>();
         for (Object category : this.<List<?>>staticField(menuClass("Category"), "CATEGORIES")) {
-            for (Object tile : ((Map<?, ?>) field(category, "tiles")).values()) {
+            for (Object tile : (List<?>) field(category, "tiles")) {
                 tiles.add(field(tile, "check"));
             }
         }

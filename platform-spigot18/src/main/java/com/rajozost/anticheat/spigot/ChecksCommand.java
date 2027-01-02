@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
@@ -31,7 +32,7 @@ final class ChecksCommand {
             for (CheckType rule : check.rules()) {
                 CheckSettings s = cfg.get(rule);
                 sender.sendMessage((s.enabled ? ChatColor.GREEN + "ON  " : ChatColor.RED + "OFF ") + ChatColor.AQUA
-                        + Check.rule(rule) + ChatColor.WHITE + " - " + rule.description() + ChatColor.GRAY + " (" + s
+                        + Check.rule(rule) + ChatColor.WHITE + " - " + signs(rule) + ChatColor.GRAY + " (" + s
                         + ")");
             }
             return;
@@ -66,8 +67,18 @@ final class ChecksCommand {
         } else {
             on = checks.rules().toggle(rule);
         }
-        sender.sendMessage(ChatColor.WHITE + (check != null ? check.label() : Check.label(rule)) + " is now "
+        sender.sendMessage(ChatColor.WHITE + (check != null ? check.label() : RuleGroups.isLead(rule) ? Check.label(rule)
+                : rule.id() + ", one sign of " + Check.label(rule) + ",") + " is now "
                 + (on ? ChatColor.GREEN + "ON" : ChatColor.RED + "OFF"));
+    }
+
+    /** What the rule looks for, each sign by its ID. */
+    private static String signs(CheckType rule) {
+        StringBuilder b = new StringBuilder(rule.description());
+        for (CheckType sign : RuleGroups.others(rule)) {
+            b.append("; ").append(sign.id()).append(": ").append(sign.description());
+        }
+        return b.toString();
     }
 
     private static String checkNames() {

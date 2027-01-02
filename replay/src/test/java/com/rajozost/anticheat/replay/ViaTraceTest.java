@@ -174,13 +174,13 @@ class ViaTraceTest {
             reader.replay(ctx);
             System.out.printf("via reach-via-foxtrotplayer: %d ticks, %d one-tick spans; %d attack ticks, %d one-tick;"
                     + " %d attacks, %d clicks, %d without swing; click intervals of unknown length %d; AutoBlock"
-                    + " judged %d clicks, %d release ticks; KillAuraE %d attacks, KillAuraJ %d right clicks;"
+                    + " judged %d clicks, %d release ticks; AutoBlockC %d attacks, AutoBlockD %d right clicks;"
                     + " failures %s%n",
                     info[0], info[1], info[2], info[3], info[4], info[5], ctx.clicks().attacksWithoutSwing(),
                     clicker.unknownIntervals(), block.judgedClicks(), block.judgedTicks(),
-                    aura.judged(CheckType.KILLAURA_E), aura.judged(CheckType.KILLAURA_J), failed);
+                    aura.judged(CheckType.AUTOBLOCK_C), aura.judged(CheckType.AUTOBLOCK_D), failed);
             assertEquals(0L, ctx.clicks().attacksWithoutSwing(), "every attack swung");
-            for (CheckType type : new CheckType[] {CheckType.KILLAURA_A, CheckType.KILLAURA_E, CheckType.KILLAURA_J}) {
+            for (CheckType type : new CheckType[] {CheckType.KILLAURA_A, CheckType.AUTOBLOCK_C, CheckType.AUTOBLOCK_D}) {
                 assertEquals(0, failed.getOrDefault(type, 0).intValue(), type.id());
             }
             assertEquals(0, failed.getOrDefault(CheckType.AUTOBLOCK_A, 0).intValue(), "AutoBlockA");

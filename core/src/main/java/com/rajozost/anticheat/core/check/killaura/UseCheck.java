@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.self.UseTicks;
 
 /**
- * KillAuraE: an attack while the client surely uses an item ({@link UseTicks}: blocks, draws a bow, eats),
+ * AutoBlockC: an attack while the client surely uses an item ({@link UseTicks}: blocks, draws a bow, eats),
  * in the tick of the use or of its release, or in most of the meals only the server still eats ({@link GhostMeals}).
  * {@code Minecraft.runTick} drops the clicks made during a use, and handles its attacks before its uses.
  */

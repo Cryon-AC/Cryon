@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.combat.HitPoints;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 /**
- * KillAuraJ: a right click on an entity that vanilla does not make ("interact" auto block): not the pair {@code
+ * AutoBlockD: a right click on an entity that vanilla does not make ("interact" auto block): not the pair {@code
  * INTERACT_AT}, {@code INTERACT} directly after each other, a hit point no box gives ({@link InteractVector}), or one
  * while an item is surely in use or in the tick of its release ({@link UseCheck}).
  */

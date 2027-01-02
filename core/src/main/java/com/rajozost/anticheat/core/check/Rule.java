@@ -61,13 +61,13 @@ public final class Rule {
     static final CheckSettings PACKETORDER = new CheckSettings(true, true, 3.5D, 0.05D, 0.0D);
 
     /**
-     * KillAuraE: exact (0 failures on every legit trace), a failure weighs 2. In a crit fight most blocks end with the
+     * AutoBlockC: exact (0 failures on every legit trace), a failure weighs 2. In a crit fight most blocks end with the
      * server's own slot packet and prove nothing, so a failure is remembered: two within 300 attacks are confirmed.
      */
     static final CheckSettings USE_ATTACK = new CheckSettings(true, true, 2.5D, 0.005D, 0.0D);
 
     /**
-     * AutoBlockA/B: exact, a failure weighs 2, remembered as KillAuraE's: two within 100 judged clicks are confirmed.
+     * AutoBlockA/B: exact, a failure weighs 2, remembered as AutoBlockC's: two within 100 judged clicks are confirmed.
      */
     static final CheckSettings AUTOBLOCK = new CheckSettings(true, true, 3.5D, 0.005D, 0.0D);
 

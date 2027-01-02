@@ -71,7 +71,7 @@ final class PlaybackText {
 
     static String flag(FightClip clip, FightClip.Flag flag) {
         return ChatTheme.PREFIX + ChatColor.AQUA + clip.player + ChatColor.WHITE + " flagged "
-                + (flag.confirmed ? ChatColor.RED : ChatColor.GOLD) + Check.labelOf(flag.check) + ChatColor.WHITE + ": "
+                + (flag.confirmed ? ChatColor.RED : ChatColor.GOLD) + Check.labelAndSign(flag.check) + ChatColor.WHITE + ": "
                 + flag.detail;
     }
 

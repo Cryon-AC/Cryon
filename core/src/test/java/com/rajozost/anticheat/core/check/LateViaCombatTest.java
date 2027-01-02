@@ -54,14 +54,14 @@ class LateViaCombatTest {
         assertEquals(1, judged.ticks);
     }
 
-    /** KillAuraE through the proxy's route: silent before the client is named, then on what the flag byte proves. */
+    /** AutoBlockC through the proxy's route: silent before the client is named, then on what the flag byte proves. */
     @Test
     void attacksWhileEatingReachKillAuraOnceNamed() {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
         boolean[] active = new boolean[1];
         int[] flags = new int[1];
         ctx.addListeners(new LateViaKillAura(() -> active[0], () -> new KillAuraChecks(CheckConfig::defaults, v -> {
-            if (v.check == CheckType.KILLAURA_E) {
+            if (v.check == CheckType.AUTOBLOCK_C) {
                 flags[0]++;
             }
         })));

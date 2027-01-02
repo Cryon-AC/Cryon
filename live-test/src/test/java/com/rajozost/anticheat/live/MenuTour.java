@@ -21,9 +21,11 @@ final class MenuTour {
             + "  NoSlowA:\n    alerts: false\n";
 
     /** The categories on the detections page. */
-    private static final int[] CATEGORIES = {19, 21, 23, 25};
+    private static final int[] CATEGORIES = {11, 13, 15, 29, 31, 33};
     private static final int DETECTIONS = 20;
     private static final int BACK = 36;
+    /** The detections page's switch for what nobody on this server can fail. */
+    private static final int HIDE_UNUSED = 40;
     /** The whole check's on/off button on a check's page. */
     private static final int CHECK_ENABLED = 1;
 
@@ -43,8 +45,37 @@ final class MenuTour {
         Thread.sleep(2000);
         staff.chatMessage("/ac menu");
         Thread.sleep(1000);
-        List<String> seen = new ArrayList<>();
         click(staff, DETECTIONS);
+        List<String> shown = open(staff, config, problems);
+        if (shown.contains(Check.CRYSTAL.label())) {
+            problems.add("/ac menu shows Crystal, which 1.8.8 does not have");
+        }
+        click(staff, HIDE_UNUSED);
+        if (!read(config).contains("hide-unused: false")) {
+            problems.add("the menu did not save menu.hide-unused");
+        }
+        List<String> seen = open(staff, config, problems);
+        for (Check check : Check.values()) {
+            if (!seen.contains(check.label())) {
+                problems.add("/ac menu did not open " + check.label() + " (last title " + staff.windowTitle + ")");
+            }
+        }
+        int from = server.lines();
+        server.command("ac checks");
+        server.command("ac checks Reach");
+        Thread.sleep(500);
+        String out = String.join("\n", server.output(from));
+        if (!Pattern.compile("ON\\W.*Reach").matcher(out).find() || !out.contains("MisplaceA")) {
+            problems.add("/ac checks does not list Reach and its rules: " + out);
+        }
+        staff.disconnect();
+        report.append("- Menu: ").append(seen.size()).append(" checks åbnet (").append(shown.size())
+                .append(" før de skjulte blev vist); gammel config flyttet\n");
+    }
+
+    /** Opens every check from the detections page and comes back to it; the checks it met. */
+    private static List<String> open(Bot staff, Path config, List<String> problems) throws Exception {
+        List<String> seen = new ArrayList<>();
         for (int category : CATEGORIES) {
             click(staff, category);
             for (int slot = 9; slot < BACK; slot++) {
@@ -66,21 +97,7 @@ final class MenuTour {
             }
             click(staff, BACK);
         }
-        for (Check check : Check.values()) {
-            if (!seen.contains(check.label())) {
-                problems.add("/ac menu did not open " + check.label() + " (last title " + staff.windowTitle + ")");
-            }
-        }
-        int from = server.lines();
-        server.command("ac checks");
-        server.command("ac checks Reach");
-        Thread.sleep(500);
-        String out = String.join("\n", server.output(from));
-        if (!Pattern.compile("ON\\W.*Reach").matcher(out).find() || !out.contains("MisplaceA")) {
-            problems.add("/ac checks does not list Reach and its rules: " + out);
-        }
-        staff.disconnect();
-        report.append("- Menu: ").append(seen.size()).append(" checks åbnet; gammel config flyttet\n");
+        return seen;
     }
 
     private static void moved(TestServer server, Path config, List<String> problems) throws Exception {

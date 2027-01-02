@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAuraE, KillAuraJ and KillAuraA's open dig for 1.9+ clients that fight, eat, draw bows, block and dig through
+ * AutoBlockC, AutoBlockD and KillAuraA's open dig for 1.9+ clients that fight, eat, draw bows, block and dig through
  * ViaVersion: attacks and right clicks fall between the uses as {@code Minecraft.handleKeybinds} puts them, idle ticks
  * send nothing, and the server's flag byte starts and stops uses.
  */
@@ -60,8 +60,8 @@ class ModernUseAttackTest {
         Outcome out = new Outcome();
         out.aura = new KillAuraChecks(() -> cfg, v -> {
             out.flags.merge(v.check, 1, Integer::sum);
-            if ((v.check == CheckType.KILLAURA_A || v.check == CheckType.KILLAURA_E
-                    || v.check == CheckType.KILLAURA_J) && out.details.size() < 4) {
+            if ((v.check == CheckType.KILLAURA_A || v.check == CheckType.AUTOBLOCK_C
+                    || v.check == CheckType.AUTOBLOCK_D) && out.details.size() < 4) {
                 out.details.add(v.check + " " + v.detail);
             }
         }, new CameraWatch(), known);
@@ -93,10 +93,10 @@ class ModernUseAttackTest {
                     for (int known : new int[] {sword, 0}) {
                         for (long seed = 1; seed <= 4; seed++) {
                             Outcome o = run(protocol, seed, Cheat.NONE, tickEnd, sword, known);
-                            judged += o.aura.judged(CheckType.KILLAURA_E);
-                            interacts += o.aura.judged(CheckType.KILLAURA_J);
-                            if (o.flags(CheckType.KILLAURA_A) + o.flags(CheckType.KILLAURA_E)
-                                    + o.flags(CheckType.KILLAURA_J) > 0) {
+                            judged += o.aura.judged(CheckType.AUTOBLOCK_C);
+                            interacts += o.aura.judged(CheckType.AUTOBLOCK_D);
+                            if (o.flags(CheckType.KILLAURA_A) + o.flags(CheckType.AUTOBLOCK_C)
+                                    + o.flags(CheckType.AUTOBLOCK_D) > 0) {
                                 failures.add(protocol + (tickEnd ? "+end" : "") + " via " + sword + "/" + known
                                         + " seed " + seed + " " + o.flags + " " + o.details);
                             }
@@ -137,8 +137,8 @@ class ModernUseAttackTest {
     }
 
     @Test
-    void attacksWhileUsingAreKillAuraE() {
-        caught(Cheat.HIT_USING, CheckType.KILLAURA_E, 0.4D);
+    void attacksWhileUsingAreAutoBlockC() {
+        caught(Cheat.HIT_USING, CheckType.AUTOBLOCK_C, 0.4D);
     }
 
     /** No ViaVersion in between: the server's use byte, not the shared flags, starts and stops the client's use. */
@@ -149,7 +149,7 @@ class ModernUseAttackTest {
 
     /** A shield in the other hand: sure from the server's byte on. */
     @Test
-    void hitsFromBehindAShieldOnAModernServerAreKillAuraE() {
+    void hitsFromBehindAShieldOnAModernServerAreAutoBlockC() {
         ownRelease(true);
     }
 
@@ -161,11 +161,11 @@ class ModernUseAttackTest {
             int cheated = 0;
             for (long seed = 1; seed <= 6; seed++) {
                 Outcome legit = run(protocol, protocol, seed, Cheat.NONE, tickEnd, 0, 0, guards);
-                assertEquals(0, legit.flags(CheckType.KILLAURA_A) + legit.flags(CheckType.KILLAURA_E)
-                        + legit.flags(CheckType.KILLAURA_J), protocol + " seed " + seed + " " + legit.details);
-                judged += legit.aura.judged(CheckType.KILLAURA_E);
+                assertEquals(0, legit.flags(CheckType.KILLAURA_A) + legit.flags(CheckType.AUTOBLOCK_C)
+                        + legit.flags(CheckType.AUTOBLOCK_D), protocol + " seed " + seed + " " + legit.details);
+                judged += legit.aura.judged(CheckType.AUTOBLOCK_C);
                 Outcome cheat = run(protocol, protocol, seed, Cheat.HIT_USING, tickEnd, 0, 0, guards);
-                flags += cheat.flags(CheckType.KILLAURA_E);
+                flags += cheat.flags(CheckType.AUTOBLOCK_C);
                 cheated += cheat.sim.cheatTicks;
             }
             System.out.printf("Hits while using on %d (shield %s): %d of %d%n", protocol, guards, flags, cheated);
@@ -175,8 +175,8 @@ class ModernUseAttackTest {
     }
 
     @Test
-    void attacksInTheTickOfAReleaseAreKillAuraE() {
-        caught(Cheat.HIT_RELEASING, CheckType.KILLAURA_E, 0.4D);
+    void attacksInTheTickOfAReleaseAreAutoBlockC() {
+        caught(Cheat.HIT_RELEASING, CheckType.AUTOBLOCK_C, 0.4D);
     }
 
     @Test
@@ -186,7 +186,7 @@ class ModernUseAttackTest {
 
     /** Auras' "interact" AutoBlock: a right click without its pair, or with a hit point off every box. */
     @Test
-    void madeUpRightClicksAreKillAuraJ() {
+    void madeUpRightClicksAreAutoBlockD() {
         for (int protocol : RELEASES) {
             // From 26.1 one packet carries both, and ViaVersion splits it: the pair proves nothing there.
             assertEquals(protocol < Protocols.V26_1 ? 1 : 0, rightClick(protocol, false, 0F, 0F, 0F, true), "alone");
@@ -218,7 +218,7 @@ class ModernUseAttackTest {
         PlayerContext ctx = new PlayerContext(new UUID(protocol, 1), "t");
         ctx.serverVersion(0, protocol);
         ctx.addListeners(new KillAuraChecks(CheckConfig::defaults,
-                v -> flags[0] += v.check == CheckType.KILLAURA_J ? 1 : 0));
+                v -> flags[0] += v.check == CheckType.AUTOBLOCK_D ? 1 : 0));
         ctx.clientVersion(0, protocol);
         ctx.serverEntitySpawn(1, 2, -1, 5, 64, 0);
         ctx.serverEntityAttribute(2, 2, ConnectionEvents.ATTRIBUTE_SCALE, scale);
@@ -238,7 +238,7 @@ class ModernUseAttackTest {
         int[] flags = new int[1];
         PlayerContext ctx = new PlayerContext(new UUID(protocol, 1), "t");
         ctx.addListeners(new KillAuraChecks(CheckConfig::defaults,
-                v -> flags[0] += v.check == CheckType.KILLAURA_J ? 1 : 0));
+                v -> flags[0] += v.check == CheckType.AUTOBLOCK_D ? 1 : 0));
         ctx.clientVersion(0, protocol);
         ctx.serverSpawnPlayer(1, 2, 3 * 32, 64 * 32, 0);
         ctx.clientFlying(50_000_000L, true, 0, 64, 0, true, 0F, 0F, true);

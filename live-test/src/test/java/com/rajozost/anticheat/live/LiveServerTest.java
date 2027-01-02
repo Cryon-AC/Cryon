@@ -214,7 +214,7 @@ class LiveServerTest {
         r.add(new Role("AuraDummyB", true, 300.5, GROUND, 302.0, 180.0F, new Dummy()));
         // ItemUseFix: a meal the client left is over on the server at the first hit, an honest one is not.
         GhostEater ghost = new GhostEater("GhostDummy");
-        Role ghostEater = new Role("CheatGhostEater", false, 700.5, GROUND, 0.5, -90.0F, ghost, "KillAuraE")
+        Role ghostEater = new Role("CheatGhostEater", false, 700.5, GROUND, 0.5, -90.0F, ghost, "AutoBlockC")
                 .give("golden_apple", 40);
         ghostEater.activity = "meals ended at a hit (0 if one was finished)";
         ghostEater.activityCount = ghost::ended;
@@ -349,7 +349,7 @@ class LiveServerTest {
         r.add(critBlocker);
         r.add(new Role("CritDummy", true, -28.5, GROUND, 100.5, 90.0F, new Dummy()));
         r.add(new Role("CheatNoRelease", false, -30.5, GROUND, 200.5, -90.0F, new CritBlocker("NoReleaseDummy", true),
-                "PredictionA", "BadPacketsG", "KillAuraE", "AutoBlockA").give("diamond_sword", 1));
+                "PredictionA", "BadPacketsG", "AutoBlockC", "AutoBlockA").give("diamond_sword", 1));
         r.add(new Role("NoReleaseDummy", true, -28.5, GROUND, 200.5, 90.0F, new Dummy()));
         Role misplace = new Role("CheatMisplace", false, 600.5, GROUND, 0.5, -90.0F, Cheats.misplace("MisplaceDummy"),
                 "MisplaceA");

@@ -81,7 +81,7 @@ every mob; 1.8 only on the server): `OwnMotion`, `docs/checks/reach-hitbox.md` "
 
 | 1.7.10 | Check |
 |---|---|
-| Right click on an entity sends only `INTERACT` (no `INTERACT_AT`; ViaRewind passes it on) | KillAuraJ does not require `INTERACT_AT`; ReachC judges the nearest point instead of the hit point |
+| Right click on an entity sends only `INTERACT` (no `INTERACT_AT`; ViaRewind passes it on) | AutoBlockD does not require `INTERACT_AT`; ReachC judges the nearest point instead of the hit point |
 | `sendClickBlockToController` has no `isUsingItem()` guard: holding attack on a block digs and swings while a sword blocks or food is eaten | PacketOrderH, which fails a dig during an item use, does not judge 1.7.10; no other check flags a dig or swing then |
 | `rightClickMouse` has no `getIsHittingBlock()` guard: a block click while digging | PacketOrderA only flags two *different* blocks (same pick: passes); PacketOrderH does not judge 1.7.10 |
 | Face 255 on `ABORT`/release digs; use-in-air at y 255 | ViaRewind rewrites them to the 1.8 values (face 0, y -1): BadPacketsT passes |

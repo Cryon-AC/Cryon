@@ -307,7 +307,7 @@ public final class CheckSet {
         host.add(new BlockHitChecks(config, sink));
         host.add(new BlockTimingChecks(config, sink));
         host.add(new HitSelectChecks(config, sink));
-        // KillAuraE and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
+        // AutoBlockC and J: an item use counts from the packet that proves it (SureUse), like PredictionA's.
         addKillAura(new KillAuraChecks(config, sink, host.camera(), swordBlocks));
         host.add(new LagChecks(config, sink));
         host.lagChecksAdded();

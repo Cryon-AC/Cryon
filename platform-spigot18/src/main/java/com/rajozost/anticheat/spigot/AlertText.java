@@ -62,7 +62,7 @@ final class AlertText {
             m.append('\n');
             wrap(m, ChatColor.GRAY, "This check is still being tested.");
         }
-        m.append('\n').append(ChatColor.AQUA).append("For developers: ").append(Check.label(v.check)).append('\n');
+        m.append('\n').append(ChatColor.AQUA).append("For developers: ").append(Check.labelAndSign(v.check)).append('\n');
         wrap(m, ChatColor.DARK_GRAY, ChatColor.stripColor(technical));
         return m.substring(0, m.length() - 1);
     }
@@ -95,7 +95,7 @@ final class AlertText {
         StringBuilder m = new StringBuilder(160);
         m.append(ChatTheme.PREFIX).append(ChatColor.AQUA).append(v.playerName).append(ChatColor.WHITE)
                 .append(" failed ").append(v.confirmed ? ChatColor.RED : ChatColor.GOLD).append(Check.label(v.check))
-                .append(ChatColor.WHITE).append(" x").append(v.count).append(v.confirmed ? ChatColor.RED + " !" : "")
+                .append(ChatColor.WHITE).append(" x").append(Math.max(v.count, f.count)).append(v.confirmed ? ChatColor.RED + " !" : "")
                 .append(f.test ? ChatColor.GRAY + " [test]" : "").append(' ')
                 .append(Alerts.severityColor(f.severity)).append(f.severity.label);
         if (f.timer) {

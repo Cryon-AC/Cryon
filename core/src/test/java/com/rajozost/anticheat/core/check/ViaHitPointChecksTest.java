@@ -235,7 +235,7 @@ class ViaHitPointChecksTest {
                 for (int i = 0; i < JUDGED.length; i++) {
                     assertEquals(0L, r.failures[i], at + ": " + JUDGED[i] + " failed: " + r.raised);
                 }
-                assertTrue(r.raised.stream().noneMatch(v -> v.check == CheckType.KILLAURA_J), at + ": " + r.raised);
+                assertTrue(r.raised.stream().noneMatch(v -> v.check == CheckType.AUTOBLOCK_D), at + ": " + r.raised);
                 cfg = config(pair, net, 7);
                 cfg.rightClickSpear = true;
                 cfg.misplace = 0.05;

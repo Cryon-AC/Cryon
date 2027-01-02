@@ -2,13 +2,14 @@ package com.rajozost.anticheat.core.punish;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.rating.CheckProfile;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * One player's auto-ban state (counters per check and the advanced score), kept per UUID across rejoins until it
+ * One player's auto-ban state (counters per rule and the advanced score), kept per UUID across rejoins until it
  * has been idle for {@link BanRules#memoryMinutes}. Fed every flag from any network thread; synchronized, O(checks)
  * per flag in advanced mode, no allocation until a ban.
  */
@@ -73,7 +74,7 @@ public final class BanTracker {
         }
         active = true;
         lastNanos = nanos;
-        int i = type.ordinal();
+        int i = RuleGroups.lead(type).ordinal();
         if (rules.mode == BanRules.Mode.SIMPLE) {
             if (!confirmed && !rules.countFlags) {
                 return null;
@@ -156,7 +157,7 @@ public final class BanTracker {
         active = false;
     }
 
-    /** The simple-mode count of {@code type} (confirmed violations, or flags with {@code count-flags}). */
+    /** The simple-mode count of the rule {@code type}, all its signs together (confirmed violations, or flags with {@code count-flags}). */
     public synchronized int count(CheckType type) {
         return counts[type.ordinal()];
     }

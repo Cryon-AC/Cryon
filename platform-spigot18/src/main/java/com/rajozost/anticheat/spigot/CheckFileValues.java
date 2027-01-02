@@ -4,7 +4,7 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
-import com.rajozost.anticheat.core.check.RenamedRules;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.punish.BanRules;
 import java.io.File;
 import java.io.IOException;
@@ -12,7 +12,6 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -25,6 +24,8 @@ import org.bukkit.configuration.ConfigurationSection;
  * <li>The other common keys: a rule's own value wins, then the check's. A rule that never bans by default is not given
  * the check's {@code ban-vl}/{@code ban-weight}; only its own value makes it ban.</li>
  * </ul>
+ * A rule's further signs ({@link RuleGroups}) follow these keys of their rule in the same way: off with it, and its ban
+ * numbers. {@code checks.<check>.rules.<sign>.<key>} sets one sign apart; its threshold, decay and margin are its own.
  * The file holds only what the owner changed: a key it leaves out takes {@link #defaultValue}, so a default changed in
  * a later build reaches every server that did not set the key itself. Writers go through {@link #set} and
  * {@link #setCheck}, which leave a default value out of the file.
@@ -66,9 +67,6 @@ final class CheckFileValues {
     /** Set once the values of a config.yml with one section per old check ID were gathered under the checks. */
     static final String MERGE_MIGRATION = "migrations.merged-checks";
 
-    /** Set once what the owner had set for the whole of KillAura was copied to TriggerBot, which came out of it. */
-    static final String TRIGGERBOT_MIGRATION = "migrations.triggerbot-split";
-
     private CheckFileValues() {
     }
 
@@ -76,8 +74,8 @@ final class CheckFileValues {
         return rulePath(type) + "." + key;
     }
 
-    private static String rulePath(CheckType type) {
-        return "checks." + Check.of(type).label() + ".rules." + Check.rule(type);
+    static String rulePath(CheckType type) {
+        return "checks." + Check.of(type).label() + ".rules." + Check.key(type);
     }
 
     static String path(Check check, String key) {
@@ -119,12 +117,20 @@ final class CheckFileValues {
         return yml != null && yml.equals(value);
     }
 
-    /** The value {@code type} runs with: its own, its check's or the default (see the class comment). */
+    /** The value {@code type} runs with: its own, its rule's, its check's or the default (see the class comment). */
     static Object value(ConfigurationSection file, CheckType type, String key) {
         if (SWITCHES.contains(key) && switchedOff(file, Check.of(type), key)) {
             return false;
         }
         return read(file, path(type, key), inherited(file, type, key));
+    }
+
+    /** The value {@code type} would run with as a rule by itself in {@code check}. */
+    static Object valueAlone(ConfigurationSection file, CheckType type, Check check, String key) {
+        if (SWITCHES.contains(key) && switchedOff(file, check, key)) {
+            return false;
+        }
+        return read(file, path(type, key), ofCheck(file, type, check, key));
     }
 
     private static Object read(ConfigurationSection file, String path, Object fallback) {
@@ -141,12 +147,27 @@ final class CheckFileValues {
 
     /** What {@code type} takes when it has no value of its own (a check's switch is judged apart). */
     private static Object inherited(ConfigurationSection file, CheckType type, String key) {
+        Object whole = ofCheck(file, type, Check.of(type), key);
+        CheckType lead = RuleGroups.lead(type);
+        if (lead == type || !COMMON_KEYS.contains(key) || !file.isSet(path(lead, key)) || silent(key, whole)) {
+            return whole;
+        }
+        // A switch that is off is off for every sign; one that is on leaves a sign that is off by default alone.
+        return whole instanceof Boolean ? (Object) ((Boolean) whole && file.getBoolean(path(lead, key), true))
+                : read(file, path(lead, key), whole);
+    }
+
+    private static Object ofCheck(ConfigurationSection file, CheckType type, Check check, String key) {
         Object standard = defaultValue(type, key);
-        if (!COMMON_KEYS.contains(key) || SWITCHES.contains(key)
-                || key.startsWith("ban-") && ((Number) standard).doubleValue() == 0.0D) {
+        if (!COMMON_KEYS.contains(key) || SWITCHES.contains(key) || silent(key, standard)) {
             return standard;
         }
-        return read(file, path(Check.of(type), key), standard);
+        return read(file, path(check, key), standard);
+    }
+
+    /** Never bans by default, and so not because of a number set for more than itself. */
+    private static boolean silent(String key, Object value) {
+        return key.startsWith("ban-") && ((Number) value).doubleValue() == 0.0D;
     }
 
     /**
@@ -160,12 +181,28 @@ final class CheckFileValues {
                 return;
             }
             file.set(path(check, key), null);
-            for (CheckType rule : check.rules()) {
-                file.set(path(rule, key), (Boolean) defaultValue(rule, key) ? false : null);
+            for (CheckType other : check.signs()) {
+                file.set(path(other, key), RuleGroups.isLead(other) && (Boolean) defaultValue(other, key) ? false : null);
             }
         }
         file.set(path(type, key), same(value, inherited(file, type, key)) ? null : value);
         prune(file, check);
+    }
+
+    /** {@link #set} for a rule as an owner sees it: what was set apart for one of its signs follows it again. */
+    static void setRule(ConfigurationSection file, CheckType rule, String key, Object value) {
+        for (CheckType sign : RuleGroups.others(rule)) {
+            file.set(path(sign, key), null);
+        }
+        set(file, rule, key, value);
+        if (SWITCHES.contains(key) && !(Boolean) value) {
+            for (CheckType sign : RuleGroups.others(rule)) {
+                // The rule itself is off by default, so the file says nothing for this sign to follow.
+                if ((Boolean) value(file, sign, key)) {
+                    set(file, sign, key, false);
+                }
+            }
+        }
     }
 
     /** Removes a rule's own value. */
@@ -182,7 +219,7 @@ final class CheckFileValues {
         boolean flip = SWITCHES.contains(key);
         file.set(path(check, key), flip && value != null && (Boolean) value ? null : value);
         if (!flip || value == null || (Boolean) value && !any(file, check, key)) {
-            for (CheckType rule : check.rules()) {
+            for (CheckType rule : check.signs()) {
                 file.set(path(rule, key), null);
             }
         }
@@ -191,7 +228,7 @@ final class CheckFileValues {
 
     /** Whether a switch is on for at least one rule of {@code check}. */
     private static boolean any(ConfigurationSection file, Check check, String key) {
-        for (CheckType rule : check.rules()) {
+        for (CheckType rule : check.signs()) {
             if ((Boolean) value(file, rule, key)) {
                 return true;
             }
@@ -200,15 +237,15 @@ final class CheckFileValues {
     }
 
     /** Removes the sections of {@code check} that hold nothing any more. */
-    private static void prune(ConfigurationSection file, Check check) {
-        for (CheckType rule : check.rules()) {
+    static void prune(ConfigurationSection file, Check check) {
+        for (CheckType rule : check.signs()) {
             pruneSection(file, rulePath(rule));
         }
         pruneSection(file, "checks." + check.label() + ".rules");
         pruneSection(file, "checks." + check.label());
     }
 
-    private static void pruneSection(ConfigurationSection file, String path) {
+    static void pruneSection(ConfigurationSection file, String path) {
         ConfigurationSection s = file.getConfigurationSection(path);
         if (s != null && s.getKeys(false).isEmpty()) {
             file.set(path, null);
@@ -262,56 +299,6 @@ final class CheckFileValues {
         return false;
     }
 
-    /**
-     * Moves the values under an old check ID ({@code checks.ReachA.margin}) to the rule it is now
-     * ({@code checks.Reach.rules.A.margin}); true if there were any. A value already set for the rule stays.
-     */
-    static boolean moveOldIds(ConfigurationSection file, Consumer<String> log) {
-        boolean moved = false;
-        for (CheckType type : CheckType.values()) {
-            moved |= move(file, "checks." + type.id(), type, log);
-        }
-        for (Map.Entry<String, CheckType> e : RenamedRules.FORMER.entrySet()) {
-            String id = e.getKey();
-            int letter = id.length() - 1;
-            String check = "checks." + id.substring(0, letter);
-            moved |= move(file, "checks." + id, e.getValue(), log);
-            moved |= move(file, check + ".rules." + id.charAt(letter), e.getValue(), log);
-            pruneSection(file, check + ".rules");
-            pruneSection(file, check);
-        }
-        return moved;
-    }
-
-    private static boolean move(ConfigurationSection file, String old, CheckType type, Consumer<String> log) {
-        ConfigurationSection s = file.getConfigurationSection(old);
-        if (s == null) {
-            return false;
-        }
-        for (String key : s.getKeys(false)) {
-            if (!file.isSet(path(type, key))) {
-                file.set(path(type, key), s.get(key));
-            }
-        }
-        file.set(old, null);
-        prune(file, Check.of(type));
-        log.accept("config.yml: " + old + " is now " + rulePath(type));
-        return true;
-    }
-
-    /** What the owner set for the whole of KillAura held for its triggerbot rules too, and goes on doing so. */
-    private static void splitTriggerBot(ConfigurationSection file, Consumer<String> log) {
-        for (String key : COMMON_KEYS) {
-            String from = path(Check.KILLAURA, key);
-            String to = path(Check.TRIGGERBOT, key);
-            if (file.isSet(from) && !file.isSet(to)) {
-                file.set(to, file.get(from));
-                log.accept("config.yml: " + to + " is " + file.get(from) + " like " + from
-                        + " (TriggerBot is a check of its own now)");
-            }
-        }
-    }
-
     /** What under {@code checks:} does nothing (a typo such as {@code reach:}), one message each. */
     static List<String> unknown(ConfigurationSection checks) {
         List<String> problems = new ArrayList<>();
@@ -348,8 +335,8 @@ final class CheckFileValues {
             return;
         }
         List<String> names = new ArrayList<>();
-        for (CheckType rule : check.rules()) {
-            names.add(Check.rule(rule));
+        for (CheckType rule : check.signs()) {
+            names.add(Check.key(rule));
         }
         for (String name : rules.getKeys(false)) {
             ConfigurationSection s = rules.getConfigurationSection(name);
@@ -367,15 +354,15 @@ final class CheckFileValues {
     }
 
     /** One switch for the check where every rule is off, instead of one per rule. */
-    private static void gatherSwitches(ConfigurationSection file, Consumer<String> log) {
+    static void gatherSwitches(ConfigurationSection file, Consumer<String> log) {
         for (Check check : Check.values()) {
             for (String key : SWITCHES) {
                 boolean own = false;
-                for (CheckType rule : check.rules()) {
+                for (CheckType rule : check.signs()) {
                     own |= file.isSet(path(rule, key));
                 }
                 if (own && !any(file, check, key)) {
-                    for (CheckType rule : check.rules()) {
+                    for (CheckType rule : check.signs()) {
                         file.set(path(rule, key), null);
                     }
                     file.set(path(check, key), false);
@@ -396,17 +383,11 @@ final class CheckFileValues {
      * old default}) is removed, so the new default applies; an owner who sets the old value again afterwards keeps it.
      * Once ({@link #SHORT_CONFIG_MIGRATION}): every value equal to its current default is removed, so a config.yml
      * from before the short file keeps only the owner's own changes and follows later default changes. Values under an
-     * old check ID move to the rule it is now ({@link #moveOldIds}); once ({@link #TRIGGERBOT_MIGRATION}) KillAura's own
-     * values are copied to TriggerBot; once ({@link #MERGE_MIGRATION}) a check whose rules
-     * were all off gets one switch.
+     * old check ID move to the rule it is now, and rules that came to another check or became signs of a rule keep what
+     * they ran with ({@link RuleMoves}); once ({@link #MERGE_MIGRATION}) a check whose rules were all off gets one switch.
      */
     static boolean migrate(ConfigurationSection file, Object[][] retired, Consumer<String> log) {
-        boolean changed = moveOldIds(file, log);
-        if (!file.getBoolean(TRIGGERBOT_MIGRATION, false)) {
-            splitTriggerBot(file, log);
-            file.set(TRIGGERBOT_MIGRATION, true);
-            changed = true;
-        }
+        boolean changed = RuleMoves.moveOldIds(file, log);
         for (String id : REMOVED_CHECKS) {
             if (file.isSet("checks." + id)) {
                 file.set("checks." + id, null);
@@ -449,6 +430,7 @@ final class CheckFileValues {
                         + " file now holds only your own changes, and later default changes reach the rest");
             }
         }
+        changed |= RuleMoves.keepValues(file, log);
         if (!file.getBoolean(MERGE_MIGRATION, false)) {
             gatherSwitches(file, log);
             file.set(MERGE_MIGRATION, true);

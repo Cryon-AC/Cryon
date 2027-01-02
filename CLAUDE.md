@@ -92,7 +92,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   droppede slag), `packets` (`OwnPackets`: transaktioner, probes; `PingLog`: hvilke pings er vores, og hvilke et andet anticheats), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
 - Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
-  `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
+  `CategoryPages`, `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (seks grupper).
+  `ShownRules` skjuler regler, som ingen på serverens version kan dømmes af (`C/check/RuleScope`, `menu.hide-unused`).
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret);
   main-trådens checks pr. tick står som felter i `Session.drained` (`DrainedChecks`).
 
@@ -145,9 +146,12 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 ## Et check
 - Placering: `C/check/<familie>/<Familie>Checks.java`, tests i `core/src/test/java/.../check/<familie>/`.
   Reach/Hitbox/Misplace: `C/check/CombatChecks.java` + `HitValidator` (block-hit-trefpunkter: `HitPointQueue` → `InteractListener.onHitPoint` → `C/check/HitPointRules`; BacktrackE: `HeldViewRule`; hvem der melder: `CombatReports`); ét snyd flagger i én familie (`C/check/CombatAttribution`, de andre buffer stille). Dokument: `docs/checks/<familie>.md`.
-- Ejeren ser 23 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
-  består af regler = `CheckType`, som dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs.
-  Navn i alerts: `Check.label(type)` = `Reach (A)` / `Reach (MisplaceA)`; i `violations.log`: `Reach(A)`.
+- Ejeren ser 25 checks (`C/check/Check.java`, `docs/CHECKS.md`): menu, alerts, `violations.log`, config, kommandoer. Hvert
+  består af regler, én pr. slags snyd, og en regel af et eller flere tegn = `CheckType` (`C/check/RuleGroups.java`), som
+  dømmer hver for sig og beholder deres ID i traces, telemetri, historik og docs. Ejeren ser kun reglen: én kontakt, ét
+  tal, ét navn (`Check.label(type)` = `Wall (A)` også for WallC; i `violations.log`: `Wall(A) ... sign=WallC`).
+- **Et nyt tegn på snyd, vi allerede har en regel for, lægges ind i den regel** (én linje i `RuleGroups`). En ny regel
+  kun til snyd, ingen regel dækker.
 - ID = familie + bogstav (`ReachA`, `TimerB`). Et udgivet ID skifter aldrig betydning; ny algoritme = nyt bogstav.
 - Skabelon (`C/check/CheckFamily` har config, sink, `SubCheck` pr. regel og `failures/violations/buffer(type)`):
   ```java
@@ -172,7 +176,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
      `.clearAt(...)`, `.lagSensitive()` giver det mere (`C/check/Rule.java`, også standarder flere regler deler).
   3. `host.add(new XChecks(...))` i `C/check/CheckSet` (`native18`: 1.8 og 1.7, `via`: 1.9+; også belastningstesten bruger den), på en moderne server i `C/check/ModernCheckSet` (`ModernGates`: hvilke en klient kan dømmes af; det, der kræver pluginnet, i `P/CheckRegistry.attachModern`); kobles på
      alle listener-lister, klassen implementerer, i kaldsrækkefølge.
-  4. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
+  4. Et tegn på kendt snyd: ind i sin regels linje i `C/check/RuleGroups.java`. Ny familie: med i præcis ét `Check` (et enkelt ID der vinder over sin families; `CheckTest` kræver det) + rækken i
      `docs/CHECKS.md`. Flise i `P/menu/Category`.
   5. Linje i `platform-spigot18/src/main/resources/flags.properties`: navn og sætning til chatten i helt almindelige ord
      (`FlagTextsTest` kræver den). Tal i chatten: `P/FlagNumber`, der læser reglens `detail`.

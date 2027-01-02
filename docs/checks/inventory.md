@@ -157,7 +157,7 @@ Not at thorns damage: its damager is the player who was hit and may be blocking 
 Every hit that lands wears the sword, and the server writes the new stack to the client (`S2F`). `EntityPlayer.onUpdate`
 compares the stack in use by identity, so that packet ends a 1.7/1.8 client's block without a `C07`, while the server goes
 on blocking: the "sword bug" of a legit block-hitter, and the cover of a client that keeps its releases back
-([KillAuraE](killaura.md)). From 2026-12-26 it waits (`core/.../self/SwordWear`; the packet itself in `P/WornSword`) until
+([AutoBlockC](autoblock.md)). From 2026-12-26 it waits (`core/.../self/SwordWear`; the packet itself in `P/WornSword`) until
 
 - the client's `C07` RELEASE or another slot in hand,
 - 1 s after the hit without a block,

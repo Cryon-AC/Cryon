@@ -13,7 +13,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
  * and on the click's look ray, both exactly (float precision), within reach. Each cheat breaks exactly one of these,
  * so each point is reported under one name (and names the owner of the player's attacks, {@link CombatAttribution}):
  * <ul>
- *   <li>made up (inside the box off its surface, far off it): KillAuraJ's, none of these;</li>
+ *   <li>made up (inside the box off its surface, far off it): AutoBlockD's, none of these;</li>
  *   <li>off every legitimate ray from every legitimate view of the target: the client showed the target elsewhere
  *   (MisplaceA); its distance is the move's, so ReachC leaves it;</li>
  *   <li>outside the vanilla box on a ray: a box moved towards the attacker (ReachD, box-moving reach) or a grown one

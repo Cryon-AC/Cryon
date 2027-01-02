@@ -47,7 +47,7 @@ public enum CheckType {
      * An attack in a tick that began with an item in use (sword block, bow), or in the tick of a release or after an
      * item use: {@code Minecraft.runTick} drops every attack click while an item is in use (AutoBlock).
      */
-    KILLAURA_E("KillAura", "E", "attacked while blocking or using an item",
+    AUTOBLOCK_C("AutoBlock", "C", "attacked while blocking or using an item",
             "Hit while the sword was blocking (AutoBlock) or in the same tick as a block.",
             Rule.of(Rule.USE_ATTACK).mitigates().statistical()),
     /** Every part of the target box is hidden behind a layer of full blocks from every possible eye point. */
@@ -732,16 +732,13 @@ public enum CheckType {
             "Hit, swung, dug, clicked, dropped an item, changed the slot or glided with a window open (inventory aura).",
             Rule.standard().mitigates().statistical()),
     /**
-     * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
-     * keeps up; jumps where the delay could not matter do not end the run.
+     * NoJumpDelay of a client whose keys are known (1.21.2+): with the jump key held, vanilla waits 10 ticks between two
+     * ground jumps. Exact; every early jump adds 1. Other clients are held to it by PredictionA.
      *
-     * <p>JumpA: every jump within 3 ticks past 16 in a row adds 1, a jump that waited on the ground takes 1 off; jumps
-     * the delay never touched leave the run alone; confirmed at 3. margin: more such jumps in a row that still pass.
-     * See {@code docs/checks/jump.md}.
+     * <p>margin: early jumps in a row that still pass. See {@code docs/checks/jump.md}.
      */
-    JUMP_A("Jump", "A", "jumped again within 3 ticks, every time the delay mattered (NoJumpDelay)",
-            "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 times in a row "
-                    + "without ever waiting on the ground; open-ground jumps do not end the run.",
+    JUMP_A("Jump", "A", "jumped again before the jump delay was over (NoJumpDelay)",
+            "Held the jump key and jumped again less than 10 ticks after the last jump (1.21.2+ clients).",
             Rule.of(3.0D, 1.0D, 0.0D).noMitigation()),
     /**
      * Jumped from the ground in a tick whose keys do not have the jump key (1.21.2+ clients, which send their keys): a
@@ -965,9 +962,9 @@ public enum CheckType {
     /**
      * Entity right click (C02 INTERACT/INTERACT_AT) that Minecraft.rightClickMouse cannot send (aura AutoBlock).
      *
-     * <p>KillAuraJ: exact packet rules, no margin; the second failure is confirmed.
+     * <p>AutoBlockD: exact packet rules, no margin; the second failure is confirmed.
      */
-    KILLAURA_J("KillAura", "J", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)",
+    AUTOBLOCK_D("AutoBlock", "D", "right-clicked a player with packets a vanilla click cannot send (aura AutoBlock)",
             "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock with interact).",
             Rule.of(2.5D, 0.05D, 0.0D).mitigates()),
     // KillAuraB and N (caught by the others too) and K (fake player behind the view): deleted 2026-12-23

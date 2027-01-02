@@ -31,7 +31,7 @@ last-hit trap, anti-ESP, sword or item fix, kick or ban. Use it to try Cryon on 
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
-`/ac checks <check>` and `/ac menu` show the values in use. The [23 checks](CHECKS.md) are made of rules, and a value is
+`/ac checks <check>` and `/ac menu` show the values in use. The [25 checks](CHECKS.md) are made of rules, and a value is
 set for a whole check or for one rule:
 
 ```yaml
@@ -41,7 +41,7 @@ checks:
     rules:
       A:
         margin: 0.05     # only rule A (ReachA)
-      MisplaceA:
+      AntiFireballA:
         enabled: false   # a rule from another family keeps its whole name
 ```
 
@@ -50,7 +50,7 @@ checks:
 | `enabled`, `alerts` | check or rule | Boolean; whether to judge and whether to show staff alerts (logs remain). |
 | `mitigate` | check or rule | Boolean; permit the configured mitigation, subject to global policy. |
 | `setback-vl` | check or rule | Integer ≥1 (default 1), for rules that set back: from this confirmed violation this session on. For PredictionA a value above 1 replaces `mitigation.setback-first-fail`; for Blink (with `mitigation.blink-setback`) 1 keeps the setback on every failure. |
-| `ban-vl`, `ban-weight` | check or rule | Nonnegative count/points; 0 means never or no contribution. Counted per rule. Only affects enabled auto-ban. |
+| `ban-vl`, `ban-weight` | check or rule | Nonnegative count/points; 0 means never or no contribution. Counted per rule, its signs together. Only affects enabled auto-ban. |
 | `threshold` | rule | Buffer needed to confirm, >2. |
 | `decay` | rule | Amount removed per passed event, ≥0. |
 | `margin` | rule | Extra allowance ≥0; units depend on the rule. |
@@ -61,10 +61,13 @@ How the two levels combine:
   default counts, so `true` for a check never turns on a rule that is off by default.
 - `ban-vl`, `ban-weight`, `setback-vl`: the rule's own value, else the check's, else the rule's default. A rule that never
   bans by default (0) ignores the check's `ban-vl` and `ban-weight`; only a value of its own makes it ban.
+- A rule's further signs ([CHECKS.md](CHECKS.md)) follow these keys of their rule in the same way: `ReachB` is off with
+  `checks.Reach.rules.A.enabled: false`. To set one sign apart, give it its own section (`checks.Reach.rules.B`).
+  `threshold`, `decay` and `margin` are each sign's own.
 
 A config.yml from before the merged checks (`checks.ReachA`) is rewritten at the first start: every rule keeps exactly the
 values it had, a check whose rules were all off gets one `enabled: false`, and the file as it was is kept as
-`config-before-merge.yml`. An old name added later is moved at the next start or `/ac reload`.
+`config-before-merge.yml`. The same holds for rules that later came to another check or became signs of a rule. An old name added later is moved at the next start or `/ac reload`.
 
 Do not manually change migration markers. New checks are alert-only until approved. Changes to released defaults
 must follow the project migration policy.
@@ -92,6 +95,12 @@ must follow the project migration policy.
 | `client-version.kick` | `false` | Whether the version gate rejects 1.9+ clients; boolean. | `VersionGate` |
 | `client-version.kick-unknown` | `true` | Reject unknown negotiated versions; boolean. | `VersionGate` |
 | `client-version.kick-message` | `"&cThis server does not allow your Minecraft version.\n&7You joined with %version%. Switch to 1.8.9 and join again."` | Rejection message; text, & color codes, literal \n for newline, %version% placeholder. | `VersionGate` |
+
+## `menu`
+
+| Key | Default | Meaning / valid values | Read by |
+| --- | --- | --- | --- |
+| `menu.hide-unused` | `true` | The menu leaves out the checks and rules that nobody who can join this server can fail, such as Crystal on 1.8.8 or the jump key rules where only 1.8 clients join. It reads the server's version and whether other versions can join (ViaVersion, or a proxy in front). Only the view changes: what runs, its settings, alerts and `/cryon checks` stay the same. The Detections page has a switch and shows how many are hidden, each page which. | `CheckService` |
 
 ## `alerts`
 

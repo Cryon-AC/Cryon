@@ -18,30 +18,48 @@ class CheckTest {
         EnumSet<CheckType> seen = EnumSet.noneOf(CheckType.class);
         for (Check check : Check.values()) {
             assertFalse(check.rules().isEmpty(), check.label());
-            for (CheckType rule : check.rules()) {
+            for (CheckType rule : check.signs()) {
                 assertTrue(seen.add(rule), rule.id() + " is in two checks");
                 assertSame(check, Check.of(rule));
             }
         }
         assertEquals(EnumSet.allOf(CheckType.class), seen);
-        assertEquals(23, Check.values().length);
+        assertEquals(25, Check.values().length);
     }
 
     @Test
     void rulesHaveUniqueNames() {
         Set<String> labels = new HashSet<>();
-        for (CheckType rule : CheckType.values()) {
-            assertTrue(labels.add(Check.label(rule)), Check.label(rule));
-            assertSame(rule, Check.parseRule(Check.label(rule)));
+        for (CheckType rule : RuleGroups.leadsFirst()) {
+            assertEquals(RuleGroups.isLead(rule), labels.add(Check.label(rule)), Check.label(rule));
+            assertSame(RuleGroups.lead(rule), Check.parseRule(Check.label(rule)));
             assertSame(rule, Check.parseRule(rule.id()));
         }
+    }
+
+    /** The signs of one rule share its name, switch and check, and keep their own ID. */
+    @Test
+    void signsOfTheSameCheatAreOneRule() {
+        assertSame(CheckType.WALL_A, RuleGroups.lead(CheckType.WALL_C));
+        assertEquals("Wall (A)", Check.label(CheckType.WALL_C));
+        assertEquals("C", Check.key(CheckType.WALL_C));
+        assertSame(CheckType.WALL_C, Check.parseRule("Wall (C)"));
+        assertEquals(java.util.Arrays.asList(CheckType.WALL_A, CheckType.WALL_B), Check.WALL.rules());
+        assertEquals(5, Check.WALL.signs().size());
+        int rules = 0;
+        for (Check check : Check.values()) {
+            rules += check.rules().size();
+        }
+        assertEquals(RuleGroups.leads().size(), rules);
+        assertEquals(CheckType.values().length, new HashSet<>(RuleGroups.leadsFirst()).size());
     }
 
     @Test
     void aRuleFromAnotherFamilyKeepsItsName() {
         assertEquals("Reach (A)", Check.label(CheckType.REACH_A));
-        assertEquals("Reach (MisplaceA)", Check.label(CheckType.MISPLACE_A));
-        assertEquals("Backtrack (BlinkG)", Check.label(CheckType.BLINK_G));
+        assertEquals("AutoBlock (BlockHitA)", Check.label(CheckType.BLOCKHIT_A));
+        assertEquals("MisplaceA", Check.key(CheckType.MISPLACE_A));
+        assertEquals("Reach (D)", Check.label(CheckType.MISPLACE_A));
         assertSame(Check.KILLAURA, Check.of(CheckType.KILLAURA_A));
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_B));
         assertSame(Check.HITTIMING, Check.of(CheckType.WTAP_A));
@@ -80,6 +98,9 @@ class CheckTest {
     void aFormerIdFindsItsRule() {
         assertSame(Check.TRIGGERBOT, Check.of(CheckType.TRIGGERBOT_A));
         assertSame(CheckType.TRIGGERBOT_A, CheckType.byId("KillAuraI"));
+        assertSame(CheckType.AUTOBLOCK_C, CheckType.byId("KillAuraE"));
+        assertSame(Check.AUTOBLOCK, Check.of(CheckType.BLOCKHIT_A));
+        assertSame(Check.CRYSTAL, Check.of(CheckType.AUTOTOTEM_A));
         assertSame(CheckType.TRIGGERBOT_C, Check.parseRule("KillAura (P)"));
         assertEquals("TriggerBot (B)", Check.labelOf("KillAuraO"));
         for (CheckType rule : CheckType.values()) {

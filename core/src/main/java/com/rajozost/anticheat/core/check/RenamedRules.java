@@ -15,6 +15,8 @@ public final class RenamedRules {
 
     static {
         Map<String, CheckType> former = new LinkedHashMap<>();
+        former.put("KillAuraE", CheckType.AUTOBLOCK_C);
+        former.put("KillAuraJ", CheckType.AUTOBLOCK_D);
         former.put("KillAuraI", CheckType.TRIGGERBOT_A);
         former.put("KillAuraO", CheckType.TRIGGERBOT_B);
         former.put("KillAuraP", CheckType.TRIGGERBOT_C);

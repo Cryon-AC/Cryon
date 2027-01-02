@@ -87,7 +87,7 @@ public final class Exemptions {
                 continue;
             }
             first = Math.min(first, left);
-            for (CheckType rule : check.rules()) {
+            for (CheckType rule : check.signs()) {
                 c = c.with(rule, c.get(rule).withEnabled(false));
             }
         }

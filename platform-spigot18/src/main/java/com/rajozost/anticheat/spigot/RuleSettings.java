@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.punish.BanRules;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -52,7 +53,7 @@ public final class RuleSettings {
 
     /** Writes the {@link ClaudeConfig} preset's checks and auto-ban into {@code values}; {@link #read} applies them. */
     static void writeClaudeConfig(FileConfiguration file) {
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leadsFirst()) {
             writeSettings(file, type, ClaudeConfig.settings(type));
             CheckFileValues.set(file, type, "ban-vl", ClaudeConfig.banVl(type));
             CheckFileValues.set(file, type, "ban-weight", BanRules.defaultWeight(type));
@@ -85,33 +86,34 @@ public final class RuleSettings {
 
     /** Sets a check's {@code enabled} flag, saves {@code config.yml} and applies it. */
     public void setEnabled(CheckType type, boolean value, String actor) {
-        update(type, config.get(type).withEnabled(value), actor);
+        setRule(type, "enabled", value, actor);
     }
 
     /** Sets whether a check raises chat alerts (violations are always logged), saves and applies it. */
     public void setAlerts(CheckType type, boolean value, String actor) {
-        update(type, config.get(type).withAlerts(value), actor);
+        setRule(type, "alerts", value, actor);
     }
 
-    /** Replaces all settings of one check, saves {@code config.yml} and applies them (immutable swap). */
-    public void update(CheckType type, CheckSettings value, String actor) {
-        writeSettings(file.values(), type, value);
+    /** One of {@link CheckFileValues#COMMON_KEYS} for a rule and its signs: saves and applies it. */
+    private void setRule(CheckType rule, String key, Object value, String actor) {
+        CheckFileValues.setRule(file.values(), rule, key, value);
         file.save();
-        config = config.with(type, value);
-        plugin.getLogger().info(actor + " changed " + Check.label(type) + ": " + value);
+        readChecks(file.values(), banRules);
+        plugin.getLogger().info(actor + " set " + Check.label(rule)
+                + (RuleGroups.isLead(rule) ? " " : " sign " + rule.id() + " ") + key + " " + value);
     }
 
-    /** Replaces the settings of several checks with one save of {@code config.yml} (menu bulk actions). */
+    /** Replaces the settings of several rules and signs with one save of {@code config.yml} (menu, bulk actions). */
     public void updateAll(Map<CheckType, CheckSettings> values, String actor) {
-        FileConfiguration target = file.values();
-        CheckConfig next = config;
-        for (Map.Entry<CheckType, CheckSettings> e : values.entrySet()) {
-            writeSettings(target, e.getKey(), e.getValue());
-            next = next.with(e.getKey(), e.getValue());
+        for (CheckType type : RuleGroups.leadsFirst()) {
+            CheckSettings value = values.get(type);
+            if (value != null) {
+                writeSettings(file.values(), type, value);
+            }
         }
         file.save();
-        config = next;
-        plugin.getLogger().info(actor + " changed " + values.size() + " checks at once");
+        readChecks(file.values(), banRules);
+        plugin.getLogger().info(actor + " changed " + values.size() + " rules and signs at once");
     }
 
     public Punishments punishments() {
@@ -120,10 +122,7 @@ public final class RuleSettings {
 
     /** Sets whether a confirmed violation of {@code type} cancels hits or sets back ({@link Punishments#kind}). */
     public void setMitigate(CheckType type, boolean value, String actor) {
-        CheckFileValues.set(file.values(), type, "mitigate", value);
-        file.save();
-        punishments = punishments.withMitigate(type, value);
-        plugin.getLogger().info(actor + " set " + Check.label(type) + " mitigate " + onOff(value));
+        setRule(type, "mitigate", value, actor);
     }
 
     /**
@@ -155,7 +154,7 @@ public final class RuleSettings {
     /** Whether at least one rule of {@code check} runs. */
     public boolean enabled(Check check) {
         CheckConfig cfg = config;
-        for (CheckType rule : check.rules()) {
+        for (CheckType rule : check.signs()) {
             if (cfg.get(rule).enabled) {
                 return true;
             }
@@ -175,11 +174,7 @@ public final class RuleSettings {
 
     /** Simple mode: the count of {@code type} (confirmed or flags) before auto-ban (0 = never). */
     public void setBanVl(CheckType type, int value, String actor) {
-        value = Math.max(0, value);
-        CheckFileValues.set(file.values(), type, "ban-vl", value);
-        file.save();
-        banRules = banRules.withBanVl(type, value);
-        plugin.getLogger().info(actor + " set " + Check.label(type) + " ban-vl " + value);
+        setRule(type, "ban-vl", Math.max(0, value), actor);
     }
 
     public void setBanMode(BanRules.Mode value, String actor) {

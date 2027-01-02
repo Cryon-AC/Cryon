@@ -283,7 +283,7 @@ their code:
 | 1.17+ | **judged**: Golden Age Combat has it off, OverflowAnimations and Animatium wait for the server to allow it | **judged**, the same |
 
 **Dig during a use.** The use must have started in an earlier tick and surely still go on: `UseTicks`, the same
-tracking KillAuraE uses for hits (a slot change of the client's or the server's, a window click, a new stack from the server,
+tracking AutoBlockC uses for hits (a slot change of the client's or the server's, a window click, a new stack from the server,
 a food or potion eaten to the end and the server's own flag all end it).
 
 **Right click while breaking.** A START alone does not tell whether the block broke at once and left the client not
@@ -291,7 +291,7 @@ hitting it. The client's next dig packet does: it sends an ABORT only while it i
 the last block it hit. It keeps that one also after it broke, so a FINISH proves it only when the START did not follow a
 dig packet for the same block. The right clicks since a START are judged there.
 
-Two *different* blocks in one tick are PacketOrderA's, a hit during a use is KillAuraE's. Alerts and `violations.log` only.
+Two *different* blocks in one tick are PacketOrderA's, a hit during a use is AutoBlockC's. Alerts and `violations.log` only.
 
 **Known false positive.** A server plugin can allow players of Animatium or OverflowAnimations to mine and use items at
 once (`mining_item_usage`, `left_click_item_usage`). Turn PacketOrderH off there.

@@ -110,7 +110,7 @@ final class SimScenarios {
      * {@link NetworkSimulation} with a sword that goes up between the hits, where the order of clicks, blocks and releases
      * is 1.8.9's: the checks that see a sword block. The lines are far worse than those of the lag checks' patterns.
      */
-    static final String[] SWORD_SCOPE = {"BlockHit", "AutoBlock", "KillAuraE", "KillAuraJ"};
+    static final String[] SWORD_SCOPE = {"BlockHit", "AutoBlock", "AutoBlockC", "AutoBlockD"};
 
     /** {@code scope} names families, or single checks by ID. */
     static boolean inScope(CheckType t, String[] scope) {
@@ -1251,7 +1251,7 @@ final class SimScenarios {
                 Activity.IDLE, Module.AURA_AND_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-cleaner-mixed-clicks", "cheat", "PacketOrderE", "pickup and shift-click in the same tick", 373,
                 Activity.REFILL, Module.CLEANER_MIXED_CLICKS, c -> { }));
-        s.add(automation("sim-aura-interact", "cheat", "KillAuraJ", "right clicks the target without INTERACT_AT", 374,
+        s.add(automation("sim-aura-interact", "cheat", "AutoBlockD", "right clicks the target without INTERACT_AT", 374,
                 Activity.IDLE, Module.AURA_INTERACT, c -> c.durationMs = 60_000));
         s.add(automation("sim-aura-kept-target", "cheat", "BadPacketsU", "KillAura goes on at a player the server removed", 375,
                 Activity.IDLE, Module.AURA_KEPT_TARGET, c -> c.durationMs = 60_000));
@@ -1779,7 +1779,7 @@ final class SimScenarios {
      * {@link HumanClicks}, {@code docs/HUMAN-MODEL.md}): the aim and click families. The opponents stand still, so
      * the bearings change slower than in a real fight.
      */
-    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "TriggerBot", "Reach", "Hitbox", "Misplace", "AutoClicker"};
+    static final String[] HUMAN_SCOPE = {"Aim", "KillAura", "AutoBlock", "TriggerBot", "Reach", "Hitbox", "Misplace", "AutoClicker"};
 
     /** Ping, jitter and fps the fitted players are spread over (index by player, cycled). */
     private static final double[][] HUMAN_LINES = {{40, 10}, {80, 20}, {150, 40}};
@@ -1897,7 +1897,7 @@ final class SimScenarios {
         }
     }
 
-    static final String[] AURA_SCOPE = {"Aim", "KillAura", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall",
+    static final String[] AURA_SCOPE = {"Aim", "KillAura", "AutoBlock", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall",
             "AutoClicker", "BadPacketsF", "BadPacketsK", "BadPacketsV"};
 
     /** An aura of {@link KillAuraSimulation}, client defaults: silent or visible rotations, several targets, no swing. */
@@ -1911,7 +1911,7 @@ final class SimScenarios {
         });
     }
 
-    static final String[] FLICK_SCOPE = {"Aim", "KillAura", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall"};
+    static final String[] FLICK_SCOPE = {"Aim", "KillAura", "AutoBlock", "TriggerBot", "KnockbackDisplace", "Reach", "Hitbox", "Misplace", "Wall"};
 
     /** A fight whose hits push the target to the side: the look turned away and back for them, by a hand or a module. */
     private static Scenario hitFlick(String name, String label, String expected, String notes, long seed,
@@ -1954,7 +1954,7 @@ final class SimScenarios {
      */
     static final String[] AUTOMATION_SCOPE = {"AutoPot", "Refill", "ChestStealer", "WTap", "InventoryWalk", "FastBow", "AutoFish",
             "HorseJump", "AntiFireball", "AutoBlock", "BadPackets", "PacketOrder", "Timer", "TickBase", "Blink",
-            "PingSpoof", "FakeLag", "Crasher", "KillAuraJ", "KillAuraM", "AutoTool"};
+            "PingSpoof", "FakeLag", "Crasher", "AutoBlockD", "KillAuraM", "AutoTool"};
 
     private static Scenario automation(String name, String label, String expected, String notes, long seed,
                                        Activity activity, Module module, Consumer<AutomationSimulation.Config> tweak) {

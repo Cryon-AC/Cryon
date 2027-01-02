@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.util.RepeatLimit;
 
@@ -133,14 +134,19 @@ final class ViolationLog {
             if (skipped > 0) {
                 CheckType type = CheckType.values()[i / 2];
                 writeLine(System.currentTimeMillis(), null, l.who + " " + Check.of(type).label() + "(" + Check.rule(type)
-                        + ") " + skipped + " more not written");
+                        + ")" + sign(type) + " " + skipped + " more not written");
             }
         }
     }
 
+    /** Which of the rule's signs judged, unless it is the one the rule is named after. */
+    private static String sign(CheckType type) {
+        return RuleGroups.isLead(type) ? "" : " sign=" + type.id();
+    }
+
     private static String format(Violation v) {
         return v.playerName + " " + v.player + " " + Check.of(v.check).label() + "(" + Check.rule(v.check) + ") count="
-                + v.count + " confirmed=" + v.confirmed
+                + v.count + " confirmed=" + v.confirmed + sign(v.check)
                 + String.format(Locale.ROOT, " buffer=%.2f magnitude=%.4f ping=%s ", v.buffer, v.magnitude,
                 v.pingNanos < 0 ? "-" : String.format(Locale.ROOT, "%.1fms", v.pingNanos / 1e6)) + v.detail;
     }

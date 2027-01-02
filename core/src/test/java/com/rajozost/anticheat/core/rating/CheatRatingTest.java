@@ -48,7 +48,7 @@ class CheatRatingTest {
     @Test
     void testChecksStayBelowHalf() {
         CheatRating r = new CheatRating();
-        flags(r, CheckType.KILLAURA_E, 300, Severity.HIGH, 1.0D, 0);
+        flags(r, CheckType.AUTOBLOCK_C, 300, Severity.HIGH, 1.0D, 0);
         flags(r, CheckType.BADPACKETS_F, 300, Severity.HIGH, 1.0D, 0);
         int p = flags(r, CheckType.PREDICTION_A, 300, Severity.HIGH, 1.0D, 0);
         assertTrue(p <= 50, "rating " + p);
@@ -62,9 +62,9 @@ class CheatRatingTest {
         assertEquals(0.0D, CheckProfile.flagTrust(CheckType.CLIENT_E, Severity.HIGH, true, 1.0D));
         // A border flag: likely measurement error.
         assertTrue(CheckProfile.flagTrust(CheckType.TIMER_A, Severity.BORDER, false, 1.0D) < 0.25D);
-        // A test check (KillAuraE) can never be trusted much.
-        assertTrue(CheckProfile.flagTrust(CheckType.KILLAURA_E, Severity.HIGH, true, 1.0D) <= 0.4D);
-        assertEquals(Severity.MEDIUM, Severity.of(CheckType.KILLAURA_E, 1.0D, true, 0));
+        // A test check (AutoBlockC) can never be trusted much.
+        assertTrue(CheckProfile.flagTrust(CheckType.AUTOBLOCK_C, Severity.HIGH, true, 1.0D) <= 0.4D);
+        assertEquals(Severity.MEDIUM, Severity.of(CheckType.AUTOBLOCK_C, 1.0D, true, 0));
         // Blink on a lagging connection.
         assertTrue(CheckProfile.flagTrust(CheckType.BLINK_B, Severity.HIGH, true, 0.25D) <= 0.2D);
         // Backtrack counts as lag-sensitive (bad downlink).

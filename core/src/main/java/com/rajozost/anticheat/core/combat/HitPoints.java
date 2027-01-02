@@ -27,7 +27,7 @@ public final class HitPoints {
      * previous tick's: up to about a sprinting tick, 0.3 blocks at 3 blocks).
      */
     static final double MOVE_DIRECTION_SLACK = 0.1D;
-    /** Farther than this a box is not moved: such a hit point is made up ({@code KillAuraJ}). */
+    /** Farther than this a box is not moved: such a hit point is made up ({@code AutoBlockD}). */
     public static final double MAX_MOVE = 3.0D;
 
     private HitPoints() {

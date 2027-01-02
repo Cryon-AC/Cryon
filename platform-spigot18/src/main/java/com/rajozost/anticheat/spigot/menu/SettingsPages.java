@@ -12,6 +12,7 @@ import static com.rajozost.anticheat.spigot.menu.MenuItems.wrap;
 
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.ServerSettings;
@@ -160,13 +161,13 @@ final class SettingsPages {
                     extra.toArray(new String[0])), on > 0 && toggles > 0));
         }
         int strict = 0;
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leads()) {
             strict += Preset.of(type, checks.rules().config().get(type)) == Preset.STRICT ? 1 : 0;
         }
         inv.setItem(HUB_STRICTNESS, button(Icon.DIAMOND, "Strictness", "Strictness for all checks at once,"
                 + " all checks or alerts on/off, " + ClaudeConfig.NAME + " and reset to default. Single checks are"
                 + " set under Detections.", "Click to open",
-                stat("Strict", strict + "/" + CheckType.values().length + " checks")));
+                stat("Strict", strict + "/" + RuleGroups.leads().size() + " rules")));
     }
 
     void clickSettingsHub(Player player, int slot) {

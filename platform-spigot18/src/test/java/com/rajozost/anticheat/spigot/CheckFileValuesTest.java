@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +64,9 @@ class CheckFileValuesTest {
         CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add);
         List<String> expected = new ArrayList<>();
         expected.add("Reach.rules.A.alerts = false");
+        // B and MisplaceB became signs of A, and go on alerting as they did in this file.
+        expected.add("Reach.rules.B.alerts = true");
+        expected.add("Reach.rules.MisplaceB.alerts = true");
         expected.add("Timer.rules.A.ban-vl = 7");
         assertEquals(expected, left(file));
         // The long config still lists BacktrackD and CombatScoreA (removed): their removal is logged too.
@@ -116,7 +120,8 @@ class CheckFileValuesTest {
         file.set("checks.ReachA.enabled", false);
         List<String> log = new ArrayList<>();
         assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, log::add));
-        assertEquals(java.util.Collections.singletonList("Reach.rules.A.enabled = false"), left(file));
+        assertEquals(java.util.Arrays.asList("Reach.rules.A.enabled = false", "Reach.rules.B.enabled = true",
+                "Reach.rules.MisplaceB.enabled = true"), left(file));
         for (String id : CheckFileValues.REMOVED_CHECKS) {
             assertTrue(log.contains("config.yml: checks." + id + " removed, that check no longer exists (STATUS.md)"), id);
         }
@@ -167,7 +172,10 @@ class CheckFileValuesTest {
     void everyRegisteredDefaultCanBeOmittedAndEachOverrideRoundTrips() throws Exception {
         YamlConfiguration file = new YamlConfiguration();
         file.set("alerts.cooldown-ms", 123);
-        for (CheckType type : CheckType.values()) {
+        // Signs first, while their rule has nothing for them to follow.
+        List<CheckType> types = new ArrayList<>(RuleGroups.leadsFirst());
+        java.util.Collections.reverse(types);
+        for (CheckType type : types) {
             for (String key : CheckFileValues.KEYS) {
                 Object value = CheckFileValues.defaultValue(type, key);
                 CheckFileValues.set(file, type, key, value);
@@ -180,13 +188,13 @@ class CheckFileValuesTest {
         }
         YamlConfiguration reloaded = new YamlConfiguration();
         reloaded.loadFromString(file.saveToString());
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leadsFirst()) {
             for (String key : CheckFileValues.KEYS) {
                 String path = CheckFileValues.path(type, key);
                 assertTrue(CheckFileValues.same(file.get(path), reloaded.get(path)), path);
                 CheckFileValues.set(reloaded, type, key, CheckFileValues.defaultValue(type, key));
             }
-            assertNull(reloaded.get("checks." + Check.of(type).label() + ".rules." + Check.rule(type)));
+            assertNull(reloaded.get("checks." + Check.of(type).label() + ".rules." + Check.key(type)));
         }
         assertTrue(left(reloaded).isEmpty());
         assertEquals(123, reloaded.getInt("alerts.cooldown-ms"));
@@ -270,12 +278,13 @@ class CheckFileValuesTest {
     @Test
     void aCheckIsOffOnlyIfAllItsRulesWere() throws Exception {
         YamlConfiguration file = current();
-        for (CheckType rule : Check.WALL.rules()) {
+        for (CheckType rule : Check.WALL.signs()) {
             file.set("checks." + rule.id() + ".enabled", false);
         }
         file.set("checks.ReachA.enabled", false);
         CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { });
-        assertEquals(java.util.Arrays.asList("Reach.rules.A.enabled = false", "Wall.enabled = false"),
+        assertEquals(java.util.Arrays.asList("Reach.rules.A.enabled = false", "Reach.rules.B.enabled = true",
+                        "Reach.rules.MisplaceB.enabled = true", "Wall.enabled = false"),
                 left(file).stream().sorted().collect(java.util.stream.Collectors.toList()));
     }
 
@@ -299,14 +308,14 @@ class CheckFileValuesTest {
         YamlConfiguration file = new YamlConfiguration();
         CheckFileValues.set(file, CheckType.WALL_B, "enabled", false);
         CheckFileValues.setCheck(file, Check.WALL, "enabled", false);
-        for (CheckType rule : Check.WALL.rules()) {
+        for (CheckType rule : Check.WALL.signs()) {
             assertEquals(false, CheckFileValues.value(file, rule, "enabled"));
         }
         CheckFileValues.setCheck(file, Check.WALL, "enabled", true);
         assertEquals(java.util.Collections.singletonList("Wall.rules.B.enabled = false"), left(file));
         CheckFileValues.setCheck(file, Check.WALL, "enabled", false);
         CheckFileValues.set(file, CheckType.WALL_C, "enabled", true);
-        for (CheckType rule : Check.WALL.rules()) {
+        for (CheckType rule : Check.WALL.signs()) {
             assertEquals(rule == CheckType.WALL_C, CheckFileValues.value(file, rule, "enabled"), rule.id());
         }
         // The last rule goes off too, then the whole check on: all of its rules, not none.
@@ -400,5 +409,70 @@ class CheckFileValuesTest {
         CheckFileValues.setCheck(file, Check.TRIGGERBOT, "alerts", true);
         assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
         assertEquals(true, CheckFileValues.value(file, CheckType.TRIGGERBOT_B, "alerts"));
+    }
+
+    /** One switch and one ban number for a rule reach all its signs; a sign set apart stays so until the rule is set. */
+    @Test
+    void aRulesSignsFollowIt() {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set("checks.Wall.rules.A.enabled", false);
+        file.set("checks.Wall.rules.A.ban-vl", 3);
+        file.set("checks.Wall.rules.D.enabled", true);
+        assertEquals(false, CheckFileValues.value(file, CheckType.WALL_C, "enabled"));
+        assertEquals(3, CheckFileValues.value(file, CheckType.WALL_C, "ban-vl"));
+        assertEquals(true, CheckFileValues.value(file, CheckType.WALL_D, "enabled"));
+        assertEquals(true, CheckFileValues.value(file, CheckType.WALL_E, "enabled"));
+        CheckFileValues.setRule(file, CheckType.WALL_A, "enabled", false);
+        assertEquals(false, CheckFileValues.value(file, CheckType.WALL_D, "enabled"));
+        CheckFileValues.setRule(file, CheckType.WALL_A, "enabled", true);
+        CheckFileValues.setRule(file, CheckType.WALL_A, "ban-vl", CheckFileValues.defaultValue(CheckType.WALL_A, "ban-vl"));
+        assertTrue(left(file).isEmpty(), left(file).toString());
+    }
+
+    /** Off is off for every sign and on brings back the defaults, whatever the rule itself does by default. */
+    @Test
+    void everyRulesSwitchesReachItsSigns() {
+        for (CheckType rule : RuleGroups.leads()) {
+            for (String key : CheckFileValues.SWITCHES) {
+                YamlConfiguration file = new YamlConfiguration();
+                CheckFileValues.setRule(file, rule, key, false);
+                assertEquals(false, CheckFileValues.value(file, rule, key), rule.id() + "." + key);
+                for (CheckType sign : RuleGroups.others(rule)) {
+                    assertEquals(false, CheckFileValues.value(file, sign, key), sign.id() + "." + key);
+                }
+                CheckFileValues.setRule(file, rule, key, true);
+                for (CheckType sign : RuleGroups.others(rule)) {
+                    assertEquals(CheckFileValues.defaultValue(sign, key), CheckFileValues.value(file, sign, key),
+                            sign.id() + "." + key);
+                }
+            }
+        }
+    }
+
+    /** A file from before rules were grouped: rules that came to another check and signs run with what they had. */
+    @Test
+    void groupedRulesKeepWhatTheyRanWith() throws Exception {
+        YamlConfiguration file = new YamlConfiguration();
+        file.set("checks.KillAura.enabled", false);
+        file.set("checks.KillAura.rules.AutoBlockA.margin", 4.0D);
+        file.set("checks.AutoItem.ban-vl", 9);
+        file.set("checks.HitTiming.alerts", false);
+        file.set("checks.Wall.rules.A.enabled", false);
+        assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
+        for (CheckType type : CheckType.values()) {
+            boolean killAura = Check.of(type) == Check.KILLAURA || Check.of(type) == Check.TRIGGERBOT
+                    || type.family().equals("AutoBlock") || type.family().equals("CrystalAura")
+                    || type.family().equals("AnchorAura") || type == CheckType.BADPACKETS_G;
+            assertEquals(!killAura && type != CheckType.WALL_A && (Boolean) CheckFileValues.defaultValue(type, "enabled"),
+                    CheckFileValues.value(file, type, "enabled"), type.id());
+            assertEquals(Check.of(type) != Check.HITTIMING && !type.family().equals("BlockHit")
+                            && (Boolean) CheckFileValues.defaultValue(type, "alerts"),
+                    CheckFileValues.value(file, type, "alerts"), type.id());
+        }
+        assertEquals(4.0D, CheckFileValues.value(file, CheckType.AUTOBLOCK_A, "margin"));
+        assertEquals(CheckFileValues.defaultValue(CheckType.AUTOTOTEM_A, "ban-vl"),
+                CheckFileValues.value(file, CheckType.AUTOTOTEM_A, "ban-vl"));
+        assertTrue(CheckFileValues.unknown(file.getConfigurationSection("checks")).isEmpty());
+        assertFalse(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
     }
 }
