@@ -1756,7 +1756,7 @@ public class Bot {
                     in.readVarInt();
                     tabPings.put(uuid, in.readVarInt());
                     if (in.readBoolean()) {
-                        // Anti-ESP names: the profile carries the shared fake name, the display name the real one.
+                        // Anti-ESP names: the profile carries a made-up name, the display name the real one.
                         String shown = displayText(in.readString());
                         if (!shown.isEmpty()) {
                             tabNames.put(uuid, shown);

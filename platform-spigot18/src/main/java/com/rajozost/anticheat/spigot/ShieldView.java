@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
+import com.rajozost.anticheat.core.shield.DrawnScores;
 import com.rajozost.anticheat.core.shield.HiddenScores;
 import com.rajozost.anticheat.core.shield.NameTags;
 import com.rajozost.anticheat.core.shield.PlayerEntities;
@@ -16,4 +17,6 @@ final class ShieldView {
     final NameTags tags = new NameTags();
     /** Scores that tell a health. */
     final HiddenScores scores = new HiddenScores();
+    /** Scores the client draws of the others, or would. */
+    final DrawnScores drawn = new DrawnScores();
 }
