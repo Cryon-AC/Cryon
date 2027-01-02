@@ -8,12 +8,14 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** CombatProfile counting and ProfileStore persistence and ranking. */
 class ProfileStoreTest {
@@ -143,6 +145,28 @@ class ProfileStoreTest {
         again.save();
         ProfileStore reloaded = new ProfileStore(f);
         assertEquals(ProfileStore.MAX_RECORDS, reloaded.load(), "the shrunk store is persisted to disk");
+    }
+
+    @Test
+    void addTerminatesWhenEveryRecordSharesTheMaxTimestamp(@TempDir File dir) throws Exception {
+        // A corrupt or crafted file at the cap whose records all carry lastMillis = Long.MAX_VALUE. Eviction must still
+        // drop one, so a new profile does not spin the insert loop forever.
+        ProfileStore store = new ProfileStore(new File(dir, "profiles.dat"));
+        @SuppressWarnings("unchecked")
+        Map<UUID, ProfileTotals> players = (Map<UUID, ProfileTotals>) fieldValue(store, "players");
+        @SuppressWarnings("unchecked")
+        Map<String, UUID> byName = (Map<String, UUID>) fieldValue(store, "byName");
+        for (int i = 0; i < ProfileStore.MAX_RECORDS; i++) {
+            ProfileTotals t = new ProfileTotals();
+            t.name = "p" + i;
+            t.lastMillis = Long.MAX_VALUE;
+            players.put(new UUID(9L, i), t);
+            byName.put(t.name.toLowerCase(), new UUID(9L, i));
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                store.add(new UUID(3L, 1L), "fresh", 5_000L, session(100, 1, 100, 100)));
+        assertEquals(ProfileStore.MAX_RECORDS, players.size(), "the store stays within the cap");
+        assertNotNull(store.find("fresh"), "the new profile was added");
     }
 
     private static Object fieldValue(Object target, String name) throws Exception {

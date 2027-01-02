@@ -209,7 +209,9 @@ public final class ProfileStore {
         UUID oldest = null;
         long oldestMillis = Long.MAX_VALUE;
         for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
-            if (e.getValue().lastMillis < oldestMillis) {
+            // Pick the first entry unconditionally, so one is always chosen even if every lastMillis is Long.MAX_VALUE
+            // (a corrupt file); otherwise the caller's loop would never make progress.
+            if (oldest == null || e.getValue().lastMillis < oldestMillis) {
                 oldestMillis = e.getValue().lastMillis;
                 oldest = e.getKey();
             }
