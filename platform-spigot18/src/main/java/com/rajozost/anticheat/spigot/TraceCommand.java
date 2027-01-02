@@ -160,6 +160,12 @@ final class TraceCommand {
                 }
             }
             ChannelHelper.runInEventLoop(channel, () -> {
+                // Close the trace on the first write failure (a full or broken disk) instead of throwing on every
+                // record; wired before the snapshot below so even a failure there is contained. The writer then goes
+                // quiet, so the live context keeps receiving events.
+                writer.onWriteFailure(session.recorders::traceWriteFailed);
+                session.recorders.onTraceFailure(cause -> failTrace(session, cause));
+                session.recorders.setTraceSink(new ConnectionEventsTee(writer, counts));
                 // A trace started mid-session has missed the spawns of players already visible; write their
                 // current server positions as synthetic spawns so the replay knows every target.
                 long now = System.nanoTime();
@@ -236,8 +242,6 @@ final class TraceCommand {
                 }
                 // The chunk columns as BlockSync follows them (the join's new world is written before this starts).
                 session.blockSync().traceColumns(writer, now, ctx.latency().ackedSequence());
-                session.recorders.setTraceSink(new ConnectionEventsTee(writer, counts));
-                session.recorders.onTraceFailure(cause -> failTrace(session, cause));
             });
             if (Bukkit.isPrimaryThread()) {
                 startBlockTask();

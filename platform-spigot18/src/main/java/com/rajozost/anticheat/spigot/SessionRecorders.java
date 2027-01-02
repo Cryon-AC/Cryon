@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.ContinuousRecorder;
 import com.rajozost.anticheat.replay.ReplayRecorder;
+import com.rajozost.anticheat.replay.TraceWriter;
 import java.util.function.Consumer;
 
 
@@ -45,6 +46,11 @@ final class SessionRecorders {
 
     /** Network thread: starts ({@code trace} non-null) or stops an {@code /ac trace} recording. */
     void setTraceSink(ConnectionEvents trace) {
+        if (trace instanceof TraceWriter) {
+            // A trace handed in directly (not wrapped in a Tee by TraceCommand): contain its write failures here so a
+            // full disk drops the trace and still delivers the event to the context, rather than throwing.
+            ((TraceWriter) trace).onWriteFailure(this::traceWriteFailed);
+        }
         this.traceSink = trace;
         rebuildSink();
     }
