@@ -24,6 +24,8 @@ totem macros. Only 1.11+ clients on a 1.11+ server: a 1.8.8 server has no totems
   `clientHeldItemChange` says what it takes).
 - The swap key repeats while it is held, about every 33 ms.
 - One transaction is sent right behind the pop, so the tick that saw it is known exactly.
+- A module can read the pop as it arrives and fill the hand before its client answers anything. So a refill counts from one
+  fastest round trip after the pop was written, whatever was answered by then.
 
 ## The rule
 
@@ -78,6 +80,8 @@ No allocation unless the check reports.
 | 0-2 ticks, drawn anew | 192/192 | 48 |
 | 2, 3, 5 or 10 ticks | 768/768 | 70 |
 | any of these, with two clicks at once | 1,344/1,344 | 5 |
+| none, the client's answers behind the tick | 48/48 | 32-35 |
+| 0-2 ticks, drawn anew, the same | 48/48 | 49-55 |
 
 - An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
   1.21.2+, whatever its delay (`docs/checks/refill.md`), after 1-5 pops; one that opens the inventory for a tick is
@@ -129,7 +133,8 @@ Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms
 
 - **It answers.** What a hand does cannot depend on a moment it knows nothing of. However it plays, its next refill comes in
   a given tick after the deal one time in 20 at most, for the tick of the deal is drawn from 20. The ticks a module takes are
-  learned from its answers so far, before the next one is looked at: the same tick again is up to 19 times as likely for it.
+  learned from its answers so far, before the next one is looked at (a totem that comes before the client's answer, but when
+  it can know of the look-alike, is one of its first tick): the same tick again is up to 19 times as likely for it.
   Nothing is assumed about hands, only that they cannot see it: on average one needs a million deals to be reported once.
 - **No player who is told answers like that.** Some mods warn their player while the off hand holds no totem, by the item.
   That player sees it too, but as a hand does: never within 2 ticks and 140 ms, never in the same tick nearly every time, and
@@ -191,7 +196,7 @@ none and does nothing.
 
 - A **window** is one pop: from the moment the client surely saw it (the transaction behind it was answered) to the first
   totem it reaches for, by the swap key with a totem in hand, a slot key onto one, or a click in a window; without any
-  after 3 s it did not. What was on its way before the client saw the pop does not count.
+  after 3 s it did not. What was on its way before the client can have known of the pop does not count.
 - Nothing shows: the slots change while the hand holds something else, unless it holds a totem for 6 s, and without the
   animation of a new item.
 - What the server writes there meanwhile (a totem picked up, one that a swap brings back) is rewritten to match.
