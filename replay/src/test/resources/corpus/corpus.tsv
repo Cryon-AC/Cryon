@@ -31,9 +31,9 @@ fakelag-cheat-02.actrace	cheat	BacktrackA,FakeLagC	FakeLag that lets keep-alives
 fakelag-cheat-03.actrace	pending	-	FakeLag, 333 hits; RTT a constant ~218 ms, indistinguishable from real ping
 fakelag-cheat-04.actrace	cheat	FakeLagA	FakeLag that flushes on a hit, 438 hits; RTT 16 ms
 timer-cheat-05.actrace	cheat	TimerA,TimerB	~200 ms (Clumsy): 18 s legit, then ~5x stepped down to 1.0, then 0.95 stepped down to 0.1; no attacks
-legit-player-lag75-190ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
+legit-player-lag75-190ms.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 75 (measured ~190 ms RTT), 294 hits; autoclicker
 legit-player-lag75-drop3.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 75 + Drop 3% (RTT 205-1272 ms, many stalls), 414 hits; autoclicker
-legit-player-lag150-330ms.actrace	legit	~AutoClicker,?AimP	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
+legit-player-lag150-330ms.actrace	legit	~AutoClicker	vs a real player, Clumsy Lag 150 (measured ~330 ms RTT), 485 hits; autoclicker
 reach-cheat-06.actrace	cheat	ReachA,ReachB,-HitboxA,-HitboxB,-MisplaceB	reach a little over 3 blocks at ~200 ms (Clumsy), 605 hits over 3 min
 hitbox-cheat-02.actrace	cheat	HitboxA	bigger hitboxes at ~215 ms (Clumsy), 336 hits
 timer-cheat-06.actrace	cheat	TimerA	~1.01x for about a minute at ~190 ms; no attacks

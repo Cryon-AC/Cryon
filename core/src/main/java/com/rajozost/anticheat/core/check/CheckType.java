@@ -1124,15 +1124,15 @@ public enum CheckType {
                     + "spread over every frame.",
             Rule.of(3.5D, 0.02D, 0.15D).statistical()),
     /**
-     * The aim follows the target without a hand: over 400 fight ticks (or up to 12 times that) the yaw answers the
+     * The aim follows the target without a hand: over windows of 400 fight ticks the yaw answers the
      * unforeseeable part of the target's moves in the same tick or within 100 ms of the first frame that shows them (a
      * hand needs 150-250 ms), or the yaw tracks the target on 12 ticks of one fight (more at high sensitivity) while
      * the pitch stays the exact same float (legit at most 6).
      *
-     * <p>AimP judges windows of 400 fight ticks: margin is the score that fails (5; legit at most 3.9, standard
-     * deviation 1.5). A failure weighs 2 at the limit and 3.5 (confirmed) from 1.75 times it, a passed window takes
-     * 0.05: a second failure within 10 passed windows is confirmed. A frozen pitch that tracks for 12 ticks (80 per
-     * degree of mouse step at high sensitivity) weighs 2 in the same buffer.
+     * <p>AimP: the windows' scores are weighed against the quickest hand, as evidence of a million to one; margin scales
+     * them (at 10 a score counts half as much as at 5). A report weighs 2, and 3.5 (confirmed) at 1.75 times the
+     * evidence; a passed window takes 0.05. A frozen pitch that tracks for 12 ticks (80 per degree of mouse step at high
+     * sensitivity) weighs 2 in the same buffer.
      */
     AIM_P("Aim", "P", "aim followed the target like no hand can: faster than it can be seen, or with a frozen pitch",
             "The aim followed the target like no hand can: over 20+ seconds of fighting it answered the "

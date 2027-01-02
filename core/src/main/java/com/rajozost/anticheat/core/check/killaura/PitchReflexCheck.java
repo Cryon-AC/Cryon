@@ -10,7 +10,7 @@ import com.rajozost.anticheat.core.check.SubCheck;
  *
  * <p>The same question as {@link ReflexCheck} asks of the yaw, in windows half as long and with one tick more to
  * answer, but against what the quickest hands do ({@link #HAND}) and not against none. How surely the turns just before
- * the move show that it was foreseen is taken off, as there. The {@link RunningScore} fails above {@code margin}. See
+ * the move show that it was foreseen is taken off, and the windows add up ({@link WindowEvidence}), as there. See
  * {@code docs/checks/aim.md}. 9 KB from the first fight tick, four 14 x 14 solves per window.
  */
 final class PitchReflexCheck {
@@ -31,14 +31,13 @@ final class PitchReflexCheck {
     private double eyeBefore;
     private double aimBefore;
 
-    /** For the turn after the move's tick, and for the turn in it (an aura that aims before its flying packet). */
-    private final RunningScore after = new RunningScore();
-    private final RunningScore within = new RunningScore();
+    private final WindowEvidence evidence;
     private long judgedWindows;
-    private double maxScore = Double.NEGATIVE_INFINITY;
 
-    PitchReflexCheck(SubCheck check) {
+    /** {@code evidence}: that of the yaw too ({@link ReflexCheck}). */
+    PitchReflexCheck(SubCheck check, WindowEvidence evidence) {
         this.check = check;
+        this.evidence = evidence;
     }
 
     void onTick(AimTick t) {
@@ -93,23 +92,15 @@ final class PitchReflexCheck {
             return;
         }
         judgedWindows++;
-        after.add(late);
-        within.add(same);
-        boolean inTick = within.best() > after.best();
-        RunningScore most = inTick ? within : after;
-        double best = most.best();
-        maxScore = Math.max(maxScore, best);
-        double limit = check.settings().margin;
         // The yaw's windows alone take from the buffer: an assist that leaves the pitch alone passes here.
-        if (best <= limit) {
+        if (!evidence.pitch(late, same, check.settings().margin)) {
             return;
         }
-        after.clear();
-        within.clear();
-        check.failWeighted(t.player, 2.0D * Math.min(ReflexCheck.FULL, best / limit), best, String.format(
-                "aim went %.2f deg up or down per deg the target had newly moved %s (score %.1f over %d x %d fight"
-                        + " ticks, a hand: under %.2f deg)", inTick ? fit.coefficient() : lateAnswer,
-                inTick ? "in that same tick" : "within 150 ms of seeing it", best, most.windows(), WINDOW,
+        boolean inTick = evidence.inTick();
+        check.failWeighted(t.player, ReflexCheck.weight(evidence), evidence.value(), String.format(
+                "aim went %.2f deg up or down per deg the target had newly moved %s (%d fight ticks, a hand: under"
+                        + " %.2f deg)", inTick ? fit.coefficient() : lateAnswer,
+                inTick ? "in that same tick" : "within 150 ms of seeing it", evidence.ticks(),
                 inTick ? HAND_IN_TICK : HAND));
     }
 
@@ -117,11 +108,6 @@ final class PitchReflexCheck {
     private double score(int from, int length, double hand) {
         double none = fit.value(from, length);
         return Double.isNaN(none) ? Double.NaN : (fit.coefficient() - hand) / fit.deviation();
-    }
-
-    /** The largest score of any judged window or run of windows (tests), or -Infinity. */
-    double maxScore() {
-        return maxScore;
     }
 
     long judgedWindows() {
