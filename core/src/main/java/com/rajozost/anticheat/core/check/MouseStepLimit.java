@@ -12,7 +12,12 @@ public final class MouseStepLimit {
     /** The smallest look changes are kept over two windows of this many ticks. */
     private static final int WINDOW = 600;
 
-    /** An exact return counts only with another one at most this many ticks before or after it. */
+    /**
+     * An exact return this rare or rarer is evidence by itself. Fuzzed hands made returns of 7.7e-6 and up; a wide
+     * silent turn of a client with a fine mouse has 5e-7 and less.
+     */
+    static final double RETURN_CHANCE = 1.0e-6D;
+    /** A commoner exact return counts only with another one at most this many ticks before or after it. */
     static final int RETURN_PAIR = 1200;
 
     /** The smallest single-axis look change (degrees) of the current and the last window. */
@@ -82,13 +87,13 @@ public final class MouseStepLimit {
     }
 
     /**
-     * The weight of an exact return at tick {@code now}. The first is held (0): a hand makes one once in a long while
-     * ({@link #returnChance}), silent rotations after every click, so the next one within {@link #RETURN_PAIR} ticks
-     * counts for both (2) and those after it for themselves.
+     * The weight of an exact return at tick {@code now} that a hand makes with {@code chance}: 1 when it is too rare for
+     * a hand. A commoner one is held (0): a hand makes it once in a long while, silent rotations after every click, so
+     * the next one within {@link #RETURN_PAIR} ticks counts for both (2) and those after it for themselves.
      */
-    public double returnWeight(long now) {
+    public double returnWeight(long now, double chance) {
         boolean paired = now - lastReturn <= RETURN_PAIR;
-        double weight = paired ? returnHeld ? 2.0D : 1.0D : 0.0D;
+        double weight = paired ? returnHeld ? 2.0D : 1.0D : chance <= RETURN_CHANCE ? 1.0D : 0.0D;
         lastReturn = now;
         returnHeld = weight == 0.0D;
         return weight;

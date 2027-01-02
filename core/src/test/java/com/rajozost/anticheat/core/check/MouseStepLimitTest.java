@@ -25,11 +25,18 @@ class MouseStepLimitTest {
     }
 
     @Test
-    void aReturnCountsOnlyWithAnother() {
-        assertEquals(0.0D, mouse.returnWeight(100), 0.0D);
-        assertEquals(0.0D, mouse.returnWeight(101 + MouseStepLimit.RETURN_PAIR), 0.0D);
-        assertEquals(2.0D, mouse.returnWeight(1400), 0.0D);
-        assertEquals(1.0D, mouse.returnWeight(1500), 0.0D);
-        assertEquals(0.0D, mouse.returnWeight(4000), 0.0D);
+    void aCommonReturnCountsOnlyWithAnother() {
+        double common = MouseStepLimit.RETURN_CHANCE * 2.0D;
+        assertEquals(0.0D, mouse.returnWeight(100, common), 0.0D);
+        assertEquals(0.0D, mouse.returnWeight(101 + MouseStepLimit.RETURN_PAIR, common), 0.0D);
+        assertEquals(2.0D, mouse.returnWeight(1400, common), 0.0D);
+        assertEquals(1.0D, mouse.returnWeight(1500, common), 0.0D);
+        assertEquals(0.0D, mouse.returnWeight(4000, common), 0.0D);
+    }
+
+    @Test
+    void aRareReturnCountsAtOnce() {
+        assertEquals(1.0D, mouse.returnWeight(100, MouseStepLimit.RETURN_CHANCE), 0.0D);
+        assertEquals(1.0D, mouse.returnWeight(200, 1.0D), 0.0D);
     }
 }
