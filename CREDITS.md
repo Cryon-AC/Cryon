@@ -155,9 +155,6 @@ client's screens and ticks.
   Own design: an exact miss from `C0A` without `C02`, crosshair exits from our own look-ray model.
 - AimQ (one point of the body): GrimML's research notes ([GrimML](https://github.com/vanillaxtra/grimml), MIT) report
   that some auras meet the exact eye height far more often than people do. Idea only; own rule, limits and measurements.
-- TriggerBotC (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
-  who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
-  drawn by lot, and the odds of those lots as the proof; no code taken.
 - AutoToolD and AimR (rocket macros, aim while gliding): DoneAntiTarget (GPL-3.0) and AntiElytraTarget (MIT) look at slot
   changes around rockets and at looks that stay on a target while gliding (ideas only, no code taken). Theirs use fixed
   limits in milliseconds and degrees; ours weigh how often a hand could do the same.

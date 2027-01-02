@@ -276,7 +276,6 @@ final class InboundBridge implements PacketListener {
             WrapperPlayClientInteractEntity interact = new WrapperPlayClientInteractEntity(event);
             LastHitCopy copy = session.lastHitCopy();
             if (copy != null && (copy.takes(interact, event, now) || onDummy(session, interact, event, now))
-                    || session.triggerBait.takes(interact, event, now)
                     || session.arrowPath.takes(interact, event, now) || PlaybackStage.takes(session, interact, event)) {
                 return;
             }

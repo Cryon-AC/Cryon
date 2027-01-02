@@ -20,7 +20,7 @@ plain words what the player did (`flags.properties`). `violations.log` writes th
 | Reach | Hits or clicks players from further away than vanilla can. | ReachA, ReachB, ReachC, ReachD; AntiFireballA, AntiFireballB; MisplaceA, MisplaceB |
 | Hitbox | Hits that only land because the target's hitbox was made bigger. | HitboxA, HitboxB, HitboxD |
 | KillAura | Attacks in an order, at targets or with turns no real client makes (KillAura, AutoBlock, KnockbackDisplace). | KillAuraA, KillAuraE, KillAuraG, KillAuraH, KillAuraJ, KillAuraL, KillAuraM, KillAuraQ, KillAuraR; AnchorAuraA, AnchorAuraB; AutoBlockA, AutoBlockB; AutoToolB, AutoToolC; BadPacketsG; CrystalAuraA, CrystalAuraB; KnockbackDisplaceC, KnockbackDisplaceD |
-| TriggerBot | Clicks by itself when a player comes under the crosshair. | TriggerBotA, TriggerBotB, TriggerBotC |
+| TriggerBot | Clicks by itself when a player comes under the crosshair. | TriggerBotA, TriggerBotB |
 | Aim | Rotations made by an aimbot or aim assist instead of a mouse. | AimH, AimM, AimP, AimQ, AimR; KillAuraD |
 | Wall | Hits through blocks, another player, a painting or an item frame. | WallA, WallB, WallC, WallD, WallE |
 | AutoClicker | Clicks too fast or too regular for a hand. | AutoClickerA, AutoClickerC, AutoClickerD, AutoClickerE, AutoClickerG, AutoClickerH, AutoClickerI, AutoClickerJ |

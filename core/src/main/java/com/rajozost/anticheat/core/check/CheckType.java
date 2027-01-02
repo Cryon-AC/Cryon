@@ -1002,15 +1002,8 @@ public enum CheckType {
             "Hits exactly as soon as it can, always as many ticks later or never sooner, more often than a hand does "
                     + "(triggerbot or auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
-    /**
-     * Hits invisible players that only its client is told of, in the moment they come under the crosshair (triggerbot).
-     *
-     * <p>TriggerBotC: a failure is already evidence of a million to one; the second confirms.
-     */
-    TRIGGERBOT_C("TriggerBot", "C", "hit invisible players the moment they were under its crosshair (triggerbot trap)",
-            "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
-                    + "again (triggerbot).",
-            Rule.of(2.5D, 0.05D, 0.0D)),
+    // TriggerBotC (KillAuraP until 2027-01-02), hits on invisible players that only its client was told of, was retired
+    // 2027-01-02: the other rules judge the hits on the real ones. The letter is never used again.
     /**
      * A 1.21.11+ client stabbed with a spear in fewer ticks after its last attack than the spear takes to charge.
      * {@code Minecraft.startAttack} sends nothing before ({@code Player.cannotAttackWithItem}).

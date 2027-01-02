@@ -289,7 +289,7 @@ final class GamePlayer implements Runnable {
 
     private void fight(double now) throws ReflectiveOperationException {
         Class<?> whom = reach.type(ONLY == null ? "world.entity.LivingEntity" : "world.entity.player.Player");
-        // TriggerBotC's trap: nobody sees it.
+        // Nobody goes for what nobody sees.
         Object target = nearest(e -> whom.isInstance(e) && (boolean) reach.call(e, "isAlive")
                 && !(boolean) reach.call(e, "isInvisible"));
         if (target == null || !home()) {

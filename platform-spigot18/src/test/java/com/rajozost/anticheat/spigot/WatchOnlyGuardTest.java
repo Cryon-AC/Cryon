@@ -136,9 +136,6 @@ class WatchOnlyGuardTest {
         known("ArrowPathBlocker.hide", 1, "Pinger.run");
         known("ArrowPathBlocker.show", 1, "Pinger.run");
         known("ArrowPathBlocker.takes", 1, "Pinger.run");
-        known("TriggerBait.takes", 1, "Pinger.run");
-        known("UnseenPlayer.hide", 2, "Pinger.run");
-        known("UnseenPlayer.show", 6, "Pinger.run");
         known("VelocityProbe.force", 1, "VelocityProbe.force");
         known("VelocityProbe.tick", 1, "VelocityProbe.tick");
         known("VersionGate.kick", 1, "VersionGate.kick");

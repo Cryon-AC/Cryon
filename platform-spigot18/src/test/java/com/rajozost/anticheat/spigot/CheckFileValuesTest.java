@@ -389,10 +389,10 @@ class CheckFileValuesTest {
         file.set("checks.KillAura.alerts", false);
         file.set("checks.KillAura.rules.I.margin", 6.0D);
         file.set("checks.KillAura.rules.A.margin", 1.0D);
-        file.set("checks.KillAuraP.enabled", false);
+        file.set("checks.KillAuraO.enabled", false);
         assertTrue(CheckFileValues.migrate(file, ConfigMigrations.RETIRED_DEFAULTS, s -> { }));
         assertEquals(6.0D, CheckFileValues.value(file, CheckType.TRIGGERBOT_A, "margin"));
-        assertEquals(false, CheckFileValues.value(file, CheckType.TRIGGERBOT_C, "enabled"));
+        assertEquals(false, CheckFileValues.value(file, CheckType.TRIGGERBOT_B, "enabled"));
         assertEquals(false, CheckFileValues.value(file, CheckType.TRIGGERBOT_B, "alerts"));
         assertEquals(1.0D, CheckFileValues.value(file, CheckType.KILLAURA_A, "margin"));
         assertTrue(CheckFileValues.unknown(file.getConfigurationSection("checks")).isEmpty());

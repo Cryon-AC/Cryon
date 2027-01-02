@@ -387,8 +387,7 @@ a model without the wall and one with the wall's stone to every query are caught
   CrystalAuraB's crystals and AnchorAuraB's glowstone out of the plugin's packets (`lookalike-items.txt`, which
   `LookalikesTest` holds the plugin to) and has to find nothing a player could tell them from the real ones by, plain or with a kit's name, lore and data.
   `CrystalClicks` uses both kinds of crystals, from either hand, on obsidian and bedrock, `GlowstoneClicks` both kinds of glowstone on every
-  side of an anchor and other blocks: the same result and the same count. `Unseen` (the same part): TriggerBotC's invisible player
-  is under the crosshair and can be hit as any other, and nothing of it is drawn for the player.
+  side of an anchor and other blocks: the same result and the same count.
 
 - `ArenaClient`: the recordings of `VanillaRecordingsTest` (`docs/CLIENT-1.9.md`, "Checked against the real clients") made again by
   the release's own client: `ClientOracle` with `-Doracle.only=recordings -Doracle.recording=<the old file>

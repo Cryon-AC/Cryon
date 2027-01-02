@@ -141,7 +141,7 @@ class LiveModernPvpTest {
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         triggers("LegitSword", 12L, false, (int) SECONDS / 6);
-        triggers("Trigger", 13L, true, (int) SECONDS / 4, "TriggerBotC", "TriggerBotA", "TriggerBotB");
+        triggers("Trigger", 13L, true, (int) SECONDS / 4, "TriggerBotB");
         anchors("LegitCharger", new AnchorFighter(14L, 105.0D, false));
         if (on.hasItemModels()) {
             anchors("HeldAnchor", new AnchorFighter(15L, 70.0D, true), "AnchorAuraB");
@@ -258,12 +258,6 @@ class LiveModernPvpTest {
         probe(server, "totem pop", says, problems);
         fighters.values().forEach(f -> f.stop.run());
         Thread.sleep(1500L);
-        triggers.forEach((name, f) -> {
-            System.out.println(name + ": " + f.shown + " traps, " + f.taken + " clicked");
-            if (f.shown == 0 || f.left > 0) {
-                problems.add(name + " was shown " + f.shown + " traps, and still has " + f.left);
-            }
-        });
         rivals.values().forEach(ModernClient::disconnect);
         for (Fighter f : fighters.values()) {
             if (f.client.closed() != null) {

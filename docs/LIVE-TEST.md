@@ -21,7 +21,6 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (TriggerBotC): a hand and a triggerbot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=velocityprobe -Dlive.java=... # `/cryon probe <player> velocity`
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
@@ -569,10 +568,9 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
 | PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
-| Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | TriggerBotC |
+| Trigger | hits whoever is under the crosshair as soon as its sword is charged | TriggerBotB |
 
-Both with a sword must have been shown TriggerBotC's invisible players, and keep none. After the fight, with nobody hurt,
-`/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
+After the fight, with nobody hurt, `/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
 HeldCrystal, HeldAnchor, SlowTotem and three of the hands get items of a kit (a name, lore, an enchantment, data).
 
 `-Dlive.pvp.seconds` (90). Report: `live-modern-pvp-report.md`.

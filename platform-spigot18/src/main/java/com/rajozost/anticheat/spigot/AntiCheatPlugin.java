@@ -504,7 +504,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
             staff.stop();
         }
         for (Session session : sessions.all()) {
-            session.triggerBait.stop();
             session.arrowPath.stop();
             ViaTaps.remove(session);
         }

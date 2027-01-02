@@ -10,7 +10,7 @@ import java.util.concurrent.Executor;
 
 /**
  * Main tick, first: one transaction per player at the start of the tick (the scheduler runs before the world and the
- * entity tracker), plus BadPacketsQ's canaries, the keep-alive probes and the lots of TriggerBotC's trap. What to send and
+ * entity tracker), plus BadPacketsQ's canaries, and the keep-alive probes. What to send and
  * every id are decided here, on the main thread, as before; the writes go to each connection's network thread in one task
  * per event loop instead of one per player. A write from the main thread is a task on that event loop anyway (and wakes
  * it), and tasks keep their order, so every packet still precedes whatever the main thread sends that player later in the
@@ -26,9 +26,7 @@ final class Pinger implements Runnable {
     private PacketWrapper<?>[][] packets = new PacketWrapper<?>[8][];
     private int[] counts = new int[8];
     private int loopCount;
-    /** TriggerBotC's lots are drawn: written before the tick's tasks are handed out. */
-    private volatile boolean traps;
-    /** {@link ArrowPathBlocker} works: as {@link #traps}. */
+    /** {@link ArrowPathBlocker} works: written before the tick's tasks are handed out. */
     private volatile boolean arrowPaths;
     private final WorldCopies copies;
 
@@ -45,12 +43,8 @@ final class Pinger implements Runnable {
         boolean silent = checks.rules().config().get(CheckType.BLINK_B).enabled;
         boolean steady = checks.rules().config().get(CheckType.FAKELAG_C).enabled;
         boolean canary = checks.rules().config().get(CheckType.BADPACKETS_Q).enabled;
-        traps = checks.rules().config().get(CheckType.TRIGGERBOT_C).enabled && !checks.watch().on();
         arrowPaths = checks.settings().arrowPathBlocker() && !checks.watch().on();
         for (Session session : sessions.all()) {
-            if (traps) {
-                session.triggerBait.draw();
-            }
             if (arrowPaths) {
                 session.arrowPath.check();
             }
@@ -103,7 +97,6 @@ final class Pinger implements Runnable {
                 return; // its session ends with the client's answer
             }
             if (tick != 0) {
-                session.triggerBait.begin(traps);
                 session.arrowPath.begin(arrowPaths);
             }
             engine.send(session.user(), packet);
