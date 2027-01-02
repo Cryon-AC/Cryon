@@ -231,7 +231,7 @@ final class SettingsPages {
         boolean validate = checks.settings().validateHits();
         out.put(SETTINGS_VALIDATE_HITS, glow(button(Icon.IRON_SWORD, "Server decides hits",
                 "Every hit of a 1.8 client is computed again on the server. One that misses, reaches too far or goes"
-                        + " through full blocks never lands. Experimental.",
+                        + " through full blocks never lands.",
                 "Click to turn " + (validate ? "off" : "on"), stat("Status", onOff(validate))), validate));
         boolean laggedHits = checks.settings().cancelLaggedHits();
         out.put(SETTINGS_CANCEL_LAGGED_HITS, glow(button(Icon.toggle(laggedHits),

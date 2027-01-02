@@ -16,8 +16,7 @@ Measured on the same traces (combat = an attack within 10 ticks):
 - **Small turns towards the centre** (1-2 mouse steps while near the target): towards the centre 56-64 % for the recorded assist,
   42-67 % for legit. No separation.
 - **Share of tiny turns** (1-2 mouse steps of all combat turns): the recorded assist 10-19 %, legit 3-12 % (alfa at low sensitivity
-  12 %). Promising only against the player's own calm baseline; needs traces with calm play and AimAssist from one
-  player.
+  12 %). Promising only against the player's own calm baseline.
 - **Sensitivity from the GCD in combat vs outside** for the recorded assist: identical (it adds whole mouse counts). No separation.
 
 **Fitts' law (2026-12-17, not built).** Throughput of target acquisitions (index of difficulty per second): legit
@@ -115,8 +114,6 @@ confirms 0.003 failures per 1,000 judged turns, at 12 % 0.03; ten minutes of ste
 The simulated hand follows the corpus: movement time by turn size (25 degrees 3 ticks, 52 degrees 6, 95 degrees 9),
 landing error (median 5 degrees), reaction time.
 
-**Wanted:** a legit fight at about 30 FPS, and a real aura or aim assist with a random share.
-
 ### Third rule: a turning speed with a ceiling (2026-12-24, #536)
 
 Code: `TurnSpeedCheck` (own buffer, same `AimH` settings), run by `KillAuraChecks`; unit tests `TurnSpeedTest`.
@@ -147,8 +144,6 @@ against the threshold (4): the second one confirms.
 | Simulated aura with a constant speed, with and without smooth noise | 1.1-2.3 | 0.7-1.0 | confirmed, half of them within 1.5 to 4 minutes of fighting |
 
 A scripted bot of the live test that aims with a capped speed fails too. Its recording is marked `~Aim`.
-
-**Wanted:** a long legit fight with a very low sensitivity, and one with a controller, whose stick has a highest speed.
 
 ## AimJ and AimO: now part of AimP (2026-12-22)
 

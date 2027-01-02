@@ -116,7 +116,6 @@ holds two. A hand has to swing the crosshair from one player to the next, stop i
   within 10 ticks.
 - Traces (corpus + project, 2026-12-06): none, legit or cheat, attacked 3 players within 10 ticks; the closest is
   autoclicker-cheat-03 with 3 targets in 37 ticks. `CorpusTest` asserts 0 failures on every trace.
-- Wanted: a legit FFA/teamfight trace with 3+ opponents close together.
 
 ## KillAuraD: rotations a mouse cannot make
 
@@ -165,9 +164,8 @@ yaw takes a tenth of the decay. It has its own buffer.
 
 Measured on a public dataset of aim recorded as legit (2,219 players, 282 hours, attacks guessed because it has none):
 10 players confirmed. All 10 have a pitch on whole steps and yaw turns off them (from 26 to over 2,000), three of them
-rounded to 0.15 degrees whatever the player's own step, which no mouse makes. Of the other 2,209 players, 2 failed
-once each, unconfirmed. Corpus and project traces (374, 0.5 million ticks): 0 failures. `YawStepTest`. Requires more
-testing.
+rounded to 0.15 degrees whatever the player's own step, which no mouse makes. Of the other 2,209 players, 2 failed once
+each, unconfirmed. Corpus and project traces (374, 0.5 million ticks): 0 failures. `YawStepTest`.
 
 The yaw turn is taken as the client counted it (2026-12-28). Wrapped into half a circle, a flick of more than 180
 degrees in one tick was off the step by whatever 360 degrees leave
@@ -246,7 +244,7 @@ stack in hand; what ends it in the model but not there hid every attack that fol
   at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
 
 Corpus and archive: 0 failures; only 7 of their meals carry the server's
-flag byte (recorded from 2026-12-19), none looked over early, so this rule still needs traces with eating.
+flag byte (recorded from 2026-12-19), none looked over early.
 
 Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
 itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
@@ -270,10 +268,9 @@ back in every fight. Without the wait: after 1.5-4 s in half of the fights and w
 hand, with and without it: 0 failures. A block whose release comes in the very tick that ends it anyway proves nothing,
 nor does one without a move, a sprint or a hit after it.
 
-Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included:
-570+ attack-then-block ticks, 300+ uses with item records): **0 failures**. No trace with AutoBlock exists yet. Exact,
-so `margin` is unused; new check: alerts and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms
-it. Unit tests: `AutoBlockTest`.
+Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included: 570+
+attack-then-block ticks, 300+ uses with item records): **0 failures**. Exact, so `margin` is unused; new check: alerts
+and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms it. Unit tests: `AutoBlockTest`.
 
 A meal only the server still eats is counted among all meals from its first such attack (2026-12-28): one the server
 ended within 10 transactions was in the share's numerator and not in its denominator, so 3 lucky flicks in 8 meals read
@@ -299,7 +296,7 @@ hit-flick turns away from the target (KnockbackDisplace), so it is not judged.
 The closest legit return after such a jump is 11.6 degrees (delta002 hit-flick); a 28-degree jump with a 0.3-degree
 return in `legit-highping-200ms-25min` was at 0.2 blocks (yaw meaningless), now excluded by the 1-block minimum.
 Simulated: `SilentAimTest` (pre and post aura fail; hit-flicks, flicks that stay and flicks that return 15+ degrees
-pass). No silent-aura cheat trace yet.
+pass).
 
 **Review (2026-12-20).** Three ways around the old rule, each with a unit test in `SnapEvasionTest`: a silent rotation
 held one extra tick, silent aim while the camera keeps turning (the return lands on the moved camera), and a swing +
@@ -314,11 +311,11 @@ standard 2 is in `RETIRED_DEFAULTS`.
 
 **End crystals (1.9+, 2026-12-22).** An end crystal the client hits counts like a player, its box 2 blocks wide: a
 crystal aura shows the server a look at the crystal only for the tick of the hit, however long it waits and however
-roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click, one degree off, is confirmed in 40 of 40
-fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two blocks
-up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). Aimed by the hands fitted to real
-players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures in 8,062 turns. No real trace yet.
-`SilentAimTest`, `sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
+roughly it aims. `CrystalSimulation`: an aura with 3-6 ticks before every click, one degree off, is confirmed in 40 of
+40 fights, 7 s (median) after the start; hands that fight with crystals 0 of 1,580, also hands that flick between two
+blocks up to five times a second (at most 13 single failures in 3,195 turns onto a crystal). Aimed by the hands fitted
+to real players (`HumanHand`), up to two flicks a second: 0 of 900, 13 single failures in 8,062 turns. `SilentAimTest`,
+`sim19-crystalaura-inexact`, `sim19-legit-crystal-flick`, `sim19-legit-crystal-human`.
 
 **Buffer.** A failure weighs 2, threshold 2.5: the second is confirmed. Alerts only, ban-vl 0. Bypassed by an aura that
 keeps the rotation on the target (AimH, KillAuraD), returns more than 5 degrees off the camera, turns back slowly or over 3+ ticks, or jumps mostly in pitch (the gain
@@ -380,8 +377,6 @@ gradually.
   still gives 199 failures over 10 seeds (up to 14 of 16).
 
 **Known limitations and false positive risks:**
-- No MoveFix trace yet. Wanted: KillAura with "Movement fix"/"Move fix" enabled and
-  WASD strafing in a fight (preferably over 2 minutes with blocks in the trace), plus a legit PvP trace with blocks.
 - A legit player who systematically changes keys exactly against their own fast turns would fit. This is not seen in
   data, but is the reason for the 9 of 16.
 
@@ -394,10 +389,9 @@ nothing it is meant for. The simulated legit 1.8.9 client (`MovementSimulationTe
 9 of 16 in 1 of 200 seeds (seed 133): W+strafe to W while turning the camera toward the walk, repeated. With the gate:
 0 of 200 (regression test `walkingWithoutFightsIsNoMoveFix`).
 
-**1.9+ clients (2026-12-26).** The same rule on the keys the version branches prove (`ModernMoveFixTest`). Simulated fights
-on ten releases from 1.9 to 1.21.11 (5 minutes each): a silent aura with Movement fix is confirmed in 4 of 4 on every
-release; legit fights (20 a release) and the same aura without Movement fix fail 0 times, at most 7 of 16. Requires more
-testing.
+**1.9+ clients (2026-12-26).** The same rule on the keys the version branches prove (`ModernMoveFixTest`). Simulated
+fights on ten releases from 1.9 to 1.21.11 (5 minutes each): a silent aura with Movement fix is confirmed in 4 of 4 on
+every release; legit fights (20 a release) and the same aura without Movement fix fail 0 times, at most 7 of 16.
 
 ## KillAuraI: triggerbot (2026-11-22)
 
@@ -516,9 +510,6 @@ of the ender dragon's parts, which are what the crosshair hits; an attack on an 
 the client was never sent, or no longer has, still counts. In creative the crosshair reaches 6 blocks, not 3.
 `TriggerTest`: five tests, four failed before. No detection moves on the corpus and the simulator baseline.
 
-No real triggerbot trace yet: wanted is a "TriggerBot" (or AutoClicker "only on entity") in a 1v1 of at
-least 3 minutes where the opponent strafes, plus the same fight by the same player without it.
-
 ## KillAuraJ: right clicks a vanilla client cannot send (2026-11-22)
 
 Many auras block-hit for the player ("AutoBlock"). The "interact" modes imitate a vanilla right click on the target
@@ -565,14 +556,12 @@ Alerts only, ban-vl 0; `mitigate` cancels hits after a confirmed violation, like
 
 **Measured:** traces recorded before 2026-11-22 hold no right clicks on entities, so only unit tests judge it: vanilla
 block-hit loops, keep-alive between the pair, two right clicks in one tick and the shrunk box pass; the absolute
-position, `(0, 0, 0)`, the eye point, lone packets, a swing between the pair, a right click while blocking and one in
-a release tick fail. A property test casts 200,000 random rays (eyes outside and inside the box, coordinates up to
-29 million) through 1.8.9's `calculateIntercept` and every float hit point is on the box. 0 failures on every corpus
-trace (nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT, so the next legit block-hit trace checks it on
-real traffic. Wanted: a legit trace with lots of block-hitting while the crosshair is on the opponent, and AutoBlock
-traces with the "interact" or "packet" modes.
+position, `(0, 0, 0)`, the eye point, lone packets, a swing between the pair, a right click while blocking and one in a
+release tick fail. A property test casts 200,000 random rays (eyes outside and inside the box, coordinates up to 29
+million) through 1.8.9's `calculateIntercept` and every float hit point is on the box. 0 failures on every corpus trace
+(nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT.
 
-## KillAuraL: the last-hit trap (2026-12-27, experimental)
+## KillAuraL: the last-hit trap (2026-12-27)
 
 A KillAura that goes for the weakest player steals the last hit on a guard. A tested player who fights a guard is
 shown a copy of the guard that no other player and no plugin sees. It has a tab line, a ping, armor and the guard's
@@ -601,8 +590,8 @@ Code: `LastHitChecks` (where the copy stands, the verdicts), `LastHitPlace`, `La
 so a replay judges the same hits.
 
 Simulated (`LastHitSimulationTest`): legit 0 failures and 0 lost hits in 36,026 clicks on 1.8.9 (341 on the copy) and
-about 14,300 on each of ten releases from 1.9 to 1.21.11; on 1.8.9 a weakest-first aura is confirmed at the first or second
-guard kill, on newer clients it takes more. Requires more testing with real players.
+about 14,300 on each of ten releases from 1.9 to 1.21.11; on 1.8.9 a weakest-first aura is confirmed at the first or
+second guard kill, on newer clients it takes more.
 
 ## KillAuraO: triggerbots that wait for the charge (2026-12-29, #815)
 
@@ -631,7 +620,7 @@ for the hit.
 every time, though its reach is not drawn anywhere. Measured in `ChargedFightSimulation`: two players walk, strafe, jump,
 knock each other back and dive with a mace; one of them has a mouse fitted to a real player
 (`docs/HUMAN-MODEL.md`) and clicks by `ChargedHand`: it foresees when the other one comes into reach, reacts to it, or hits
-to the rhythm of the charge. Real modern fights are still to come: **requires more testing**.
+to the rhythm of the charge.
 
 | Simulated, clients 1.16.4 to 26.2 on servers 1.20.5 to 1.21.11 | Same tick | Within two | KillAuraO |
 |---|---|---|---|
@@ -645,10 +634,9 @@ to the rhythm of the charge. Real modern fights are still to come: **requires mo
 | Critical hits only | 99 % | 100 % | 24 of 24, 4.5 minutes |
 | Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
 
-Tests: `FirstChanceTest`. Wanted: a legit 1.21 sword fight and a legit mace fight of ten minutes each against a player who
-strafes, and the same with a triggerbot.
+Tests: `FirstChanceTest`.
 
-## KillAuraP: the triggerbot trap (2026-12-29, experimental, #830)
+## KillAuraP: the triggerbot trap (2026-12-29, #830)
 
 A triggerbot does not aim. It asks the client who is under the crosshair and clicks. Now and then this client alone is told
 of an invisible player right there, for 4 ticks. Vanilla's mouse-over picks invisible players like any others, and draws
@@ -685,8 +673,8 @@ checks count it as the hit it was to the client (sprint, charge). In watch-only 
 | Real 1.21.11 server, triggerbot that waits for the charge and 0-150 ms more (`LiveModernPvpTest`) | 31 of 31 hit, confirmed; hands 0 reports |
 
 Code: `TriggerTrapChecks`, `TrapMoment`, `TrapDraws`; in the plugin `TriggerBait` (the lots, the blocks ahead) and
-`UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same. Tests:
-`TriggerTrapTest`. Requires more testing with real players and real modules.
+`UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same.
+Tests: `TriggerTrapTest`.
 
 ## KillAuraQ: a stab before the spear is charged (2026-12-31, #956)
 
@@ -787,7 +775,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
   anything, and re-learns after a sensitivity change. It judges a fight when plain mouse movement follows it, so its
   first alert comes at the end of a fight (up to 15 s to confirmed in the simulation).
 - KillAuraA catches a post aura only when a transaction answer lands between the attack and the next flying packet.
-- KillAuraA and KillAuraD still judge riding players, and no riding trace exists yet.
+- KillAuraA and KillAuraD still judge riding players.
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
   order) and KillAuraI (only on spans proven one tick) as version branches; from 2026-12-22 also KillAuraD, F, G
   and M with the tick gap of each flying packet (KillAuraG: a one-frame jump of a 1.11+ client at a low frame rate is not

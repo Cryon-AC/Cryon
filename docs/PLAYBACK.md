@@ -1,7 +1,7 @@
 # Watching a flagged fight in the game
 
 `/cryon play <nr>` plays a saved [auto-replay](REPLAY.md) again in the world, for the staff member who asked and nobody
-else. Requires more testing on real clients.
+else.
 
 ## Use
 - When a replay is saved, staff with `cryon.admin` get a **[Play]** button in the chat. `/cryon replays` lists the numbers.

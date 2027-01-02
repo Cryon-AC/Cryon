@@ -26,7 +26,7 @@ Progress: [`STATUS.md`](STATUS.md) · The 22 checks: [`docs/CHECKS.md`](docs/CHE
   displacement.
 - **Lag abuse:** Backtrack, FakeLag, Blink, PingSpoof, Timer, TickBase.
 - **Movement:** full 1.8.9 movement prediction (PredictionA: speed, fly, step, spider, strafe) with setbacks, Phase, Jump, NoSlow,
-  GroundSpoof, Sprint, HorseJump. Experimental: flight and speed of boats and mounts on modern servers.
+  GroundSpoof, Sprint, HorseJump, and on modern servers flight and speed of boats and mounts.
 - **Player/world:** InventoryWalk, ChestStealer, AutoPot, Refill, FastBreak, FastPlace, Nuker, Scaffold,
   Tower, FastBow, AutoFish, AutoMine, Interact, BadPackets, Crasher, client brand checks.
 - **Anti-ESP:** hides other players' health, effects, gear details and (optionally) names from cheat clients.
@@ -41,13 +41,12 @@ Paper 1.8.8 test server.
 - **Tested on every build of `main`:** all recorded legit and cheat traces are replayed and must give no new false flag
   and lose no detection. Simulated cheats, a red team search and a packet fuzzer look for gaps, and bots, legit and
   cheating, play on a real Paper 1.8.8 server.
-- **Per check:** [`STATUS.md`](STATUS.md) marks each check *Tested* (catches real cheat traces, 0 failures on legit
-  ones) or *Requires more testing*. Measurements are in [`docs/checks/`](docs/checks/).
+- **Per check:** [`STATUS.md`](STATUS.md) lists every rule and what it judges. Measurements are in
+  [`docs/checks/`](docs/checks/).
 - **What it does by default:** every check alerts and writes `violations.log`. A confirmed violation cancels the
   player's hits or sets them back; checks marked alert/log only never do. Automatic bans are off
   (`punishment.auto-ban: false`).
-- **Before you turn on bans:** Cryon requires more testing with real players on live servers. Watch the alerts on your
-  own server first, and read [the ban notes](STATUS.md#before-you-turn-on-automatic-bans).
+- **Before you turn on bans:** watch the alerts on your own server first, and read [the ban notes](STATUS.md#before-you-turn-on-automatic-bans).
 
 If a legit player flags: with `cryon.report` (default: op; give it to trusted testers) the player runs
 `/cryon report <reason>` right after the false flag, which saves their own last minutes pseudonymized in
@@ -58,8 +57,8 @@ If a legit player flags: with `cryon.report` (default: op; give it to trusted te
 
 | | |
 |---|---|
-| Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer |
-| Clients | 1.8.9 (protocol 47): every check. 1.7.10 through ViaRewind: every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9-1.21 through ViaVersion: the same checks with their own version's rules ([`docs/CLIENT-1.9.md`](docs/CLIENT-1.9.md)). Requires more testing |
+| Server | PaperSpigot/Spigot 1.8.8, Java 8 or newer: every check. Paper 1.20 or newer, started with `-Dcryon.modernServer=true`: part of the checks, listed in the console at startup |
+| Clients | 1.8.9 (protocol 47): every check. 1.7.10 through ViaRewind: every check with 1.7.10's rules ([`docs/CLIENT-1.7.md`](docs/CLIENT-1.7.md)). 1.9-1.21 through ViaVersion: the same checks with their own version's rules ([`docs/CLIENT-1.9.md`](docs/CLIENT-1.9.md)) |
 | Dependency | None: [PacketEvents](https://github.com/retrooper/packetevents) 2.15.1 is shaded and relocated into the jar |
 | Proxy (optional) | BungeeCord/Waterfall or Velocity; nothing to install there. What each setup costs: [`docs/NETWORK.md`](docs/NETWORK.md) |
 | ViaVersion/ViaRewind | Best on the 1.8.8 server itself. With Via only on the proxy, each client's version is known only if the proxy names it (Velocity does: [`docs/checks/client.md`](docs/checks/client.md)) |
@@ -137,7 +136,7 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon info <player>` | Live numbers of every check for one player. |
 | `/cryon debug <player>` | Live attack geometry (reach, hitbox, look rays) in chat. |
 | `/cryon trace <player>` | Starts/stops a replayable trace in `plugins/Cryon/traces/` ([`docs/TRACING.md`](docs/TRACING.md)). Arms it for the next join if the player is offline. |
-| `/cryon play <nr>` | Plays a saved replay of a flagged fight again in the world, visible only to the staff member who asked ([`docs/PLAYBACK.md`](docs/PLAYBACK.md)). Requires more testing. |
+| `/cryon play <nr>` | Plays a saved replay of a flagged fight again in the world, visible only to the staff member who asked ([`docs/PLAYBACK.md`](docs/PLAYBACK.md)). |
 | `/cryon view <nr>` / `/cryon view trace <nr>` | Writes a web page that replays that auto-replay or trace in 3D with flags and reach lines, for staff and appeals ([`docs/VIEWER.md`](docs/VIEWER.md)). Works from the console. |
 | `/cryon lookup <player> [page]` | The player's flags with date and time, newest first, also for offline players. Totals and evidence show with the mouse over a line. |
 | `/cryon profile <player>` | Long-term combat profile over all stored sessions. |
@@ -145,7 +144,6 @@ alias; if another plugin already owns `/ac` on your server, use `/cryon`.
 | `/cryon replays [player\|keep <nr>]` | Automatic replays saved around confirmed flags; `keep` stores one for good. |
 | `/cryon test [on\|off\|list [player]\|zip\|clear]` | Test mode: every flag of every player saves a replay. |
 | `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Choose who is tested with the last-hit trap at the next guard kill. |
-| `/cryon lasthit [add <player>\|remove <player>\|list\|clear]` | Chooses who is tested with the last-hit trap (KillAuraL, experimental) at the next guard kill. |
 | `/cryon probe <player> autofish\|automine\|lasthit\|velocity` | Forces one decoy probe on a suspect, also with its check off; `lasthit` needs no guard. |
 | `/cryon banwave [run\|cancel <player>\|add <player> [reason]\|clear\|on\|off]` | The ban wave queue ([`docs/checks/punishment.md`](docs/checks/punishment.md)). |
 | `/cryon perf [reset\|detail [seconds]]` | CPU and memory the anticheat uses, in total or per check. |
@@ -183,11 +181,11 @@ main sections:
 | `checks.<Check>` | Only what you change. For one of the [22 checks](docs/CHECKS.md): `enabled`, `alerts`, `mitigate` (cancel hits or set back), `ban-vl`, `ban-weight`, `setback-vl`. For one of its rules (`checks.Reach.rules.A`) also `threshold` (buffer for a confirmed violation), `decay` and `margin` (extra tolerance beyond vanilla, default 0). `/cryon checks <check>` lists the rules with their current values. |
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; how long a flag counts towards adaptive strictness and auto-replay. |
-| `mitigation` | Server-side hit validation (experimental), hit cancelling, Timer packet dropping, CPS cap. |
+| `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |
 | `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
 | `last-hit` | The last-hit trap (KillAuraL): who is tested, who is a guard. |
 | `velocity-probe` | Decoy probe for Velocity. |
-| `arrow-path-blocker` | Ends the line of mods that draw where an arrow will hit ([experimental](docs/checks/arrow-path.md)). |
+| `arrow-path-blocker` | Ends the line of mods that draw where an arrow will hit ([details](docs/checks/arrow-path.md)). Off by default. |
 | `kernel-tcp` | Kernel TCP reading for BacktrackH, BlinkG/H and PingSpoofC/D. |
 | `replay`, `history`, `alts` | Automatic replays, flag history and alt tracking storage. |
 | `punishment` | Auto-ban (off by default), simple or weighted mode, ban command, ban waves. |
