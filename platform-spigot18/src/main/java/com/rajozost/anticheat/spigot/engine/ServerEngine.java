@@ -174,6 +174,11 @@ public interface ServerEngine {
         return null;
     }
 
+    /** Who is sent which player, or null: then nobody is hidden behind walls. */
+    default PlayerTracker tracker() {
+        return null;
+    }
+
     /** The server's own blocks for the packets about them, or null: then no client's blocks are followed. */
     default PacketBlocks blocks() {
         return null;

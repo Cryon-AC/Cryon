@@ -93,6 +93,10 @@ final class LastHitCopy implements LastHitChecks.Client {
         this.flagsBefore = check.violations();
     }
 
+    int guardId() {
+        return guardId;
+    }
+
     boolean gone() {
         return gone;
     }

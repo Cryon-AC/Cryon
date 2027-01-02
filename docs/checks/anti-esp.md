@@ -20,6 +20,7 @@ touched.
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata, `S20` | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. The movement speed is not sent: its modifiers name Speed and Slowness. |
 | `equipment` | off | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. A stack is sent as one item: vanilla draws no number on it. All NBT goes, enchantments included, except an empty `ench` list on enchanted gear (glint only, no enchantment or level), `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
 | `names` | on | `S38 PlayerInfo` (add, display name, remove), `S0C`, `S13`, `S15`, `S17`, `S18`, `S1B`, `S1C`, `S3E` (read only) | Other connected players are added under one shared name (`fake-name`, default `ANTICHEAT`), same UUID and skin; its own nametag is hidden by a client-only team. The real name is drawn at vanilla's height by an invisible armor stand that follows the player, and is the tab entry's display name. |
+| `behind-walls` | `sneaking` | Every packet that names the player | On a 1.8.8 server a player the client cannot see behind full blocks is not sent at all: `sneaking` only those who sneak, `all` everyone, `off` nobody ([below](#players-behind-walls)). |
 | `fake-name` | `ANTICHEAT` | | 1-16 of `A-Z a-z 0-9 _`; anything else falls back to `ANTICHEAT` (logged). |
 
 Defaults (the owner, 2026-12-20): health, effects and names on, equipment off. Health and effects change nothing a
@@ -98,6 +99,38 @@ others as on a 1.8 server, names and scores too.
 The scale and how far a name tag shows are attributes a client draws other players by: they always stay. What Cryon
 itself needs of the others it reads before the packet is changed.
 
+## Players behind walls
+
+What the client is never told, ESP, tracers and radars cannot draw. Code: `SightService` (each tick), `ViewerSight` (one
+player), `HiddenPackets` (the packets), and in the core `SightLine` and `EyeReach`.
+
+**When.** A player is hidden only while full opaque blocks stop *every* line from *every* point the viewer's eye can be
+at when the next packet arrives to every point of the body, arms and weapon included. How far the eye can get follows from
+its speed, vanilla's acceleration, effects and the round trip, and ends at walls. So a player is sent before a line to it can
+open, and one whose arm shows at a corner stays. Glass, leaves, slabs, stairs, doors and chests hide nobody. In a simulated town at 150 ms
+one ray from eye to body hides 59 % of the players out of sight and shows 12 % of the others late; the proof hides 88 %
+and shows none late (`SightLineTest`).
+
+**What the client does first** (`ViewerActs`). A block it digs is gone on its screen a trip before the server takes it away: that
+block counts as open from the START of the dig until the client lets go. Nobody is hidden from a viewer who was pushed harder
+than a hit does (launch pads, blasts) until its next moves are in the server's world. Shown about a round trip late is still who
+stands behind a block that breaks at once.
+
+**Whom.** `sneaking` (default) keeps vanilla's rules: the name of a standing player shows through walls anyway, that of a
+sneaking one does not. With `all` names no longer show through walls. Nobody is hidden from a viewer who is dead, flying,
+riding or a spectator, and nobody who rides, sleeps, is dead or has a fishing hook out is hidden (a client makes a hook only if it has the
+player, so the hook is sent again with it). The line starts at the eye: in third person the camera, 4 blocks behind it, may
+look round a corner or over a wall where vanilla would show a player and this does not.
+
+**How.** The server's tracker goes on as before; what it writes about a hidden player is kept back before the core reads it, so to the
+checks the client does not have that player either. Hiding sends the client one `S13 DestroyEntities`, half a second after
+the player was last in sight. To show it again the server itself sends the player anew (spawn, metadata, equipment), at the place its
+later relative moves count from, so the client's copy stands exactly where it should.
+
+**Cost.** Main thread at the end of the tick, shared with the drain threads; `/cryon perf` shows it as `players behind
+walls`. With 80 fighting players in range of each other: 0.4 ms per tick with `sneaking`, 1.0-1.7 ms with `all`. Hidden
+players are judged every tick, the others every fourth.
+
 ## Ordering and threads
 
 `OutboundBridge` runs at PacketEvents MONITOR priority (after every other plugin) and feeds the core first; the shield
@@ -112,8 +145,8 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 
 ## Known leaks and gotchas
 
-- **Positions are not hidden.** Box/tracer ESP still works: every tracked player's position is sent. Hiding it would
-  need server-side visibility culling (not sending players the client cannot see), which this does not do.
+- **Positions** are hidden only as far as `behind-walls` goes: a box or tracer still finds everyone the setting leaves
+  out (with `sneaking`, those who do not sneak), and everyone in the open.
 - **Enchanted or not** is visible through the glint (empty `ench` list), like for a vanilla player. Which
   enchantments and levels are never sent.
 - **The real name is still sent**, on purpose: in the stand's custom name, the tab display name, chat and kill

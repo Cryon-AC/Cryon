@@ -32,13 +32,24 @@ final class BukkitBlockView implements BlockView {
         84, 86, 91, 103, 87, 89, 169, 97, 98, 99, 100, 110, 112, // jukebox, pumpkins, melon, nether, stone bricks, mycelium
         121, 123, 124, 129, 133, 153, 155, 152, 173, 170, 168, // end stone, redstone lamps, quartz, hay, prismarine
         20, 95, 18, 161, 79, 52}; // glass, leaves, ice, mob spawner
+    /** How many at the end of {@link #FULL_CUBES} a player sees through. */
+    private static final int CLEAR = 6;
 
     private static final boolean[] FULL_CUBE_IDS = new boolean[4096];
+    private static final boolean[] OPAQUE_IDS = new boolean[4096];
 
     static {
         for (int id : FULL_CUBES) {
             FULL_CUBE_IDS[id] = true;
         }
+        for (int i = 0; i < FULL_CUBES.length - CLEAR; i++) {
+            OPAQUE_IDS[FULL_CUBES[i]] = true;
+        }
+    }
+
+    /** A whole block nobody sees through. */
+    static boolean opaque(int id) {
+        return id >= 0 && id < OPAQUE_IDS.length && OPAQUE_IDS[id];
     }
 
     private final NumericBlocks numbers;

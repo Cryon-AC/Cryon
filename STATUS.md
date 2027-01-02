@@ -344,7 +344,7 @@ Not checks, but in `main`:
 
 | Feature | PR | Code | Details |
 |---|---|---| --- |
-| Anti-ESP / anti-Nametags (names: one shared fake name, real name on an armor stand that follows the player at vanilla height, 2026-12-20; equipment off by default) | #14 | Merged | Health/effects live tested. From 2026-12-26 (#242): max health, movement speed, health scores and held amounts are hidden too, and a changed value is not sent again (`EspShieldTest`, `LiveShieldTest`) |
+| Anti-ESP / anti-Nametags (names: one shared fake name, real name on an armor stand that follows the player at vanilla height, 2026-12-20; equipment off by default) | #14 | Merged | Health/effects live tested. From 2026-12-26 (#242): max health, movement speed, health scores and held amounts are hidden too, and a changed value is not sent again (`EspShieldTest`, `LiveShieldTest`). From 2026-12-31 (#941): players behind walls are not sent on 1.8.8 servers, by default those who sneak (`SightLineTest`, `HiddenPacketsTest`, `LiveBehindWallsTest`) |
 | `/ac menu` | #3, #5 | Merged | Live tested |
 | Sword block fix | #20 | Merged | |
 | Cancel lagged hits (`mitigation.cancel-lagged-hits`, on by default from 2026-12-16) | #55, #310 | Merged | Replay: 0 legit hits dropped in 224 traces; 5-385 hits dropped per Backtrack/FakeLag/LagRange trace. |

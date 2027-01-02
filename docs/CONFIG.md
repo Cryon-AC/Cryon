@@ -234,6 +234,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | `anti-esp.effects` | `true` | Enable potion-effect masking for other players; boolean. | `ShieldSettings` |
 | `anti-esp.equipment` | `false` | Enable equipment metadata masking for other players; boolean. | `ShieldSettings` |
 | `anti-esp.names` | `true` | Enable name masking for eligible clients; boolean. Applies on join. | `ShieldSettings` |
+| `anti-esp.behind-walls` | `sneaking` | Do not send players the client cannot see behind full blocks (1.8.8 servers): `off`, `sneaking` (only players who sneak), `all`. | `ShieldSettings`, `BehindWalls` |
 | `anti-esp.fake-name` | `"ANTICHEAT"` | Shared pseudonym; 1–16 characters [A-Za-z0-9_], invalid falls back to default. | `ShieldSettings` |
 
 ## `kernel-tcp`

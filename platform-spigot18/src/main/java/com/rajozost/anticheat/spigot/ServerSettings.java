@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.check.client.ClientRules;
+import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.strictness.StrictnessPolicy;
@@ -126,17 +127,7 @@ public final class ServerSettings {
         String command = values.getString("punishment.ban-command", DEFAULT_BAN_COMMAND);
         banCommand = command == null || command.trim().isEmpty() ? DEFAULT_BAN_COMMAND : command.trim();
         banMinutes = Math.max(0L, values.getLong("punishment.ban-minutes", DEFAULT_BAN_MINUTES));
-        ShieldSettings nextShield = ShieldSettings.defaults();
-        for (ShieldOption option : ShieldOption.values()) {
-            nextShield = nextShield.with(option, values.getBoolean("anti-esp." + option.key(), option.defaultValue()));
-        }
-        String fakeName = values.getString("anti-esp.fake-name", ShieldSettings.DEFAULT_FAKE_NAME);
-        nextShield = nextShield.withFakeName(fakeName);
-        if (!nextShield.fakeName().equals(fakeName)) {
-            plugin.getLogger().warning("anti-esp.fake-name '" + fakeName + "' is not a valid player name (1-16 of"
-                    + " A-Z, a-z, 0-9, _); using " + nextShield.fakeName());
-        }
-        shield = nextShield;
+        shield = AntiEspValues.read(values, plugin.getLogger());
         watchOnly = watch;
     }
 
@@ -439,6 +430,12 @@ public final class ServerSettings {
     public void setShield(ShieldOption option, boolean value, String actor) {
         file.change("anti-esp." + option.key(), value, actor, "set anti-esp " + option.key() + " " + onOff(value));
         shield = shield.with(option, value);
+    }
+
+    /** Sets whom walls hide, saves {@code config.yml} and applies it. */
+    public void setBehindWalls(BehindWalls value, String actor) {
+        file.change("anti-esp." + BehindWalls.KEY, value.key(), actor, "set anti-esp " + BehindWalls.KEY + " " + value.key());
+        shield = shield.withBehindWalls(value);
     }
 
     public long alertCooldownMillis() {
