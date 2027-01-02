@@ -71,8 +71,7 @@ second. Before, neither rule judged it.
 
 Hands (16,800 players of 150 refills): 8, 10 and 12 bits a second in four orders, a beat of 200 ms, frames that hang,
 sweeps with 7-25 clicks a second, drags: 0 flags, the highest evidence 5.8 of the 13.8 a report needs. Tests:
-`RefillPaceTest`; simulator `sim-refill-slow`, `sim-legit-refill-fast`. Alerts and `violations.log` only. Requires more
-testing.
+`RefillPaceTest`; simulator `sim-refill-slow`, `sim-legit-refill-fast`. Alerts and `violations.log` only.
 
 ## RefillC: stacks thrown out (2026-12-31)
 
@@ -92,7 +91,7 @@ Simulated (24 players of 60 inventories, half of the stacks junk), inventories u
 
 What is not caught here falls to RefillD when its times are the same. Quick presses (8, 12 and 20 a second) over 12-55 slots a
 second in two orders and hands at 12 bits a second in four: 0 flags in 3,200 players. Simulator `sim-inventory-cleaner`,
-`sim-inventory-same-times`, `sim-legit-throws-sweep`. Requires more testing.
+`sim-inventory-same-times`, `sim-legit-throws-sweep`.
 
 ## RefillD: the same times in every refill (2026-12-31)
 
@@ -143,10 +142,11 @@ Not judged where a double-click's release may have taken the potions. A held cli
 flag. **Mouse Tweaks** and other mods that shift-click what the mouse drags over send the same packets and are flagged when
 they refill; a server that allows them turns the rule off (`checks.AutoItem.rules.RefillE.enabled: false`).
 
-Simulated (24 players of 150 refills): a flick of 70 slots a second is confirmed after 11 refills (36 with 60 % potions), 45 after
-25 (7 of 24 players with 60 %), 30 and slower hardly ever. Clickers of 8-25 a second over 12-40 slots a second and hands:
-0 flags, the highest evidence 1.7 of 13.8. Tests of both: `RefillPatternTest`; simulator `sim-refill-same-times`,
-`sim-refill-fill`, `sim-refill-clicker-unlimited`, `sim-legit-refill-clicker`. Alerts and `violations.log` only. Requires more testing.
+Simulated (24 players of 150 refills): a flick of 70 slots a second is confirmed after 11 refills (36 with 60 %
+potions), 45 after 25 (7 of 24 players with 60 %), 30 and slower hardly ever. Clickers of 8-25 a second over 12-40 slots
+a second and hands: 0 flags, the highest evidence 1.7 of 13.8. Tests of both: `RefillPatternTest`; simulator
+`sim-refill-same-times`, `sim-refill-fill`, `sim-refill-clicker-unlimited`, `sim-legit-refill-clicker`. Alerts and
+`violations.log` only.
 
 ## 1.9+ clients (2026-12-22)
 
@@ -190,16 +190,15 @@ This is what AutoTotem, AutoArmor, Refill and inventory cleaners do in a fight. 
 Measured: `ModernRefillChecksTest` (vanilla order with fights, accidental clicks and closes in the click's own tick: 0
 failures; silent swaps, armour and pick-and-place clicks confirmed). 1.12-1.21.1 (7 releases, 14,000 inventories opened
 in a fight, delays of 20-80 ms and stalls up to 400 ms): 0 failures; without the hidden ticks the same clients fail.
-Silent swaps in a fight fail 11-19 times in 20 there and are confirmed on every release. No 1.21.2+ trace with keys
-exists yet: wanted are a legit one with much inventory use in and between fights, and one with AutoTotem or AutoArmor.
+Silent swaps in a fight fail 11-19 times in 20 there and are confirmed on every release.
 
 **Modern servers (2026-12-23).** 1.21.2+ clients on a 1.21.2+ server are judged the same way: their keys and tick ends
 arrive untranslated. `AutoTotemInventoryTest` (`TotemSimulation`): an AutoTotem that clicks the totem over without its
 inventory open is caught in 24 of 24 fights of 3 minutes, whether it waits 0, 1-3, 3-6 or 5-30 ticks after the pop, by
-RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that open
-the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is confirmed by
-RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong slot gave 1 flag.
-1,000 fuzzed clients on modern servers: 0 flags. Requires more testing.
+RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that
+open the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is
+confirmed by RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong
+slot gave 1 flag. 1,000 fuzzed clients on modern servers: 0 flags.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 

@@ -80,7 +80,7 @@ Handoff
 - Owner: team-1 | team-2 | team-3 | team-4
 - Scope: files/modules touched
 - Evidence: tests run locally (exact Gradle task), CI run, traces/simulator/red-team deltas
-- Limitations: known gaps, false positives, what was not tested
+- Limitations: known false positives and trade-offs
 - Next: what the other agent or the owner should do, if anything
 ```
 

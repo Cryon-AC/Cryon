@@ -177,7 +177,7 @@ class ViaAimSimulationTest {
         list.add(new Object[]{p, new CheckType[]{CheckType.KILLAURA_G, CheckType.AIM_H}});
         list.add(new Object[]{CorrectionTest.assist(0.4, 0.4, 1.5), new CheckType[]{CheckType.AIM_M}});
         list.add(new Object[]{FrozenPitchCheckTest.yawOnly(0.4, 0.5, true, true), new CheckType[]{CheckType.AIM_P}});
-        list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 5), new CheckType[]{CheckType.AIM_P}});
+        list.add(new Object[]{AimReflexTest.hand(0, 0.4, 1, 15), new CheckType[]{CheckType.AIM_P}});
         return list;
     }
 }

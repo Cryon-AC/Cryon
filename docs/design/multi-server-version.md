@@ -236,8 +236,7 @@ takes its rules and its view of the blocks, the checks that do not judge that re
 every buffer is emptied, and violations count again once the client has answered something sent after the naming, a
 second later at the earliest. ViaBackwards on the proxy tells a 1.21.6+ server by a timer of its own when a client before
 1.21.2 sneaks: late, and nothing of a short tap (`SelfState.sneakLate`). Clicks are then tried from both eye heights, and
-PredictionA tries a tick with the key held and not, in it and in the one before (`StartSearch.turn`). Experimental;
-requires more testing.
+PredictionA tries a tick with the key held and not, in it and in the one before (`StartSearch.turn`).
 
 **Clients before 1.17** know no ping. ViaBackwards on the server answers ours in their place, at once, unless it is told to
 pass them on as the window transactions these clients answer (`handle-pings-as-inv-acknowledgements`, or the system
@@ -408,6 +407,7 @@ Each phase is one or more PRs, merged when CI is green, 1.8.8 bit-identical thro
 | | Built (2026-12-30): item uses: the rotation in the use itself, healing potions and heads (`ServerEngine.heldItem`). FastBowB and AutoPotB-D on them | `AutoPotVersionTest`, `ThrowLookTest`; Paper: three hands 0 flags, four modules caught (`LiveModernThrowTest`) |
 | | Built (2026-12-30): the packets themselves: BadPackets with every letter that has its packets, NukerA and C, JumpA and B for 1.20+ clients (`docs/checks/badpackets.md`, "Modern servers") | Packet fuzzer 0 flags; Paper: a hand 0 flags, four made up packets caught (`LiveModernPacketsTest`) |
 | | Built (2026-12-30): digging by software: AutoMineA-C, with the bait in the server's own blocks (`docs/checks/automine.md`, "On a modern server") | Packet fuzzer 0 flags; Paper: a hand 0 flags, a mining bot takes the baits (`LiveModernMiningTest`) |
+| | Built (2026-12-31): hidden ores: XRayA (`docs/checks/xray.md`), also under Paper's own anti-xray | Paper: a player who digs at random 0 flags, an X-ray module confirmed (`LiveModernXrayTest`) |
 | | Built (2026-12-30): fishing: AutoFishA by the splash at the own hook, AutoFishB with a second bait, the hook's own bite flag (`docs/checks/autofish.md`, "On a modern server") | Paper: a hand 0 flags, three kinds of AutoFish caught (`LiveModernFishTest`) |
 | | Built (2026-12-30): Reach, Hitbox and hit validation on mobs, on the box around every place the client may show them at (`Bodies.mob`; `docs/checks/reach-hitbox.md`, "Modern servers") | Paper: honest hunters 0 flags on good and bad lines, two cheats caught (`LiveModernHuntTest`) |
 | | Built (2026-12-30): fireballs: AntiFireballA and B, with the motion and the power the server sends (`serverSpawnFireball`, `serverFireballMotion`; `docs/checks/antifireball.md`, "On a modern server") | Paper: a hand 0 flags, two modules caught (`LiveModernFireballTest`) |

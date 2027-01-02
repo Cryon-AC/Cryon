@@ -304,11 +304,11 @@ noted; what the server makes of that tick has to be the same, or have it as one 
 
 ### Players stuck in blocks (`StuckTest`)
 
-The vanilla client among anvils, chests, snow, slabs, stairs, fences, walls, panes, gates, trapdoors, cauldrons, hoppers,
-brewing stands, beds, soul sand, cobwebs and ladders: thrown into them by its own ender pearl or a setback, or with a
-block set where it stands, also with jitter, hits, and digs and places the server refuses. PredictionA, Timer and (in the
-runs with pearls) PhaseA-PhaseD flag nothing. On other seeds (200-234) 2 of 2,415 runs flag, both PredictionA with several blocks
-changing on the player in the same tick. Requires more testing.
+The vanilla client among anvils, chests, snow, slabs, stairs, fences, walls, panes, gates, trapdoors, cauldrons,
+hoppers, brewing stands, beds, soul sand, cobwebs and ladders: thrown into them by its own ender pearl or a setback, or
+with a block set where it stands, also with jitter, hits, and digs and places the server refuses. PredictionA, Timer and
+(in the runs with pearls) PhaseA-PhaseD flag nothing. On other seeds (200-234) 2 of 2,415 runs flag, both PredictionA
+with several blocks changing on the player in the same tick.
 
 ### The 1.7.10 client behind a server (`ServerEvents17Test`)
 
@@ -399,7 +399,8 @@ and its relatives, and `JudgedWorld` gives them the client's blocks. The server 
 the player, and on every second seed teleports it and turns its head: absolute and relative, with and without the motion,
 handled by the client's own `handleMovePlayer`. As a real one does, it tells the client its own sprint, swim, pose and
 sprinting speed back a round trip later (`Echoes`). No rule may fail once, and 75 % of a scene's ticks have to be judged
-(50 % before 1.21.2, whose clients do not say when a tick ends).
+(40 % before 1.21.2, whose clients do not say when a tick ends; up to 1.17.1, whose corners keep a motion that shows
+nowhere, 10 %, and 5 % in a shaft, where the height of the other ticks is judged all the same).
 `Flights` lights the rockets of a glide, takes them away and draws and throws the trident; the server refuses one glide in six.
 Blocks the server changes are left out (they arrive in the middle of a tick, which the live test plays).
 Every third seed of a client before 1.21.2 (all with `-Doracle.lateSneaks=true`) is one whose sneaks the server hears late, as with
@@ -416,7 +417,7 @@ players or mobs push it, or in which it walks against a boat at rest or on it, i
 The attack button is held now and then (`Digs`): the client digs what it looks at with the damage its own
 `BlockState.getDestroyProgress` gives, and FastBreakA hears it. The block is there again at once.
 
-`Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, 2 % less gravity, 5 % higher
+`Cheats`: the same client moved from behind its back has to fail on every release: 2 % faster, up a ladder too, 2 % less gravity, 5 % higher
 jumps, a step of a block, shift or a drawn bow without the slowdown, no cobwebs, hovering, jumping in the air, climbing walls,
 no knockback, always on the ground, no push of a wind charge; gliding level, 1 % faster, with a rocket it did not light,
 without an elytra or after the server ended it; throwing itself on dry land, with a trident just drawn or 10 % too far; a

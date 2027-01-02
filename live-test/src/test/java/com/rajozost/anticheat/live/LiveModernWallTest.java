@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 class LiveModernWallTest {
 
     private static final long SECONDS = Long.getLong("live.wall.seconds", 60L);
-    /** Hits through a block that the cheat needs: a fight by chance in the open goes on, to three times as long. */
+    /** Hits through a whole block that the cheat needs: a fight by chance in the open goes on, to three times as long. */
     private static final int BEHIND = 40;
     /**
      * Of those of them through a whole block (the edge of another's outline may hide nobody): what the client saw there
@@ -105,7 +105,7 @@ class LiveModernWallTest {
                 + LiveModernPhaseTest.CANCELLED_PERCENT + " 7 " + String.join(" ", fighters.keySet()));
         server.waitFor(Pattern.compile("LIVEBLOCKS started"), 10);
         ModernFighter walls = fighters.get("Walls");
-        for (long s = 0; s < SECONDS || s < 3 * SECONDS && walls.behind() < BEHIND; s += 10) {
+        for (long s = 0; s < SECONDS || s < 3 * SECONDS && walls.cubes() < BEHIND; s += 10) {
             for (ModernFighter f : fighters.values()) {
                 f.on(false);
             }

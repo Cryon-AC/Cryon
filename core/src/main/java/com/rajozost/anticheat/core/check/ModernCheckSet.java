@@ -59,6 +59,7 @@ import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
+import com.rajozost.anticheat.core.check.xray.XrayChecks;
 import com.rajozost.anticheat.core.sight.Occluders;
 import com.rajozost.anticheat.core.tracking.ClientBlocks;
 import java.util.function.Supplier;
@@ -220,6 +221,9 @@ public final class ModernCheckSet {
         // Block after block by software: its look, its turns, and MineBaitService's bait.
         if (gates.judges(AutoMineChecks.class)) {
             host.add(new AutoMineChecks(config, sink));
+        }
+        if (gates.judges(XrayChecks.class)) {
+            host.add(new XrayChecks(config, sink)); // the places OreBaitService hides in the rock
         }
         if (gates.judges(JumpChecks.class)) {
             host.add(new JumpChecks(config, sink)); // by the jump key only these clients send

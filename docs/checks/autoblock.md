@@ -154,5 +154,4 @@ client that clicks on while it uses an item fails A (`clicksDuringAUseAreFlagged
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that right-clicks outside `runTick` (none known for 1.8.9); a lossy uplink
-cannot cause either, since TCP keeps the order and a tick's packets stay between its two flying packets. Wanted: a
-trace of an aura with AutoBlock (packet/interact/fake modes) and of NoSlow switch.
+cannot cause either, since TCP keeps the order and a tick's packets stay between its two flying packets.

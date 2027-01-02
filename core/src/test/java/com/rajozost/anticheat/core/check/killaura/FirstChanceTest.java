@@ -33,7 +33,7 @@ class FirstChanceTest {
             {Protocols.V1_20_5, Protocols.V1_20_5}, {Protocols.V1_20_3, Protocols.V1_21_11}};
 
     /** A player of any skill with any mouse, frame rate and connection. */
-    private static Config player(int seed, double seconds) {
+    static Config player(int seed, double seconds) {
         Random r = new Random(seed * 77L + 1L);
         Config c = new Config();
         c.seed = seed;

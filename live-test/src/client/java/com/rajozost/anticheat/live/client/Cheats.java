@@ -29,10 +29,10 @@ enum Cheats {
             c.push(motion[0], 0.2D, motion[2]);
         }
     }),
-    FAST_CLIMB("climbs half as fast again", "shaft", (c, t) -> {
+    FAST_CLIMB("climbs a fiftieth faster", "shaft", (c, t) -> {
         double[] motion = c.vector("getDeltaMovement");
         if (c.is("onClimbable") && motion[1] > 0.1D && motion[1] < 0.2D) {
-            c.push(motion[0], 0.1764D, motion[2]);
+            c.push(motion[0], motion[1] * 1.02D, motion[2]);
         }
     }),
     NO_KNOCKBACK("takes no knockback", "thrown", (c, t) -> { }),

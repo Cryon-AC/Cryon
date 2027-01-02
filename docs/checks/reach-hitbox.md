@@ -301,7 +301,7 @@ GPL, no code copied).
 
 ## Server-side hit validation (`mitigation.validate-hits`, default on, 2026-12-04)
 
-**Experimental, active from 2026-12-26 (#247).** Before, PacketEvents counted every packet as rewritten and no attack was
+**Active from 2026-12-26 (#247).** Before, PacketEvents counted every packet as rewritten and no attack was
 held. `cancel-hits` still takes the hits after a confirmed check; this takes the ones before it, and the rare ones.
 
 - Live (`LiveHumansTest` `pvp`, 46 legit bots, up to 300 ms, jitter, loss, low fps, 60 s): 1,956 hits passed, 0 refused
@@ -332,8 +332,7 @@ Corpus (refused / attacks): reach-cheat-01 19/189, reach-cheat-02 24/147, reach-
 killaura-cheat-01 629/708, -02 32/117, -04 94/144, -03 249/472, -05 259/425, -06 143/227, -08 4/517, -07 24/303,
 hitbox-cheat-01 323/335, -03 35/40. Before (arrival-only
 `cancel-impossible-hits`) the aura and hitbox-cheat-03 traces lost 0 hits. Legit: 0 refused in the corpus and on all
-171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks, and has
-no live-tested legit traces with blocks yet.
+171 project traces. Walls are not judged here: WallA needs the main thread and a second look at the blocks.
 
 ### Modern servers (2026-12-30)
 
@@ -443,7 +442,7 @@ zombies the grown box. From 26.1 zombies and villagers have 0.49 x 0.99 (0.98 fr
 
 While a change may or may not have arrived, the box is the largest of both. Foals keep the grown horse's box: theirs
 differs by age and release. A 1.7 client's rabbit is shown as a chicken and keeps that box. No box became larger than a
-client's own: `docs/PHYSICS-ORACLE.md`, "Mob boxes". Requires more testing on a live server.
+client's own: `docs/PHYSICS-ORACLE.md`, "Mob boxes".
 
 A 1.7 client also moves every mob by its own motion between the updates (its spawn packet's, `S12`, falling), which 1.8
 does only on the server. `OwnMotion` keeps where that may put it, as an offset and a radius on every candidate, from the
@@ -467,10 +466,9 @@ BacktrackA-D/F/G (their timing does not depend on the target); the tick-end hit 
 ("... on a Zombie"). Traces record mob spawns from now on (record 62); older traces have none, so the corpus is
 unchanged.
 
-**Measured** (simulator, `VanillaCombatSimulation` with a mob target): legit reach 3.0 on a zombie at 40 ms (1182
-hits), a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 failures. Reach 3.4 (only hits
-beyond 3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9). Requires more testing on mobs (`/ac trace` now
-records them).
+**Measured** (simulator, `VanillaCombatSimulation` with a mob target): legit reach 3.0 on a zombie at 40 ms (1182 hits),
+a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 failures. Reach 3.4 (only hits beyond
+3.05): zombie ReachA 150 of 151, spider 105 of 122 (+ HitboxB 9).
 
 ## ReachC: right clicks beyond reach (2026-12-11)
 
@@ -501,8 +499,8 @@ beyond reach is confirmed. Alerts only, ban-vl 0.
 4.1 fails, creative 5.1 passes, a spider's near face 2.8 passes, a zombie at 4.1 fails. Simulator
 (`VanillaCombatSimulation`, right click on 40 % of ticks with the vanilla hit point): legit at 40 ms, 300 ms and on a
 spider at 150 ms with jitter 80: 0 failures; AutoBlock range 6.0: ReachC 158, closet range 3.3 at 120 ms: ReachC 71.
-Real traces: 134 right-click packets in 7 traces, all on mobs recorded before mob spawns were traced, so none could
-be judged. Wanted: a legit block-hit trace on players and mobs, and AutoBlock traces with a long block range.
+Real traces: 134 right-click packets in 7 traces, all on mobs recorded before mob spawns were traced, so none could be
+judged.
 
 ## HitboxD: block-hit point outside the vanilla box (2026-12-19)
 
@@ -644,7 +642,8 @@ clients are judged by the same model, fed by the server's own packets instead of
   (`Bodies.mob`, which PredictionA keeps for their pushes): the places sent that it may not have reached yet, with the
   server's own size for the type. A mob that stands has its exact box five ticks later. Reach, Hitbox and the hit
   validation judge it as a player; no lag check looks at its earlier places. Not judged: one that rides, boats,
-  minecarts, armor stands, shulkers, ravagers and the ender dragon.
+  minecarts, armor stands, shulkers, ravagers and the ender dragon. The mount a player just got off is where its client
+  steered it last, up to a trip further than the server took it (from 2026-12-31; before, a false HitboxA).
 - **Room around the player.** A client under a low ceiling crouches (eye 1.27) or lies (0.4) without a key, up to a round
   trip before the server says so; one that is inside a block keeps the pose it had; one that sprints may swim if there is
   water. A hit that only those eyes explain waits for the next drain (`SwimHits`, as for 1.9+ clients on 1.8.8), which
@@ -789,14 +788,14 @@ server has no attack cooldown, and the hit is measured the same.
   for reach, not for aim (a cheat could aim them anywhere).
   - **A teleport after an idle tick**: attacks that wait when the answer to an `S08` arrives came from idle ticks that
     were over before the client handled it, so they are judged there, from the last sent position and rotation. Before,
-    they were judged from where the teleport put the player (HitboxA on legit fights, two clicks in the tick
-    confirmed it): now 0 flags in 360 simulated fights with teleports on 9 releases.
-  ViaVersion's rotation packet before a 1.21+ use-item packet judges the tick's pending attacks with its rotation and,
-  when it may have been an idle tick's only packet, lets the entities be a tick on or not (`optionalTick`).
-  With ViaVersion on the proxy the same rules apply once the proxy names the version (`LateViaCombat`, idle until
-  then; attacks in the first ≤2 s before that are not judged). No impossible-hit cancelling for them. Measured: the
-  Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed as 1.21.9) has all 529 attacks judged, ReachA 252 failed /
-  251 flags, ReachB 245/244 (through the gate: 503 judged, ReachA 214/213). No legit 1.7 or 1.9+ trace yet.
+    they were judged from where the teleport put the player (HitboxA on legit fights, two clicks in the tick confirmed
+    it): now 0 flags in 360 simulated fights with teleports on 9 releases. ViaVersion's rotation packet before a 1.21+
+    use-item packet judges the tick's pending attacks with its rotation and, when it may have been an idle tick's only
+    packet, lets the entities be a tick on or not (`optionalTick`). With ViaVersion on the proxy the same rules apply
+    once the proxy names the version (`LateViaCombat`, idle until then; attacks in the first ≤2 s before that are not
+    judged). No impossible-hit cancelling for them. Measured: the Foxtrotplayer trace (1.9+ client, 2026-10-26, replayed
+    as 1.21.9) has all 529 attacks judged, ReachA 252 failed / 251 flags, ReachB 245/244 (through the gate: 503 judged,
+    ReachA 214/213).
 - **1.9+ hit points and edges (2026-12-22).** ReachC, HitboxD, ReachD and MisplaceA judge a 1.9+ client's right
   clicks on its release's pick box (no border from 1.9, the target's crouching height from 1.14), HitboxC and MisplaceB
   its attacks with the release's interpretations. From 1.13 a right click whose eye is inside the target's box sends

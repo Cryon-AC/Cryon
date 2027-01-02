@@ -37,6 +37,8 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
     /** Walked evenly: within this of the tick before, in blocks, for so many ticks. */
     private static final double EVEN = 0.08D;
     private static final int STEADY = 3;
+    /** Blocks a tick, along the ground: faster, it may reach the one it is shown while a slow line still holds it. */
+    private static final double FASTEST = 0.45D;
     /** A client pushes its player away from another this near. */
     private static final double TOUCHES = 0.8D;
     private static final double HALF_HEIGHT = 0.9D;
@@ -116,7 +118,8 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
                 && Math.abs(turned) <= CALM && Math.abs(self.pitch() - lastPitch) <= CALM
                 && Math.abs(self.pitch()) <= STEEPEST
                 && !player.selfPossiblyRiding() && !player.window().certainlyOpen() && !player.digs().digging()
-                && !player.gameMode().possibly(GameModeTracker.SPECTATOR);
+                && !player.gameMode().possibly(GameModeTracker.SPECTATOR)
+                && wentX * wentX + wentZ * wentZ <= FASTEST * FASTEST;
     }
 
     private boolean pastEverybody(PlayerContext player, SelfState self) {
