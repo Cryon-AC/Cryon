@@ -472,7 +472,8 @@ punishment:
   # /pardon <player> starts the count again.
   # Example: [60, 1440, 10080, 0] = 1 hour, 1 day, 7 days, permanent.
   escalation: []
-  # Console command for a permanent auto-ban. {player} = player name, {check} = check ID, {vl} = count (simple) or
+  # Console command for a permanent auto-ban only: with ban-minutes above 0 it never runs, and a ban plugin hears of no
+  # ban. {player} = player name, {check} = check ID, {vl} = count (simple) or
   # score (advanced), {detail} = the evidence of the last violation (e.g. "ray 3.412 > 3.0" for ReachA),
   # {reason} = the checks behind the ban (e.g. "score 104: ReachA 60, AimP 44").
   ban-command: "ban {player} [Cryon] Unfair advantage ({check})"
