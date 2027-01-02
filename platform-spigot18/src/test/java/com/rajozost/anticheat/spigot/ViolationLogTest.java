@@ -69,6 +69,42 @@ class ViolationLogTest {
         assertEquals(2, reach, "both the line before the re-enable and the one after it are in the file");
     }
 
+    /** A rotation that cannot move the file keeps writing to the current one and warns once, not per line. */
+    @Test
+    void aFailedRotationKeepsWritingAndWarnsOnce(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("violations.log").toFile();
+        // Block the rotation target: violations.1.log is a non-empty directory, so the move fails.
+        File blocker = dir.resolve("violations.1.log").toFile();
+        assertTrue(blocker.mkdir());
+        assertTrue(new File(blocker, "keep").createNewFile());
+        CountingLogger logger = new CountingLogger();
+        ViolationLog log = new ViolationLog(file, logger, 10L); // tiny cap: rotation is attempted at once
+        log.start();
+        for (int i = 0; i < 100; i++) {
+            log.writeLine(i * TICK, null, "line " + i);
+        }
+        assertTrue(log.stop());
+        log.close();
+        List<String> lines = Files.readAllLines(file.toPath());
+        assertTrue(lines.size() >= 90, "lines kept despite the failed rotation: " + lines.size());
+        assertTrue(lines.get(lines.size() - 1).endsWith("line 99"), lines.get(lines.size() - 1));
+        assertEquals(1, logger.logged, "one rotation warning within the minute, not one per line");
+    }
+
+    /** Counts what is logged, so a rate-limited warning can be told from one per line, and prints nothing. */
+    private static final class CountingLogger extends Logger {
+        private int logged;
+
+        CountingLogger() {
+            super("test-rotate", null);
+        }
+
+        @Override
+        public void log(java.util.logging.LogRecord record) {
+            logged++;
+        }
+    }
+
     /** A full file moves on, the oldest goes, and a restart goes on in the last one. */
     @Test
     void fullFilesMoveOnAndTheOldestGoes(@TempDir Path dir) throws Exception {

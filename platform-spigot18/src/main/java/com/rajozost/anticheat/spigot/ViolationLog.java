@@ -53,6 +53,8 @@ final class ViolationLog {
     /** Lines of one player and rule: this many at once, then one a second. */
     static final int BURST = 100;
     private static final long REPEAT_NANOS = TimeUnit.SECONDS.toNanos(1L);
+    /** After a failed rotation the writer keeps the current file and tries to rotate again no sooner than this. */
+    private static final long ROTATE_RETRY_NANOS = TimeUnit.MINUTES.toNanos(1L);
 
     /** A player's lines, so one who fails every tick (stuck in a block, say) does not fill the disk. */
     private static final class Lines {
@@ -71,6 +73,9 @@ final class ViolationLog {
     // Writer thread only.
     private BufferedWriter log;
     private long written;
+    /** Writer thread: set while a rotation has failed, with the nanos of that failure, so a stuck move is retried at most once a minute. */
+    private boolean rotateBackoff;
+    private long lastRotateFail;
     private final long fileMax;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
 
@@ -166,10 +171,20 @@ final class ViolationLog {
 
     private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
-            try {
-                if (log != null && written >= fileMax) {
+            if (log != null && written >= fileMax
+                    && (!rotateBackoff || System.nanoTime() - lastRotateFail >= ROTATE_RETRY_NANOS)) {
+                try {
                     nextFile();
+                    rotateBackoff = false;
+                } catch (IOException e) {
+                    // The move failed (a full disk, or the file held open elsewhere). Keep writing to the current
+                    // file rather than losing the line, warn once, and try again no sooner than a minute from now.
+                    rotateBackoff = true;
+                    lastRotateFail = System.nanoTime();
+                    writeFailures.failed("Rotating violations.log", e);
                 }
+            }
+            try {
                 if (log == null) {
                     log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
                             StandardCharsets.UTF_8), 1 << 14);
