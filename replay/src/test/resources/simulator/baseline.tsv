@@ -431,6 +431,8 @@ sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
 sim-inventory-cleaner	cheat	RefillC=38
 sim-inventory-same-times	cheat	RefillD=3
 sim-legit-throws-sweep	legit	-
+sim-autoarmor-shift	cheat	RefillF=197
+sim-legit-armour-clicker	legit	-
 sim-refill-clicker-unlimited	cheat	ChestStealerC=74 RefillE=146
 sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
