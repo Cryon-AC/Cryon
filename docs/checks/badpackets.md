@@ -21,6 +21,10 @@ checks, Timer's clock) relies on that. A cheat that drops some answers (so the s
 velocity or an entity move yet) or makes one up breaks the order; a cheat that holds the whole stream does not (that
 is the lag checks' job).
 
+Another anti-cheat on the server may ping with the same ids (Grim does). `PingLog` keeps every ping written to the client,
+ours and others', and an answer belongs to the oldest one with its id. Only ours reach the checks and are kept from the
+server; the other plugin gets its own, or takes them before us. An answer to no ping at all still fails.
+
 No timing: lag, jitter and loss delay answers, TCP keeps their order. Not judged after more than 1024 transactions
 went unanswered (the oldest are dropped and their late answers would look unknown), nor before the first matched
 answer (a trace started mid-session receives answers to transactions written before it began).

@@ -146,7 +146,10 @@ final class OutboundBridge implements PacketListener {
         session.arrowPath.before(event, type);
         if (type == PacketType.Play.Server.WINDOW_CONFIRMATION) {
             WrapperPlayServerWindowConfirmation tx = new WrapperPlayServerWindowConfirmation(event);
-            sink.serverTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
+            if (tx.getWindowId() != 0 || tx.getActionId() >= 0
+                    || session.packets.pings.written(tx.getActionId(), !tx.isAccepted())) {
+                sink.serverTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
+            }
         } else if (type == PacketType.Play.Server.ENTITY_RELATIVE_MOVE) {
             WrapperPlayServerEntityRelativeMove move = new WrapperPlayServerEntityRelativeMove(event);
             sink.serverEntityRelativeMove(now, move.getEntityId(), fixed(move.getDeltaX()), fixed(move.getDeltaY()),

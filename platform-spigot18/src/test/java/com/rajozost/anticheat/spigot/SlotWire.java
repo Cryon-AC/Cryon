@@ -126,12 +126,14 @@ final class SlotWire {
         }
     }
 
-    /** A packet from the client, read by the bridge. */
-    void receive(PacketTypeCommon type, Consumer<ByteBuf> body) {
+    /** A packet from the client, read by the bridge. True if the server gets it too. */
+    boolean receive(PacketTypeCommon type, Consumer<ByteBuf> body) {
         ByteBuf buf = Unpooled.buffer();
         ByteBufHelper.writeVarInt(buf, type.getId(ClientVersion.V_1_8));
         body.accept(buf);
-        inbound.onPacketReceive(new Received(channel, user, buf));
+        Received event = new Received(channel, user, buf);
+        inbound.onPacketReceive(event);
+        return !event.isCancelled();
     }
 
     /** {@code S2F} for window 0. */
