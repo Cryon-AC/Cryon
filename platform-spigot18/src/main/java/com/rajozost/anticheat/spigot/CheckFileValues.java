@@ -229,6 +229,24 @@ final class CheckFileValues {
         }
     }
 
+    /** Takes out every rule value that equals the built-in default; how many there were. */
+    private static int clearDefaults(ConfigurationSection file) {
+        int removed = 0;
+        for (CheckType type : CheckType.values()) {
+            ConfigurationSection s = file.getConfigurationSection(rulePath(type));
+            if (s == null) {
+                continue;
+            }
+            for (String key : KEYS) {
+                if (s.isSet(key) && same(s.get(key), defaultValue(type, key))) {
+                    clear(file, type, key);
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
     /** A file written by hand for this version (only merged checks under {@code checks:}) has nothing to move. */
     private static boolean hasOldIds(ConfigurationSection checks) {
         for (CheckType type : CheckType.values()) {
@@ -386,19 +404,7 @@ final class CheckFileValues {
             changed = true;
         }
         if (!file.getBoolean(SHORT_CONFIG_MIGRATION, false)) {
-            int removed = 0;
-            for (CheckType type : CheckType.values()) {
-                ConfigurationSection s = file.getConfigurationSection(rulePath(type));
-                if (s == null) {
-                    continue;
-                }
-                for (String key : KEYS) {
-                    if (s.isSet(key) && same(s.get(key), defaultValue(type, key))) {
-                        clear(file, type, key);
-                        removed++;
-                    }
-                }
-            }
+            int removed = clearDefaults(file);
             file.set(SHORT_CONFIG_MIGRATION, true);
             changed = true;
             if (removed > 0) {
