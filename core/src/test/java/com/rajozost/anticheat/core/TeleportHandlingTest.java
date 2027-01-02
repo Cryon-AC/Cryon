@@ -55,6 +55,30 @@ class TeleportHandlingTest {
         assertEquals(10F, ctx.self().pitch());
     }
 
+    /**
+     * Two teleports to one place: the client answers the first, its next tick reports that place and look, and it is
+     * taken for the second answer, which is still on its way. The ticks after it leave out the look they have reported.
+     */
+    @Test
+    void aTickBetweenTwoTeleportsReportedTheirLook() {
+        ctx.clientFlying(1, true, 0.5, 64, 0.5, true, 135F, 10F, true);
+        for (int i = 0; i < 2; i++) {
+            ctx.serverPlayerPosLook(2 + i, 3, 65, 3, -90F, 0F, 0);
+            ctx.serverTransaction(2 + i, 0, (short) (-1 - i), false);
+        }
+        ctx.clientFlying(5, true, 3, 65, 3, true, -90F, 0F, false); // the answer to the first
+        ctx.clientTransaction(5, 0, (short) -1, true);
+        ctx.clientFlying(6, true, 3, 65, 3, true, -90F, 0F, false); // a tick
+        ctx.clientFlying(7, true, 3, 64.902, 3, false, 0F, 0F, false);
+        assertEquals(-90F, ctx.self().yaw());
+        ctx.clientFlying(8, true, 3, 65, 3, true, -90F, 0F, false); // the answer to the second
+        ctx.clientTransaction(8, 0, (short) -2, true);
+        ctx.clientFlying(9, true, 3.1, 65, 3, false, 0F, 0F, true);
+        assertEquals(-90F, ctx.self().yaw());
+        assertEquals(0F, ctx.self().pitch());
+        assertEquals(0, ctx.unansweredTeleports());
+    }
+
     @Test
     void teleportAnsweredBeforeLaterTransactionAck() {
         ctx.serverTransaction(0, 0, (short) -10, false);
