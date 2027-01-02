@@ -9,6 +9,7 @@ import com.rajozost.anticheat.spigot.engine.TraceCells;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Map;
@@ -267,7 +268,13 @@ final class TraceBlocks {
         if (news != null) {
             ChannelHelper.runInEventLoop(session.user().getChannel(), () -> {
                 if (open.getAsBoolean()) {
-                    news.write(System.nanoTime(), trace);
+                    try {
+                        news.write(System.nanoTime(), trace);
+                    } catch (UncheckedIOException e) {
+                        // The trace file could not be written (a full or broken disk): close it instead of scanning
+                        // and throwing every tick.
+                        session.recorders.traceWriteFailed(e);
+                    }
                 }
             });
         }

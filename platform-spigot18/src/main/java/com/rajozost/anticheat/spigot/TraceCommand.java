@@ -237,6 +237,7 @@ final class TraceCommand {
                 // The chunk columns as BlockSync follows them (the join's new world is written before this starts).
                 session.blockSync().traceColumns(writer, now, ctx.latency().ackedSequence());
                 session.recorders.setTraceSink(new ConnectionEventsTee(writer, counts));
+                session.recorders.onTraceFailure(cause -> failTrace(session, cause));
             });
             if (Bukkit.isPrimaryThread()) {
                 startBlockTask();
@@ -247,6 +248,32 @@ final class TraceCommand {
         } catch (IOException e) {
             sender.sendMessage(ChatColor.RED + "Cannot start trace: " + e.getMessage());
         }
+    }
+
+
+    /**
+     * Network thread: a write to a running trace failed (a full or broken disk). Close and remove it with one line,
+     * rather than throwing on every packet, socket sample and block scan until the player leaves. The sink is already
+     * detached by {@link SessionRecorders#traceWriteFailed}. Idempotent: a second failure finds nothing to close.
+     */
+    private void failTrace(Session session, Throwable cause) {
+        UUID id = session.context().uuid();
+        TraceWriter running = id == null ? null : traces.remove(id);
+        TraceStats stats = id == null ? null : traceStats.remove(id);
+        if (running == null) {
+            return;
+        }
+        String fileName = openFiles.get(id);
+        try {
+            running.close();
+        } catch (IOException e) {
+            // The close flushes the buffer, which fails on the same full disk; nothing more to do.
+        }
+        if (fileName != null) {
+            openFiles.remove(id, fileName);
+        }
+        plugin.getLogger().warning("Trace stopped for " + session.context().name() + ": writing failed (" + cause + ")"
+                + (stats == null ? "" : ": " + stats.summary()));
     }
 
 

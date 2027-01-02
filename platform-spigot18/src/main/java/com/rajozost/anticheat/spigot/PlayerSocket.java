@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.util.Stamps;
 import io.netty.channel.Channel;
 
+import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 
@@ -121,8 +122,14 @@ final class PlayerSocket {
             }
             long written = w == null || acknowledged < 0L ? Stamps.NEVER : w.writtenNanos(acknowledged);
             machine.onSample(readNanos, written, rttMicros, session.context().socket().fastestNanos());
-            session.sink().socketSample(System.nanoTime(), readNanos, route.peer, written, inOrderSince, rtt,
-                    queuedBytes);
+            try {
+                session.sink().socketSample(System.nanoTime(), readNanos, route.peer, written, inOrderSince, rtt,
+                        queuedBytes);
+            } catch (UncheckedIOException e) {
+                // A running /ac trace could not be written (a full or broken disk): close it instead of throwing on
+                // every sample. Nothing else on the sample path writes to disk.
+                session.recorders.traceWriteFailed(e);
+            }
         });
     }
 }
