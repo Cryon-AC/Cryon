@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAuraI on end crystals: a 1.21.11 client that places crystals on a block in front of it and breaks each. Client and
+ * TriggerBotA on end crystals: a 1.21.11 client that places crystals on a block in front of it and breaks each. Client and
  * server tick every 50 ms with their own phase; the server spawns a crystal in the tick after the placing click
  * arrives, between two transactions, and destroys it in the tick after the hit arrives.
  */
@@ -138,14 +138,14 @@ class CrystalRhythmTest {
     @Test
     void auraHittingAtTheSpawnIsFlagged() {
         fight(100, 30D, (placed, shown) -> shown);
-        assertTrue(checks.failures(CheckType.KILLAURA_I) >= 3, "failures " + checks.failures(CheckType.KILLAURA_I));
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.KILLAURA_I && v.confirmed), raised.toString());
+        assertTrue(checks.failures(CheckType.TRIGGERBOT_A) >= 3, "failures " + checks.failures(CheckType.TRIGGERBOT_A));
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.TRIGGERBOT_A && v.confirmed), raised.toString());
     }
 
     @Test
     void auraWithAFixedDelayIsFlagged() {
         fight(100, 45D, (placed, shown) -> shown + 100D);
-        assertTrue(checks.failures(CheckType.KILLAURA_I) >= 3, "failures " + checks.failures(CheckType.KILLAURA_I));
+        assertTrue(checks.failures(CheckType.TRIGGERBOT_A) >= 3, "failures " + checks.failures(CheckType.TRIGGERBOT_A));
     }
 
     /**
@@ -157,7 +157,7 @@ class CrystalRhythmTest {
                 + 8D * random.nextGaussian() : Double.NaN);
         assertTrue(checks.crystalsJudged() > 5000, "judged " + checks.crystalsJudged());
         assertTrue(longest < CrystalRhythmCheck.STREAK, "longest " + longest);
-        assertEquals(0L, checks.failures(CheckType.KILLAURA_I));
+        assertEquals(0L, checks.failures(CheckType.TRIGGERBOT_A));
     }
 
     /** Another rhythm every 60 s: 60 to 200 ms after the placing click. */
@@ -169,7 +169,7 @@ class CrystalRhythmTest {
     @Test
     void reactingHandPasses() {
         int longest = fight(3000, 30D, (placed, shown) -> shown + Math.max(120D, 180D + 25D * random.nextGaussian()));
-        assertEquals(0L, checks.failures(CheckType.KILLAURA_I));
+        assertEquals(0L, checks.failures(CheckType.TRIGGERBOT_A));
         assertTrue(longest < CrystalRhythmCheck.STREAK / 2, "longest " + longest);
     }
 }

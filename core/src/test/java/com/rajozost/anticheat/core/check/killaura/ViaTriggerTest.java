@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import org.junit.jupiter.api.Nested;
 
 /**
- * KillAuraI's cases for 1.9+ clients (ViaVersion): the attack comes before its swing, the pick has no collision border,
+ * TriggerBotA's cases for 1.9+ clients (ViaVersion): the attack comes before its swing, the pick has no collision border,
  * the eye may stand, sneak or swim, and the look follows the release's formula. The verdicts are 1.8.9's.
  */
 class ViaTriggerTest {

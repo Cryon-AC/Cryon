@@ -188,7 +188,8 @@ the hit; the gate decides as the server applies the hit.
 
 - On the network thread, `WallChecks.onAttack` remembers every attack of the tick (target, arrival time and WallA's
   query, or "not judgeable") before the hit hold (`HitHoldBridge`) releases it to the server, so the query always
-  exists before the server sees the attack.
+  exists before the server sees the attack. One that the hold lets go at once (from 2027-01-02) is remembered then
+  (`onEarlyAttack`), without how it was aimed: until its tick is over only WallA's proof refuses it.
 - On the main thread, `WallService.onHit` (`EntityDamageByEntityEvent`, `LOWEST`, cause `ENTITY_ATTACK`, player on
   player, native 1.8.9 client) asks `WallChecks.refuseHit`. The event carries no attack number, so every attack on
   that target in the last 500 ms is judged with the same `BukkitBlockView`. The hit is cancelled (no damage, no

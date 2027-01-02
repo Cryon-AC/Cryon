@@ -35,7 +35,7 @@ final class MenuTexts {
             case EQUIPMENT:
                 return "Strip durability, amount and enchants from others' equipment (the glint stays).";
             case NAMES:
-                return "Nametags and Teams modules see one shared fake name on everyone.";
+                return "Nametags and Teams modules see made-up names on everyone.";
             default:
                 return option.description() + ".";
         }

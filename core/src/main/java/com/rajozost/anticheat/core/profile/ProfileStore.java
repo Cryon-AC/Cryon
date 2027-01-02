@@ -12,8 +12,11 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -40,6 +43,13 @@ public final class ProfileStore {
 
     /** Reflex windows a player needs before its mean score is compared: about an hour of fights. */
     public static final long MIN_REFLEX_WINDOWS = 50L;
+
+    /**
+     * Most players kept, as in {@link com.rajozost.anticheat.core.alt.AltStore}: beyond it the longest-unseen profile
+     * is dropped when a new player arrives, so a server that has seen very many names (or a name-spamming bot on
+     * offline mode) cannot grow the file and heap without bound. Combat profiles only; bans and history are elsewhere.
+     */
+    public static final int MAX_RECORDS = 50_000;
 
     private final File file;
     private final Map<UUID, ProfileTotals> players = new HashMap<>();
@@ -123,7 +133,28 @@ public final class ProfileStore {
         } catch (EOFException e) {
             throw new IOException("profile file cut short after " + players.size() + " players");
         }
+        trimToCap();
         return players.size();
+    }
+
+    /**
+     * Brings the store within {@link #MAX_RECORDS}, keeping the most recently seen profiles. Covers a file written by
+     * an older build with no cap, or a lowered cap: the excess is dropped in one pass and the store marked dirty, so
+     * the next {@link #save()} also shrinks the file. One sort, so the cost is bounded by the file size.
+     */
+    private void trimToCap() {
+        int excess = players.size() - MAX_RECORDS;
+        if (excess <= 0) {
+            return;
+        }
+        List<Map.Entry<UUID, ProfileTotals>> byAge = new ArrayList<>(players.entrySet());
+        byAge.sort(Comparator.comparingLong(e -> e.getValue().lastMillis));
+        for (int i = 0; i < excess; i++) {
+            UUID id = byAge.get(i).getKey();
+            ProfileTotals t = players.remove(id);
+            byName.remove(t.name.toLowerCase(Locale.ROOT), id);
+        }
+        dirty = true;
     }
 
     private static void readBuckets(DataInputStream in, long[] clicks, long[] hits) throws IOException {
@@ -158,6 +189,9 @@ public final class ProfileStore {
     public void add(UUID id, String name, long millis, ProfileTotals session) {
         ProfileTotals t = players.get(id);
         if (t == null) {
+            while (players.size() >= MAX_RECORDS) {
+                evictLongestUnseen();
+            }
             t = new ProfileTotals();
             players.put(id, t);
         } else if (!t.name.equalsIgnoreCase(name)) {
@@ -168,6 +202,24 @@ public final class ProfileStore {
         t.add(session);
         byName.put(name.toLowerCase(Locale.ROOT), id);
         dirty = true;
+    }
+
+    /** Drops the profile not seen for the longest, to stay within {@link #MAX_RECORDS}. */
+    private void evictLongestUnseen() {
+        UUID oldest = null;
+        long oldestMillis = Long.MAX_VALUE;
+        for (Map.Entry<UUID, ProfileTotals> e : players.entrySet()) {
+            // Pick the first entry unconditionally, so one is always chosen even if every lastMillis is Long.MAX_VALUE
+            // (a corrupt file); otherwise the caller's loop would never make progress.
+            if (oldest == null || e.getValue().lastMillis < oldestMillis) {
+                oldestMillis = e.getValue().lastMillis;
+                oldest = e.getKey();
+            }
+        }
+        if (oldest != null) {
+            ProfileTotals t = players.remove(oldest);
+            byName.remove(t.name.toLowerCase(Locale.ROOT), oldest);
+        }
     }
 
     private void put(UUID id, ProfileTotals t) {

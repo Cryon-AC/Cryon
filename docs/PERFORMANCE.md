@@ -151,7 +151,7 @@ of an entity's memory, its transaction numbers are per viewer, and viewers run o
 ## Empty slots and KeepSprint's fit (2026-12-22)
 
 A profile of all checks on the legit corpus (JFR, PredictionA left out) put 0.9 of 7 µs per client tick in loops over
-empty slots: both entity trackers start with 128 slots for about two players, and the entity tick, KillAuraI's
+empty slots: both entity trackers start with 128 slots for about two players, and the entity tick, TriggerBotA's
 crosshair scan and HitSelect visited every slot on every tick. KeepSprint's fit was the next (0.5 µs). None of the
 changes moves a bit a check reads:
 - `IntObjectMap.next(from)` finds the next used slot from a bit per slot, 64 at a time, in the same order. The checks'

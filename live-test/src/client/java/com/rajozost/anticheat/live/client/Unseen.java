@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 /**
- * KillAuraP's trap by the client's own code: another player with the invisible flag of the plugin's metadata is under the
+ * TriggerBotC's trap by the client's own code: another player with the invisible flag of the plugin's metadata is under the
  * crosshair for {@code Minecraft.hitResult}, which is what a triggerbot reads, and nothing of it is drawn for a survival
  * player, not even its name.
  */

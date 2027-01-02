@@ -14,11 +14,11 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Supplier;
 
 /**
- * <b>KillAuraP</b>, the triggerbot trap: now and then, while the player has nobody to hit under its crosshair, this
+ * <b>TriggerBotC</b>, the triggerbot trap: now and then, while the player has nobody to hit under its crosshair, this
  * client alone is told of an invisible player right there, for a quarter of a second
  * ({@link ConnectionEvents#serverDecoy}). Its own player sees nothing and hears nothing; a triggerbot asks the client what
  * the crosshair is on, and hits. {@link TrapDraws} weighs the hits against the lots that chose the moments. See
- * {@code docs/checks/killaura.md}.
+ * {@code docs/checks/triggerbot.md}.
  *
  * <p>Network thread; {@link #chance} may be read by any. O(players around) in a tick after a quiet time, else O(1); no
  * allocation.
@@ -41,10 +41,10 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
     private static final double MODERN = 0.4D;
     /** A fight is over this many ticks after its last hit. */
     private static final int OVER = 600;
-    /** KillAuraI's or KillAuraO's evidence that makes it come often: more than any hand's that was measured. */
+    /** TriggerBotA's or TriggerBotB's evidence that makes it come often: more than any hand's that was measured. */
     private static final double SUSPICIOUS = 5D;
 
-    private final SubCheck check = sub(CheckType.KILLAURA_P);
+    private final SubCheck check = sub(CheckType.TRIGGERBOT_C);
     private final TrapDraws draws = new TrapDraws();
     private final TrapMoment moment = new TrapMoment();
     /** The other triggerbot rules, which end the tick before this one: what they have against the player, and whom it may
@@ -66,7 +66,7 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
     private long shown;
 
     public TriggerTrapChecks(Supplier<CheckConfig> config, ViolationSink sink, KillAuraChecks others) {
-        super(config, sink, CheckType.KILLAURA_P);
+        super(config, sink, CheckType.TRIGGERBOT_C);
         this.others = others;
     }
 

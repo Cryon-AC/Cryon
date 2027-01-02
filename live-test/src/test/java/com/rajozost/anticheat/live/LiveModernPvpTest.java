@@ -141,7 +141,7 @@ class LiveModernPvpTest {
         totems("FastTotem", 8L, TotemFighter.Way.MODULE_KEYS, "AutoTotemA");
         totems("OpensInventory", 9L, TotemFighter.Way.MODULE_INVENTORY, "RefillB");
         triggers("LegitSword", 12L, false, (int) SECONDS / 6);
-        triggers("Trigger", 13L, true, (int) SECONDS / 4, "KillAuraP", "KillAuraI", "KillAuraO");
+        triggers("Trigger", 13L, true, (int) SECONDS / 4, "TriggerBotC", "TriggerBotA", "TriggerBotB");
         anchors("LegitCharger", new AnchorFighter(14L, 105.0D, false));
         if (on.hasItemModels()) {
             anchors("HeldAnchor", new AnchorFighter(15L, 70.0D, true), "AnchorAuraB");

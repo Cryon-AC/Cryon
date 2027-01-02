@@ -16,7 +16,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraI: the target stands 2 blocks east of the player; yaw -90 is on it, -50 is off it. */
+/** TriggerBotA: the target stands 2 blocks east of the player; yaw -90 is on it, -50 is off it. */
 class TriggerTest {
 
     private static final int TARGET = 7;
@@ -92,8 +92,8 @@ class TriggerTest {
             tick(yaw, last == ON, true);
             last = yaw;
         }
-        assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
-        assertTrue(checks.violations(CheckType.KILLAURA_I) > 0);
+        assertTrue(checks.failures(CheckType.TRIGGERBOT_A) > 0, raised.toString());
+        assertTrue(checks.violations(CheckType.TRIGGERBOT_A) > 0);
     }
 
     @Test
@@ -105,7 +105,7 @@ class TriggerTest {
             tick(yaw, i % 2 == 0, last == ON);
             last = yaw;
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     /** As {@link #humanWhoClicksThroughMissesPasses}, with a block behind the target: the misses click on that. */
@@ -131,7 +131,7 @@ class TriggerTest {
             }
             last = yaw;
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -147,8 +147,8 @@ class TriggerTest {
             tick(p < 14 ? ON : OFF, p >= 3 && p <= 13 && p % 2 == 1 || p == 19, last == ON);
             last = p < 14 ? ON : OFF;
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
-        assertTrue(checks.judged(CheckType.KILLAURA_I) > 100, "judged");
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
+        assertTrue(checks.judged(CheckType.TRIGGERBOT_A) > 100, "judged");
     }
 
     /** A click on a block, let go in the same tick: swing, START, ABORT (1.9+ swings after the START). */
@@ -175,7 +175,7 @@ class TriggerTest {
             float yaw = p == 4 ? OFF : ON;
             tick(yaw, p != 4, true);
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -184,7 +184,7 @@ class TriggerTest {
         for (int i = 0; i < 200; i++) {
             tick(ON, i % 2 == 0, true);
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -196,7 +196,7 @@ class TriggerTest {
             float yaw = p >= 17 && p < 23 ? OFF : ON;
             tick(yaw, p < 12, true);
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -213,7 +213,7 @@ class TriggerTest {
             sinceClick = click ? 0 : sinceClick + 1;
             last = yaw;
         }
-        assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
+        assertTrue(checks.failures(CheckType.TRIGGERBOT_A) > 0, raised.toString());
     }
 
     @Test
@@ -228,8 +228,8 @@ class TriggerTest {
             tick(yaw, click, click && ++onClicks % 7 != 0);
             last = yaw;
         }
-        assertTrue(checks.failures(CheckType.KILLAURA_I) > 0, raised.toString());
-        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.KILLAURA_I
+        assertTrue(checks.failures(CheckType.TRIGGERBOT_A) > 0, raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.check == CheckType.TRIGGERBOT_A
                 && v.detail.contains("only 0 times a click came beside")), "the second rule");
     }
 
@@ -244,7 +244,7 @@ class TriggerTest {
             tick(yaw, click, last == ON && ++onClicks % 7 != 0);
             last = yaw;
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -279,8 +279,8 @@ class TriggerTest {
             wasOff = off;
             next = click ? i + 2 + random.nextInt(2) : next;
         }
-        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertTrue(checks.judged(CheckType.TRIGGERBOT_A) > 0);
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 
     @Test
@@ -288,7 +288,7 @@ class TriggerTest {
         // Fuzzer (2026-12-22): the target slips out over the floor and the hand keeps clicking: a START, its swing and
         // the ABORT of the released key, no attack and no miss. A triggerbot does not press the key there.
         assertEquals(0, hitsAndSlips(true), raised.toString());
-        assertTrue(checks.judged(CheckType.KILLAURA_I) > 0);
+        assertTrue(checks.judged(CheckType.TRIGGERBOT_A) > 0);
     }
 
     @Test
@@ -309,7 +309,7 @@ class TriggerTest {
                 tick(off ? OFF : ON, i % 3 == 0 && !off, true);
             }
         }
-        return checks.failures(CheckType.KILLAURA_I);
+        return checks.failures(CheckType.TRIGGERBOT_A);
     }
 
     /** A hand that fights zombies next to a friend: its hits on a zombie are not hits on a player it does not look at. */
@@ -357,7 +357,7 @@ class TriggerTest {
     @Test
     void hitsOnNothingNextToAPlayerStillCount() {
         assertTrue(fightNextToAFriend(4711, true) > 0, raised.toString());
-        long before = checks.failures(CheckType.KILLAURA_I);
+        long before = checks.failures(CheckType.TRIGGERBOT_A);
         if (server() == 47) {
             ctx.serverSpawnObject(t++, 21, 78, 80, 64 * 32, 80, 0, 0, 0);
             ctx.serverDestroyEntities(t++, new int[] {21});
@@ -393,7 +393,7 @@ class TriggerTest {
             }
             tick(friend ? ON : -45.0F);
         }
-        return checks.failures(CheckType.KILLAURA_I);
+        return checks.failures(CheckType.TRIGGERBOT_A);
     }
 
     /** In creative the client hits from up to 6 blocks: a look at a player 4 blocks away is on that player. */
@@ -421,6 +421,6 @@ class TriggerTest {
             }
             tick(near ? ON : 0.0F);
         }
-        assertEquals(0, checks.failures(CheckType.KILLAURA_I), raised.toString());
+        assertEquals(0, checks.failures(CheckType.TRIGGERBOT_A), raised.toString());
     }
 }
