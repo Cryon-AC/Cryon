@@ -301,6 +301,7 @@ class CorpusTest {
             case "Interact":
             case "Nuker":
             case "AutoMine":
+            case "XRay":
             case "BadPackets":
             case "PacketOrder":
             case "InventoryWalk":

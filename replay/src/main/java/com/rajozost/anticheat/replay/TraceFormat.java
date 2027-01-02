@@ -404,6 +404,8 @@ public final class TraceFormat {
     public static final byte SERVER_VEHICLE_TELEPORT = -126;
     /** {@code boolean menu} (from 2026-12-31). See {@code ConnectionEvents.serverWindowKind}. */
     public static final byte SERVER_WINDOW_KIND = -125;
+    /** {@code byte action, byte place, int x, short y, int z} (from 2026-12-31). See {@code ConnectionEvents.serverOreBait}. */
+    public static final byte SERVER_ORE_BAIT = -124;
     /** {@code long slots, byte real} (from 2027-01-01). See {@code ConnectionEvents.serverSpareTotems}. */
     public static final byte SERVER_SPARE_TOTEMS = -123;
 

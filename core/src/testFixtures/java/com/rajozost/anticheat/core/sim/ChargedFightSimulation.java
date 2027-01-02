@@ -273,7 +273,9 @@ public final class ChargedFightSimulation {
             otherHitAt = now + 625D + r.nextInt(900);
             double fromX = other.x;
             double fromZ = other.z;
-            at(now + late(), () -> inbox.add(() -> self.knock(fromX, fromZ, 0.5D)));
+            sink.serverEntityVelocity(nanos(), SELF, (int) (-dx / d * 4000D), 3200, (int) (-dz / d * 4000D));
+            downFree = Math.max(downFree + 0.001D, now + late());
+            at(downFree, () -> inbox.add(() -> self.knock(fromX, fromZ, 0.5D)));
         }
     }
 

@@ -39,8 +39,18 @@ class ClientOracleTest {
      */
     private static final double JUDGED = 0.75D;
     private static final double JUDGED_WITHOUT_ENDS = 0.4D;
-    /** Up to 1.18.1 such a tick may be a move of 0.03: in a shaft or under a low ceiling it hides on which side of a wall. */
-    private static final double JUDGED_LEFT_OUT = 0.15D;
+    /**
+     * Up to 1.18.1 such a tick may be a move of 0.03: under a low ceiling it hides on which side of a wall (0.16 to 0.39
+     * over 80 seeds).
+     */
+    private static final double JUDGED_LEFT_OUT = 0.1D;
+    /**
+     * And in the shaft two ticks of three begin or end in a corner, which keeps a motion that shows nowhere (0.10 to
+     * 0.30). Of those the height alone is judged, and the client that climbs a fiftieth faster there ({@link Cheats}) has
+     * to be caught.
+     */
+    private static final double JUDGED_IN_SHAFT = 0.05D;
+    private static final String SHAFT = "shaft";
     /**
      * Of its clicks and digs. The server's turns take the look off the block it digs, so many digs end and begin in just
      * those ticks, whose look is not known.
@@ -165,7 +175,8 @@ class ClientOracleTest {
             clicksJudged += picked;
             broken += Long.parseLong(r[11]);
             timed += Long.parseLong(r[13]);
-            if (!r[15].equals("{}") || seen < least * played || picked < CLICKS_JUDGED * clicked) {
+            double share = least == JUDGED_LEFT_OUT && r[1].equals(SHAFT) ? JUDGED_IN_SHAFT : least;
+            if (!r[15].equals("{}") || seen < share * played || picked < CLICKS_JUDGED * clicked) {
                 wrong(lines, at);
             }
         }

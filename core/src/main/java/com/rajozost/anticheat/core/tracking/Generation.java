@@ -32,6 +32,14 @@ public final class Generation {
     static final int INC_BITS = 3;
     static final long INC_MASK = (1L << INC_BITS) - 1L;
 
+    /**
+     * The most updates handled and successors built in one tick, for one entity and for all of an {@link EntityTracker},
+     * give or take one branch's for each. A viewer among 200 moving players takes 20,000 in a normal tick; only one that
+     * handles the updates of many seconds at once comes near.
+     */
+    static final int ENTITY_WORK = 32_768;
+    static final int VIEWER_WORK = 8 * ENTITY_WORK;
+
     private static final int MAX_BRANCHES = TrackedPlayer.MAX_BRANCHES;
     private static final double MERGE_DISTANCE = TrackedPlayer.MERGE_DISTANCE;
 
@@ -50,8 +58,18 @@ public final class Generation {
     final int[] link = new int[MAX_BRANCHES];
     int count;
     int groups;
+    /** Full, and every branch has applied another number of updates: nothing in it can be merged any more. */
+    boolean packed;
+    /** How often {@link QueueRows} followed both successors of an update. */
+    int splits;
+    /** Updates handled and successors built for this entity in this tick. */
+    int work;
+    /** What is left of {@link #VIEWER_WORK}; not counted for an entity that is ticked alone. */
+    long left = Long.MAX_VALUE;
     /** For a 26.3+ viewer's entities, made with the first. */
     private QueueRows.Scratch steps;
+    /** For every other viewer's: what one branch can be after the updates it handles. */
+    final UpdateWalk walk = new UpdateWalk();
 
     QueueRows.Scratch steps() {
         if (steps == null) {
@@ -80,6 +98,40 @@ public final class Generation {
 
     long applied(int b) {
         return key[b] >> INC_BITS;
+    }
+
+    /** A tracker's entities are ticked from now on: together they get {@link #VIEWER_WORK}. */
+    void newTick() {
+        work = 0;
+        left = VIEWER_WORK;
+    }
+
+    /** The next entity. */
+    void clear() {
+        left -= work;
+        work = 0;
+        count = 0;
+        groups = 0;
+        packed = false;
+        splits = 0;
+    }
+
+    /** Whether the tick has had the work it gets; there is always one branch. */
+    boolean spent() {
+        return count > 0 && (work > ENTITY_WORK || work > left);
+    }
+
+    /**
+     * Whether no branch that has applied {@code updates} is taken any more: the work is {@link #spent}, or there is no
+     * room for it. The view is then the box of every place the client can show ({@link TrackedPlayer#lose}).
+     */
+    boolean refuses(long updates) {
+        for (int b = 0; packed && b < count; b++) {
+            if (applied(b) == updates) {
+                return spent();
+            }
+        }
+        return packed || spent();
     }
 
     /** Branch {@code b} also stands for another ball and skip clock. */
@@ -179,11 +231,12 @@ public final class Generation {
             ns[io + CLOCK] = Math.min(ns[io + CLOCK], clock);
             return true;
         }
-        if (count0 == MAX_BRANCHES && group < 0) {
+        if (count0 == MAX_BRANCHES && group < 0 && !packed) {
             // Full: each kind becomes one branch, and if that leaves no room, kinds that differ only in steps left
             // become one at rest ({@link #compact}).
             compact();
             count0 = count;
+            packed = count0 == MAX_BRANCHES;
         }
         if (count0 == MAX_BRANCHES) {
             return false;

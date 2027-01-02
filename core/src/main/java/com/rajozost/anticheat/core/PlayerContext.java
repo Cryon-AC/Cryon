@@ -270,6 +270,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void clientVehicleMove(long nanos, double x, double y, double z, float yaw, float pitch) {
         clientPackets++;
+        bodies().steered(x, y, z, latency.ackedSequence());
         listeners.onVehicleMove(nanos, x, y, z, yaw, pitch);
     }
 
@@ -516,6 +517,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     @Override
     public void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
         listeners.onBlockBait(action, x, y, z, nanos);
+    }
+
+    @Override
+    public void serverOreBait(long nanos, int action, int place, int x, int y, int z) {
+        listeners.onOreBait(action, place, x, y, z, nanos);
     }
 
     /**

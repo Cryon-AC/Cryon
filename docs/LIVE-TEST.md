@@ -715,6 +715,14 @@ turns to any block in front and may not be flagged; the bot turns to the exact m
 it must take a bait (AutoMineA) and be confirmed by AutoMineB. No bait may stay on a client. Report:
 `live-modern-mining-report.md`.
 
+### X-ray (`LiveModernXrayTest`)
+
+In solid rock one player digs tunnels to random spots (`ModernTunneler`) and one with an X-ray module to the diamond ores
+its client has (`XrayView`), on one server for each setting of Paper's own anti-xray (`AntiXray`). The first may not be
+flagged by XRayA, the second must be confirmed, and no client may keep an ore or a hole that is not there. `/tick rate`
+makes the server's waits shorter. `-Dlive.xray=OFF,NOISE` (also `HIDE`, `LAYERS`, `NOISE_AND_AIR`),
+`-Dlive.xray.seconds` (240). Report: `live-modern-xray-report.md`.
+
 ### Fishing by hand and with an AutoFish (`LiveModernFishTest`)
 
 Four clients at a pond each, `-Dlive.fish.seconds` (100). A hand reels in 200-600 ms after it hears the splash and may not be

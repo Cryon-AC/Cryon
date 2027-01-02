@@ -192,6 +192,11 @@ public interface ServerEngine {
         return -1;
     }
 
+    /** The rock in which XRayA hides its ores, or null on a server without them. */
+    default HiddenRock rock() {
+        return null;
+    }
+
     /** The player's hook if it is out after this event, else null. */
     Entity hookOut(PlayerFishEvent event);
 
