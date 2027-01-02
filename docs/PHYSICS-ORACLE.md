@@ -300,7 +300,9 @@ The server carries it out, refuses it, breaks a block a few ticks late, or lets 
 `ownBlocksAreTheClients` plays the same runs, and three more with up to a hundred blocks set at once (`mass`: one `S22`,
 or whole sections as `S21`) or whole columns lost and sent again around it (`columns`), with PredictionA on
 `PlayerBlocks` (`docs/design/player-blocks.md`). Before each of its ticks the client's blocks around it (5 x 6 x 5) are
-noted; what the server makes of that tick has to be the same, or have it as one of two states. Seeds 300-349: 597 million blocks, 0 wrong, 0.1 % not known; 2.9 million ticks judged, 0 failures.
+noted; what the server makes of that tick has to be the same, or have it as one of two states. `shaped` places 74 other
+items: every stair, slab, gate, fence and wall, anvils, chests, pistons, redstone, seeds, flint and steel. Seeds
+41000-41029: 806 million blocks, 0 wrong; 3.9 million ticks judged, 0 failures.
 
 ### Players stuck in blocks (`StuckTest`)
 

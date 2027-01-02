@@ -1683,6 +1683,14 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         return selfEntityId != -1 && riding().possiblyRiding(selfEntityId, latency.ackedSequence());
     }
 
+    /**
+     * True if the client's player stands where its packets said last ({@code self().baseX()} and the like, within {@link
+     * SelfState#OMITTED_POSITION_RADIUS}) until its next tick moves it: no vehicle and no piston has it elsewhere.
+     */
+    public boolean standsWhereItSaid(long nanos) {
+        return self.hasPosition() && selfCertainlyNotRiding() && !selfPossiblyRiding() && !moveProof.pistonNear(nanos);
+    }
+
     boolean anyRiding(int targetId) {
         long acked = pickAcked();
         return riding().possiblyRiding(targetId, acked)

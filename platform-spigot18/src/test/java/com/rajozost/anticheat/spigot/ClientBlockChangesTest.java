@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.spigot.engine.legacy.LegacyEngine;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.Arrays;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -21,11 +22,12 @@ class ClientBlockChangesTest {
 
     private static final int COBBLESTONE = 4;
     private static final int LADDER = 65;
-    /** Every block of the test's world. */
-    private static final WorldBlocks.Source AIR = new WorldBlocks.Source() {
+    private static final char[] STONE = new char[4096];
+    /** Stone below 64, air above. */
+    private static final WorldBlocks.Source FLOOR = new WorldBlocks.Source() {
         @Override
         public char[] section(int x, int y, int z) {
-            return WorldBlocks.EMPTY;
+            return y < 4 ? STONE : WorldBlocks.EMPTY;
         }
 
         @Override
@@ -36,6 +38,7 @@ class ClientBlockChangesTest {
 
     @BeforeAll
     static void api() {
+        Arrays.fill(STONE, (char) (1 << 4));
         ModernWire.Api.install(ServerVersion.V_1_8_8);
     }
 
@@ -49,7 +52,7 @@ class ClientBlockChangesTest {
                 ClientVersion.V_1_8, new UserProfile(new UUID(1L, 2L), "builder"));
         Session session = new Session(user, false, -1, 0.0F, true, new LegacyEngine());
         PlayerBlocks blocks = session.ownBlocks();
-        WorldBlocks world = new WorldBlocks(AIR, 0);
+        WorldBlocks world = new WorldBlocks(FLOOR, 0);
         world.near(0, 64, 0);
         for (int tick = 1; tick <= 2; tick++) {
             session.context().serverTransaction(tick, 0, (short) -tick, false);

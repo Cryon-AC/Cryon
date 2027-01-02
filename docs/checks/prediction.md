@@ -678,14 +678,19 @@ also explained a 1.8.9 detail live data showed at once: the air acceleration use
   level until it processed the `S19`/`S2F` (and the `S06` sent from the next flying packet). A NONE use now counts as
   possible while a server end or an `S06` is in flight. `EatDropRunTest`: simulated client, 40 seeds x 1500 ticks,
   sprint, jumps, drops, downlink 0-2 ticks with spikes: 0 failures (1 per seed or so before the fix).
-- Blocks the client predicts itself by clicking (buckets, slabs, stairs and other shaped placements) are unknown until
-  settled: not judged, not a false flag. A cheat could keep sending placing clicks at the blocks around it to keep them
-  unsettled; clicks with an item that places nothing no longer do, nor simple block placements (2026-12-05), nor
-  clicks that open doors, trapdoors and gates (2026-12-20). Accepted: a protected door clicked again and again is
-  either state while an echo may be in flight (a legit client really holds either); the dragon egg is unknown; a
-  spawn-protected door clicked on its upper half is not sent back by the server (pre-existing, rare); a click on the
-  door whose state another plugin changed in the same server tick, before the anticheat's task, has the wrong prior. A cheat that claims a block item in
-  the packet while holding a sword still gets the old behaviour (unknown), a legit client never does.
+- Blocks the client changes itself by clicking. Each 1.8 client's own blocks (`client-blocks`, on by default,
+  `docs/design/player-blocks.md`) follow every item: what it sets is worked out exactly, as one of two states until the
+  server's answer is handled, and a cell the item cannot change stays known. Until 2027-01-02 shaped blocks (slabs other
+  than stone ones, all stairs but oak, gates, anvils, fences) made the clicked block and the one beside it unknown, and
+  those ticks were not judged; a slab placed on its own kind was taken for a second slab (#1010). `BuilderTest`: a
+  simulated client that builds and digs, 0-450 ms with jitter and loss: 0 failures, 0 wrong blocks.
+  1.7 and 1.9+ clients, and `client-blocks: false`, still read `BlockSync`: buckets and shaped placements are unknown
+  until settled there, so not judged and not a false flag; clicks with an item that places nothing no longer are, nor
+  simple block placements (2026-12-05), nor clicks that open doors, trapdoors and gates (2026-12-20). Accepted: a
+  protected door clicked again and again is either state while an echo may be in flight (a legit client really holds
+  either); the dragon egg is unknown; a spawn-protected door clicked on its upper half is not sent back by the server
+  (pre-existing, rare); a click on the door whose state another plugin changed in the same server tick, before the
+  anticheat's task, has the wrong prior.
   Digs no longer hide anything but air, and a `C07` start only counts as a break if the block can break at once
   (`BlockHardness`: hardness from the 1.8.9 client, the best tool there is (golden, Efficiency V, 38) and the
   player's Haste; relative hardness of at least 1, `PlayerControllerMP.clickBlock`). A cobweb never breaks at the

@@ -207,7 +207,7 @@ class PlayerBlocksTest {
     void aBlockPlacedMayBeRefused() {
         server.set(X, Y - 1, Z, STONE);
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 0, 100);
         next();
         assertEquals(0, at(0, 99));
         assertEquals(either(0, STONE), at(0, 100));
@@ -220,19 +220,195 @@ class PlayerBlocksTest {
     void aClickOpensATrapdoorUnlessItSneaksWithAnItem() {
         server.set(X, Y, Z, TRAPDOOR);
         join();
-        player.clicked(X, Y, Z, 1, 0.2F, 280, 0, true, 0, 50);
+        player.clicked(X, Y, Z, 1, 0.2F, 280, 0, true, 0, 0, 50);
         next();
         assertEquals(TRAPDOOR, at(0, 50));
-        player.clicked(X, Y, Z, 1, 0.2F, 0, 0, true, 0, 100);
+        player.clicked(X, Y, Z, 1, 0.2F, 0, 0, true, 0, 0, 100);
         next();
         assertEquals(either(TRAPDOOR, TRAPDOOR | 4), at(0, 100));
+    }
+
+    /** {@code ItemSlab.tryPlace}: the same for all three kinds of slabs. */
+    @Test
+    void aSlabPlacedOnItsOwnKindMayBeADoubleOne() {
+        for (int slab : new int[] {44, 126, 182}) {
+            int half = slab << 4 | (slab == 182 ? 0 : 1);
+            int both = half - 16;
+            assertEquals(either(half, both & ~15), merged(half, X, Y, Z, 1, 1.0F), slab + " on its top");
+            assertEquals(either(half | 8, both & ~15), merged(half | 8, X, Y, Z, 0, 0.0F), slab + " from below");
+            assertEquals(either(half, both & ~15), merged(half, X, Y, Z + 1, 2, 0.8F), slab + " against the wall");
+            assertEquals(half, merged(half, X, Y, Z - 1, 2, 0.8F), slab + " elsewhere");
+        }
+    }
+
+    /** What the block may be after a click with the slab it is made of, on the side of a block at {@code x, y, z}. */
+    private int merged(int slab, int x, int y, int z, int face, float hitY) {
+        server.set(X, Y, Z + 1, STONE);
+        server.set(X, Y, Z - 1, STONE);
+        return clicked(slab, x, y, z, face, hitY, slab >>> 4, slab & 7, 0);
+    }
+
+    /** What the block, {@code state} before, may be after one click. */
+    private int clicked(int state, int x, int y, int z, int face, float hitY, int item, int data, int body) {
+        tick = 0;
+        server.set(X, Y, Z, state);
+        join();
+        player.clicked(x, y, z, face, hitY, item, data, false, body, 1, 100);
+        next();
+        next();
+        return at(1, 200);
+    }
+
+    /** {@code BlockTNT.onBlockActivated} sets it to air on the client too. */
+    @Test
+    void aLitTntMayBeGone() {
+        int tnt = 46 << 4;
+        for (int item : new int[] {259, 385}) {
+            assertEquals(tnt | BlockStates.OR_AIR, clicked(tnt, X, Y, Z, 5, 0.5F, item, 0, 0), "clicked with " + item);
+        }
+        assertEquals(tnt, clicked(tnt, X, Y, Z, 5, 0.5F, 1, 0, 0));
+    }
+
+    /** Each on the floor by a client that looks south, {@code {item, damage, block, data}}. */
+    private static final int[][] SHAPED = {
+            {44, 3, 44, 3}, {126, 2, 126, 2}, {182, 0, 182, 0}, {53, 0, 53, 2}, {180, 0, 180, 2}, {107, 0, 107, 0},
+            {187, 0, 187, 0}, {145, 2, 145, 1}, {85, 0, 85, 0}, {113, 0, 113, 0}, {192, 0, 192, 0}, {139, 1, 139, 0},
+            {101, 0, 101, 0}, {160, 14, 160, 0}, {54, 0, 54, 0}, {146, 0, 146, 0}, {130, 0, 130, 0}, {29, 0, 29, 0},
+            {33, 0, 33, 0}, {116, 0, 116, 0}, {120, 0, 120, 0}, {122, 0, 122, 0}, {151, 0, 151, 0}, {154, 0, 154, 0},
+            {171, 9, 171, 0}, {81, 0, 81, 0}, {111, 0, 111, 0}, {88, 0, 88, 0}, {354, 0, 92, 0}, {356, 0, 93, 0},
+            {379, 0, 117, 0}, {380, 0, 118, 0}, {390, 0, 140, 0}, {404, 0, 149, 0}, {331, 0, 55, 0}, {287, 0, 132, 0},
+            {338, 0, 83, 0}, {295, 0, 59, 0}, {372, 0, 115, 0}, {259, 0, 51, 0}};
+
+    @Test
+    void aBlockWithAShapeIsTheOneTheClientSets() {
+        for (int[] shaped : SHAPED) {
+            server.set(X, Y - 1, Z, STONE);
+            assertEquals(either(0, shaped[2] << 4 | shaped[3]),
+                    clicked(0, X, Y - 1, Z, 1, 1.0F, shaped[0], shaped[1], 0), "item " + shaped[0]);
+        }
+    }
+
+    /** The server alone sets what comes from these, and no client holds a block without an item, or an unknown one. */
+    @Test
+    void anItemThatSetsNoBlockLeavesAllAsItIs() {
+        for (int item : new int[] {323, 397, 425, 290, 328, 383, 260, 325, 326, 385, 351, 96, 36, 34, 255, 4000, 32767}) {
+            server.set(X, Y - 1, Z, STONE);
+            assertEquals(0, clicked(0, X, Y - 1, Z, 1, 1.0F, item, 0, 0), "item " + item);
+            assertEquals(STONE, player.state(X, Y - 1, Z, 1, 200), "item " + item);
+        }
+        assertEquals(BlockStates.UNKNOWN, clicked(0, X, Y - 1, Z, 1, 1.0F, -1, 0, 0), "an item not known");
+    }
+
+    /** The packet has the height in sixteenths, cut off: one that it says is the middle was above it. */
+    @Test
+    void theHalfThatWasClickedIsToldCutOff() {
+        server.set(X, Y, Z + 1, STONE);
+        for (int item : new int[] {44, 53, 96}) {
+            int data = item == 53 ? 2 : 0;
+            int upper = item == 53 ? 4 : 8;
+            assertEquals(either(0, item << 4 | data), clicked(0, X, Y, Z + 1, 2, 7 / 16.0F, item, 0, 0), "item " + item);
+            assertEquals(either(0, item << 4 | data | upper), clicked(0, X, Y, Z + 1, 2, 8 / 16.0F, item, 0, 0),
+                    "item " + item);
+        }
+    }
+
+    @Test
+    void fireAndSeedsGoIntoAirOnly() {
+        int grass = 31 << 4 | 1;
+        server.set(X, Y - 1, Z, STONE);
+        for (int item : new int[] {259, 295}) {
+            assertEquals(31 << 4, clicked(grass, X, Y - 1, Z, 1, 1.0F, item, 0, 0), "item " + item);
+            assertEquals(31 << 4, clicked(grass, X, Y, Z, 1, 0.5F, item, 0, 0), "item " + item);
+        }
+        assertEquals(either(31 << 4, 55 << 4), clicked(grass, X, Y, Z, 1, 0.5F, 331, 0, 0));
+    }
+
+    /** {@code World.canBlockBePlaced} has a rule for anvils of its own. */
+    @Test
+    void anAnvilMayTakeThePlaceOfATorch() {
+        int torch = 50 << 4 | 5;
+        server.set(X, Y - 1, Z, STONE);
+        assertEquals(either(50 << 4, 145 << 4 | 1), clicked(torch, X, Y - 1, Z, 1, 1.0F, 145, 0, 0));
+        assertEquals(50 << 4, clicked(torch, X, Y - 1, Z, 1, 1.0F, 1, 0, 0));
+    }
+
+    /** {@code Minecraft.rightClickMouse} clicks no air: who says so placed nothing. */
+    @Test
+    void aClickOnAirSetsNothing() {
+        assertEquals(0, clicked(0, X, Y - 1, Z, 1, 1.0F, 1, 0, 0));
+        assertEquals(0, player.size());
+        // It may be a block it does not have any more, or not yet: then the click may have been one.
+        tick = 0;
+        join();
+        player.packet(-1000);
+        player.sent(X, Y - 1, Z, STONE, 1);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 1, 100);
+        next();
+        assertEquals(either(0, STONE), at(1, 200));
+    }
+
+    /** {@link OwnBody#at}: the cell next to the clicked one is the second, its bit 2. */
+    @Test
+    void aBlockDoesNotGoWhereItsOwnPlayerStands() {
+        server.set(X, Y - 1, Z, STONE);
+        assertEquals(0, clicked(0, X, Y - 1, Z, 1, 1.0F, 1, 0, 2));
+        assertEquals(either(0, STONE), clicked(0, X, Y - 1, Z, 1, 1.0F, 1, 0, 1));
+        int grass = 31 << 4 | 1;
+        assertEquals(31 << 4, clicked(grass, X, Y, Z, 1, 0.5F, 1, 0, 1));
+        assertEquals(either(31 << 4, STONE), clicked(grass, X, Y, Z, 1, 0.5F, 1, 0, 2));
+    }
+
+    /** The server turns a gate by the look of the tick before: both ways it stands across the same side. */
+    @Test
+    void statesOfOneShapeAreOne() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 107, 0, false, 0, 1, 100);
+        player.flying(180.0F, 0.0F, 101);
+        next();
+        assertEquals(either(0, 107 << 4 | 2), at(1, 101));
+        send(107 << 4);
+        next();
+        assertEquals(either(0, 107 << 4 | 2), at(2, 300), "before the packet or after it");
+        assertEquals(107 << 4, at(3, 300));
+        send(107 << 4 | 1);
+        next();
+        assertEquals(either(107 << 4, 107 << 4 | 1), at(3, 300));
+    }
+
+    /** More than a cell keeps: what is left out may have come or not. */
+    @Test
+    void aBlockClickedAgainAndAgainStaysTheSameTwo() {
+        server.set(X, Y - 1, Z, STONE);
+        join();
+        for (int i = 0; i < 40; i++) {
+            player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 1, 100 + i);
+            player.clicked(X, Y, Z, 5, 0.5F, 0, 0, false, 0, 1, 100 + i);
+        }
+        next();
+        assertEquals(either(0, STONE), at(1, 200));
+        send(0);
+        next();
+        next();
+        assertEquals(0, at(3, 300), "answered");
+    }
+
+    @Test
+    void manyPacketsForOneBlockLeaveWhatIsOnTheWay() {
+        join();
+        for (int i = 0; i < 20; i++) {
+            send(i % 2 == 0 ? STONE : WOOL);
+            next();
+        }
+        assertEquals(WOOL, at(tick, 300));
+        assertEquals(BlockStates.UNKNOWN, at(2, 300), "air, stone and wool are three");
     }
 
     @Test
     void stairsFaceWhereTheClientLooksInTheTickOfTheClick() {
         server.set(X, Y - 1, Z, STONE);
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 53, 0, false, 0, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 53, 0, false, 0, 0, 100);
         player.drain(world);
         player.flying(90.0F, 0.0F, 101);
         player.drain(world);
@@ -278,7 +454,7 @@ class PlayerBlocksTest {
         server.set(-1, Y, Z, STONE);
         server.set(0, Y, Z - 1, STONE);
         join();
-        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, 0, 100);
+        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, 0, 0, 100);
         next();
         assertEquals(either(0, 65 << 4 | 5), player.state(0, Y, Z, 0, 100));
         player.packet(-1000);
@@ -287,7 +463,7 @@ class PlayerBlocksTest {
         next();
         next();
         int answered = tick;
-        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, answered, 200);
+        player.clicked(0, Y - 1, Z, 1, 1.0F, 65, 0, false, 0, answered, 200);
         next();
         assertEquals(PlayerBlocks.EMPTY, player.column(-1, Z, answered, 200));
         assertEquals(either(0, 65 << 4 | 3), player.state(0, Y, Z, answered, 200));
@@ -333,7 +509,7 @@ class PlayerBlocksTest {
     void theBlocksAroundAPlacedBlockStayKnown() {
         server.set(X, Y - 1, Z, STONE);
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 1, 0, false, 0, 0, 100);
         next();
         for (int[] at : new int[][] {{X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}, {X, Y + 1, Z}}) {
             assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
@@ -344,7 +520,7 @@ class PlayerBlocksTest {
     void aBedIsLeftToTheServer() {
         server.set(X, Y - 1, Z, STONE);
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 355, 0, false, 0, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 355, 0, false, 0, 0, 100);
         next();
         for (int[] at : new int[][] {{X, Y, Z}, {X - 1, Y, Z}, {X + 1, Y, Z}, {X, Y, Z - 1}, {X, Y, Z + 1}}) {
             assertEquals(0, player.state(at[0], at[1], at[2], 0, 100));
@@ -391,7 +567,7 @@ class PlayerBlocksTest {
         player.sent(X, Y + 1, Z, 31 << 4 | 1, tick);
         next();
         next();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, 324, 0, false, tick, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, 324, 0, false, 0, tick, 100);
         for (int i = 0; i < 30; i++) {
             next();
             assertEquals("", answers());
@@ -401,7 +577,7 @@ class PlayerBlocksTest {
     private void clickOnFloor(int item) {
         server.set(X, Y - 1, Z, STONE);
         join();
-        player.clicked(X, Y - 1, Z, 1, 1.0F, item, 0, false, 0, 100);
+        player.clicked(X, Y - 1, Z, 1, 1.0F, item, 0, false, 0, 0, 100);
         next();
     }
 
