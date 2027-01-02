@@ -534,7 +534,7 @@ random neighbours): 415,975 cases each, 0 deviations. 1.13.2 is read from the de
 
 # On a modern server (from 2026-12-28, #307)
 
-WallA, WallC and WallD judge 1.16.2+ clients on a 1.20+ server too, with the same proofs. What differs:
+WallA, WallC and WallD judge 1.14+ clients on a 1.20+ server too, with the same proofs. What differs:
 
 - **Blocks.** What the client itself saw when it picked (`ClientBlocks`, `docs/design/multi-server-version.md`): its own
   digs and placements before the server answers, blocks shown to it alone, chunks on their way. A cell with two possible
@@ -555,7 +555,7 @@ WallA, WallC and WallD judge 1.16.2+ clients on a 1.20+ server too, with the sam
 | Three legit 1.21.11 clients in fights on Paper 1.21.11 (`LiveModernWallTest`, 50 and 180 ms, two runs) | 3,128 hits, 0 flags |
 | The fourth, hitting through blocks | 44 of 103 such hits flagged, confirmed in every run |
 
-**WallB and WallE (from 2026-12-30)** judge 1.16.2+ clients there with the same proof. What differs:
+**WallB and WallE (from 2026-12-30)** judge 1.14+ clients there with the same proof. What differs:
 
 - **Boxes.** The server tells every player's pose and scale, so a cover is as low or as large as the client shows it. While
   a new one may not have arrived, its width is not certain and the player is no cover (`TrackedPlayer.sizeChanging`).

@@ -8,6 +8,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -34,6 +35,16 @@ final class EarlierBlocks {
     /** A state that 1.20 took away stood behind it. */
     private static final String TORCHFLOWER = "Block{minecraft:torchflower_crop}[age=1]";
 
+    /** And 1.16.2: lanterns that hold water, and chains that do not stand. */
+    private static final Pattern SINCE_1_16_2 = Pattern.compile(
+            ".*lantern}\\[.*waterlogged=true.*|.*Block\\{minecraft:chain}\\[axis=[xz].*");
+    /** And 1.15: bells with a signal. */
+    private static final Pattern SINCE_1_15 = Pattern.compile(".*Block\\{minecraft:bell}.*powered=true.*");
+    /** Up to 1.15.2 each side of a wall was there or not, in that order. */
+    private static final Pattern WALL = Pattern.compile(".*_wall}\\[east=.*,up=.*");
+    private static final String JIGSAW = "Block{minecraft:jigsaw}[orientation=";
+    private static final String[] JIGSAWS = {"north", "east", "south", "west", "up", "down"};
+
     private EarlierBlocks() {
     }
 
@@ -48,7 +59,9 @@ final class EarlierBlocks {
             if (later.contains(name) || SINCE_1_20.matcher(line).matches()
                     || protocol < Protocols.V1_19_3 && SINCE_1_19_3.matcher(line).matches()
                     || protocol < Protocols.V1_19 && SINCE_1_19.matcher(line).matches()
-                    || protocol < Protocols.V1_17 && SINCE_1_17.matcher(line).matches()) {
+                    || protocol < Protocols.V1_17 && SINCE_1_17.matcher(line).matches()
+                    || protocol < Protocols.V1_16_2 && SINCE_1_16_2.matcher(line).matches()
+                    || protocol < Protocols.V1_15 && SINCE_1_15.matcher(line).matches()) {
                 continue;
             }
             had.add(line);
@@ -59,7 +72,38 @@ final class EarlierBlocks {
                 had.add(line);
             }
         }
-        return had.toArray(new String[0]);
+        return (protocol < Protocols.V1_16 ? before116(had) : had).toArray(new String[0]);
+    }
+
+    private static List<String> before116(List<String> states) {
+        List<String> had = new ArrayList<>();
+        List<String> wall = new ArrayList<>();
+        String block = "";
+        for (String line : states) {
+            boolean ofWall = WALL.matcher(line).matches();
+            String now = ofWall ? state(line).substring(0, state(line).indexOf('}')) : "";
+            if (!now.equals(block)) {
+                wall.sort(Comparator.comparing(EarlierBlocks::state).reversed());
+                had.addAll(wall);
+                wall.clear();
+                block = now;
+            }
+            if (ofWall && !line.contains("=tall")) {
+                wall.add(line.replace("=low", "=true").replace("=none", "=false"));
+            } else if (line.contains(JIGSAW + "down_east")) {
+                for (String facing : JIGSAWS) {
+                    had.add(line.replace("orientation=down_east", "facing=" + facing));
+                }
+            } else if (!ofWall && !line.contains(JIGSAW)) {
+                had.add(line);
+            }
+        }
+        return had;
+    }
+
+    /** "Block{…}[…]" of a line. */
+    private static String state(String line) {
+        return line.split("\t", -1)[2];
     }
 
     /** The names that the plugin has for the releases after {@code protocol}. */

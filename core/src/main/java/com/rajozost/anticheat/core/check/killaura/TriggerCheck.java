@@ -58,6 +58,9 @@ final class TriggerCheck {
     private long nextFail;
     private long lastClick = Long.MIN_VALUE / 2;
 
+    /** {@link #mayMeet}. */
+    private boolean mayMeet = true;
+
     // Crosshair state at the end of the previous tick.
     private boolean prevKnown;
     private boolean prevNear;
@@ -89,6 +92,7 @@ final class TriggerCheck {
      */
     void onTick(AimTick t, boolean oneTick, boolean blockClick, boolean rightClick, int mobHits) {
         total.tick++;
+        mayMeet = true;
         if (!t.usable || !oneTick || !crosshair.knowsEyes()) {
             prevKnown = false;
             prevOn = false;
@@ -100,6 +104,7 @@ final class TriggerCheck {
             float before = crosshair.scannedYaw();
             boolean on = prevNear && (crosshair.overflowed() || crosshair.on(before, t.pitch)
                     || crosshair.on(t.yaw, t.pitch) || crosshair.onWithItem(before, t.pitch));
+            mayMeet = on;
             track(total.tick - 1, on);
             follow(t, on);
             if (prevAbout) {
@@ -238,6 +243,11 @@ final class TriggerCheck {
 
     private boolean leftOften(Totals s) {
         return total.exits - s.exits >= check.settings().margin && total.offTicks - s.offTicks >= MIN_OFF_TICKS;
+    }
+
+    /** The clicks of this tick may have been on a player within reach; so may those of a tick that is not judged. */
+    boolean mayMeet() {
+        return mayMeet;
     }
 
     /** What the edges say against a hand, in the units of {@link com.rajozost.anticheat.core.check.Evidence}. */

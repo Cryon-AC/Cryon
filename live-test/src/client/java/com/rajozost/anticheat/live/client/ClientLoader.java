@@ -78,14 +78,18 @@ final class ClientLoader extends URLClassLoader {
     protected Class<?> findClass(String name) throws ClassNotFoundException {
         String path = name.replace('.', '/');
         URL file = findResource((names == null ? path : names.inJar(path)) + ".class");
-        byte[] made = file == null ? OldNames.made(path) : null;
+        byte[] made = file == null ? MadeClasses.of(path, this::rewritten) : null;
         if (made != null) {
             return defineClass(name, made, 0, made.length);
         }
         byte[] code = read(file, name);
         if (path.startsWith("net/minecraft/") || names != null && (path.startsWith("com/mojang/blaze3d/")
                 || path.startsWith("com/mojang/math/") || path.startsWith("com/mojang/realmsclient/"))) {
-            code = rewrite(path, code);
+            ClassWriter writer = new ClassWriter(0);
+            ClassNode node = rewrite(path, code);
+            MadeClasses.onBase(node);
+            node.accept(writer);
+            code = writer.toByteArray();
         }
         return defineClass(name, code, 0, code.length);
     }
@@ -101,16 +105,22 @@ final class ClientLoader extends URLClassLoader {
         }
     }
 
-    private byte[] rewrite(String path, byte[] code) {
+    private ClassNode rewritten(String path) {
+        try {
+            return rewrite(path, read(findResource(names.inJar(path) + ".class"), path));
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private ClassNode rewrite(String path, byte[] code) {
         ClassNode node = new ClassNode();
         new ClassReader(code).accept(names == null ? node : new ClassRemapper(node, names), 0);
         boolean all = hollow.contains(path);
         node.methods.replaceAll(m -> hollow.contains(path + "." + m.name)
                 || all && !computes(node, m) && !real.contains(path + "." + m.name) ? hollowed(node, m) : m);
         OldNames.add(node);
-        ClassWriter writer = new ClassWriter(0);
-        node.accept(writer);
-        return writer.toByteArray();
+        return node;
     }
 
     /** The static methods of the classes the server has too only compute, and stay. */

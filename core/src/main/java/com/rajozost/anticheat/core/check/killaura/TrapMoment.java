@@ -13,7 +13,8 @@ import java.util.function.Consumer;
 
 /**
  * When KillAuraP may show something, and where. The moment: the player has not clicked for a while, could hit by now,
- * turns slowly and looks past everybody near. The place: under its crosshair as it will be when the client reads it.
+ * turns slowly, and has nobody in reach and before its crosshair, or about to be ({@link #next}). The place: under its
+ * crosshair as it will be when the client reads it.
  * O(players around) in a tick after a quiet time, no allocation.
  */
 final class TrapMoment implements Consumer<TrackedPlayer> {
@@ -22,21 +23,24 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
     private static final int QUIET = 5;
     /** Nobody plays who has not clicked for a minute. */
     private static final int AWAY = 1200;
-    /** Whoever is this near must be well beside the look: turning onto them, it is not in the way of a hit. */
+    /** A player this near, and this little beside the look, is about to be hit: what is shown now would stand before them. */
+    private static final double NEXT = 3.8D;
+    private static final double ASIDE = Math.toRadians(10.0D);
+    private static final double BODY = 0.6D;
+    /** A mob this near must be well beside the look: whether a click may have been on it is not known better. */
     private static final double NEAR = 5.0D;
     private static final double BESIDE = Math.cos(Math.toRadians(40.0D));
     /** The most the crosshair may turn in a tick, in degrees. */
-    private static final double CALM = 8.0D;
+    private static final double CALM = 15.0D;
     /** Steeper, it would stand in the player's own way. */
     private static final double STEEPEST = 35.0D;
     /** From the eye to its middle half-way through its time, and that time: in reach at first, never touched at last. */
-    private static final double AHEAD = 2.6D;
-    private static final double LEAST = 2.2D;
+    private static final double AHEAD = 2.9D;
+    private static final double LEAST = 2.6D;
     private static final double MOST = 3.1D;
     private static final double HALF_TIME = 2.0D;
-    /** Walked evenly: within this of the tick before, in blocks, for so many ticks. */
-    private static final double EVEN = 0.08D;
-    private static final int STEADY = 3;
+    /** Walks evenly: within this of the tick before, in blocks. */
+    private static final double EVEN = 0.2D;
     /** Blocks a tick, along the ground: faster, it may reach the one it is shown while a slow line still holds it. */
     private static final double FASTEST = 0.45D;
     /** A client pushes its player away from another this near. */
@@ -57,9 +61,11 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
     private double wentX;
     private double wentZ;
     private double turned;
-    private int steady;
 
     private boolean past;
+    private boolean next;
+    /** {@link #accept} is given mobs. */
+    private boolean mobs;
     private double x;
     private double z;
     private double lookX;
@@ -71,25 +77,32 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
         quiet = 0;
     }
 
-    /** Ends a tick; true if the moment fits. */
-    boolean fits(PlayerContext player) {
+    /** Ends a tick; true if the moment fits. {@code out}: one is shown now. */
+    boolean fits(PlayerContext player, boolean out) {
         SelfState self = player.self();
         double beforeX = wentX;
         double beforeZ = wentZ;
         wentX = known ? self.x() - lastX : 0D;
         wentZ = known ? self.z() - lastZ : 0D;
-        steady = known && Math.abs(wentX - beforeX) <= EVEN && Math.abs(wentZ - beforeZ) <= EVEN ? steady + 1 : 0;
+        boolean even = known && Math.abs(wentX - beforeX) <= EVEN && Math.abs(wentZ - beforeZ) <= EVEN;
         turned = known ? Angles.wrap((double) self.yaw() - (double) lastYaw) : 0D;
-        past = quiet >= QUIET && pastEverybody(player, self);
-        return past && steady >= STEADY && quiet >= ready(player) && quiet <= AWAY && later(player) <= FARTHEST
+        past = quiet >= QUIET;
+        next = false;
+        if (past || out) {
+            lookAround(player, self);
+        }
+        return past && !next && even && quiet >= ready(player) && quiet <= AWAY && later(player) <= FARTHEST
                 && calm(player, self);
     }
 
-    /**
-     * The last tick ended a quiet time, with a look past everybody: a click now is at nobody, or at what it was shown.
-     */
+    /** The last tick ended a quiet time, with a look past every mob. */
     boolean past() {
         return past;
+    }
+
+    /** Somebody is under the crosshair and in reach, or may soon be. */
+    boolean next() {
+        return next;
     }
 
     /** After {@link #fits}: this tick is the last one now. */
@@ -122,18 +135,18 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
                 && wentX * wentX + wentZ * wentZ <= FASTEST * FASTEST;
     }
 
-    private boolean pastEverybody(PlayerContext player, SelfState self) {
+    private void lookAround(PlayerContext player, SelfState self) {
         double yaw = Math.toRadians(self.yaw());
         x = self.x();
         z = self.z();
         lookX = -Math.sin(yaw);
         lookZ = Math.cos(yaw);
-        past = true;
+        mobs = false;
         player.entities().forEach(this);
         if (past) {
+            mobs = true;
             player.mobs().forEach(this);
         }
-        return past;
     }
 
     @Override
@@ -142,7 +155,13 @@ final class TrapMoment implements Consumer<TrackedPlayer> {
         double dx = (shown ? other.branchX(0) : other.serverX()) - x;
         double dz = (shown ? other.branchZ(0) : other.serverZ()) - z;
         double far = dx * dx + dz * dz;
-        past &= far > NEAR * NEAR || dx * lookX + dz * lookZ < BESIDE * Math.sqrt(far);
+        double along = dx * lookX + dz * lookZ;
+        if (mobs) {
+            past &= far > NEAR * NEAR || along < BESIDE * Math.sqrt(far);
+        } else if (far <= NEXT * NEXT) {
+            double d = Math.sqrt(far);
+            next |= along >= Math.cos(Math.atan(BODY / Math.max(BODY, d)) + ASIDE) * d;
+        }
     }
 
     /** Client ticks until it reads what is written now, seen from its newest move here. */

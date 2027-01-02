@@ -19,7 +19,10 @@ import java.util.Arrays;
  */
 final class TrapDraws {
 
-    /** Ticks on the client in which a click may have been a program's: before an eye and a finger could answer (150 ms). */
+    /**
+     * Ticks on the client in which a click may have been a program's. No eye and finger answer within the first three
+     * (150 ms), and few within the fourth, whose clicks say nothing where there is something to see.
+     */
     static final int AGES = 4;
     /** One kind per tick, and one for any of them (a random delay). */
     private static final int KINDS = AGES + 1;
@@ -72,21 +75,29 @@ final class TrapDraws {
     /**
      * The first click of this tick. {@code age}: it hit what was shown so many ticks ago, -1 if nothing shown; one that
      * the client has not answered for yet counts as age 0. A second click at the same one says nothing new: its lot is
-     * used up. As {@link Evidence#settle()}.
+     * used up. {@code visible}: the client may give a hint of it (the attack indicator from 1.9 on), which a quick hand
+     * answers in the last of the ticks: such a click says nothing, and the other ticks' chances are those of a click
+     * that is not one of these. As {@link Evidence#settle()}.
      */
-    int click(int age, boolean early) {
+    int click(int age, boolean early, boolean visible) {
         if (early) {
             seen[0] *= none(arrived, sent);
         }
-        boolean hit = age >= 0 && age < AGES && seen[age] < 1D;
+        int ages = visible ? AGES - 1 : AGES;
+        if (age == ages && visible) {
+            skip();
+            return 0;
+        }
+        double counts = visible ? seen[ages] : 1D;
+        boolean hit = age >= 0 && age < ages && seen[age] < 1D;
         boolean any = false;
         double all = 1D;
         speaks = false;
-        for (int kind = 0; kind < AGES; kind++) {
+        for (int kind = 0; kind < ages; kind++) {
             all *= seen[kind];
-            any |= weigh(kind, 1D - seen[kind], age == kind);
+            any |= weigh(kind, (1D - seen[kind]) / counts, age == kind);
         }
-        any |= weigh(AGES, 1D - all, hit);
+        any |= weigh(AGES, (1D - all) / counts, hit);
         // The next click may be the same finger's: it says nothing new about these lots.
         skip();
         if (!any) {

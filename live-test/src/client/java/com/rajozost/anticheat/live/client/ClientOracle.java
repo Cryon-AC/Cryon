@@ -35,6 +35,10 @@ public final class ClientOracle {
     private static final String CHEATS = "cheats";
     /** Only the look-alikes. */
     private static final String LOOKALIKES = "lookalikes";
+    /** Only the arenas of a 1.8 server ({@link ArenaClient}). */
+    private static final String ARENAS = "arenas";
+    /** Nothing but the runs of the {@code VanillaRecordingsTest} file {@code -Doracle.recording}, made again. */
+    private static final String RECORDINGS = "recordings";
 
     private ClientOracle() {
     }
@@ -60,9 +64,17 @@ public final class ClientOracle {
         RealClient client = new RealClient(release, dir);
         ReleaseBlocks.write(client, Paths.get(ReleaseBlocks.FILE));
         String only = System.getProperty("oracle.only", "");
+        if (only.equals(RECORDINGS)) {
+            ArenaClient.record(client, Paths.get(System.getProperty("oracle.recording")), Paths.get(System.getProperty("oracle.made")), out);
+            return;
+        }
         int first = Integer.getInteger("oracle.seed", Integer.getInteger("oracle.first", 0));
         int seeds = Integer.getInteger("oracle.seeds", Integer.getInteger("oracle.seed") != null ? 1 : 6);
         int ticks = Integer.getInteger("oracle.ticks", 600);
+        if (only.equals(ARENAS)) {
+            ArenaClient.play(client, first, seeds, ticks, out);
+            return;
+        }
         for (Scene scene : Scenes.all()) {
             if (!only.isEmpty() && !scene.name.matches(only) || !client.canWear(scene)) {
                 continue;

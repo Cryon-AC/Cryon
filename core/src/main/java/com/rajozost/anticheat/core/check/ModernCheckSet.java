@@ -35,6 +35,7 @@ import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.SpearChecks;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
@@ -53,6 +54,8 @@ import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -130,7 +133,7 @@ public final class ModernCheckSet {
     private void fights() {
         if (gates.judges(CombatChecks.class)) {
             // Reach, Hitbox and Misplace with the release's geometry, the server's own reach attribute and every player's
-            // pose and scale, on positions as exact as the server sends them. Clients before 1.16.2 are not judged yet, and neither
+            // pose and scale, on positions as exact as the server sends them. Clients before 1.14 are not judged yet, and neither
             // are hits on mobs.
             host.add(new CombatChecks(config, sink));
             // The verdict on each hit, which a 1.21.2+ client's wait for at the end of their tick (HitHold).
@@ -140,7 +143,7 @@ public final class ModernCheckSet {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             KillAuraChecks aura = new KillAuraChecks(config, sink, host.camera());
             host.add(aura);
-            host.add(new TriggerTrapChecks(config, sink, aura::triggerEvidence));
+            host.add(new TriggerTrapChecks(config, sink, aura));
             host.add(new SpearChecks(config, sink));
         }
     }
@@ -161,6 +164,11 @@ public final class ModernCheckSet {
             host.add(new WTapChecks(config, sink));
             host.add(new HitSelectChecks(config, sink));
             host.add(new KnockbackDisplaceChecks(config, sink));
+            // The jumps and hits timed by the own knockback, and knockbacks held back: the server's own push comes between
+            // two pings, as from 1.8.8. How much of it was taken is PredictionA's.
+            host.add(new JumpResetChecks(config, sink));
+            host.add(new VelocityHitChecks(config, sink));
+            host.add(new KnockbackDelayChecks(config, sink));
         }
         host.add(new PingSpoofChecks(config, sink));
         host.add(new KnockbackOrderChecks(config, sink));

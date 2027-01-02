@@ -10,14 +10,11 @@ class UncountedClient extends EarlierClient {
     static final int PROTOCOL_1_17_1 = 756;
 
     private static final boolean OLDEST = Connection.BOTS == PROTOCOL_1_17_1;
-    static final int ADD_MOB = 0x02;
-    static final int ADD_PLAYER = 0x04;
+    private static final int ADD_MOB = 0x02;
     private static final int DIG = 0x28;
-    private static final int CLICK_BLOCK = 0x2E;
-    private static final int CLICK = 0x2F;
 
     /** What the server sends: the id there and here. The last three of 1.18.2 are one lower in 1.17.1. */
-    private static final int[][] READS = {{0x00, ADD_ENTITY}, {ADD_MOB, ADD_ENTITY}, {ADD_PLAYER, ADD_ENTITY},
+    private static final int[][] READS = {{0x00, ADD_ENTITY}, {ADD_MOB, ADD_ENTITY}, {0x04, ADD_ENTITY},
             {0x0C, 0x08}, {0x14, OldItems.CONTENT}, {0x16, OldItems.SLOT}, {0x1A, 0x20}, {0x1B, 0x22}, {0x1C, EXPLODE},
             {0x1D, FORGET_CHUNK}, {0x21, 0x2B}, {0x22, CHUNK}, {0x26, LOGIN}, {0x29, 0x33}, {0x2A, 0x34}, {0x2B, 0x36},
             {0x30, 0x3B}, {0x37, 0x45}, {0x38, POSITION}, {0x3A, 0x4B}, {0x3B, REMOVE_EFFECT}, {0x3D, 0x50},
@@ -26,34 +23,38 @@ class UncountedClient extends EarlierClient {
     /** What the bots send: the id here and there. */
     private static final int[][] WRITES = {{TELEPORT_CONFIRM, 0x00}, {0x19, 0x0D}, {0x1B, 0x0F}, {MOVE, 0x11},
             {MOVE_LOOK, 0x12}, {LOOK, 0x13}, {ON_GROUND, 0x14}, {DIG, 0x1A}, {PLAYER_COMMAND, 0x1B}, {0x2C, 0x1D},
-            {0x34, 0x25}, {0x3C, 0x2C}, {USE_ITEM_ON, CLICK_BLOCK}, {USE_ITEM, CLICK}, {CLIENT_INFORMATION, 0x05},
+            {0x34, 0x25}, {0x3C, 0x2C}, {USE_ITEM_ON, 0x2E}, {USE_ITEM, 0x2F}, {CLIENT_INFORMATION, 0x05},
             {CUSTOM_PAYLOAD, 0x0A}};
 
     /** Entity types. */
     private static final int PLAYER = 111;
     private static final int ROCKET = 28;
 
-    UncountedClient(int[][] reads, int[][] writes, int playerType, int rocketType) {
-        super(reads, writes, playerType, rocketType, ADD_PLAYER, false);
+    /** The id there of a new mob; a painting's and a player's are behind it. */
+    private final int addMob;
+
+    UncountedClient(int[][] reads, int[][] writes, int playerType, int rocketType, int addMob) {
+        super(reads, writes, playerType, rocketType, addMob + 2, false);
+        this.addMob = addMob;
     }
 
     static UncountedClient ofTheBots() {
-        return new UncountedClient(READS, WRITES, PLAYER, ROCKET);
+        return new UncountedClient(READS, WRITES, PLAYER, ROCKET, ADD_MOB);
     }
 
     @Override
     Buf read(int id, Buf in) {
-        if (id != ADD_ENTITY || wire() == ADD_PLAYER) {
+        if (id != ADD_ENTITY || wire() == addMob + 2) {
             return super.read(id, in);
         }
         // Its look, and the last number, that says whose it is, or a mob's motion.
         int entity = in.readVarInt();
         Buf out = new Buf().writeVarInt(entity).writeUuid(in.readUuid());
-        out.writeVarInt(in.readVarInt() == rocketType && wire() != ADD_MOB ? ROCKET_HERE : 0);
+        out.writeVarInt(in.readVarInt() == rocketType && wire() != addMob ? ROCKET_HERE : 0);
         spawned(entity, false);
         doubles(in, out, 3);
-        in.skip(wire() == ADD_MOB ? 3 : 2);
-        return out.writeByte(0).writeByte(0).writeByte(0).writeByte(0).writeVarInt(wire() == ADD_MOB ? 0 : in.readInt());
+        in.skip(wire() == addMob ? 3 : 2);
+        return out.writeByte(0).writeByte(0).writeByte(0).writeByte(0).writeVarInt(wire() == addMob ? 0 : in.readInt());
     }
 
     /** In 1.17.1 only the sections that hold something, and the biomes apart from them. */
@@ -75,7 +76,7 @@ class UncountedClient extends EarlierClient {
     }
 
     /** Only those that hold something, by bit; without biomes. */
-    static Buf sections(long has, Buf in, Buf out) {
+    final Buf sections(long has, Buf in, Buf out) {
         out.writeVarInt(in.readVarInt());
         for (int s = 0; s < SECTIONS; s++) {
             if ((has & 1L << s) != 0L) {
@@ -92,23 +93,19 @@ class UncountedClient extends EarlierClient {
     @Override
     void write(int id, Buf payload, Wire to) throws IOException {
         int dig = there(DIG);
-        super.write(id, payload, (there, in) -> to.write(there, there == dig ? digging(in) : click(there, in)));
+        int clickBlock = there(USE_ITEM_ON);
+        int click = there(USE_ITEM);
+        super.write(id, payload, (there, in) -> to.write(there, there == dig ? digging(in)
+                : there == clickBlock ? clicking(in) : there == click ? new Buf().writeVarInt(in.readVarInt()) : in));
     }
 
     private static Buf digging(Buf in) {
         return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeByte(in.readByte());
     }
 
-    private static Buf click(int there, Buf in) {
-        switch (there) {
-            case CLICK_BLOCK:
-                return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeVarInt(in.readVarInt())
-                        .writeFloat(in.readFloat()).writeFloat(in.readFloat()).writeFloat(in.readFloat())
-                        .writeBoolean(in.readBoolean());
-            case CLICK:
-                return new Buf().writeVarInt(in.readVarInt());
-            default:
-                return in;
-        }
+    private static Buf clicking(Buf in) {
+        return new Buf().writeVarInt(in.readVarInt()).writeLong(in.readLong()).writeVarInt(in.readVarInt())
+                .writeFloat(in.readFloat()).writeFloat(in.readFloat()).writeFloat(in.readFloat())
+                .writeBoolean(in.readBoolean());
     }
 }

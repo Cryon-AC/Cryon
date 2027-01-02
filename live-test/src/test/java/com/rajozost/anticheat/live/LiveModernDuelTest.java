@@ -6,15 +6,17 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The timing of a fight with swords on a real modern server ({@code docs/checks/criticals.md}, {@code wtap.md}, {@code
- * hitselect.md}, {@code knockback-displace.md}): pairs of players that move as the game does ({@link ModernDuelist}), one
- * of each with a module. No rule at all may flag the other. {@code -Dlive.scenario=modern}; report {@code
- * live-test/build/live/live-modern-duel-report.md}.
+ * hitselect.md}, {@code knockback-displace.md}, {@code knockback-delay.md}, {@code velocity.md}): pairs of players that
+ * move as the game does ({@link ModernDuelist}), one of each with a module. No rule at all may flag the other. {@code
+ * -Dlive.scenario=modern}; report {@code live-test/build/live/live-modern-duel-report.md}.
  */
 class LiveModernDuelTest {
 
     /** In so many of 100 ticks they hold the jump key: who jumps for each hit, and others. */
     private static final int ALWAYS = 60;
     private static final int NOW_AND_THEN = 5;
+    /** So often is who jumps for each push hit: the rule wants 20 on the ground. */
+    private static final int PUSHES = 45;
 
     private static ModernDuels.Player player(long seed, ModernDuelist.Module module, int jumps, LineModule line,
                                              LagProxy.Profile profile, String... flags) {
@@ -39,6 +41,9 @@ class LiveModernDuelTest {
         plan.hits = (int) plan.seconds / 8;
         long seed = Long.getLong("live.duel.seed", 1L);
         LagProxy.Profile near = new LagProxy.Profile("near", 25, 8, 0.0D);
+        ModernDuels.Player resets = player(seed + 10, ModernDuelist.Module.JUMP_RESET, NOW_AND_THEN, null, near,
+                "Velocity");
+        plan.enough = () -> ((ModernDuelist) resets.fighter).knocked() >= PUSHES;
         ModernDuels duels = new ModernDuels(plan);
         duels.add("WTap", player(seed, ModernDuelist.Module.WTAP, NOW_AND_THEN, null, near, "WTap"));
         duels.add("LegitNear", legit(seed + 1, NOW_AND_THEN, near));
@@ -50,6 +55,11 @@ class LiveModernDuelTest {
         duels.add("LegitJumps", legit(seed + 5, ALWAYS, near));
         duels.add("LegitLoss", legit(seed + 6, ALWAYS, new LagProxy.Profile("loss", 25, 10, 1.0D).fastRetransmit()));
         duels.add("LegitLocal", legit(seed + 7, ALWAYS, null));
+        duels.add("KbDelay", player(seed + 8, ModernDuelist.Module.NONE, NOW_AND_THEN,
+                new LineModule(LineModule.Way.KNOCKBACK, seed), near, "KnockbackDelay"));
+        duels.add("LegitHit", legit(seed + 9, NOW_AND_THEN, near));
+        duels.add("JumpReset", resets);
+        duels.add("LegitReset", legit(seed + 11, NOW_AND_THEN, near));
         duels.run();
     }
 }

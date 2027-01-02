@@ -952,7 +952,11 @@ public final class ModernClient implements Connection.Listener {
                 int run = (int) due;
                 due -= run;
                 run = module == null ? run : module.ticks(run);
-                for (Object[] p = reads ? received.poll() : null; p != null; p = received.poll()) {
+                for (Object[] p = reads ? received.peek() : null; p != null; p = received.peek()) {
+                    if (module != null && !module.reads((Integer) p[0], (Buf) p[1], selfId)) {
+                        break;
+                    }
+                    received.poll();
                     receive((Integer) p[0], (Buf) p[1]);
                 }
                 for (int i = 0; i < Math.min(10, run); i++) {

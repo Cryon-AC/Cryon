@@ -4,7 +4,8 @@ package com.rajozost.anticheat.geometry;
 /**
  * The newer OptiFine "Fast Math" sine, which some 1.8.9 clients (Lunar) ship: a 4096-entry table of
  * {@code sin(i * 2pi / 4096)} rounded to 8 decimals, indexed by a truncated cast, cosine a quarter table later.
- * Unlike {@link FastMath} the entries are not taken half a step in and the right angles are not patched.
+ * Unlike {@link FastMath} the entries are not taken half a step in and the right angles are not patched. From 1.21.11 on,
+ * where the angle is a double ({@link DoubleIndexMath}), so is the index.
  */
 public final class ModernFastMath {
 
@@ -26,6 +27,14 @@ public final class ModernFastMath {
 
     public static float cos(float f) {
         return SIN_TABLE_FAST[(int) (f * RAD_TO_INDEX + 1024.0F) & 4095];
+    }
+
+    static float doubleSin(double value) {
+        return SIN_TABLE_FAST[(int) (value * RAD_TO_INDEX) & 4095];
+    }
+
+    static float doubleCos(double value) {
+        return SIN_TABLE_FAST[(int) (value * RAD_TO_INDEX + 1024.0D) & 4095];
     }
 
     private static float round(double d) {

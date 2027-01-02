@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.geometry.LookVector;
+import com.rajozost.anticheat.geometry.Vec3;
 import org.junit.jupiter.api.Test;
 
 /** The 1.9+ special mechanics against values worked out by hand from the decompiled clients' code. */
@@ -38,6 +40,25 @@ class SpecialMotionTest {
         }
         // Fixed point of y = (y + (0.05 - y) * 0.2) * 0.98.
         assertEquals(0.05D * 0.2D * SpecialMotion.DRAG_Y / (1.0D - 0.8D * SpecialMotion.DRAG_Y), y, 1E-12);
+    }
+
+    /** A rocket pulls along the look, a trident throws that way: both by the table that {@link PlayerPhysics} counts. */
+    @Test
+    void theNewerFastMathTable() {
+        Vec3 look = new Vec3();
+        for (int protocol : RELEASES) {
+            int formula = Protocols.lookFormula(protocol);
+            for (float yaw = -400.0F; yaw < 400.0F; yaw += 7.3F) {
+                LookVector.variant(formula, 3, yaw, 33.0F, look);
+                m.set(0.0D, 0.0D, 0.0D).firework(protocol, PlayerPhysics.TRIG_MODERN, yaw, 33.0F);
+                assertEquals(look.x * 0.1D + look.x * 1.5D * 0.5D, m.motionX);
+                assertEquals(look.z * 0.1D + look.z * 1.5D * 0.5D, m.motionZ);
+                m.set(0.0D, 0.0D, 0.0D).riptide(protocol, PlayerPhysics.TRIG_MODERN, yaw, 0.0F, 1.0F);
+                float turn = yaw * (float) (Math.PI / 180.0D);
+                assertEquals(-LookVector.sin(formula, 3, turn) / LookVector.cos(formula, 3, turn),
+                        m.motionX / m.motionZ, 1.0E-6D * Math.max(1.0D, 1.0D / (m.motionZ * m.motionZ)));
+            }
+        }
     }
 
     @Test

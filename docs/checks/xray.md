@@ -3,7 +3,7 @@
 Players who dig to ores they cannot see: X-ray modules, resource packs and other ways to look through rock. Code:
 `core/.../check/xray/` (`XrayChecks`, `OreDraw`); the ores in `platform-spigot18/.../OreBaitService` and `OrePlaces`, the
 rock in `engine/HiddenRock` (`RockBlocks` on a modern server). Alerts only, ban-vl 0, nothing cancelled. Modern servers
-(1.20+), 1.16.2+ clients that see the depth they dig at.
+(1.20+), 1.14+ clients that see the depth they dig at.
 
 ## The rule
 
