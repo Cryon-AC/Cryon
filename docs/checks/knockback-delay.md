@@ -159,6 +159,12 @@ ticks up to it, from 6 ticks after the one before (until then a timer is slow), 
   the smallest: 0.9x for two ticks (11 ms) 22 of 24 instead of 23, and at 30 fps 0.8x for two (25 ms) 20 instead of 24.
   Red team `velocity-timer`: unchanged.
 
+**Silences before the knockback (2027-01-02).** Under 10 fps every frame is a silence of over 110 ms, and those windows were
+only compared with calmer seconds. Now they too must come mostly after the knockbacks, by the same second window and the
+same limit. 3,000 simulated honest kit fights of two minutes, half of them on slow computers and bad lines: 1 flagged before,
+0 after. Everything held for 120 to 350 ms after three knockbacks in four, a knockback every 0.5 to 2 s: confirmed on 20 of
+20 in each of 16 settings, before and after.
+
 ## KnockbackDelayE: holds behind a frozen client (2026-12-20, review)
 
 A hold that also stops the client's flying packets (onset above A's limit, tick gap as long) looked like a frame hitch

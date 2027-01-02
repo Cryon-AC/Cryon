@@ -208,6 +208,7 @@ None (2026-12-22, CI's 300 version seeds).
 | Finding | Where | Proof |
 |---|---|---|
 | KnockbackDelayD on fights at a low frame rate (`kits`, 90 of 4,000 seeds, 64 confirmed): the references are from calmer seconds than the combo | `LateTicks`: the ticks right before the same knockbacks must be late less often | `KnockbackDelayChecksTest.aLowFrameRateInACombo` (fails before) |
+| KnockbackDelayD on fights under 10 fps (`kits`, 1 of 3,000 seeds, 4 confirmed): every frame is a silence, and those were only compared with calmer seconds | `LateTicks`: the ticks right before the same knockbacks must be silent less often too | `KnockbackDelayChecksTest.framesAsLongAsASilenceDoNotFailKnockbackDelayD` (fails before) |
 | CriticalsC at 5-9 fps (`kits`, 7 of 3,800 seeds, 5 confirmed): frames over 110 ms were taken for held packets | `FallFrames`: even frames up to 210 ms explain a fall too | `CriticalsChecksTest.slowestComputersPassC` (fails before) |
 | ScaffoldD under 12 fps (`kits`, 21 of 3,800 seeds, not confirmed): a flick to a block and back takes two frames, which are two steps | `LookBack`: clicks at such frame rates are not judged, as for 1.11+ clients | `ScaffoldChecksTest.aFlickAtTenFramesASecondIsNotJudgedByScaffoldD` (fails before) |
 | AutoBlockA and BadPacketsG on a player who switches to a slot while the server's S09 of the same slot is on its way (`kits`, 2 seeds, not confirmed): the switch passed for a repeat, so the sword stayed blocked | `HeldItem.clientSlot` | `HandOnItsWayTest.theClientsOwnSwitchBesideTheServersSameSlot` (fails before) |
