@@ -108,7 +108,10 @@ public final class TraceWriter extends TraceRecords implements Closeable {
 
     @Override
     public void close() throws IOException {
-        out.writeByte(TraceFormat.TYPE_END);
-        out.close();
+        // Close the stream even when the end marker cannot be written (a full disk): a failed write must not leak the
+        // file handle. The write failure is kept; a failure from the close itself is suppressed.
+        try (DataOutputStream ending = out) {
+            ending.writeByte(TraceFormat.TYPE_END);
+        }
     }
 }
