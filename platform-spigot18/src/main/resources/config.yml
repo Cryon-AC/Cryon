@@ -179,10 +179,10 @@ adaptive:
   history-half-life-days: 7
 
 mitigation:
-  # Server-side hit validation. Each attack is held until the flying packet that ends its client tick
-  # (it carries the tick's rotation; normally under 1 ms later; a 1.9-1.21.1 client, which sends none in an idle tick,
-  # only waits with a hit that misses as it last aimed), then raytraced against every position the
-  # client may have shown the target (transaction-tracked). Only hits whose look ray enters the hitbox within reach
+  # Server-side hit validation. Each attack is raytraced against every position the client may have shown the
+  # target (transaction-tracked). One that connects as the client last aimed, as most honest hits do, reaches the
+  # server at once; the others are held until the flying packet that ends their client tick (it carries the tick's
+  # rotation; normally under 1 ms later). Only hits whose look ray enters the hitbox within reach
   # reach the server; the rest are dropped, one failed hit is enough (no buffer). Rules and margins: ReachA, ReachB,
   # HitboxA, HitboxB (a disabled check's rule is off). Legit traces: 0 dropped hits. Never a flag on its own.
   # Hits through walls are refused too, as the server applies them (no damage, no knockback): when full blocks the

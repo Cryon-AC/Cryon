@@ -16,6 +16,8 @@ public final class HitGate {
      * tick at most, 128 a second for 64). One overwritten within the window opens the gate (see {@link #refuse}).
      */
     static final int SIZE = 64;
+    /** Attacks of one client tick, at most. */
+    private static final int TICK = 16;
     /**
      * It judges a hit with every attack on its target that arrived this recently: the server processes an attack on
      * its main thread a tick or so after the network thread released it, and cannot tell which one it is.
@@ -32,6 +34,7 @@ public final class HitGate {
     private final Object lock = new Object();
     private final boolean[] used = new boolean[SIZE];
     private final int[] targets = new int[SIZE];
+    private final long[] serials = new long[SIZE];
     private final long[] nanos = new long[SIZE];
     private final WallQuery[] queries = new WallQuery[SIZE];
     private int next;
@@ -47,19 +50,37 @@ public final class HitGate {
         this.cache = cache;
     }
 
-    /** Network thread: attack on {@code targetId} may reach the server now ({@code q} null: not judgeable). */
-    void remember(int targetId, long arrival, WallQuery q) {
+    /**
+     * Network thread: attack {@code serial} on {@code targetId} may reach the server now ({@code q} null: not
+     * judgeable). Once more for the same attack when its tick is over, if it went to the server before.
+     */
+    void remember(long serial, int targetId, long arrival, WallQuery q) {
         synchronized (lock) {
-            int i = next;
-            next = (i + 1) & (SIZE - 1);
-            if (used[i] && (lostNanos == WallChecks.NEVER || nanos[i] - lostNanos > 0)) {
-                lostNanos = nanos[i];
+            int i = find(serial);
+            if (i < 0) {
+                i = next;
+                next = (i + 1) & (SIZE - 1);
+                if (used[i] && (lostNanos == WallChecks.NEVER || nanos[i] - lostNanos > 0)) {
+                    lostNanos = nanos[i];
+                }
             }
             used[i] = true;
+            serials[i] = serial;
             targets[i] = targetId;
             nanos[i] = arrival;
             queries[i] = q;
         }
+    }
+
+    /** Where attack {@code serial} is among the last ones, as many as one client tick has, or -1. */
+    private int find(long serial) {
+        for (int back = 1; back <= TICK; back++) {
+            int i = (next - back) & (SIZE - 1);
+            if (used[i] && serials[i] == serial) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** {@link WallChecks#refuseHit}; {@code lines} and {@code aimed}: WallA's and WallC's proof refuse a hit. */
@@ -94,7 +115,7 @@ public final class HitGate {
                 if (lines && proofs.prove(q, view, false) == WallProofs.PROVEN) {
                     continue;
                 }
-                if (!aimed || proofs.prove(q, view, true) != WallProofs.PROVEN) {
+                if (!aimed || q.looks.length == 0 || proofs.prove(q, view, true) != WallProofs.PROVEN) {
                     return ALLOW;
                 }
                 verdict = AIM;
