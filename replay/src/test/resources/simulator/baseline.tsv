@@ -47,8 +47,8 @@ legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-cheat-01.actrace	cheat	AimP=2
 killaura-cheat-08.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitSelectC=30 HitboxA=4
-backtrack-cheat-05.actrace	cheat	AimP=1 AutoClickerJ=8
-backtrack-cheat-06.actrace	cheat	-
+backtrack-cheat-05.actrace	cheat	AimP=1 AutoClickerJ=8 BacktrackA=43
+backtrack-cheat-06.actrace	cheat	BacktrackA=27
 backtrack-cheat-07.actrace	cheat	AimP=1 BacktrackC=3 RefillB=1
 blink-cheat-01.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
 blink-cheat-02.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9
