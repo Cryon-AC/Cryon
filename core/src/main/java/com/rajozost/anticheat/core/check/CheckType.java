@@ -732,16 +732,13 @@ public enum CheckType {
             "Hit, swung, dug, clicked, dropped an item, changed the slot or glided with a window open (inventory aura).",
             Rule.standard().mitigates().statistical()),
     /**
-     * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
-     * keeps up; jumps where the delay could not matter do not end the run.
+     * NoJumpDelay of a client whose keys are known (1.21.2+): with the jump key held, vanilla waits 10 ticks between two
+     * ground jumps. Exact; every early jump adds 1. Other clients are held to it by PredictionA.
      *
-     * <p>JumpA: every jump within 3 ticks past 16 in a row adds 1, a jump that waited on the ground takes 1 off; jumps
-     * the delay never touched leave the run alone; confirmed at 3. margin: more such jumps in a row that still pass.
-     * See {@code docs/checks/jump.md}.
+     * <p>margin: early jumps in a row that still pass. See {@code docs/checks/jump.md}.
      */
-    JUMP_A("Jump", "A", "jumped again within 3 ticks, every time the delay mattered (NoJumpDelay)",
-            "Jumped again within 3 ticks of the last jump (2-block ceiling) more than 16 times in a row "
-                    + "without ever waiting on the ground; open-ground jumps do not end the run.",
+    JUMP_A("Jump", "A", "jumped again before the jump delay was over (NoJumpDelay)",
+            "Held the jump key and jumped again less than 10 ticks after the last jump (1.21.2+ clients).",
             Rule.of(3.0D, 1.0D, 0.0D).noMitigation()),
     /**
      * Jumped from the ground in a tick whose keys do not have the jump key (1.21.2+ clients, which send their keys): a

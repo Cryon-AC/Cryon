@@ -92,7 +92,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   droppede slag), `packets` (`OwnPackets`: transaktioner, probes; `PingLog`: hvilke pings er vores, og hvilke et andet anticheats), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
 - Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
-  `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).
+  `CategoryPages`, `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (seks grupper).
+  `ShownRules` skjuler regler, som ingen på serverens version kan dømmes af (`C/check/RuleScope`, `menu.hide-unused`).
 - `Session.check(XChecks.class)` henter en sessions check-instans (null hvis ikke registreret);
   main-trådens checks pr. tick står som felter i `Session.drained` (`DrainedChecks`).
 
