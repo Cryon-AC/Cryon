@@ -24,7 +24,7 @@ happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB
 KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
 **Only alert and log** (from 2026-12-23): these rules, which judge a pattern, a rate or timing: KillAuraD, KillAuraG,
-KillAuraI, KillAuraM, InventoryWalkA,
+TriggerBotA, KillAuraM, InventoryWalkA,
 CriticalsC, CriticalsD, BadPacketsB, BacktrackH, BlinkG, BlinkH, PingSpoofC, AutoClickerC and AutoClickerG. By default they cancel no hits,
 set nobody back and count towards no ban. Rules that prove something a client cannot do (PredictionA, Reach, Phase,
 packet order) still act. `mitigate: true` lets one act (InventoryWalkA, BlinkH: setback, the others: cancelled hits). An older

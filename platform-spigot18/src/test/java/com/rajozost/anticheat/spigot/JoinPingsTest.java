@@ -48,6 +48,17 @@ class JoinPingsTest {
     }
 
     @Test
+    void aClosedConnectionIsDroppedAtOnce() {
+        pings.begin("a", 0);
+        pings.begin("b", 0);
+        assertEquals(2, pings.size());
+        pings.gone("a");
+        assertEquals(1, pings.size(), "the closed connection is gone before the 30 s expire");
+        assertFalse(pings.take("a", last(), 10), "a dropped join answers nothing");
+        assertTrue(pings.take("b", last(), 30), "the other connection is untouched");
+    }
+
+    @Test
     void otherKeepAlivesAreNotTaken() {
         assertFalse(pings.take("a", JoinPings.ID_BASE, 10), "no join");
         pings.begin("a", 0);
