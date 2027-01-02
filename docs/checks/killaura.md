@@ -643,7 +643,9 @@ near the look says nothing either way, nor does a second click on the same one: 
 **The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm, level and
 40 degrees past every player and mob within 5 blocks, an even walk, nothing in the way for 4.5 blocks, no screen, no ride. It
 stands 2.2-3.1 blocks ahead, where the player will be looking when the client reads it, and goes at once if the player walks
-towards it. Above about 300 ms of ping it would come too late: no trap.
+towards it. Above about 300 ms of ping it would come too late: no trap. None either for a player that moves more than 0.45
+blocks a tick (a glide with a rocket): it could reach the one it is shown before a slow line tells it that it is gone, and a
+1.9+ client pushes its player away from it. The movement check knows of that push anyway (`Pushers`).
 
 **How often.** One tick in 200 that fits, one in 40 for 30 s after a hit, one in 15 when something speaks against the
 player: its own clicks on it, or the evidence of KillAuraI or KillAuraO. 1.9+ clients get 0.4 times as many until then: with the

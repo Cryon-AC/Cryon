@@ -30,14 +30,18 @@ public final class ClientJumpBoost {
     private int alt;
     private int levels = 1;
 
-    /**
-     * {@code S1D} with {@code amplifier}, or {@code S1E} (-1). Before 1.16 a client that has the effect keeps the
-     * stronger of the two ({@code PotionEffect.combine}); from then on the new one always replaces it.
-     */
+    /** {@code S1D} with {@code amplifier}, or {@code S1E} (-1). */
     public void effect(long acked, int amplifier, long seq, int protocol) {
-        int given = amplifier + 1;
-        boolean combines = protocol < Protocols.V1_16 && given != 0 && latest != 0;
-        server(acked, combines ? Math.max(latest, given) : given, seq);
+        server(acked, held(latest, amplifier + 1, protocol), seq);
+    }
+
+    /**
+     * The level (0 without) of any effect the client has, once the server gives it {@code given}. Before 1.16 one that
+     * has the effect keeps the stronger of the two ({@code PotionEffect.combine}); from then on the new one always
+     * replaces it.
+     */
+    public static int held(int latest, int given, int protocol) {
+        return protocol < Protocols.V1_16 && given != 0 && latest != 0 ? Math.max(latest, given) : given;
     }
 
     /** A change to {@code level} written after transaction {@code seq}. */
