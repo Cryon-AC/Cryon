@@ -69,6 +69,8 @@ public final class AnchorSimulation {
         public double turns = -1D;
         /** ... and keeps the look for so many ticks after its last click. */
         public int hold;
+        /** The player steps back and forth: a position every tick, also from a client that leaves out idle ticks. */
+        public boolean steps;
     }
 
     private static final double TICK = 50D;
@@ -346,12 +348,13 @@ public final class AnchorSimulation {
         boolean turned = tick - turnedAt <= cfg.hold;
         float py = turned ? turnedYaw : yaw;
         float pp = turned ? turnedPitch : pitch;
-        boolean hasPos = ++sinceMoved >= 20;
+        boolean hasPos = ++sinceMoved >= 20 || cfg.steps;
+        double x = 0.5D + (cfg.steps ? 0.2D * Math.sin(tick / 3D) : 0D);
         boolean hasLook = py != sentYaw || pp != sentPitch;
         if (hasPos || hasLook || keyed()) {
             // 1.9-1.21.1 send nothing in an idle tick, 1.21.2+ only the tick's end (a status packet on this contract).
             up(() -> {
-                sink.clientFlying(nanos(), hasPos, 0.5D, 64D, 0.5D, hasLook, py, pp, true);
+                sink.clientFlying(nanos(), hasPos, x, 64D, 0.5D, hasLook, py, pp, true);
                 if (keyed()) {
                     sink.clientTickEnd(nanos());
                 }

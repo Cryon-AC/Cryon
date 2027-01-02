@@ -159,6 +159,8 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
       }
   }
   ```
+- Et check, der tæller klientens ticks: `C/version/TickStream` giver dets hændelser videre i klientens egne ticks; en
+  1.9-1.21.1-klients holdes tilbage, til de næste pakker viser, hvilket tick de kom fra (`docs/checks/autototem.md`).
 - Blokklik (Scaffold, Interact): `C/check/ClickFamily` har klikkets øjne, rotationer og stråler; `C/check/LookReturns` finder den
   nøjagtige vej tilbage efter et klik.
 - `C/check/SubCheck`: al buffer-logik. Fejl lægger `1 + min(1, magnitude/0.25)` (eller egen vægt) til, cap

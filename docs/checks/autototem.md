@@ -9,7 +9,7 @@
 # AutoTotemA
 
 Code: `core/.../check/autototem/AutoTotemChecks`, the evidence in `core/.../check/Evidence`, the client's ticks in
-`core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
+`core/.../version/TickStream`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 AutoTotemA fails a player who has a new totem in hand after a pop as no hand can: AutoTotem, Offhand, AutoDoubleHand and
 totem macros. Only 1.11+ clients on a 1.11+ server: a 1.8.8 server has no totems.
@@ -48,8 +48,31 @@ the second confirms.
   fall into one frame. Such a client answers two transactions at once as well, and then the clicks say nothing.
 - **Own explosions are left out:** a pop within 75 ms after the player hit a crystal or set off an anchor. That one a hand
   knows, and the next totem is on its way with the click.
-- Judged are only pops whose ticks are all certain, the one that saw it included. Clients that skip idle ticks (up to
-  1.21.1) are counted by the clock, so theirs are left out around long frames.
+- Judged are only pops whose ticks are all certain, the one that saw it included. One whose ticks are not counts only
+  when it was surely slow (5 ticks and more), as a hand's: else the slow ones, which take the most ticks, would be missing.
+
+## The ticks of a client that leaves out idle ones
+
+A 1.8 or 1.21.2+ client ends every tick with a packet. One of 1.9-1.21.1 sends nothing in a tick in which the player
+neither moved nor turned, and a packet that comes 60 ms late looks like an idle tick and a packet in time. `TickStream`
+tells AutoTotemA and AnchorAuraA which tick each packet belongs to (`HeldTicks`, `TickOdds`):
+
+- Packets come late, never early, and in order. Ticks are due every 50 ms from the earliest packet of the last 3 s. So a
+  movement packet ended the tick that was due when it arrived, or an earlier one if those after it need the ticks up to
+  theirs. When that is the tick after the last one's, it is settled.
+- Else a tick was idle, or everything since came more than a tick late. Each later packet makes one of them more likely,
+  by how late packets come on this line and how often this player leaves a tick out. What the client had already answered
+  when it sent a packet says when that was at the earliest.
+- Until one of them is 49 times as likely as the rest, everything is held back, for 20 movement packets or 0.8 s at most.
+  Then the tick counts as not certain.
+
+Of five ticks in a row in which 5 % are idle, all were certain (and the count wrong), 40,000 ticks each; a player who
+moves in every tick is counted exactly up to 40 ms:
+
+| Packets late by, on average, each way | 1.5 ms | 10 ms | 20 ms | 40 ms |
+|---|---|---|---|---|
+| By the clock alone, as before | 0.98 (0.1 %) | 0.68 (2 %) | 0.14 (20 %) | 0.02 (60 %) |
+| `TickStream` | 0.99 (0.1 %) | 0.88 (0.3 %) | 0.78 (0.5 %) | 0.67 (4 %) |
 
 No allocation unless the check reports.
 
@@ -82,6 +105,15 @@ No allocation unless the check reports.
 | any of these, with two clicks at once | 1,344/1,344 | 5 |
 | none, the client's answers behind the tick | 48/48 | 32-35 |
 | 0-2 ticks, drawn anew, the same | 48/48 | 49-55 |
+
+- **Lines that jitter**, a 1.20.1 client, 8 fights of 10 minutes each, pops until the confirmed flag (median), for a player
+  who moves and one who stands and leaves one tick in ten out:
+
+| Delay, packets late by on average | 1.5 ms | 15 ms |
+|---|---|---|
+| none | 29, 35 | 29, 45 |
+| 1 tick | 29, 39 | 29, 44 |
+| 0-2 ticks, drawn anew | 62, 63 | 73, 95 |
 
 - An AutoTotem that clicks the totem over in an inventory it never opened is RefillA's, RefillB's or InventoryWalkC's on
   1.21.2+, whatever its delay (`docs/checks/refill.md`), after 1-5 pops; one that opens the inventory for a tick is

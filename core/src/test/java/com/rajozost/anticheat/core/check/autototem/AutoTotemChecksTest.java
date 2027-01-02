@@ -138,6 +138,51 @@ class AutoTotemChecksTest {
         }
     }
 
+    /** Clients that leave out idle ticks, on lines whose packets come late by 10 to 40 ms on average, each way. */
+    private static void jitters(TotemSimulation.Config c) {
+        c.protocol = c.seed % 2 == 0 ? Protocols.V1_20 : Protocols.V1_21;
+        c.jitter = 10D + c.seed / 2 % 4 * 10D;
+    }
+
+    @Test
+    void jitterHidesNoModule() {
+        for (int delay : new int[]{0, 1, 4}) {
+            int caught = fights(16, c -> {
+                jitters(c);
+                c.walks = true;
+                c.delayMin = c.delayMax = delay;
+                c.ticks = 5_000;
+            });
+            assertTrue(caught >= 15, "delay " + delay + ": " + caught);
+        }
+    }
+
+    @Test
+    void handsNeverFlagThroughJitter() {
+        for (boolean walks : new boolean[]{true, false}) {
+            for (Hand hand : new Hand[]{Hand.REACT, Hand.PANIC, Hand.HOLD}) {
+                fights(16, c -> {
+                    jitters(c);
+                    c.hand = hand;
+                    c.walks = walks;
+                    c.reaction = 150D + c.seed % 3 * 30D;
+                    c.spread = 20D;
+                });
+            }
+            fights(16, c -> {
+                jitters(c);
+                c.hand = Hand.EXPECT;
+                c.walks = walks;
+                c.aim = c.seed % 4 * 30D;
+                c.aimSpread = 60D;
+            });
+        }
+        for (Violation v : raised) {
+            assertFalse(v.confirmed, v.detail);
+        }
+        assertTrue(judged > 10_000L, "judged " + judged);
+    }
+
     /** A 1.21.11 client's ticks one by one; {@code before} and {@code after}: swap key this many ticks from the pop. */
     private AutoTotemChecks pops(int count, int before, int after) {
         PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");

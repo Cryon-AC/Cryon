@@ -13,6 +13,7 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.tracking.MobSizes;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import com.rajozost.anticheat.core.version.TickGrid;
+import com.rajozost.anticheat.core.version.TickStream;
 
 import java.util.function.Supplier;
 
@@ -44,7 +45,7 @@ import java.util.function.Supplier;
 public final class AutoTotemChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener,
         PlayerContext.WindowListener, PlayerContext.OffhandListener, PlayerContext.LeftClickListener,
-        PlayerContext.PlaceListener, TickGrid.Ticks {
+        PlayerContext.PlaceListener, TickStream.Listener {
 
     /** The first tick after the pop's in which a hand's key can be an answer to it. */
     static final int REACTION = 3;
@@ -52,6 +53,8 @@ public final class AutoTotemChecks extends CheckFamily
     static final int QUIET = 10;
     /** A refill later than this is not an answer to the pop. */
     static final int LONGEST = 40;
+    /** Ticks that are not certain are at most so many fewer. */
+    private static final int ABOUT = 2;
     private static final long FAST_MS = 140L;
     private static final long FAST_NANOS = FAST_MS * 1_000_000L;
     /** Share of refills that are fast: more than a hand's that foresees some pops, and a module's. */
@@ -86,9 +89,16 @@ public final class AutoTotemChecks extends CheckFamily
     private static final int MODE_SWAP = 2;
     private static final long NONE = Long.MIN_VALUE;
 
+    /** {@link #onEvent}: a totem popped (after which transaction, and whether by the player's own doing). */
+    private static final int POP = 0;
+    /** ... and a totem into the off hand or the main hand, with the last transaction answered before it. */
+    private static final int OFF = 1;
+    private static final int MAIN = 2;
+
     private final SubCheck check = sub(CheckType.AUTOTOTEM_A);
     private final Evidence evidence = new Evidence(5);
-    private final TickGrid grid = new TickGrid(this);
+    private final TickStream stream = new TickStream(this);
+    private final TickGrid grid = stream.grid();
 
     // The pop followed: the transaction before it (NONE: no pop), the first tick that may have seen it and the first
     // that surely had (0: not yet), and when that transaction was answered.
@@ -97,6 +107,8 @@ public final class AutoTotemChecks extends CheckFamily
     private long seen;
     private long surelySeen;
     private long seenNanos;
+    /** Every tick since the one that may have seen it is certain. */
+    private boolean certain;
     /** When the player last set off a crystal or an anchor. */
     private long exploded = NONE;
     private final Hand off = new Hand(0);
@@ -116,14 +128,29 @@ public final class AutoTotemChecks extends CheckFamily
 
     @Override
     public void onTotemPop(PlayerContext player, long nanos) {
-        pop = player.latency().sentSequence();
+        boolean own = exploded != NONE && nanos - exploded <= OWN_NANOS;
+        stream.note(player, POP, player.latency().sentSequence(), own ? 1 : 0, nanos);
+    }
+
+    @Override
+    public void onEvent(PlayerContext player, int kind, long value, int extra, long nanos) {
+        if (kind == POP) {
+            popped(value, extra == 1, nanos);
+        } else {
+            action(player, kind == OFF ? off : main, value, nanos);
+        }
+    }
+
+    private void popped(long sequence, boolean own, long nanos) {
+        pop = sequence;
         popNanos = nanos;
         seen = 0L;
         surelySeen = 0L;
         seenNanos = 0L;
+        certain = true;
         off.popped();
         main.popped();
-        if (exploded != NONE && nanos - exploded <= OWN_NANOS) {
+        if (own) {
             // Its own doing: a hand knows when, and has the next totem on its way.
             pop = NONE;
             off.done();
@@ -147,19 +174,19 @@ public final class AutoTotemChecks extends CheckFamily
 
     @Override
     public void onOffhandSwap(PlayerContext player, int item, long nanos) {
-        action(player, off, nanos);
+        moved(player, OFF, nanos);
     }
 
     @Override
     public void onTotemHeld(PlayerContext player, long nanos) {
-        action(player, main, nanos);
+        moved(player, MAIN, nanos);
     }
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         if (mode == MODE_SWAP && button == OFFHAND_BUTTON
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
-            action(player, off, nanos);
+            moved(player, OFF, nanos);
         }
         double says = clicks.click(player, windowId, slot, mode == MODE_PICKUP, nanos);
         if (says != 0D && slot == OFFHAND_SLOT) {
@@ -173,9 +200,12 @@ public final class AutoTotemChecks extends CheckFamily
         }
     }
 
-    private void action(PlayerContext player, Hand hand, long nanos) {
-        grid.arrive(player, nanos);
-        if (!hand.waiting || player.latency().ackedSequence() < pop && !mayKnow(player, nanos)) {
+    private void moved(PlayerContext player, int kind, long nanos) {
+        stream.event(player, kind, player.latency().ackedSequence(), 0, nanos);
+    }
+
+    private void action(PlayerContext player, Hand hand, long answered, long nanos) {
+        if (!hand.waiting || answered < pop && !mayKnow(player, nanos)) {
             hand.earlier = grid.open();
             hand.earlierAnswered = false;
         } else if (hand.refill == 0L) {
@@ -197,8 +227,12 @@ public final class AutoTotemChecks extends CheckFamily
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        grid.acked(player, sequence, nanos);
+        stream.acked(player, sequence, rttNanos, nanos);
         clicks.answered(nanos);
+    }
+
+    @Override
+    public void onAnswered(PlayerContext player, long sequence, long nanos) {
         if (seenNanos == 0L && pop != NONE && sequence >= pop) {
             seenNanos = nanos;
         }
@@ -207,7 +241,7 @@ public final class AutoTotemChecks extends CheckFamily
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         clicks.tick();
-        grid.tick(player, nanos);
+        stream.tick(player, nanos);
     }
 
     @Override
@@ -225,7 +259,8 @@ public final class AutoTotemChecks extends CheckFamily
         if (surelySeen == 0L && grid.answered(tick) > pop) {
             surelySeen = tick;
         }
-        if (!grid.single(tick) || tick - seen > LONGEST) {
+        certain &= grid.single(tick);
+        if (tick - seen > LONGEST) {
             off.done();
             main.done();
         } else if (surelySeen != 0L) {
@@ -239,9 +274,14 @@ public final class AutoTotemChecks extends CheckFamily
         if (hand.refill == 0L) {
             return;
         }
-        judged++;
-        hand.judgeSpeed();
-        hand.judgeRhythm((int) (hand.refill - surelySeen));
+        if (certain) {
+            judged++;
+            hand.judgeSpeed();
+            hand.judgeRhythm((int) (hand.refill - surelySeen));
+        } else if (hand.refill - surelySeen >= REACTION + ABOUT) {
+            // Late refills are the least often certain: left out, a hand's others would look like a module's.
+            hand.judgeSpeed();
+        }
         hand.done();
         settle(player, evidence.strongest() < main.kind ? off : main);
     }
