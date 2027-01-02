@@ -197,12 +197,15 @@ final class AttackQueue {
 
     /**
      * What the attack that just arrived hits if its tick is an idle one, so aimed as the client last said, or null if
-     * that is not all it takes to judge it. A hit is one that a client which stands still makes. A miss proves nothing:
-     * the look of the attack's tick may still come, and the targets are where the client's last tick showed them.
+     * that is not all it takes to judge it: a client whose answers are late, or come late more often than a line's, is
+     * judged on its fresh view too ({@link #judgeFreshView}). A hit is one that a client which does not turn makes. A miss
+     * proves nothing: the look of the attack's tick may still come, and the targets are where the client's last tick showed
+     * them.
      */
     AttackResult ifIdle() {
         PendingAttack a = count > 0 ? pending[count - 1] : null;
-        if (a == null || a.serial != attackSerial || a.stalled || a.freshCount > 0) {
+        if (a == null || a.serial != attackSerial || a.stalled || a.freshCount > 0
+                || held.heldOften() && !owner.skipsTicks()) {
             return null;
         }
         AttackResult r = idleResult;
