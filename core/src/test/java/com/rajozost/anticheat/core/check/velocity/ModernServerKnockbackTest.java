@@ -1,14 +1,26 @@
 package com.rajozost.anticheat.core.check.velocity;
 
+import com.rajozost.anticheat.core.PlayerContext;
+import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.ModernCheckSet;
+import com.rajozost.anticheat.core.check.ModernGates;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
+import com.rajozost.anticheat.core.sim.ModernHost;
 import com.rajozost.anticheat.core.sim.ModernMovementSimulation;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -24,6 +36,9 @@ class ModernServerKnockbackTest {
         {Protocols.V1_21_4, Protocols.V1_21_4}, {Protocols.V1_21_11, Protocols.V1_20_5},
         {Protocols.V1_21_11, Protocols.V1_21_11}, {Protocols.V1_21_11, Protocols.V26_4},
         {Protocols.V26_4, Protocols.V26_4}};
+
+    private static final Set<Class<?>> FAMILIES = new HashSet<>(Arrays.asList(
+            JumpResetChecks.class, VelocityHitChecks.class, KnockbackDelayChecks.class));
 
     private static ModernVelocityTest.Outcome run(int[] pair, long seed, Consumer<ModernMovementSimulation> tweak) {
         return ModernVelocityTest.run(pair[1], seed, Protocols.sendsTickEnd(pair[1]), sim -> {
@@ -84,5 +99,31 @@ class ModernServerKnockbackTest {
             ModernVelocityTest.Outcome o = run(pair, 3, sim -> sim.jumpResetChance = 1.0D);
             assertTrue(o.flags(CheckType.VELOCITY_I) >= 3, name(pair) + " " + o.flags);
         }
+    }
+
+    /** Those of the three families that a client on this server gets. */
+    private static Set<Class<?>> registered(int server, int client, boolean entities) {
+        Set<Class<?>> checks = new HashSet<>();
+        ModernHost host = new ModernHost(new PlayerContext(UUID.randomUUID(), "t")) {
+            @Override
+            public void add(Object check) {
+                checks.add(check.getClass());
+                super.add(check);
+            }
+        };
+        new ModernCheckSet(host, new ModernGates(client, server, false, entities, false), CheckConfig::defaults, v -> { })
+                .add(client);
+        checks.retainAll(FAMILIES);
+        return checks;
+    }
+
+    @Test
+    void aModernServerRegistersThem() {
+        for (int[] pair : PAIRS) {
+            assertEquals(FAMILIES, registered(pair[0], pair[1], true), name(pair));
+        }
+        // Not where nobody follows what the client sees, nor for a release whose rules are unknown there.
+        assertEquals(Collections.emptySet(), registered(Protocols.V1_21_11, Protocols.V1_21_11, false));
+        assertEquals(Collections.emptySet(), registered(Protocols.V1_21_11, Protocols.V1_16, true));
     }
 }
