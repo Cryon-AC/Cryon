@@ -1138,6 +1138,16 @@ public final class NetworkSimulation {
 
     private double lastDrop = -1.0E9D;
 
+    /** True if a packet that the server wrote in millisecond {@code written} is still on its way at {@code t}. */
+    private boolean missing(long written, long t) {
+        for (long[] other : downQueue) {
+            if (other[3] == written && other[0] > t) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean gatesIncoming() {
         return cfg.cheat == Cheat.SMART_BACKTRACK || cfg.cheat == Cheat.SELECTIVE_BACKTRACK
                 || cfg.cheat == Cheat.SPLIT_BACKTRACK || cfg.cheat == Cheat.FLUSH_ON_HIT
@@ -1492,7 +1502,7 @@ public final class NetworkSimulation {
             while (!downQueue.isEmpty() && downQueue.peek()[0] <= t) {
                 long[] p = downQueue.poll();
                 if (cfg.socket != null) {
-                    cfg.socket.clientReceived(t, p[3], upOpen(t));
+                    cfg.socket.clientReceived(t, missing(p[3], t) ? p[3] - 1 : p[3], upOpen(t));
                 }
                 if (cfg.passKeepAlives && p[1] == KEEPALIVE) {
                     send(t, KEEPALIVE_ANSWER, p[2]);

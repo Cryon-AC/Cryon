@@ -95,7 +95,7 @@ the prior alone, which a stream passes at once. `SteadyHolds` now keeps its own 
   (chance under 0.5 % at 1.5 times the rate at rest). Little rest proves little.
 - With less than 10 s of rest and no such hold in it, the prior stands in as before (backtrack-cheat-02 above), but the
   row's length must be that of more than a third of the fight's holds: among very many of any length, six in a row are
-  alike by chance.
+  alike by chance. Holds as long as a lost packet's need more: see "Lost packets without a rest".
 
 And a hold only counts when it lies more than 40 ms above the fastest answer since a second before it. A route that gets
 40-50 ms longer lifts every answer to the limit, and its jitter then looked like hold after hold.
@@ -216,6 +216,45 @@ the floor + 50 ms + twice the player's usual excess (+ 3 ms), and more than half
 within 25 ms, as everything behind a resent packet does). Such holds are judged like uneven ones again (3x the
 calm rate beyond chance, 10 s of calm time). 4,447 rows of steady holds from legit lossy lines: the longest is 2.5 ms over
 the bound without the 3 ms.
+
+**Lost packets without a rest (2027-01-01).** The bound above covers a row only when most of its holds let go at once. On a
+line that loses many packets one loss runs into the next, so such rows also came about without it. With 10 s of rest the
+rate at rest explains them, but a player who fights from the first second has none, and neither has one whose ping is so
+close to 80 ms that the rest is hardly judged. The prior stood in, and honest players were confirmed. Now, with less than
+10 s of rest, a row whose mean is as long as a lost packet can hold, or a tick more, only counts if none of its six holds
+let go at once, and at least 75 % of at least 12 combat holds are as long. A lost packet also holds for the sender's
+timeout (200 ms on Linux, and up to the floor + 50 ms + twice the usual excess more) when too little follows it; a row that
+mostly lets go at once is its as well, whatever the rest.
+
+**What the player's machine says (2027-01-02).** A fixed delay can be as long as a lost packet's hold, so the length alone
+cannot tell them apart. The kernel can (`SocketAcks`, where the player's own machine acknowledges): a lost packet reaches
+that machine only when the game answers it, and what a cheat holds has been there since. Two facts, both per hold:
+
+- *The game kept it.* A tick was due later than the machine had one of the packets, by more than the margin
+  (`UnreadTicks.ranWithout`, the evidence BacktrackH counts). With two such holds among the last six, the row is judged as
+  before, however long its holds are and however little rest came before it. Honest sessions had 43 such holds in 550,000,
+  on computers that need just over 50 ms for a frame, and no failure from them.
+- *The line kept it.* The packet that waited longest was not acknowledged 20 ms before its answer (at a low frame rate: the
+  longest gap between two ticks less the kernel's delay of 40 ms). Then the game held it for no longer than a frame explains,
+  so the hold never fails; it still counts for the calm rate and breaks a row of equal holds.
+
+| Legit, simulated, 1,500 sessions of 3 minutes each: failures / sessions confirmed | Length alone | With the kernel's word |
+|---|---|---|
+| 2-8 % loss, jitter 1-4 ms, 20-200 fps, 1-4 transactions a tick, one packet a tick, a sender without RACK, drawn for each session | 4 / 1 | 0 / 0 |
+| The same with jitter up to 30 ms | 0 / 0 | 0 / 0 |
+| The same on weak PCs: 12-64 fps, ticks of up to 35 ms, hits that cost a frame, a stop of 60-300 ms every few seconds | 101 / 3 | 58 / 1 |
+| The same with another machine ending the connection 1-15 ms from the server, and all the loss behind it | 0 / 0 | 5 / 1 |
+
+The last one is a machine so near to the player that the kernel's times do not show it (`SocketAcks.direct`).
+
+Backtrack that holds for 100-200 ms from a hit, in a fight from the first second, on lines of 7-75 ms: 240 of 240 sessions
+confirmed, after 7-37 s; 80 ms at 20 and 40 ms: 40 of 40, after 9 and 10 s.
+
+Before 2027, 290 of 5,000 simulated legit sessions on ten lines of 20-83 ms with 2-8 % loss failed and 91 were confirmed.
+Now none fails, with or without the kernel's word.
+
+Tests: `LossWithoutRestTest`. Until then the simulated machine acknowledged a lost packet as soon as an earlier one of the
+same millisecond arrived (`NetworkSimulation`).
 
 **Jitter alone.** When a line's ping jumps far enough, that alone brings answers more than 50 ms above the floor. The
 longest of many round trips all lie near the top of the jitter, so six such holds in a row are often within 15 ms of each
