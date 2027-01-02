@@ -158,12 +158,7 @@ final class PeerGuard {
         if (reserved(address)) {
             return Verdict.RESERVED;
         }
-        Seen s = seen(address);
-        if (!s.crowded && s.accounts.add(player) && s.accounts.size() > 1) {
-            s.shared = true;
-            s.crowded = s.accounts.size() > HOUSEHOLD_ACCOUNTS;
-            addShared(address, s.crowded);
-        }
+        Seen s = record(address, player);
         if (s.shared) {
             return confirmed && !s.crowded ? Verdict.HOUSEHOLD : Verdict.SHARED;
         }
@@ -186,16 +181,24 @@ final class PeerGuard {
         return Verdict.OWN;
     }
 
-    /** Two accounts are online from this address. */
-    public synchronized void markShared(InetAddress address) {
-        if (testLocal || reserved(address)) {
-            return;
+    /**
+     * {@code player} is online from this address. Every player is added before the first is judged, so all who share an
+     * address get the same verdict, whoever comes first.
+     */
+    public synchronized void add(InetAddress address, UUID player) {
+        if (!testLocal && !reserved(address)) {
+            record(address, player);
         }
+    }
+
+    private Seen record(InetAddress address, UUID player) {
         Seen s = seen(address);
-        if (!s.shared) {
+        if (!s.crowded && s.accounts.add(player) && s.accounts.size() > 1) {
             s.shared = true;
-            addShared(address, false);
+            s.crowded = s.accounts.size() > HOUSEHOLD_ACCOUNTS;
+            addShared(address, s.crowded);
         }
+        return s;
     }
 
     private Seen seen(InetAddress address) {

@@ -11,8 +11,6 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
@@ -131,7 +129,7 @@ final class TcpQueueProbe {
     private void classify() {
         long now = System.nanoTime();
         if (guard != null) {
-            markShared();
+            addAll();
         }
         int forwardedNow = 0;
         for (Session session : sessions.all()) {
@@ -152,13 +150,12 @@ final class TcpQueueProbe {
         }
     }
 
-    /** Two players online from one address. */
-    private void markShared() {
-        Map<InetAddress, Integer> players = new HashMap<>();
+    /** Who is online from which address, before anyone is judged by it. */
+    private void addAll() {
         for (Session session : sessions.all()) {
             InetAddress address = socketAddress(session);
-            if (address != null && players.merge(address, 1, Integer::sum) == 2) {
-                guard.markShared(address);
+            if (address != null) {
+                guard.add(address, session.context().uuid());
             }
         }
     }
