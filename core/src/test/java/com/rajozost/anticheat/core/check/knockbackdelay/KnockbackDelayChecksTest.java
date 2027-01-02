@@ -44,6 +44,8 @@ class KnockbackDelayChecksTest {
          * hold or hitch can start at the knockback itself). Off: the tick's transaction is the one before.
          */
         boolean sameFlush;
+        /** How long before the knockback that transaction is written. */
+        long flushMs = 1;
         /**
          * As a 1.8.9 client: packets run at the start of a frame and their answers go out before that frame's flyings
          * (client reference P1), so after a freeze the answer arrives first. Off: the flyings arrive first (the order
@@ -97,7 +99,7 @@ class KnockbackDelayChecksTest {
             for (long k : knockbacks) {
                 written.add(new long[]{k, 1});
                 if (sameFlush) {
-                    written.add(new long[]{k - 1, 0});
+                    written.add(new long[]{k - flushMs, 0});
                 }
             }
             written.sort(Comparator.comparingLong(w -> w[0] * 2 + w[1]));
@@ -536,6 +538,28 @@ class KnockbackDelayChecksTest {
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_E), "seed " + seed + ": " + failures);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_B), "seed " + seed + ": " + failures);
             assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_E).lowestLog > -3.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_E).lowestLog);
+        }
+    }
+
+    /**
+     * Packet fuzzer, kits: a PC at 20 fps, whose frames begin in step with the server's ticks. The transactions around a
+     * knockback are written some ms apart, and a frame begins between them every time.
+     */
+    @Test
+    void aFrameBetweenTheTwoTransactionsIsNotAHold() {
+        for (long flush = 4; flush <= 12; flush += 2) {
+            Wire w = new Wire(30, 30);
+            w.sameFlush = true;
+            w.flushMs = flush;
+            for (long t = 10; t < 60_000; t += 50) {
+                w.hitches.add(new long[]{t, t + 50});
+            }
+            for (long t = 5_000; t < 60_000; t += 700) {
+                w.knockbacks.add(t + 32);
+            }
+            List<String> failures = new ArrayList<>();
+            w.run(60_000, failures);
+            assertEquals(0, failures.size(), flush + " ms apart: " + failures);
         }
     }
 

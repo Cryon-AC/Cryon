@@ -27,8 +27,11 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     static final int MAX_WRITE_GAP_MS = 55;
     /** Allowance of the skipped-tick proof on a perfectly steady line. */
     static final int ALLOWANCE_MS = 5;
-    /** Own transactions answered before the floor is trusted (about 10 s): the first seconds of a session are slow. */
-    static final int MIN_ANSWERS = 200;
+    /**
+     * Frames that answered before the floor is trusted (about 10 s, longer on a slow computer): the first seconds of a
+     * session are slow, and a frame's answers all waited for that frame, so they tell of the line only once.
+     */
+    static final int MIN_FRAMES = 200;
     /** Packets of one frame arrive at most this far apart. */
     static final long FRAME_NANOS = 10_000_000L;
     static final double FULL_BURST = 0.8D;
@@ -72,6 +75,9 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     private long maxExcess;
     private boolean writesDense;
     private long floorNanos;
+    /** Frames that answered so far, up to {@link #MIN_FRAMES}, and the arrival of the last one's first answer. */
+    private int frames;
+    private long lastFrame;
     /** The proof with its allowance, and without any (that one counts only with prompt answers). */
     private final SkippedTick skipped = new SkippedTick();
     private final SkippedTick prompt = new SkippedTick();
@@ -87,6 +93,8 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     private long episodeProof;
     private long resumed;
     private int ticks;
+    /** Ticks that real time gave since {@link #resumed}, each as long as the client may have run it then. */
+    private double realTicks;
     /** Most ticks since {@link #resumed} beyond real time (one is normal), when, and how many the failure takes. */
     private double ahead;
     private long aheadAt;
@@ -120,11 +128,15 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
         lastSequence = sequence;
         lastSent = sent;
         readRate(player);
+        if (frames < MIN_FRAMES && (frames == 0 || nanos - lastFrame > FRAME_NANOS)) {
+            frames++;
+            lastFrame = nanos;
+        }
         if (thawed(nanos)) {
             anchor(nanos);
             return;
         }
-        if (lastFlying == NONE || sequence < MIN_ANSWERS) {
+        if (lastFlying == NONE || frames < MIN_FRAMES) {
             return;
         }
         long tick = tickNanos();
@@ -218,6 +230,7 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
                     - FRAME_NANOS / (double) shortest;
             resumed = nanos;
             ticks = 1;
+            realTicks = 0.0D;
             ahead = 1.0D;
             aheadAt = nanos;
             aheadTicks = 1;
@@ -268,7 +281,8 @@ public final class TickBaseChecks extends CheckFamily implements PlayerContext.T
     /** One more tick after a proven pause. */
     private void makeUp(PlayerContext player, long nanos) {
         ticks++;
-        double beyond = ticks - (nanos - resumed) / (double) shortest;
+        realTicks += (nanos - lastFlying) / (double) shortest;
+        double beyond = ticks - realTicks;
         if (beyond > ahead) {
             ahead = beyond;
             aheadAt = nanos;
