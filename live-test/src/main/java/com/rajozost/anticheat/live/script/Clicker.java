@@ -30,6 +30,8 @@ public final class Clicker implements Bot.Script {
     public volatile int taken;
     /** Those the client has now. */
     public volatile int left;
+    /** Hands off the mouse, but it still sees whom the client has: a bot that does not go counts nothing. */
+    public volatile boolean rests;
 
     public Clicker(boolean triggerbot) {
         this.triggerbot = triggerbot;
@@ -55,7 +57,7 @@ public final class Clicker implements Bot.Script {
         }
         shown = unseen.size();
         left = now;
-        if (!b.go || t == null) {
+        if (rests || t == null) {
             return;
         }
         float[] at = b.rotationTo(t.x, t.y + 1.2D, t.z);

@@ -477,6 +477,10 @@ scoreboard before the second bot joins. Both write down every packet about the f
 real values, the other must not be told one of them, nor that one changed ([checks/anti-esp.md](checks/anti-esp.md)).
 `LiveModernShieldTest` (`-Dlive.scenario=modern`) does the same on a modern server.
 
+`LiveNamesTest` (`-Dlive.scenario=names`): ranks, a number in the tab list and health below the names. A bot with a 1.8.9 client's
+tab list and scoreboard must have everyone in the order of the real names, with the right numbers and the line near by,
+while ranks, scores and health change; `-Dlive.modern=true` plays it on a modern server.
+
 `LiveBehindWallsTest` (`-Dlive.scenario=behindwalls`): a player in a closed stone room sneaks, stands up and walks, the wall opens and
 closes, and the setting changes; `-Dlive.modern=true` plays it on a modern server. `LiveModernBehindWallsTest` (`-Dlive.scenario=modern`)
 does it there with the server's own clients. The bot outside must hear nothing of it while it is hidden, and afterwards have it to 1/32

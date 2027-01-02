@@ -5,9 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Scoreboard scores that tell another player's health, for one viewer who knows the others under the shared fake name
- * ({@link NameTags}). The client looks the number in the tab list and below a name up by the name in the profile, so it
- * draws none for a renamed player: what the server sends under the real name only serves a client that reads the
+ * Scoreboard scores that tell another player's health, for one viewer who knows the others by made-up names
+ * ({@link NameTags}). The client looks the number in the tab list and below a name up by the name in the profile
+ * ({@link DrawnScores}): what the server sends under the real name only serves a client that reads the
  * packet. Such a score is sent as {@link #FAKE_SCORE} while it is above 0, and once: repeated, it would tell each time
  * the real one changes.
  *
