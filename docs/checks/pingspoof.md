@@ -251,8 +251,9 @@ player online (e.g. a test) was read as direct, and PingSpoofC could then fail o
 - the game address is the socket's address (otherwise IP forwarding: TCPShield/HAProxy), and the kernel has a connection
   with that address at its other end (otherwise a proxy changed it; from 2026-12-26);
 - the address is not loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local or CGNAT (100.64/10);
-- the address has not been seen with two different accounts, now or earlier. That is remembered across restarts in
-  `plugins/Cryon/shared-addresses.txt` as salted SHA-256 hashes (no IPs in the file, at most 4,096);
+- the address has not been seen with two different accounts, now or earlier; from 2027-01-02 a few may share it ("A few
+  accounts on one address" below). That is remembered across restarts in `plugins/Cryon/shared-addresses.txt` as salted
+  SHA-256 hashes (no IPs in the file, at most 4,096);
 - on the proxy: the kernel's ping to the client is at least 1 ms. Under 1 ms is a machine in the same data centre, not a
   player, and the address is not read again;
 - the server has proven that players reach it directly: two accounts online at once (within 10 s) from different public
@@ -260,8 +261,22 @@ player online (e.g. a test) was read as direct, and PingSpoofC could then fail o
   The proof is remembered (`direct` in the file). Until then nobody is judged, e.g. one person testing alone behind a
   host.
 
-Each rule can only remove players from judging, never add. A household with two accounts on one IP loses BlinkG and
-PingSpoofC/D, everything else works. `kernel-tcp: off` turns all reading off.
+Each rule can only remove players from judging, never add. `kernel-tcp: off` turns all reading off.
+
+**A few accounts on one address (2027-01-02).** Several accounts are only a hint of a proxy: a family has them too. The
+connection itself tells more. Where players are known to reach the server directly, an address with two to four accounts
+(`Verdict.HOUSEHOLD`) is now judged as soon as its own connection shows that the player's machine is at the other end
+(`OwnMachine`), and for as long as it does:
+- the game has answered as soon as the kernel's own round trip allows, as `SocketAcks.direct` asks of everyone (behind a proxy
+  the game is further away than the machine that acknowledges);
+- the kernel's bound is at least 15 ms. It is up to 10 ms too long, so a nearer machine may be a proxy next door with the
+  player close behind it;
+- the first 10 s have passed, for the bound of a new connection is too long.
+
+Five accounts or more are never judged, and that is remembered too (a `+` after the hash). Nothing changes on a server not yet
+proven direct, and what the connection does not show costs only coverage, never a false flag. Marks from before count as a few accounts. Tests:
+`OwnMachineTest`, `PeerGuardTest`, `NetRouteTest`. Not tried on a live server.
+
 `local-network-test: true` (test server only, e.g. locally in WSL) skips all these guards for BlinkG and PingSpoofC-F:
 private addresses are measured, and the proof with two IPs is not required. Nothing is stored in the files during the
 test.
