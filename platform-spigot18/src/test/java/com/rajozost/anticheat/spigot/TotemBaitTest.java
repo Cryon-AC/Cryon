@@ -41,8 +41,8 @@ class TotemBaitTest {
 
         Client(int protocol) {
             wire = new ModernWire(protocol, protocol, 1, v -> { });
-            wire.engine.plain = new int[41];
-            Arrays.fill(wire.engine.plain, 1);
+            wire.engine.copyable = new int[41];
+            Arrays.fill(wire.engine.copyable, 1);
             wire.engine.offHand = TOTEM;
             wire.engine.mainHand = TOTEM;
             bait = wire.session.check(TotemBait.class);
@@ -266,12 +266,30 @@ class TotemBaitTest {
     }
 
     @Test
+    void aKitsTotemHasALookalike() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.wire.engine.own = KitItem::dress;
+        ItemStack kit = totem();
+        KitItem.dress(kit);
+        ItemStack item = null;
+        while (item == null) {
+            assertNull(client.given(SET_SLOT, ItemStack.EMPTY));
+            item = client.given(SET_SLOT, kit);
+        }
+        assertEquals(ItemTypes.RECOVERY_COMPASS, item.getType());
+        assertEquals(kit.getComponent(ComponentTypes.CUSTOM_NAME), item.getComponent(ComponentTypes.CUSTOM_NAME));
+        assertTrue(client.bait.deal());
+        assertEquals(kit.getComponent(ComponentTypes.CUSTOM_NAME), client.own.get(0).getComponent(ComponentTypes.CUSTOM_NAME));
+        client.bait.putBack();
+        assertEquals(kit, client.own.get(1));
+    }
+
+    @Test
     void leavesEveryOtherItemAlone() {
         Client client = new Client(Protocols.V1_21_11);
-        ItemStack named = ItemStack.builder().type(ItemTypes.TOTEM_OF_UNDYING).amount(1)
-                .component(ComponentTypes.REPAIR_COST, 3).build();
+        ItemStack special = KitItem.special(totem());
         for (int i = 0; i < 50; i++) {
-            assertNull(client.given(SET_SLOT, named));
+            assertNull(client.given(SET_SLOT, special));
             assertNull(client.given(SET_SLOT, ItemStack.builder().type(ItemTypes.SHIELD).amount(1).build()));
         }
         assertEquals(0, client.told.size());

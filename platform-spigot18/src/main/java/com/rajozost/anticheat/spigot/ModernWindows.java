@@ -94,8 +94,8 @@ final class ModernWindows {
         }
     }
 
-    /** 1.21.2+: how many items of that id (the server's registry) a slot packet sets, 0 if they have anything of their own. */
-    static int plain(Object buf, boolean playerInventory, int item) {
+    /** 1.21.2+: how many items of that id (the server's registry) a slot packet sets. */
+    static int amount(Object buf, boolean playerInventory, int item) {
         int start = ByteBufHelper.readerIndex(buf);
         try {
             ByteBufHelper.readVarInt(buf); // the inventory's slot, or the window
@@ -104,8 +104,7 @@ final class ModernWindows {
                 ByteBufHelper.readShort(buf);
             }
             int count = ByteBufHelper.readVarInt(buf);
-            return count > 0 && ByteBufHelper.readVarInt(buf) == item && ByteBufHelper.readVarInt(buf) == 0
-                    && ByteBufHelper.readVarInt(buf) == 0 ? count : 0;
+            return count > 0 && ByteBufHelper.readVarInt(buf) == item ? count : 0;
         } finally {
             ByteBufHelper.readerIndex(buf, start);
         }

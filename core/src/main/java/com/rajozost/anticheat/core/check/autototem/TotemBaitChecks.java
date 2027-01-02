@@ -66,9 +66,8 @@ public final class TotemBaitChecks extends CheckFamily
 
     /** What the client was last given ({@code TOTEM_*}), 0 for something else. */
     private int given;
-    /** The transaction written before it, when the client had it (0: not yet), and its ticks since. */
-    private long after;
-    private long seen;
+    private final Told told = new Told();
+    /** The client's ticks since it had it. */
     private int ticks;
     /** It is a look-alike without a result. */
     private boolean open;
@@ -97,17 +96,14 @@ public final class TotemBaitChecks extends CheckFamily
     public void onOffhandTotem(PlayerContext player, int flags, long nanos) {
         given = flags;
         open = is(ConnectionEvents.TOTEM_LOOKALIKE);
-        after = player.latency().sentSequence();
-        seen = 0L;
+        told.write(player.latency().sentSequence() + 1L, nanos);
         ticks = 0;
         again(SETTLE);
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        if (seen == 0L && sequence > after) {
-            seen = nanos;
-        }
+        told.answer(sequence, nanos);
     }
 
     private boolean is(int flag) {
@@ -145,10 +141,11 @@ public final class TotemBaitChecks extends CheckFamily
             }
             return;
         }
+        long since = told.since(player, nanos);
         if (is(ConnectionEvents.TOTEM_ASKED)) {
             // Before the client had it: on its way already.
-            over(player, seen == 0L ? Surprises.EARLY : ticks, nanos - seen);
-        } else if (seen != 0L) {
+            over(player, since < 0L ? Surprises.EARLY : ticks, since);
+        } else if (since >= 0L) {
             open = false;
             if (ticks <= ANSWER && !asking && --pass < 0) {
                 asking = true;
@@ -175,7 +172,7 @@ public final class TotemBaitChecks extends CheckFamily
         if (question != null) {
             askForStaff();
         }
-        if (seen == 0L) {
+        if (!told.answered()) {
             return;
         }
         ticks++;

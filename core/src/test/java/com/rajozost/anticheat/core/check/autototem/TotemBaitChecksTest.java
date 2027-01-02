@@ -161,6 +161,20 @@ class TotemBaitChecksTest {
         }
     }
 
+    /** What they do at once comes before the client's answer to the packet they read. */
+    @Test
+    void modulesThatAnswerAfterwardsFailAsSoon() {
+        for (int most : new int[] {0, 2}) {
+            int pops = pops(c -> {
+                c.who = Who.MODULE;
+                c.delayMin = 0;
+                c.delayMax = most;
+                c.answersLate = true;
+            });
+            assertTrue(pops <= 4, most + ": " + pops);
+        }
+    }
+
     @Test
     void modulesFailWhateverElseTheyDo() {
         assertEquals(FIGHTS, caught(c -> {

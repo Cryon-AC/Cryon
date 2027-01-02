@@ -38,9 +38,9 @@ class AnchorBaitTest {
         short transaction = -1;
 
         Client(long ping) {
-            wire.engine.plain = new int[41];
-            wire.engine.plain[SLOT] = 32;
-            wire.engine.plain[OTHER] = 5;
+            wire.engine.copyable = new int[41];
+            wire.engine.copyable[SLOT] = 32;
+            wire.engine.copyable[OTHER] = 5;
             wire.engine.mainHand = GLOWSTONE;
             wire.session.setHeldSlot(0);
             wire.session.context().addListeners(this);

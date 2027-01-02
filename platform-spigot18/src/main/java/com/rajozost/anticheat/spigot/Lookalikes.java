@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.protocol.component.builtin.item.ItemRar
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemType;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
+import com.rajozost.anticheat.spigot.engine.CopiedComponents;
 import net.kyori.adventure.text.Component;
 
 /**
@@ -18,33 +19,28 @@ final class Lookalikes {
     private Lookalikes() {
     }
 
-    static ItemStack totem(boolean lookalike, int look) {
-        return (lookalike ? Totems.LOOKALIKES : Totems.REAL)[look];
-    }
-
-    static ItemStack crystals(boolean lookalike, int look, int amount) {
-        return named(lookalike ? crystal() : ItemStack.builder().type(ItemTypes.END_CRYSTAL), look, amount);
-    }
-
-    static ItemStack glowstone(boolean lookalike, int look, int amount) {
-        return named(lookalike ? glowstone() : ItemStack.builder().type(ItemTypes.GLOWSTONE), look, amount);
-    }
-
-    /** Made at the first use, when the server's version is known. */
-    private static final class Totems {
-        static final ItemStack[] REAL = {real(0), real(1)};
-        static final ItemStack[] LOOKALIKES = {lookalike(0), lookalike(1)};
-
-        private static ItemStack real(int look) {
-            return named(ItemStack.builder().type(ItemTypes.TOTEM_OF_UNDYING), look, 1);
+    /** The server's own item, or its look-alike, with all that the server's has of its own. */
+    static ItemStack of(ItemStack real, boolean lookalike, int look) {
+        ItemStack item = real.copy();
+        if (lookalike) {
+            item = of(real.getType()).amount(real.getAmount()).build();
+            CopiedComponents.copy(real, item);
         }
-
-        /** What a totem has of its own, but for what saves its holder: the server does that. Neither does anything when used. */
-        private static ItemStack lookalike(int look) {
-            return named(as(ItemTypes.RECOVERY_COMPASS, ItemTypes.TOTEM_OF_UNDYING)
-                    .component(ComponentTypes.RARITY, ItemRarity.UNCOMMON)
-                    .component(ComponentTypes.MAX_STACK_SIZE, 1), look, 1);
+        if (look > 0) {
+            item.setComponent(ComponentTypes.REPAIR_COST, real.getComponentOr(ComponentTypes.REPAIR_COST, 0) ^ look);
         }
+        return item;
+    }
+
+    private static ItemStack.Builder of(ItemType real) {
+        return real == ItemTypes.TOTEM_OF_UNDYING ? totem() : real == ItemTypes.END_CRYSTAL ? crystal() : glowstone();
+    }
+
+    /** What a totem has of its own, but for what saves its holder: the server does that. Neither does anything when used. */
+    private static ItemStack.Builder totem() {
+        return as(ItemTypes.RECOVERY_COMPASS, ItemTypes.TOTEM_OF_UNDYING)
+                .component(ComponentTypes.RARITY, ItemRarity.UNCOMMON)
+                .component(ComponentTypes.MAX_STACK_SIZE, 1);
     }
 
     /** On obsidian and bedrock an armor stand swings, is used up and is refused as a crystal is; the server places the crystal. */
@@ -69,9 +65,5 @@ final class Lookalikes {
                 .component(ComponentTypes.ITEM_MODEL, new ItemModel(shown.getName()))
                 .component(ComponentTypes.ITEM_NAME,
                         Component.translatable(kind + ".minecraft." + shown.getName().getKey()));
-    }
-
-    private static ItemStack named(ItemStack.Builder item, int look, int amount) {
-        return (look == 0 ? item : item.component(ComponentTypes.REPAIR_COST, look)).amount(amount).build();
     }
 }

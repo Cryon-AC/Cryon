@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.spigot;
 
-import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -28,11 +27,6 @@ final class SpareTotems extends ItemBait {
 
     SpareTotems(Session session, Supplier<CheckConfig> config, WatchOnly watch) {
         super(CheckType.AUTOTOTEM_C, ConnectionEvents.ITEM_TOTEM, 0, SLOTS, false, session, config, watch);
-    }
-
-    @Override
-    protected ItemStack stack(boolean fake, int look, int amount) {
-        return Lookalikes.totem(fake, look);
     }
 
     @Override
