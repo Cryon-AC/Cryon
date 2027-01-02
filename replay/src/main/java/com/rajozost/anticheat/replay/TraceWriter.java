@@ -5,6 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * Records a connection's events into the {@link TraceFormat}. Not thread-safe; call it from the connection thread
@@ -16,16 +17,41 @@ public final class TraceWriter extends TraceRecords implements Closeable {
     private final TraceRecord record;
     /** Words replaced by {@link #SCRUBBED} in flag details (see {@link #scrub}); empty by default. */
     private String[] scrub = new String[0];
+    /**
+     * Handed the first write failure when set, so a live recording can close itself instead of throwing on every
+     * packet; null (the default) means an I/O failure is rethrown as an {@link java.io.UncheckedIOException}, which
+     * is what an offline writer wants (the tool writing the file aborts). Set on the recording thread before writes.
+     */
+    private volatile Consumer<? super IOException> writeFailure;
 
     public TraceWriter(OutputStream stream, String playerName, UUID uuid, String comment) throws IOException {
         this.out = new DataOutputStream(stream);
-        this.record = new TraceRecord(out);
+        this.record = new TraceRecord(out, this::onWriteError);
         writeHeader(out, playerName, uuid, comment);
     }
 
     private TraceWriter(OutputStream stream) {
         this.out = new DataOutputStream(stream);
-        this.record = new TraceRecord(out);
+        this.record = new TraceRecord(out, this::onWriteError);
+    }
+
+    /**
+     * Contains write failures from now on: the first one is handed to {@code handler} and the recording goes quiet
+     * (no more writes, no exception into the packet pipeline), so the live player context still receives the event
+     * that could not be traced. Without a handler a failure is rethrown. Returns this writer.
+     */
+    public TraceWriter onWriteFailure(Consumer<? super IOException> handler) {
+        this.writeFailure = handler;
+        return this;
+    }
+
+    private boolean onWriteError(IOException e) {
+        Consumer<? super IOException> handler = writeFailure;
+        if (handler == null) {
+            return false;
+        }
+        handler.accept(e);
+        return true;
     }
 
     /** Records only, no header and no end marker on {@link #close()}: a piece of a trace ({@link ReplayRecorder}). */
@@ -82,7 +108,10 @@ public final class TraceWriter extends TraceRecords implements Closeable {
 
     @Override
     public void close() throws IOException {
-        out.writeByte(TraceFormat.TYPE_END);
-        out.close();
+        // Close the stream even when the end marker cannot be written (a full disk): a failed write must not leak the
+        // file handle. The write failure is kept; a failure from the close itself is suppressed.
+        try (DataOutputStream ending = out) {
+            ending.writeByte(TraceFormat.TYPE_END);
+        }
     }
 }

@@ -8,6 +8,8 @@ import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.replay.ConnectionEventsTee;
 import com.rajozost.anticheat.replay.ContinuousRecorder;
 import com.rajozost.anticheat.replay.ReplayRecorder;
+import com.rajozost.anticheat.replay.TraceWriter;
+import java.util.function.Consumer;
 
 
 /**
@@ -21,6 +23,8 @@ final class SessionRecorders {
     private volatile ConnectionEvents sink;
     /** {@code /ac trace} recording in front of everything, or null (network thread). */
     private volatile ConnectionEvents traceSink;
+    /** Closes the {@code /ac trace} when a write to it fails, set while one runs (network thread). */
+    private volatile Consumer<Throwable> onTraceFailure;
     /** Auto-replay buffer in front of the context, or null (network thread). */
     private volatile ReplayRecorder replay;
     /** {@code /cryon report} buffer (players with {@code cryon.report}), or null (network thread). */
@@ -42,8 +46,35 @@ final class SessionRecorders {
 
     /** Network thread: starts ({@code trace} non-null) or stops an {@code /ac trace} recording. */
     void setTraceSink(ConnectionEvents trace) {
+        if (trace instanceof TraceWriter) {
+            // A trace handed in directly (not wrapped in a Tee by TraceCommand): contain its write failures here so a
+            // full disk drops the trace and still delivers the event to the context, rather than throwing.
+            ((TraceWriter) trace).onWriteFailure(this::traceWriteFailed);
+        }
         this.traceSink = trace;
         rebuildSink();
+    }
+
+    /** Network thread: the handler that closes the {@code /ac trace} on a write failure (null clears it). */
+    void onTraceFailure(Consumer<Throwable> handler) {
+        this.onTraceFailure = handler;
+    }
+
+    /**
+     * Network thread: a write to the {@code /ac trace} failed (a full or broken disk). Drop the sink at once so the
+     * broken file is written no more, and hand the cause to the handler, which closes the trace and logs one line.
+     * Does nothing if no trace is running.
+     */
+    void traceWriteFailed(Throwable cause) {
+        if (traceSink == null) {
+            return;
+        }
+        setTraceSink(null);
+        Consumer<Throwable> handler = onTraceFailure;
+        onTraceFailure = null;
+        if (handler != null) {
+            handler.accept(cause);
+        }
     }
 
     /** Network thread (or before the first packet): attaches or removes the auto-replay buffer. */
