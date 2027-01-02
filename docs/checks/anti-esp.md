@@ -111,10 +111,16 @@ open, and one whose arm shows at a corner stays. Glass, leaves, slabs, stairs, d
 one ray from eye to body hides 59 % of the players out of sight and shows 12 % of the others late; the proof hides 88 %
 and shows none late (`SightLineTest`).
 
+**What the client does first** (`ViewerActs`). A block it digs is gone on its screen a trip before the server takes it away: that
+block counts as open from the START of the dig until the client lets go. Nobody is hidden from a viewer who was pushed harder
+than a hit does (launch pads, blasts) until its next moves are in the server's world. Shown about a round trip late is still who
+stands behind a block that breaks at once.
+
 **Whom.** `sneaking` (default) keeps vanilla's rules: the name of a standing player shows through walls anyway, that of a
 sneaking one does not. With `all` names no longer show through walls. Nobody is hidden from a viewer who is dead, flying,
-riding or a spectator, and nobody who rides, sleeps or is dead is hidden. The line starts at the eye: in third person the
-camera may look round a corner the eye does not.
+riding or a spectator, and nobody who rides, sleeps, is dead or has a fishing hook out is hidden (a client makes a hook only if it has the
+player, so the hook is sent again with it). The line starts at the eye: in third person the camera, 4 blocks behind it, may
+look round a corner or over a wall where vanilla would show a player and this does not.
 
 **How.** The server's tracker goes on as before; what it writes about a hidden player is kept back before the core reads it, so to the
 checks the client does not have that player either. Hiding sends the client one `S13 DestroyEntities`, half a second after

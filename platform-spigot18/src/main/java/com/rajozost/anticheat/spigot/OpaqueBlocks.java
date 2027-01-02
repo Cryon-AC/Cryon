@@ -27,6 +27,7 @@ final class OpaqueBlocks implements BlockView {
     /** Tells the blocks of one world from another's. */
     private long salt;
     private int tick;
+    private long open;
     /** The chunk asked for last, and whether it is loaded. */
     private int chunkX;
     private int chunkZ;
@@ -37,8 +38,9 @@ final class OpaqueBlocks implements BlockView {
         this.numbers = numbers;
     }
 
-    /** From here on the blocks of {@code world}. */
-    void use(World world) {
+    /** From here on the blocks of {@code world}, where the one at {@code open} ({@link #place}) hides nothing. */
+    void use(World world, long open) {
+        this.open = open;
         if (this.world != world) {
             this.world = world;
             chunkKnown = false;
@@ -56,12 +58,21 @@ final class OpaqueBlocks implements BlockView {
         }
     }
 
+    /** One number per block of a world. */
+    static long place(int x, int y, int z) {
+        return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
+    }
+
     @Override
     public boolean solid(int x, int y, int z, long ackedSequence) {
         if (y < 0 || y > 255) {
             return false;
         }
-        long key = ((x & 0x3FFFFFFL) << 35 | (z & 0x3FFFFFFL) << 9 | y) ^ salt;
+        long place = place(x, y, z);
+        if (place == open) {
+            return false;
+        }
+        long key = place ^ salt;
         int slot = (int) (key * 0x9E3779B97F4A7C15L >>> 64 - BITS);
         if (keys[slot] != key || tick >= until[slot]) {
             boolean opaque = loaded(x >> 4, z >> 4) && BukkitBlockView.opaque(numbers.id(world, x, y, z));

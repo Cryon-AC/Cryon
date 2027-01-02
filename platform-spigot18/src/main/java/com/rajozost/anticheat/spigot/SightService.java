@@ -51,7 +51,7 @@ final class SightService {
     /** Entity ids, and back from them to the index. */
     private int[] ids = new int[64];
     private final LongIntMap indexes = new LongIntMap();
-    /** Somebody joined, teleported or changed worlds: everyone is judged at once, before the server sends it. */
+    /** Somebody has {@link ViewerSight#moved}: judged at once with everyone near, before the server sends it. */
     private boolean moved;
     /** Side by side: every pair of the tick reads them. */
     private double[] xs = new double[64];
@@ -149,7 +149,8 @@ final class SightService {
                 xs = Arrays.copyOf(xs, count * 2);
                 zs = Arrays.copyOf(zs, count * 2);
             }
-            moved |= session.drained.sight.read(player, whom == BehindWalls.SNEAKING);
+            session.drained.sight.read(session, player, tracker, whom == BehindWalls.SNEAKING);
+            moved |= session.drained.sight.moved;
             if (whom == BehindWalls.OFF) {
                 session.drained.sight.range = 0;
             } else if (session.drained.sight.range == 0) {
@@ -176,8 +177,8 @@ final class SightService {
         // The copy stands behind its guard, whom the client has to have.
         sight.guard = copy == null || copy.gone() ? -1 : copy.guardId();
         sight.eyeKnown = false;
-        blocks[lane].use(sight.world());
-        sight.full = moved || (tick + ids[viewer]) % FULL_EVERY == 0;
+        blocks[lane].use(sight.world(), sight.dug());
+        sight.full = sight.moved || (tick + ids[viewer]) % FULL_EVERY == 0;
         if (!sight.full) {
             for (int n = 0; n < sight.hiddenCount; n++) {
                 int other = indexes.get(sight.hiddenIds[n], -1);
@@ -185,13 +186,21 @@ final class SightService {
                     judge(lane, viewer, other);
                 }
             }
-            return;
+            if (!moved) {
+                return;
+            }
         }
         for (int other = 0; other < count; other++) {
-            if (other != viewer && near(viewer, other)) {
+            if (other != viewer && (sight.full || sights[other].moved && !isHidden(sight, other)) && near(viewer, other)) {
                 judge(lane, viewer, other);
             }
         }
+    }
+
+    /** Judged in this tick already. */
+    private boolean isHidden(ViewerSight sight, int other) {
+        ViewerSight.Pair pair = sight.pairs.get(ids[other]);
+        return pair != null && pair.hidden;
     }
 
     /** The server's range is one number for all players of a world. */
