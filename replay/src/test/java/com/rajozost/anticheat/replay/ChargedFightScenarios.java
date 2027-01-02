@@ -42,7 +42,7 @@ final class ChargedFightScenarios {
         }));
         s.add(fight("sim19-triggerbot-charged", "cheat", "KillAuraO", "1.21.11, aimed by hand, a triggerbot that hits in the"
                 + " first tick with a full charge", 463, c -> c.module = new Module()));
-        s.add(fight("sim19-legit-shield-duel", "legit", "-", "1.21.11, 15 minutes against a shield, the axe by hand", 467,
+        s.add(fight("sim19-legit-shield-duel", "legit", "-", "1.21.11, 15 minutes against a shield, the axe by hand", 469,
                 c -> {
                     c.seconds = 900D;
                     c.shields = true;
