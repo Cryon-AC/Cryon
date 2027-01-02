@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAuraI over ten-minute sessions of fitted hands and clicks ({@link HumanHand}, {@link HumanClicks}) against
+ * TriggerBotA over ten-minute sessions of fitted hands and clicks ({@link HumanHand}, {@link HumanClicks}) against
  * opponents that stand still, where a hand misses least. Moving opponents: the simulator's {@code sim-legit-fight-*}
  * and {@code sim-triggerbot-hand}.
  */
@@ -52,7 +52,7 @@ class TriggerFightTest {
             KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, v -> { });
             ctx.addListeners(checks);
             new KillAuraSimulation(p, 5_000 + seed).run(ctx);
-            return (confirmed ? checks.violations(CheckType.KILLAURA_I) : checks.failures(CheckType.KILLAURA_I)) > 0;
+            return (confirmed ? checks.violations(CheckType.TRIGGERBOT_A) : checks.failures(CheckType.TRIGGERBOT_A)) > 0;
         }).count();
     }
 

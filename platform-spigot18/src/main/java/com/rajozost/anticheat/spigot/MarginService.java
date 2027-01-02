@@ -37,6 +37,8 @@ final class MarginService {
     private final CheckService checks;
     private final File file;
     private final MarginBoard board = new MarginBoard();
+    /** Rate-limits a failing write, so a full or hanging disk cannot log a stack trace every 30 s. */
+    private final FailureLog writeFailures;
     private BukkitTask task;
     private volatile boolean dirty;
     /** Each ended session's highest legit values also go to the day's telemetry (null when telemetry is off). */
@@ -49,6 +51,7 @@ final class MarginService {
         this.sessions = sessions;
         this.checks = checks;
         this.file = file;
+        this.writeFailures = new FailureLog(plugin.getLogger());
         defineAll();
         if (file.isFile()) {
             try {
@@ -111,7 +114,7 @@ final class MarginService {
             offer(s, false);
         }
         if (dirty) {
-            save();
+            flush();
         }
     }
 
@@ -179,17 +182,34 @@ final class MarginService {
 
     void reset() {
         board.reset();
-        save();
+        flush();
     }
 
+    /**
+     * Serialises the board here, on the caller's thread, then writes the file on the violations-log writer, so the
+     * main thread never waits on the disk. Falls back to this thread only if that writer has already stopped.
+     */
+    private void flush() {
+        dirty = false;
+        String data = board.save();
+        if (!checks.log().runOnWriter(() -> writeData(data))) {
+            writeData(data);
+        }
+    }
+
+    /** Shutdown: the writer may be gone, so write on this thread (the main thread, once per disable). */
     private void save() {
         dirty = false;
+        writeData(board.save());
+    }
+
+    private void writeData(String data) {
         try {
             File tmp = new File(file.getPath() + ".tmp");
-            Files.write(tmp.toPath(), board.save().getBytes(StandardCharsets.UTF_8));
+            Files.write(tmp.toPath(), data.getBytes(StandardCharsets.UTF_8));
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "Could not write " + file, e);
+            writeFailures.failed("Writing " + file.getName(), e);
         }
     }
 }

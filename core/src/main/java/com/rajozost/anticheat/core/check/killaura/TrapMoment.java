@@ -12,7 +12,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 import java.util.function.Consumer;
 
 /**
- * When KillAuraP may show something, and where. The moment: the player has not clicked for a while, could hit by now,
+ * When TriggerBotC may show something, and where. The moment: the player has not clicked for a while, could hit by now,
  * turns slowly, and has nobody in reach and before its crosshair, or about to be ({@link #next}). The place: under its
  * crosshair as it will be when the client reads it.
  * O(players around) in a tick after a quiet time, no allocation.

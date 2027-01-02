@@ -95,7 +95,7 @@ class CrystalPvpTest {
         assertTrue(sum.slotTicks > 500, "ticks with a slot key and a click " + sum.slotTicks);
         assertTrue(sum.windowClicks > 300, "clicks in the inventory " + sum.windowClicks);
         assertTrue(sum.judged.get("InteractB") > 100, sum.judged.toString());
-        assertTrue(sum.judged.get("KillAuraI crystals") > 30, sum.judged.toString());
+        assertTrue(sum.judged.get("TriggerBotA crystals") > 30, sum.judged.toString());
     }
 
     /** One connection. Events run in time order; every {@code ctx} call is one the network thread would make. */
@@ -276,7 +276,7 @@ class CrystalPvpTest {
                 e.what.run();
             }
             judged.put("InteractB", interact.playerJudged());
-            judged.put("KillAuraI crystals", killAura.crystalsJudged());
+            judged.put("TriggerBotA crystals", killAura.crystalsJudged());
         }
 
         // ---- server ------------------------------------------------------------------------------------------------

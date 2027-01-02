@@ -16,8 +16,12 @@ import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerDestroyEntities;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityMetadata;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSpawnLivingEntity;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerTeams;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerUpdateScore;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.core.shield.ShieldSettings;
 import com.rajozost.anticheat.core.version.Protocols;
@@ -28,6 +32,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -423,7 +428,8 @@ class EspShieldTest {
             string(out, "Other").writeByte(0).writeByte(0).writeByte(40).writeByte(0);
         });
         tab.skipBytes(2 + 16);
-        assertEquals(ShieldSettings.DEFAULT_FAKE_NAME, string(tab));
+        String alias = string(tab);
+        assertTrue(alias.matches("#[0-9A-Z]{6}" + ShieldSettings.DEFAULT_FAKE_NAME), alias);
         silent.clear();
 
         spawn(0, (byte) 0, HEALTH, 13.5F);
@@ -440,6 +446,120 @@ class EspShieldTest {
         assertEquals("\u00a7cOther\u00a7r", label.get(2));
         assertEquals((byte) 0, label.get(3), "the server hides this name tag");
         assertTrue((Byte) label.get(0) != 0);
+    }
+
+    /** The client puts the other player in the tab list; the name it knows it by. */
+    private String listed() {
+        ByteBuf tab = send(PacketType.Play.Server.PLAYER_INFO, out -> {
+            ByteBufHelper.writeVarInt(out, 0);
+            ByteBufHelper.writeVarInt(out, 1);
+            out.writeLong(OTHER_ID.getMostSignificantBits()).writeLong(OTHER_ID.getLeastSignificantBits());
+            string(out, "Other").writeByte(0).writeByte(0).writeByte(40).writeByte(0);
+        });
+        tab.skipBytes(2 + 16);
+        return string(tab);
+    }
+
+    private static String text(WrapperPlayServerUpdateScore p) {
+        return p.getEntityName() + " " + p.getObjectiveName() + " " + p.getValue().map(String::valueOf).orElse("gone");
+    }
+
+    /** What the shield sent of its own accord, without the alias' random part. */
+    private List<String> sent(String alias) {
+        List<String> all = new ArrayList<>();
+        for (PacketWrapper<?> p : silent) {
+            if (p instanceof WrapperPlayServerUpdateScore) {
+                all.add("score " + text((WrapperPlayServerUpdateScore) p).replace(alias, "alias"));
+            } else if (p instanceof WrapperPlayServerTeams) {
+                WrapperPlayServerTeams t = (WrapperPlayServerTeams) p;
+                all.add("team " + t.getTeamName().replace('\u0001', '+') + " " + t.getTeamMode() + " "
+                        + String.join(",", t.getPlayers()).replace(alias, "alias"));
+            } else if (p instanceof WrapperPlayServerSpawnLivingEntity) {
+                WrapperPlayServerSpawnLivingEntity s = (WrapperPlayServerSpawnLivingEntity) p;
+                all.add("stand " + label(s.getEntityMetadata()) + " at " + s.getPosition().getY() * 32.0D);
+            } else if (p instanceof WrapperPlayServerEntityMetadata) {
+                all.add("label " + label(((WrapperPlayServerEntityMetadata) p).getEntityMetadata()));
+            } else if (p instanceof WrapperPlayServerEntityRelativeMove) {
+                all.add("up " + ((WrapperPlayServerEntityRelativeMove) p).getDeltaY() * 32.0D);
+            } else if (p instanceof WrapperPlayServerDestroyEntities) {
+                all.add("destroy " + ((WrapperPlayServerDestroyEntities) p).getEntityIds().length);
+            }
+        }
+        silent.clear();
+        return all;
+    }
+
+    private static Object label(List<EntityData<?>> entries) {
+        return entries.stream().filter(d -> d.getIndex() == 2).findFirst().map(d -> (Object) d.getValue()).orElse(null);
+    }
+
+    /** What the server shows in the tab list goes out under the made-up name, and the team sorts beside the real one. */
+    @Test
+    void theTabListKeepsItsScoresAndItsOrder() throws ReflectiveOperationException {
+        objective(viewer, "num", "integer");
+        display(viewer, 0, "num");
+        score(viewer, "Other", "num", 14);
+        join(viewer, VIEWER);
+        String alias = listed();
+        assertEquals(Arrays.asList("score alias num 14", "team  CREATE alias"), sent(alias));
+        score(viewer, "Other", "num", 12);
+        assertEquals(Collections.singletonList("score alias num 12"), sent(alias));
+        send(PacketType.Play.Server.TEAMS, out -> {
+            string(string(string(string(out, "1vip").writeByte(0), "1vip"), ""), "");
+            string(out.writeByte(3), "always").writeByte(15);
+            ByteBufHelper.writeVarInt(out, 1);
+            string(out, "Other");
+        });
+        assertEquals(Arrays.asList("team 1vip+ CREATE alias", "team  REMOVE "), sent(alias));
+        send(PacketType.Play.Server.UPDATE_SCORE, out -> string(string(out, "Other").writeByte(1), "num"));
+        assertEquals(Collections.singletonList("score alias num gone"), sent(alias));
+        send(PacketType.Play.Server.PLAYER_INFO, out -> {
+            ByteBufHelper.writeVarInt(out, 4);
+            ByteBufHelper.writeVarInt(out, 1);
+            out.writeLong(OTHER_ID.getMostSignificantBits()).writeLong(OTHER_ID.getLeastSignificantBits());
+        });
+        assertEquals(Collections.emptyList(), sent(alias));
+    }
+
+    /** What the server shows below the names is on a second stand, near by. The entity itself tells no health. */
+    @Test
+    void theLineBelowTheName() throws ReflectiveOperationException {
+        objective(viewer, "hp", "hearts");
+        display(viewer, 2, "hp");
+        score(viewer, "Other", "hp", 13);
+        join(viewer, VIEWER);
+        String alias = listed();
+        sent(alias);
+        assertEquals("{0=0, 6=20.0}", spawned(spawn(0, (byte) 0, HEALTH, 13.5F)));
+        assertEquals(Collections.singletonList("stand Other at 2106.0"), sent(alias));
+        Session session = sessions.get(viewer);
+        move(session, 30.0D);
+        assertEquals(Collections.emptyList(), sent(alias), "20 blocks off");
+        move(session, 11.0D);
+        assertEquals(Arrays.asList("stand 13 title at 2106.0", "up 9.0"), sent(alias));
+        assertNull(score(viewer, "Other", "hp", 8), "nothing new under the real name");
+        assertEquals(Collections.singletonList("label 8 title"), sent(alias));
+        metadata(OTHER, 0, (byte) 2);
+        assertEquals(Arrays.asList("label Other", "destroy 1", "up -13.0"), sent(alias), "sneaking: no line, as vanilla");
+        metadata(OTHER, 0, (byte) 0);
+        assertEquals(Arrays.asList("label Other", "up 4.0"), sent(alias));
+        move(session, 11.0D);
+        assertEquals(Arrays.asList("stand 8 title at 2106.0", "up 9.0"), sent(alias));
+        ByteBuf gone = send(PacketType.Play.Server.DESTROY_ENTITIES, out -> {
+            ByteBufHelper.writeVarInt(out, 1);
+            ByteBufHelper.writeVarInt(out, OTHER);
+        });
+        assertEquals(3, ByteBufHelper.readVarInt(gone), "the player and both stands");
+        move(session, 11.0D);
+        assertEquals(Collections.emptyList(), sent(alias));
+    }
+
+    /** The viewer stands at this x, and answers a tick's transaction. */
+    private static void move(Session session, double x) {
+        long now = System.nanoTime();
+        session.sink().clientFlying(now, true, x, 64.0D, 10.0D, false, 0F, 0F, true);
+        session.sink().serverTransaction(now, 0, (short) -1, false);
+        session.sink().clientTransaction(now, 0, (short) -1, true);
     }
 
     @Test
