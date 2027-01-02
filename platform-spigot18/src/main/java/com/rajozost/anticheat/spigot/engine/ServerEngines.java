@@ -49,9 +49,12 @@ public final class ServerEngines {
         if (protocol == Protocols.V1_8 && !named18(release)) {
             return "This build of Cryon does not know Minecraft " + release + " yet. A newer build may. Disabled.";
         }
-        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot 1.8.8); this server is "
-                + server + "."
-                + (modern(protocol) ? " Started with -D" + MODERN_FLAG + "=true it runs " + modernChecks + "." : "") + " Disabled.";
+        // What the owner must do comes before the long list of rules.
+        return "This build of Cryon runs only on a 1.8.8 server (PaperSpigot or Spigot 1.8.8); this server is "
+                + server + ". Disabled."
+                + (modern(protocol) ? " On Paper 1.20 and newer it runs part of its checks when the server is started"
+                + " with the flag: java -D" + MODERN_FLAG + "=true -jar <server>.jar (docs/CLIENT-VERSIONS.md). With"
+                + " the flag it runs " + modernChecks + "." : "");
     }
 
     /** True for a server the modern engine is built for: 1.20 and newer. */

@@ -58,6 +58,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     @Override
     public void onLoad() {
         PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        PacketLogLimit.install(getLogger(), PacketEvents.getAPI());
         refusal = pickEngine();
         if (refusal != null) {
             return;
@@ -113,6 +114,10 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (getServer().getPluginManager().getPlugin(OLD_NAME) != null) {
             // The old jar under its old name would check every player a second time.
             return "The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.";
+        }
+        String old = OldCompanions.refusal(getServer().getPluginManager());
+        if (old != null) {
+            return old;
         }
         String server = getServer().getBukkitVersion();
         int protocol = serverProtocol();

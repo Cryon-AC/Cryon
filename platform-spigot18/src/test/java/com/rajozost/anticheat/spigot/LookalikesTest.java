@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemType;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
 import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.sim.LookalikeItems;
@@ -14,32 +16,46 @@ import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.Arrays;
-import java.util.function.BiFunction;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** What {@code ClientOracleTest} lets Mojang's own clients read is what the plugin writes. */
 class LookalikesTest {
 
+    /** PacketEvents' items need a release. */
+    @BeforeAll
+    static void someRelease() {
+        new ModernWire(Protocols.V26_4, Protocols.V26_4, 1, v -> { });
+    }
+
     @Test
     void totems() {
-        same(LookalikeItems.TOTEM, ServerEngine.SLOT_OFFHAND, Lookalikes::totem);
+        same(LookalikeItems.TOTEM, ServerEngine.SLOT_OFFHAND, ItemTypes.TOTEM_OF_UNDYING, 1);
     }
 
     @Test
     void crystals() {
-        same(LookalikeItems.CRYSTALS, 0, (lookalike, look) -> Lookalikes.crystals(lookalike, look, 10));
+        same(LookalikeItems.CRYSTALS, 0, ItemTypes.END_CRYSTAL, 10);
     }
 
     @Test
     void glowstone() {
-        same(LookalikeItems.GLOWSTONE, 0, (lookalike, look) -> Lookalikes.glowstone(lookalike, look, 10));
+        same(LookalikeItems.GLOWSTONE, 0, ItemTypes.GLOWSTONE, 10);
     }
 
-    private static void same(String name, int slot, BiFunction<Boolean, Integer, ItemStack> items) {
+    private static void same(String name, int slot, ItemType type, int amount) {
+        same(name, slot, type, amount, item -> { });
+        same(LookalikeItems.KIT + name, slot, type, amount, KitItem::dress);
+    }
+
+    private static void same(String name, int slot, ItemType type, int amount, Consumer<ItemStack> kit) {
         for (int protocol : LookalikeItems.protocols(name)) {
             new ModernWire(protocol, protocol, 1, v -> { });
+            ItemStack real = ItemStack.builder().type(type).amount(amount).build();
+            kit.accept(real);
             for (int item = 0; item < 4; item++) {
-                byte[] written = write(new WrapperPlayServerSetPlayerInventory(slot, items.apply(item >= 2, item % 2)));
+                byte[] written = write(new WrapperPlayServerSetPlayerInventory(slot, Lookalikes.of(real, item >= 2, item % 2)));
                 byte[] asked = LookalikeItems.packet(name, protocol, item >= 2, item % 2);
                 Arrays.sort(written); // PacketEvents writes an item's components in any order
                 Arrays.sort(asked);

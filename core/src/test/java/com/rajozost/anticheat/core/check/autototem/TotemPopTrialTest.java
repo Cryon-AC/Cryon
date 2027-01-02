@@ -72,11 +72,13 @@ class TotemPopTrialTest {
         for (Who who : new Who[]{Who.MODULE, Who.MODULE_EMPTY, Who.MODULE_POP}) {
             for (int seed = 0; seed < 60; seed++) {
                 boolean clicks = seed % 2 == 0;
+                boolean answersLate = seed % 4 < 2;
                 TotemQuestion asked = ask(seed, c -> {
                     c.who = who;
                     c.clicks = clicks;
                     c.delayMin = 0;
                     c.delayMax = 1;
+                    c.answersLate = answersLate;
                 });
                 assertTrue(asked.certain(), who + " " + seed + ": " + asked.delays() + ", early " + asked.early());
             }

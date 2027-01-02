@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.spigot;
 
-import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
@@ -46,10 +45,10 @@ class SpareTotemsTest {
         long now = 1_000_000_000L;
 
         Client() {
-            wire.engine.plain = new int[41];
-            wire.engine.plain[BAR] = 1;
-            wire.engine.plain[BAG] = 1;
-            wire.engine.plain[40] = 1;
+            wire.engine.copyable = new int[41];
+            wire.engine.copyable[BAR] = 1;
+            wire.engine.copyable[BAG] = 1;
+            wire.engine.copyable[40] = 1;
             wire.engine.offHand = TOTEM;
             wire.engine.mainHand = TOTEM;
             wire.session.setHeldSlot(0);
@@ -127,7 +126,7 @@ class SpareTotemsTest {
     @Test
     void aSingleOneIsRealHalfOfTheTime() {
         Client client = new Client();
-        client.wire.engine.plain[BAG] = 0;
+        client.wire.engine.copyable[BAG] = 0;
         int real = 0;
         for (int i = 0; i < 400; i++) {
             client.own.clear();
@@ -150,10 +149,8 @@ class SpareTotemsTest {
             assertNotNull(item);
             assertEquals(ItemTypes.RECOVERY_COMPASS, item.getType());
         }
-        ItemStack named = ItemStack.builder().type(ItemTypes.TOTEM_OF_UNDYING).amount(1)
-                .component(ComponentTypes.REPAIR_COST, 3).build();
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.written(BAG, totem()).getType(), "the real one stays real");
-        assertNull(client.written(BAG, named));
+        assertNull(client.written(BAG, KitItem.special(totem())));
         assertNull(client.written(BAR, ItemStack.EMPTY));
         assertTrue(client.spares.putBack(false));
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(BAR).getType());
@@ -169,9 +166,9 @@ class SpareTotemsTest {
         client.wire.engine.offHand = 0;
         assertFalse(client.spares.deal(true));
         client.wire.engine.offHand = TOTEM;
-        client.wire.engine.plain[BAR] = 0;
+        client.wire.engine.copyable[BAR] = 0;
         assertTrue(client.spares.deal(true), "one in the main inventory");
-        client.wire.engine.plain[BAG] = 0;
+        client.wire.engine.copyable[BAG] = 0;
         assertFalse(client.spares.deal(true));
     }
 

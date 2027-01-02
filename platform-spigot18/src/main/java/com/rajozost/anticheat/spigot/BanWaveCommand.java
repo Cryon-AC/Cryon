@@ -116,7 +116,8 @@ final class BanWaveCommand {
                 break;
             }
             sender.sendMessage(ChatColor.WHITE + "  " + ChatColor.AQUA + e.name + ChatColor.WHITE + " (" + e.summary
-                    + ")" + ChatColor.GRAY + " queued " + BanWave.duration(now - e.queuedAt) + ", by " + e.by);
+                    + ")" + ChatColor.GRAY + (e.queuedAt > 0L ? " queued " + BanWave.duration(now - e.queuedAt)
+                    + " ago" : " added by hand") + ", by " + e.by);
         }
         sender.sendMessage(ChatColor.GRAY + "/cryon banwave run|cancel <player>|add <player> [reason]|clear|on|off");
     }

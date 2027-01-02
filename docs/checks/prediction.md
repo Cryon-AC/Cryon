@@ -1238,9 +1238,8 @@ position any input reaches. `MovementPredictorTest.safeWalkIsSeen`: 40 walks tow
 1,252 of 3,040 judged ticks (all 32 walks that reached an edge), real sneak (reported) 0 of 1,868. No check of its own.
 
 **Eagle** (presses sneak automatically at the edge) produces movement a hand can also produce (ninja bridge), so it is not a
-physics failure. A timing check (sneak starts exactly in the tick where the player would otherwise walk over the edge, and is released
-right after the block is placed) needs legit traces with ninja/speed bridging and Eagle traces to set a limit without false
-positives. Not built yet.
+physics failure. Its timing is: ScaffoldJ ([scaffold.md](scaffold.md)) judges when the sneak around each bridge block
+began and ended.
 
 ## Setback on wrong movement (2026-12-04)
 

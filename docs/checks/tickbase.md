@@ -35,7 +35,11 @@ fastest round trip of each second lies above it, `LatencyTracker.floorSpreadNano
 with strong jitter or at 20 fps) + TickBaseB's `margin`. Without any allowance the two answers count only when every
 answer in the pause came at most 20 ms over the floor, the transactions were written at most 55 ms apart and `lead +
 floor` is 75 ms or more (TickBaseB's rule of 2026-12-15; the pause of 2 ticks on a steady line needs it). A faster answer
-that lowers the floor takes a proof back. The first 200 answers of a session (10 s) set the floor and prove nothing.
+that lowers the floor takes a proof back. The first 200 frames that answer in a session (10 s; 25 s at 8 fps) set the
+floor and prove nothing. Until 2027-01-02 it was the first 200 answers. At 8 fps and two transactions a tick those come
+from 40 frames, and the answers of one frame all waited for it, so the floor was still over 10 ms too high. 12,000
+simulated vanilla minutes at 5-10 fps with an attack in every tick and packets of a frame up to 24 ms apart: 52 single
+failures before, 4 after, none confirmed before or after.
 
 **Chunks (2026-12-28).** 1.14+ and 1.7 also handle what arrives while a frame (1.7: a tick) works on packets, after its
 ticks were counted. A frame that works on a row of chunks answers one transaction after the other without having skipped
@@ -121,4 +125,5 @@ caught as on 1.8.9, 0 legit confirmations. `docs/CLIENT-1.9.md`, "Lag families".
 
 On a modern server `/tick rate` below 20 slows the client's timer too (`latency/TickRate`): a tick is due after the
 longest one it may run, and made up at the shortest (2026-12-29). Before, a return from rate 2 to 20 counted as a skipped
-tick (`PacketFuzzTest.modernServerTickCommands`).
+tick (`PacketFuzzTest.modernServerTickCommands`). When the rate changes after the pause, each made-up tick is measured with
+the length it had at the time, not all with the newest one (2027-01-02).

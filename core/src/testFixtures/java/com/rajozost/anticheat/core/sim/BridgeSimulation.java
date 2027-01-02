@@ -114,6 +114,12 @@ public final class BridgeSimulation {
     public boolean eagle;
     /** Eagle on this share of the edges (drawn again at each placement); the hand times the others. */
     public double eagleShare;
+    /**
+     * A legit hand (NINJA/SPEED) that sneaks as late as it dares: once the feet are this far past the edge (blocks,
+     * drawn again for each block with {@link #lateSneakSd}), without looking a step ahead. NaN: the usual hand.
+     */
+    public double lateSneak = Double.NaN;
+    public double lateSneakSd;
     /** The module picks the keys for the turned look so the player still moves where the camera points. */
     public boolean movefix = true;
     /** The module sprints: 0 no, 1 as vanilla allows (forward key, no sneak), 2 always (keep sprint). */
@@ -731,7 +737,7 @@ public final class BridgeSimulation {
                         sneak = underAir;
                     } else if (!sneak) {
                         // The hand sneaks ahead of the edge it will reach with this tick's step.
-                        if (sinceStepPlace < 0 && edge + 0.2D > sneakAt) {
+                        if (sinceStepPlace < 0 && edge + (lateSneak == lateSneak ? 0.0D : 0.2D) > sneakAt) {
                             sneak = true;
                         }
                     } else if (sinceStepPlace >= unsneakAfter) {
@@ -739,6 +745,9 @@ public final class BridgeSimulation {
                         sinceStepPlace = -1;
                         unsneakAfter = speed ? r.nextInt(2) : 1 + r.nextInt(5);
                         sneakAt = speed ? -0.15D + r.nextDouble() * 0.1D : -0.35D + r.nextDouble() * 0.3D;
+                        if (lateSneak == lateSneak) {
+                            sneakAt = lateSneak + r.nextGaussian() * lateSneakSd;
+                        }
                     }
                     if (safeEdge || bareEdge) {
                         // The module stops at this edge, or the hand tries it without: no shift key for it.

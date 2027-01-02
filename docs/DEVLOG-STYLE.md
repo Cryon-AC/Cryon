@@ -5,7 +5,8 @@
 - **Daily** at 23:00 Danish time (scheduled runs start early and wait, since GitHub starts them hours late; skipped
   within 12 hours of the last post): one post with every PR merged into `main` since the last real
   post (a manual run counts, dry runs do not; at most 48 hours back). No merges, no post.
-- **Release**: on every pushed tag, one post with every PR merged since the previous tag.
+- **Release**: when a release or pre-release is published, one post with every PR merged since the previous one. The first
+  links to the download instead.
 - **Manual**: *Actions → Dev log → Run workflow*. `dry_run` (on by default) prints the post in the job log instead of
   sending it.
 

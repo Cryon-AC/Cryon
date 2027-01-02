@@ -47,6 +47,7 @@ import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPatternChecks;
+import com.rajozost.anticheat.core.check.scaffold.EdgeSneakChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -165,6 +166,8 @@ public final class CheckSet {
         host.add(new FastPlaceChecks(config, sink));
         // Eye, look and reach of each block click, judged in the flying packet that ends its tick.
         host.add(new ScaffoldChecks(config, sink));
+        // ScaffoldJ: when the sneak around each bridge block began and ended; a ring of 32 ticks.
+        host.add(new EdgeSneakChecks(config, sink));
         // InteractB-D judged in the flying packet that ends the interaction's tick; InteractA on the main thread by
         // WallService, which may read blocks.
         host.add(new InteractChecks(config, sink, host.occluders()));

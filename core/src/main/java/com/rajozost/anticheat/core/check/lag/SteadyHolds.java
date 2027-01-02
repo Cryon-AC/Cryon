@@ -37,6 +37,8 @@ final class SteadyHolds {
     /** With too little rest, this share of at least this many holds as long as a lost packet's must be alike. */
     static final double ALIKE_SHARE = 0.75D;
     static final int ALIKE_HOLDS = 12;
+    /** And this share of those a tick longer than that, which a line that loses packets mixes with others. */
+    static final double ALL_ALIKE = 0.9D;
     /** Answers this much later than in the fight: slower frames. */
     static final long SLOWER_NANOS = 5L * MS;
     /** A hold let go at once: its answers arrive within this (a frame, and what the line splits). */
@@ -180,11 +182,14 @@ final class SteadyHolds {
      * True if {@code count} of {@code all} holds, {@code usual} long, are no lost packets, on a line of which nothing else
      * is known. One that loses many holds often, and evenly where each tick is one packet; but some of its holds end at
      * once, and one loss that runs into the next makes the others of all lengths, a tick more at most when they are even.
-     * Nearly all of a fixed delay's are alike.
+     * Nearly all of a fixed delay's are alike, whether it lets go at once or not.
      */
     private boolean neverLost(long usual, int count, int all, long floor) {
-        return inGame() || !resent(usual, floor) && !resent(usual - TICK_NANOS, floor)
-                || atOnce() == 0 && all >= ALIKE_HOLDS && count >= ALIKE_SHARE * all;
+        boolean many = all >= ALIKE_HOLDS;
+        if (inGame() || many && atOnce() == 0 && count >= ALIKE_SHARE * all) {
+            return true;
+        }
+        return !resent(usual, floor) && (!resent(usual - TICK_NANOS, floor) || many && count >= ALL_ALIKE * all);
     }
 
     /** True if the client's ticks show that its game kept packets of the row that its machine had: no line does that. */

@@ -75,6 +75,7 @@ final class TimingScenarios {
             written.add(new long[]{t, 0});
         }
         for (long k : knockbacks) {
+            written.add(new long[]{k - 1, 0}); // the plugin's, right before the knockback (OutboundBridge)
             written.add(new long[]{k, 1});
         }
         written.sort((a, b) -> Long.compare(a[0], b[0]));

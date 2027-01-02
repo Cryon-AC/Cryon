@@ -2,9 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
-import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetPlayerInventory;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.BaitWindows;
@@ -20,8 +18,9 @@ import java.util.function.Supplier;
 /**
  * Look-alikes among the items of one client: when a check asks, all of one kind are written anew, half of the time as another
  * item with their picture, name and size ({@link #draw}). The server's inventory is never touched, so a click does what it always does, and
- * what the server writes there meanwhile is rewritten to match. Only plain items, in survival, and not while something else
- * of the server's covers them.
+ * what the server writes there meanwhile is rewritten to match. Only items with nothing but {@link
+ * com.rajozost.anticheat.spigot.engine.CopiedComponents} of their own, in survival, and not while something else of the
+ * server's covers them.
  *
  * <p>Network thread. Costs nothing but a look at the server's packets about the inventory.
  */
@@ -62,24 +61,19 @@ abstract class ItemBait implements BaitWindows.Table, PlayerContext.WindowListen
         this.clicks = new WindowClicks(session);
     }
 
-    /** {@link Lookalikes}. */
-    protected abstract ItemStack stack(boolean fake, int look, int amount);
-
     /** The server has what a window needs; asked every tick while one is wanted. */
     protected abstract boolean ready();
 
     // ---- the server's packets --------------------------------------------------------------------------------------
 
-    /** The server writes this slot of the inventory; {@code amount}: of plain ones, 0 for anything else. */
+    /** The server writes this slot of the inventory; {@code amount}: of those it is about. */
     void sent(PacketSendEvent event, int slot, int amount) {
         player = event.getPlayer();
         if (!writing && ours && amount > 0) {
-            if (event.getPacketType() == PacketType.Play.Server.SET_SLOT) {
-                new WrapperPlayServerSetSlot(event).setItem(stack(fake(slot), look, amount));
-            } else {
-                new WrapperPlayServerSetPlayerInventory(event).setStack(stack(fake(slot), look, amount));
+            SlotPacket packet = SlotPacket.read(event);
+            if (packet != null) {
+                packet.set(Lookalikes.of(packet.item, fake(slot), look));
             }
-            event.markForReEncode(true);
         }
     }
 
@@ -176,13 +170,6 @@ abstract class ItemBait implements BaitWindows.Table, PlayerContext.WindowListen
         }
     }
 
-    private void write(int slot, boolean click) {
-        int amount = amount(slot) - (click ? 1 : 0);
-        if (amount > 0) {
-            write(slot, amount);
-        }
-    }
-
     /** What is written from here on is the server's own. */
     protected void over(long now) {
         if (ours) {
@@ -191,10 +178,17 @@ abstract class ItemBait implements BaitWindows.Table, PlayerContext.WindowListen
         }
     }
 
-    protected final void write(int slot, int amount) {
+    /** {@code click}: one of them is being used. */
+    protected final void write(int slot, boolean click) {
+        ItemStack real = session.engine().copyableStack(player, slot, item);
+        int amount = real == null ? 0 : real.getAmount() - (click ? 1 : 0);
+        if (amount <= 0) {
+            return;
+        }
+        real.setAmount(amount);
         writing = true;
         try {
-            session.user().sendPacket(new WrapperPlayServerSetPlayerInventory(slot, stack(fake(slot), look, amount)));
+            session.user().sendPacket(new WrapperPlayServerSetPlayerInventory(slot, Lookalikes.of(real, fake(slot), look)));
         } finally {
             writing = false;
         }
@@ -210,7 +204,7 @@ abstract class ItemBait implements BaitWindows.Table, PlayerContext.WindowListen
 
     /** What the server has. */
     protected final int amount(int slot) {
-        return session.engine().plain(player, slot, item);
+        return session.engine().copyable(player, slot, item);
     }
 
     private boolean inHand() {

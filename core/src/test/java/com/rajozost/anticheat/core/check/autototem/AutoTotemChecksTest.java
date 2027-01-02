@@ -113,6 +113,23 @@ class AutoTotemChecksTest {
         }
     }
 
+    /** It reads the pop when it arrives, and its client answers the transactions before it only after the refill. */
+    @Test
+    void soAreThoseThatAnswerAfterwards() {
+        for (int most : new int[]{0, 2}) {
+            for (boolean hotbar : new boolean[]{false, true}) {
+                assertEquals(24, fights(24, c -> {
+                    c.delayMin = 0;
+                    c.delayMax = most;
+                    c.hotbar = hotbar;
+                    c.anyTime = true;
+                    c.answersLate = true;
+                    c.ticks = most == 0 ? 2_400 : 5_000;
+                }), most + " " + hotbar);
+            }
+        }
+    }
+
     @Test
     void modulesWithAFixedDelayAreCaught() {
         for (int delay : new int[]{1, 3, 6, 10}) {
