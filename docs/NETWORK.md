@@ -36,7 +36,7 @@ by other rules, so Cryon leaves these players alone: no check, no setback, no he
 
 | Setup | Who is known |
 |---|---|
-| Floodgate on this server | Every Bedrock player, linked accounts too. Behind a proxy with `send-floodgate-data: true` and the proxy's `key.pem`. |
+| Floodgate on this server | Every Bedrock player who is online, linked accounts too (the owner's Java client is judged as any other). Behind a proxy with `send-floodgate-data: true` and the proxy's `key.pem`. |
 | Geyser on this server without Floodgate | Every one it joined. |
 | Geyser and Floodgate only on the proxy | Those with Floodgate's own UUID (`00000000-0000-0000-...`). One with a linked Java account looks like a Java player: install Floodgate here too. |
 

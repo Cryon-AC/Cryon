@@ -1,5 +1,8 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.UserLoginEvent;
+import com.github.retrooper.packetevents.protocol.player.User;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -9,6 +12,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Method;
+import java.util.Collection;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.logging.Logger;
@@ -26,32 +30,46 @@ import java.util.logging.Logger;
  */
 final class BedrockPlayers {
 
-    /** When a player whom Geyser may not have known yet is asked about again. */
+    /** When everybody who joined is asked about again ({@link Again}). */
     private static final long AGAIN_TICKS = 20L;
 
-    /** A plugin that knows Bedrock players, and how it is asked. */
+    /** A plugin that knows Bedrock players; {@code loader} is its own, so its classes are found whatever this one sees. */
     enum Source {
-        FLOODGATE("floodgate", "org.geysermc.floodgate.api.FloodgateApi", "getInstance", "isFloodgatePlayer"),
-        GEYSER("Geyser-Spigot", "org.geysermc.geyser.api.GeyserApi", "api", "isBedrockPlayer");
+        FLOODGATE("floodgate") {
+            /**
+             * Not {@code isFloodgatePlayer}: that one also names who left in the last seconds, and the next to join with a
+             * linked account's UUID may be its owner's Java client.
+             */
+            @Override
+            boolean knows(ClassLoader loader, UUID player) throws ReflectiveOperationException {
+                Class<?> api = Class.forName("org.geysermc.floodgate.api.FloodgateApi", true, loader);
+                Method uuid = Class.forName("org.geysermc.floodgate.api.player.FloodgatePlayer", true, loader)
+                        .getMethod("getCorrectUniqueId");
+                for (Object online : (Collection<?>) api.getMethod("getPlayers")
+                        .invoke(api.getMethod("getInstance").invoke(null))) {
+                    if (player.equals(uuid.invoke(online))) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        },
+        GEYSER("Geyser-Spigot") {
+            @Override
+            boolean knows(ClassLoader loader, UUID player) throws ReflectiveOperationException {
+                Class<?> api = Class.forName("org.geysermc.geyser.api.GeyserApi", true, loader);
+                return (Boolean) api.getMethod("isBedrockPlayer", UUID.class)
+                        .invoke(api.getMethod("api").invoke(null), player);
+            }
+        };
 
         final String plugin;
-        private final String api;
-        private final String instance;
-        private final String question;
 
-        Source(String plugin, String api, String instance, String question) {
+        Source(String plugin) {
             this.plugin = plugin;
-            this.api = api;
-            this.instance = instance;
-            this.question = question;
         }
 
-        /** {@code loader}: the plugin's own, so its classes are found whatever this plugin may see. */
-        boolean knows(ClassLoader loader, UUID player) throws ReflectiveOperationException {
-            Method get = Class.forName(api, true, loader).getMethod(instance);
-            Object its = get.invoke(null);
-            return its != null && (Boolean) get.getReturnType().getMethod(question, UUID.class).invoke(its, player);
-        }
+        abstract boolean knows(ClassLoader loader, UUID player) throws ReflectiveOperationException;
     }
 
     private final Logger log;
@@ -78,9 +96,7 @@ final class BedrockPlayers {
         if (floodgate || geyser) {
             plugin.getLogger().info("Bedrock players (Geyser): known by " + (floodgate ? "Floodgate" : "Geyser")
                     + ", not judged.");
-        }
-        if (geyser && !floodgate) {
-            Bukkit.getPluginManager().registerEvents(players.new Late(plugin, sessions), plugin);
+            Bukkit.getPluginManager().registerEvents(new Again(plugin, sessions), plugin);
         }
     }
 
@@ -114,14 +130,15 @@ final class BedrockPlayers {
     }
 
     /**
-     * Geyser without Floodgate learns a player's UUID from the server's login answer, and an old server joins the player
-     * right behind that answer, before Geyser has read it.
+     * Once more a moment after the join. Geyser alone learns a player's UUID from the server's login answer, and an old
+     * server joins the player right behind that answer. And both forget a player as their connection closes: a Java client
+     * that joins with the account of a Bedrock player throws that one out in the same tick.
      */
-    private final class Late implements Listener {
+    private static final class Again implements Listener {
         private final Plugin plugin;
         private final SessionRegistry sessions;
 
-        Late(Plugin plugin, SessionRegistry sessions) {
+        Again(Plugin plugin, SessionRegistry sessions) {
             this.plugin = plugin;
             this.sessions = sessions;
         }
@@ -130,9 +147,9 @@ final class BedrockPlayers {
         public void onJoin(PlayerJoinEvent event) {
             Player player = event.getPlayer();
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                Session session = sessions.get(player.getUniqueId());
-                if (session != null && contains(player.getUniqueId())) {
-                    sessions.leaveOut(session.user());
+                User user = player.isOnline() ? PacketEvents.getAPI().getPlayerManager().getUser(player) : null;
+                if (user != null && sessions.askAgain(user)) {
+                    InboundBridge.open(sessions, new UserLoginEvent(user, player));
                 }
             }, AGAIN_TICKS);
         }

@@ -109,6 +109,22 @@ class BedrockPlayersTest {
         assertEquals(1, warnings.size());
     }
 
+    /** The owner of a linked account joins with Java as Floodgate still has their Bedrock client, which that throws out. */
+    @Test
+    void whoOnlySeemedToBeOneIsJudgedAMomentLater() {
+        SessionRegistry sessions = new SessionRegistry(null);
+        sessions.leaveOut(on(false, "floodgate")::contains);
+        FloodgateApi.PLAYERS.add(JAVA);
+        User java = joiner(JAVA);
+        InboundBridge.open(sessions, new UserLoginEvent(java, new Object()));
+        assertFalse(sessions.askAgain(java));
+        assertTrue(sessions.leftOut(java));
+        FloodgateApi.PLAYERS.clear();
+        assertTrue(sessions.askAgain(java), "gets a session");
+        assertFalse(sessions.leftOut(java));
+        assertFalse(sessions.askAgain(java), "only once");
+    }
+
     private static User joiner(UUID id) {
         return new User(new EmbeddedChannel(new ChannelInboundHandlerAdapter()), ConnectionState.PLAY,
                 ClientVersion.V_1_21_11, new UserProfile(id, "joiner"));
@@ -129,7 +145,9 @@ class BedrockPlayersTest {
         sessions.onRemove(ended::add);
         sessions.register(java, new Session(java, false, -1, 0.0F, false, new LegacyEngine()));
         assertNotNull(sessions.get(JAVA));
-        sessions.leaveOut(java); // Geyser said so a moment later
+        FloodgateApi.PLAYERS.add(JAVA);
+        sessions.leaveOut(on(true, "floodgate")::contains);
+        assertFalse(sessions.askAgain(java)); // known a moment after the join
         assertNull(sessions.get(JAVA));
         assertTrue(sessions.leftOut(java));
         assertEquals(1, ended.size());

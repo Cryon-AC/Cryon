@@ -117,6 +117,19 @@ public final class SessionRegistry {
         }
     }
 
+    /** Main thread, a moment after the join: {@link #leavesOut} once more. True if the user is to get a session now. */
+    boolean askAgain(User user) {
+        boolean out = leavesOut(user.getUUID());
+        if (out && byUser.containsKey(user)) {
+            leaveOut(user);
+        }
+        if (out || !leftOut.remove(user)) {
+            return false;
+        }
+        alreadyOnline(user.getUUID()); // it begins in the middle of theirs
+        return true;
+    }
+
     /** Any thread: a connection without a session that gets none. */
     boolean leftOut(User user) {
         return !leftOut.isEmpty() && leftOut.contains(user);
