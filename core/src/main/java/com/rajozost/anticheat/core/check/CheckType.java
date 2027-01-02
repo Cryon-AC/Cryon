@@ -881,6 +881,10 @@ public enum CheckType {
     REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
             "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Armour or an elytra changed with clicks on two slots at one moment (ElytraSwapper, AutoArmor). */
+    REFILL_F("Refill", "F", "changed armour with several clicks at once",
+            "Clicked an armour slot and another one at the same moment, with no time for the mouse to get there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *

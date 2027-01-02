@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * the client's eye, its looks and the ticks of the clicks. Network thread only, no allocation.
  */
 public final class SilentClickChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.PlaceListener, PlayerContext.BlockClickListener {
+        PlayerContext.PlaceListener, PlayerContext.BlockClickListener, PlayerContext.TransactionListener {
 
     /** Modules that keep the look for some ticks after the click: 4 is common. */
     private static final int LONGEST = 6;
@@ -27,6 +27,7 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
     private final AnchorRule anchor = new AnchorRule(sub(CheckType.SCAFFOLD_E));
     private final PointClicks points = new PointClicks(anchor);
     private final SkipClock skips = new SkipClock();
+    private final ShortFrames frames = new ShortFrames();
     /** The most client ticks so far: one per flying packet plus the ticks each span may have skipped. */
     private long mostTicks;
     private boolean clicked;
@@ -51,6 +52,11 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
     public void onBlockSequence(PlayerContext player, int sequence, long nanos) {
     }
 
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        frames.answered(nanos);
+    }
+
     private void click() {
         clicked = true;
         looks.click();
@@ -67,7 +73,7 @@ public final class SilentClickChecks extends CheckFamily implements PlayerContex
         mostTicks += 1L + gap;
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
                 || player.selfPossiblyRiding() || !player.self().hasLook();
-        looks.tick(player, nanos, mostTicks, blind);
+        looks.tick(player, nanos, mostTicks, blind, frames.since(nanos));
         looks.judgeSnaps(player);
         looks.judgeReturn(player, clicked && !blind);
         clicked = false;

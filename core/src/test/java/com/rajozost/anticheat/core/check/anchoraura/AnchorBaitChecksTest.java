@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 
 class AnchorBaitChecksTest {
 
-    private static final double[] ONE_WAY = {5D, 15D, 30D, 50D};
+    private static final double[] ONE_WAY = {5D, 30D, 75D, 150D};
 
     /** One fight against the check. */
     private static final class Fight {
@@ -29,7 +29,7 @@ class AnchorBaitChecksTest {
             AnchorBaitSimulation.Config c = new AnchorBaitSimulation.Config();
             c.seed = seed;
             c.oneWay = ONE_WAY[seed % 4];
-            c.jitter = seed % 3 * 3D;
+            c.jitter = seed % 3 * 0.1D * c.oneWay;
             tweak.accept(c);
             sim = new AnchorBaitSimulation(c, player);
             check = new AnchorBaitChecks(CheckConfig::defaults, v -> {
@@ -55,17 +55,19 @@ class AnchorBaitChecksTest {
         return caught;
     }
 
-    /** Ten minutes each; fast and slow hands, careless ones, and those that never miss a charge. */
+    /** Ten minutes each; fast and slow hands, careless ones, those that never miss a charge or wait for the light. */
     @Test
     void noHandIsReported() {
         for (double rhythm : new double[] {70D, 260D, 650D}) {
             for (double careless : new double[] {0D, 0.05D, 0.4D}) {
                 for (int seed = 0; seed < 40; seed++) {
+                    int at = seed;
                     Fight fight = new Fight(seed, c -> {
                         c.rhythm = rhythm;
                         c.spread = rhythm / 4D;
                         c.forgets = careless;
                         c.twice = careless;
+                        c.watches = at % 8 >= 4;
                     });
                     String what = rhythm + " " + careless + " " + seed;
                     assertEquals(0, fight.flags, what);

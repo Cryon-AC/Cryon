@@ -13,13 +13,13 @@ import java.util.function.Supplier;
 
 /**
  * AnchorAuraB's look-alikes: item frames for glowstone. A client lights the anchor itself only with real glowstone; with a
- * look-alike it does so once the server's answer is there. So the real one comes back at the first click, and nobody with
- * a slow connection gets any.
+ * look-alike it does so once the server's answer is there, a round trip later. So the real one comes back at the first
+ * click, and nothing after it counts.
  */
 final class AnchorBait extends HotbarBait {
 
-    /** Longer than this the light would be late enough to see. */
-    private static final long MOST_PING_NANOS = 100_000_000L;
+    /** The check holds at any ping; with more than this a dark anchor would be in the way of its player. */
+    private static final long MOST_PING_NANOS = 300_000_000L;
     /** The server has not carried out the click yet. */
     private static final long CLICKED = Long.MAX_VALUE;
 
