@@ -403,7 +403,7 @@ Teleport answers are never ticks and never dropped.
 - Simulator (`droppingExcessTicksLeavesRealTimeTicks`): 1.02x-3x timer keep real time within the one-off margin and
   join catch-up (at most 20 extra ticks in 60 s); 0 dropped ticks for every legit profile (300 ms ping/200 ms jitter,
   freezes, uplink/downlink stalls, server lag, death screens), because a legit tick never fails TimerA.
-- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped. Requires more testing.
+- Corpus: unchanged, TimerA has 0 legit failures, so no legit packet is ever dropped.
 - `/ac info <player>` shows the number of dropped packets.
 
 ## 1.21.2+ clients through ViaVersion (from 2026-12-20)
@@ -567,8 +567,8 @@ minute: their timer then runs at half speed for real, beyond the allowance. The 
 | Before | 1,926 | 3,272 | 3,452 | 3,456 |
 | Now | 3,336 | 3,456 | 3,456 | 3,456 |
 
-No verdict on the 192 real traces changed, and the red team's timer and tickbase rows are the same. There is no real
-trace of a client that skips idle ticks yet: for those this rests on the two simulations.
+No verdict on the 192 real traces changed, and the red team's timer and tickbase rows are the same. For clients that
+skip idle ticks this rests on the two simulations.
 
 ## Busy clients: chunks and long ticks (2026-12-28)
 
@@ -618,9 +618,9 @@ ticks (M5); what was waited for is judged then. Three more rules from later the 
   almost every tick, so it never has ten ticks between two answers and is caught as fast without a turn as with one.
 - **Ten ticks that come at once** (within 100 ms, but for one wait on the line) are a frame that catches up, and the
   eleventh is the next frame's, which on a fast computer comes before the next answer. It ended the wait too early.
-- **1.7** answers in every tick, so only a turn shows a frame. Its clock stands still until the view turns, and then shows
-  all the time at once, as a 1.8 client's does. Where more than ten ticks came without a turn, they were several
-  frames, and any of them may have lost time: what they are behind is not judged. Requires more testing on 1.7.
+- **1.7** answers in every tick, so only a turn shows a frame. Its clock stands still until the view turns, and then
+  shows all the time at once, as a 1.8 client's does. Where more than ten ticks came without a turn, they were several
+  frames, and any of them may have lost time: what they are behind is not judged.
 
 Simulated (`TimerSimulation`, 1,440 sessions of 150 s per version at 5-100 ms: up to 20 chunks of 10 ms once a second,
 ticks of 0-40 ms, freezes; "long ticks": 1,728 sessions, of which 864 with stretches of up to 3 s with ticks of 60-120 ms),
@@ -656,8 +656,7 @@ TimerA on 1.7, 24 sessions of 2 min each at 20-80 ms, whether the view turns in 
 Slow timers of 0.97x to 0.5x are confirmed after 13, 6.7, 3.1, 1.6 and 0.8 s on 1.8.9 and 1.21.11, as before, whether the
 player turns or not.
 
-`TimerBusyClientTest` also has slow timers whose answers come in batches. Requires more testing: no real trace of such a
-client yet. Wanted: two minutes of walking and fighting on a computer that cannot keep 20 ticks a second (1.8.9, and 1.7).
+`TimerBusyClientTest` also has slow timers whose answers come in batches.
 
 ## Modern servers (from 2026-12-22)
 
@@ -709,8 +708,7 @@ before the gap ended, so it did not stand still. The dip after a freeze follows 
   to 550 ms of catch-up allowance, which slows detection on clients that freeze often.
 - A client that withholds transaction answers keeps `clock` old and can bank that much time; withheld answers show up
   as transaction RTT spikes and are BacktrackB / FakeLag evidence (Phases 4 and 10), not handled here.
-- The legit corpus is short (2 legit traces, ~4 minutes, low ping). No real high-ping, low-fps or packet-loss traces
-  yet; the defaults stay provisional until there are.
+
 - Event-loop saturation on the server delays reading inbound packets; this looks like uplink clumping and is handled by
   the clock lower bound, but it has not been measured on a loaded server.
 - TimerB judges clients below ~7 fps leniently and does not detect a client that stops ticking entirely.

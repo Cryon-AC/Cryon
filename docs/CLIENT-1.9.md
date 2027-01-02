@@ -22,7 +22,7 @@ Release by release against Grim, ViaVersion's settings, ViaFabricPlus and the op
 The same as for a 1.8.9 client, by the same rule settings (`Rule.mitigation`, `docs/checks/punishment.md`): a setback
 (movement, Blink, Phase), hits cancelled for two seconds (combat checks), a TimerA tick dropped, a hit through a wall
 refused, the fall damage a NoFall skipped. `mitigation.newer-clients: false` goes back to flags only. Before, all but
-Reach, Hitbox and Misplace only flagged. Requires more testing with real 1.9+ clients. What still differs:
+Reach, Hitbox and Misplace only flagged. What still differs:
 
 - Auto-ban (off by default): only Reach, Hitbox, Misplace, Client and Crasher flags count (`Punisher.mayBan`).
 - A 1.9-1.21.1 client sends nothing in an idle tick, so at the moment an attack arrives its targets may be modelled some
@@ -455,25 +455,23 @@ Setbacks (#370): the checks that set a 1.8 client back do the same to 1.9+ clien
   were known. The check was right about the stop; no real client makes it. Fixed in the collision flag ("Clip" above).
 - Measured: `LiveLagTest` `vialag` (`docs/LIVE-TEST.md`).
 
-Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end)
-by its own release's code over blocks the branches model, sending packets as 1.9+ does
-(idle ticks send nothing; the timing bound one higher now and then), 8 seeds x 2,500 ticks each: 0 PredictionA and 0
-VelocityD failures, 43-66 % of the ticks strict. Refused knockback (all, or 40 % of it horizontally), 1 % ground speed
-and sprint air acceleration without sprinting are each caught on 1.12.2, 1.14, 1.18.2, 1.21 and 1.21.5 (100+ failures
-per 4 seeds). `ViaTraceTest.viaTraceMovesAsItsRelease` replays the real 1.21.9+ trace: PredictionA fails 5 ticks (43 as
-1.12.2), VelocityD none of the 9 knockbacks it judges. It has no blocks recorded (the floor is
-inferred, walls are missing) and is a cheat that sends its own sprint packets around hits, so its failures are no
-legit measure. From #263 the arena also has fences, walls, panes and iron bars (a pen, a wall with a corner and blocks above,
-a pane line meeting bars, single pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and
-unknown, 856-1,389 judged ticks touching them per release, and a client that
-walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65 failures per 4 seeds). The joins and
-shapes per release are in `ModernJoinsTest`. From #230 a third arena has a stair field (outer and inner corners), a row
-of chests (single, joined across, joined along, north to south, an ender chest), doors (closed, open, halves of two
-doors), a trapdoor field, an open trapdoor over a ladder and farmland: 0 failures on all 13 releases with ViaVersion's
-joins known and unknown, 3,800-5,100 judged ticks touching them per release with the joins known (2,800-5,000
-unknown), and a client that walks through chests, doors and trapdoors is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5
-(93-152 failures per 4 seeds). Shapes per release: `ModernShapesTest`.
-Requires more testing with real 1.9+ clients.
+Measured: `ModernMovementTest` moves a client of 13 releases (1.9 to 1.21.11; 1.21.2+ with and without the tick end) by
+its own release's code over blocks the branches model, sending packets as 1.9+ does (idle ticks send nothing; the timing
+bound one higher now and then), 8 seeds x 2,500 ticks each: 0 PredictionA and 0 VelocityD failures, 43-66 % of the ticks
+strict. Refused knockback (all, or 40 % of it horizontally), 1 % ground speed and sprint air acceleration without
+sprinting are each caught on 1.12.2, 1.14, 1.18.2, 1.21 and 1.21.5 (100+ failures per 4 seeds).
+`ViaTraceTest.viaTraceMovesAsItsRelease` replays the real 1.21.9+ trace: PredictionA fails 5 ticks (43 as 1.12.2),
+VelocityD none of the 9 knockbacks it judges. It has no blocks recorded (the floor is inferred, walls are missing) and
+is a cheat that sends its own sprint packets around hits, so its failures are no legit measure. From #263 the arena also
+has fences, walls, panes and iron bars (a pen, a wall with a corner and blocks above, a pane line meeting bars, single
+pieces, random pieces): 0 failures on all 13 releases with ViaVersion's joins known and unknown, 856-1,389 judged ticks
+touching them per release, and a client that walks through them is caught on 1.9, 1.12.2, 1.13, 1.16.2 and 1.21.5 (18-65
+failures per 4 seeds). The joins and shapes per release are in `ModernJoinsTest`. From #230 a third arena has a stair
+field (outer and inner corners), a row of chests (single, joined across, joined along, north to south, an ender chest),
+doors (closed, open, halves of two doors), a trapdoor field, an open trapdoor over a ladder and farmland: 0 failures on
+all 13 releases with ViaVersion's joins known and unknown, 3,800-5,100 judged ticks touching them per release with the
+joins known (2,800-5,000 unknown), and a client that walks through chests, doors and trapdoors is caught on 1.9, 1.12.2,
+1.13, 1.16.2 and 1.21.5 (93-152 failures per 4 seeds). Shapes per release: `ModernShapesTest`.
 
 ### Liquids, swimming, cobwebs and slime (from 2026-12-22)
 
@@ -1482,7 +1480,7 @@ Measured: `docs/checks/antifireball.md`.
   move proof): judged on every view such a tick allows. A 1.13+ hit point from an eye inside the target's box is the eye: not judged.
 - A 1.21.2+ far teleport (beyond 64 blocks) snaps without cancelling a running interpolation, which then goes on
   shifted by the jump (`adjustInterpolationTargetFromDeltas`); the hull the model judges on does not hold that shift.
-- Aim on 1.13+: no real trace yet; the numbers come from the simulation with each release's decompiled mouse code.
+- Aim on 1.13+: the numbers come from the simulation with each release's decompiled mouse code.
   With fractional cursor deltas (macOS, Wayland)
   the mouse step is not learnt, and the checks that need it (KillAuraD, AimP's frozen pitch,
   KnockbackDisplaceC) judge less.

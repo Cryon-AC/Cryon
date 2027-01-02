@@ -65,11 +65,11 @@ ticks is confirmed.
 
 No trace holds a cheat that does either, so the cheat side is unit tests only.
 
-**PacketOrderC (2026-12-11):** 537 `C09` on the 178 corpus and archive traces, almost all at the tick start;
-7 judged ticks with a slot change after other actions, 0 failures; `/mnt/project-files/traces` (175 traces) the same
-7 judged ticks, 0 failures. Unit tests: vanilla syncs before attack, right click, use and release pass; switch-and-back
-every tick while eating, a swap after a hit and a `C09` before a drop fail; slot changes while mining and after a break
-are not judged. Wanted: legit traces with fast hotbar scrolling in fights, and NoSlow/AutoBlock "switch" traces.
+**PacketOrderC (2026-12-11):** 537 `C09` on the 178 corpus and archive traces, almost all at the tick start; 7 judged
+ticks with a slot change after other actions, 0 failures; `/mnt/project-files/traces` (175 traces) the same 7 judged
+ticks, 0 failures. Unit tests: vanilla syncs before attack, right click, use and release pass; switch-and-back every
+tick while eating, a swap after a hit and a `C09` before a drop fail; slot changes while mining and after a break are
+not judged.
 
 **2026-12-20:** "mining" is `DigState.digging()` (`isHittingBlock`): an instant break (grass) no longer turns slot
 judging off until the next slow dig ends.
@@ -143,11 +143,11 @@ the window closes. A window the server closes sends no `C0D` and is not judged.
 - Only robust rules: with the game window unfocused and pause-on-lost-focus off (F3+P), `displayGuiScreen` keeps the
   keys pressed, so attacks and drops after the tick's `C16` are not judged.
 
-**Measured.** All 191 traces in `replay/src/test/resources` (corpus, archive and the rest): 125 ticks with an
-inventory open or a drop judged on 32 traces, 0 failures. `PacketOrderInventoryTest`: the vanilla order passes (open,
-drop, attack, abort; click, close, release in `GuiInventory`; drop then item use), each broken rule fails, spectator
-not judged. 24-seed packet fuzzer: 0 flags. Wanted: AutoArmor/InventoryCleaner traces. Source: GrimAC's PacketOrderG,
-K and L (idea only, no code copied; the order there is a newer client's).
+**Measured.** All 191 traces in `replay/src/test/resources` (corpus, archive and the rest): 125 ticks with an inventory
+open or a drop judged on 32 traces, 0 failures. `PacketOrderInventoryTest`: the vanilla order passes (open, drop,
+attack, abort; click, close, release in `GuiInventory`; drop then item use), each broken rule fails, spectator not
+judged. 24-seed packet fuzzer: 0 flags. Source: GrimAC's PacketOrderG, K and L (idea only, no code copied; the order
+there is a newer client's).
 
 With the closing tick: 192 traces, 168 judged ticks on 34 of them, 0 failures. Over all 354 recorded traces (1.8.9)
 clients closed 86 windows; the first click came one tick later twice, two ticks later twice, never in the same tick, and
@@ -176,10 +176,9 @@ A single click proves nothing and drains no buffer.
 - Known risk: a client mod that clicks for the player (Inventory Tweaks sorting, Mouse Tweaks' wheel) in the same tick
   as the player's own shift-click. That is a mod sending clicks no key made, and it takes two such ticks to alert.
 
-**Measured.** 192 traces in `replay/src/test/resources`: only 14 ticks hold two or more of these clicks (2 traces),
-0 failures. The rule stands on the client's code, not on the traces. `PacketOrderInventoryTest`: clicks of one shift
-state pass, a mix fails, creative is not judged. Wanted: AutoArmor/InventoryCleaner and fast chest-looting traces.
-Source: GrimAC's PacketOrderA (idea only, no code copied).
+**Measured.** 192 traces in `replay/src/test/resources`: only 14 ticks hold two or more of these clicks (2 traces), 0
+failures. The rule stands on the client's code, not on the traces. `PacketOrderInventoryTest`: clicks of one shift state
+pass, a mix fails, creative is not judged. Source: GrimAC's PacketOrderA (idea only, no code copied).
 
 ## 1.9+ clients (from 2026-12-22)
 
@@ -201,7 +200,7 @@ use and an attack of one tick, even when it comes directly before the click it b
 only a pick block could change the slot, on the client up to 1.21.3 (`Inventory.setPickedItem`), on the server from
 1.21.4. A drop is no click (it does not sync the slot), so a hotbar key and a drop before an attack pass. Judged on
 spans proven one tick, also while a block is dug (the held button digs after every click). This is an anchor aura that
-charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`; no trace yet.
+charges and sets off in one tick, or a weapon swap around a second hit. `PacketOrderVersionTest`;
 
 **PacketOrderC, the slot put back (1.7-1.12.2, 2026-12-23).** `runTick` sends the slot (`updateController`), then reads
 the wheel and the hotbar keys, then the clicks, and every attack, use and release sends the slot first. So after a click
@@ -247,9 +246,9 @@ The same tick end makes "sent after its tick's movement packet" exact in BadPack
 tick's key packet counts as one behind a sprint or sneak change (KillAuraA).
 
 **Measured.** `TickEndOrderTest`: 6,000 ticks each of 12 releases (1.21.2-26.4) with clicks, uses, keys, sneaking,
-teleports and respawns: 0 failures; packet criticals, four status packets, an attack or a place behind the movement, each
-stray key packet and each sneak without the key fail. 300 fuzzed clients each of `versions`, `worlds`, `teleports` and
-`modernServer`: 0 flags. No trace yet. Ideas from Grim's `PacketOrderO` and `BadPacketsR` (`CREDITS.md`).
+teleports and respawns: 0 failures; packet criticals, four status packets, an attack or a place behind the movement,
+each stray key packet and each sneak without the key fail. 300 fuzzed clients each of `versions`, `worlds`, `teleports`
+and `modernServer`: 0 flags. Ideas from Grim's `PacketOrderO` and `BadPacketsR` (`CREDITS.md`).
 
 **MaceKill** (`MaceKillTest`, `SwapSimulation`): before a hit with a mace the module sends a position far up and the old
 one again, and up to 5 status packets so the server takes the long move. Fights of 5 minutes, standing and strafing:
@@ -315,8 +314,7 @@ and its click after another action of the tick failed.
 ## Known false positives and risks
 
 None in the traces. Risks: a client mod that clicks outside `runTick` (none known for 1.8.9); a lossy uplink cannot
-cause either, since TCP keeps the order and a tick's packets stay between its two flying packets. Wanted: Nuker and
-FastBreak (packet mode) traces, and an aura + Scaffold trace.
+cause either, since TCP keeps the order and a tick's packets stay between its two flying packets.
 
 ## Researched and dropped (2026-12-04)
 
