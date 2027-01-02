@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.core.check.anchoraura;
 
-import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -11,6 +10,7 @@ import com.rajozost.anticheat.core.check.ExactAim;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.version.TickGrid;
+import com.rajozost.anticheat.core.version.TickStream;
 
 import java.util.function.Supplier;
 
@@ -44,12 +44,14 @@ import java.util.function.Supplier;
  * puts the clicks of its whole length in one tick. Network thread only; no allocation unless a check reports.
  */
 public final class AnchorAuraChecks extends CheckFamily implements PlayerContext.TickListener,
-        PlayerContext.PlaceListener, PlayerContext.TransactionListener, PlayerContext.FlagListener, TickGrid.Ticks {
+        PlayerContext.PlaceListener, PlayerContext.TransactionListener, PlayerContext.FlagListener,
+        TickStream.Listener {
 
-    /** Anchors followed at a time. */
-    private static final int ANCHORS = 4;
+    private static final int ANCHORS = AnchorSpots.ANCHORS;
     /** Set off so many ticks after it was placed (the last: and more): how much more a module does it than a hand, as a log. */
     private static final double[] FAST = {6.5D, 4.6D, 0.5D, -2D, -3.5D, -5.2D};
+    /** ... from a client that leaves out idle ticks, on a line that jitters: one span in 20 may be a tick off. */
+    private static final double[] FAST_ABOUT = {5D, 3D, 0.5D, -2D, -3D, -3D};
     /** Share of anchors in the same ticks as the one before: more than any hand's, and a module's. */
     private static final double HAND = 0.85D;
     private static final double MODULE = 0.98D;
@@ -66,6 +68,8 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private static final double[] WHEEL = {0.97D, 0.97D, 0.88D, 0.78D, 0.7D};
     /** ... and a module's. */
     private static final double READY = 0.97D;
+    /** A span that is not certain is at most so many ticks shorter. */
+    private static final int ABOUT = 3;
     private static final int SPEED = 0;
     private static final int RHYTHM = 1;
     private static final int SLOTS = 2;
@@ -74,19 +78,23 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private static final int LONGEST = 40;
     private static final long TICK = 50_000_000L;
     private static final long LATE = 25_000_000L;
+    /** {@link #onEvent}, after those of {@link AnchorSpots#click}: another click, a slot change, a swing in the tick. */
+    private static final int CLICK = 4;
+    private static final int SLOT = 5;
+    private static final int SWUNG = 6;
 
     private final SubCheck check = checks[0];
     private final Evidence evidence = new Evidence(4);
-    private final TickGrid grid = new TickGrid(this);
+    private final TickStream stream = new TickStream(this);
+    private final TickGrid grid = stream.grid();
+    private final AnchorSpots spots = new AnchorSpots();
     private final ExactAim aim = new ExactAim();
 
-    // Anchors: ticks of the three clicks (placed 0: free), the spot and the clicked block (tall grass is replaced).
+    // Anchors: which one, and the ticks of its three clicks (placed 0: free).
+    private final long[] anchor = new long[ANCHORS];
     private final long[] placed = new long[ANCHORS];
     private final long[] charged = new long[ANCHORS];
     private final long[] setOff = new long[ANCHORS];
-    private final long[] spot = new long[ANCHORS];
-    private final long[] clicked = new long[ANCHORS];
-    private int next;
 
     /** The tick of the click that placed or charged the last anchor until its slot change is judged, else 0. */
     private long usedAt;
@@ -96,13 +104,13 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private int away;
     /** The slot changed in the tick after the click; another change before the next click says that a wheel did it. */
     private boolean turning;
-    /** The block the last anchor was placed against. */
-    private long lastClicked = -1L;
+    private boolean swung;
     private int readied;
     private int readiedOf;
 
     private int face = -1;
     private int item = -1;
+    private long placeNanos;
     private long judged;
     /** Anchors since the speed last spoke for a hand, and those within 2 ticks. */
     private int fastOf;
@@ -116,91 +124,114 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
         super(config, sink, CheckType.ANCHORAURA_A);
     }
 
+    // ---- what the player does --------------------------------------------------------------------------------------
+
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
-        grid.arrive(player, nanos);
         this.face = face;
         item = player.hand().usedItemId();
-        clickAfterSlot(player);
+        placeNanos = nanos;
+        stream.event(player, CLICK, 0L, 0, nanos);
     }
 
     @Override
     public void onPlaceTarget(PlayerContext player, int x, int y, int z, int cursorX, int cursorY, int cursorZ) {
-        if (item < 0) {
+        int did = item < 0 ? AnchorSpots.NOTHING : spots.click(item, x, y, z, face);
+        if (did == AnchorSpots.NOTHING) {
             return;
         }
-        long block = key(x, y, z);
-        for (int i = 0; i < ANCHORS; i++) {
-            if (placed[i] == 0L || setOff[i] != 0L || spot[i] != block && clicked[i] != block) {
-                continue;
-            }
-            if (item == ConnectionEvents.ITEM_GLOWSTONE) {
-                aim.block(player, x, y, z, face);
-                charged[i] = charged[i] == 0L ? grid.open() : charged[i];
-                used(player);
-                return;
-            }
-            if (charged[i] != 0L) {
-                aim.block(player, x, y, z, face);
-                setOff[i] = grid.open();
-                usedSlot = player.hand().heldSlot();
-                lastClicked = clicked[i];
-                return;
-            }
-            if (item != ConnectionEvents.ITEM_RESPAWN_ANCHOR) {
-                misclicked(player);
-                return;
-            }
-        }
-        if (item == ConnectionEvents.ITEM_GLOWSTONE && block == lastClicked) {
-            misclicked(player);
-        }
-        if (item == ConnectionEvents.ITEM_RESPAWN_ANCHOR) {
+        if (did != AnchorSpots.MISCLICKED) {
             aim.block(player, x, y, z, face);
-            int i = next;
-            next = (next + 1) % ANCHORS;
-            placed[i] = grid.open();
-            charged[i] = 0L;
-            setOff[i] = 0L;
-            clicked[i] = block;
-            spot[i] = key(x + (face == 5 ? 1 : face == 4 ? -1 : 0), y + (face == 1 ? 1 : face == 0 ? -1 : 0),
-                    z + (face == 3 ? 1 : face == 2 ? -1 : 0));
-            used(player);
         }
-    }
-
-    /** A click with the item of the next step: its slot came too early, as a hand's now and then. */
-    private void misclicked(PlayerContext player) {
-        away = away(player);
-        slotChange(player, false);
-    }
-
-    /** Slots from the click's to the one in hand now, the short way round. */
-    private int away(PlayerContext player) {
-        int by = Math.abs(player.hand().heldSlot() - usedSlot);
-        return Math.min(by, 9 - by);
-    }
-
-    private void used(PlayerContext player) {
-        usedAt = grid.open();
-        usedSlot = player.hand().heldSlot();
-        switchedAt = 0L;
+        stream.event(player, did, spots.current(), player.hand().heldSlot(), placeNanos);
     }
 
     @Override
     public void onFlagPacket(PlayerContext player, PlayerContext.FlagCause cause, int target) {
         if (cause == PlayerContext.FlagCause.HELD_ITEM) {
-            if (turning) {
-                turning = false;
-                away = Math.max(away, away(player));
-                slotChange(player, false);
-            } else if (usedAt != 0L && switchedAt == 0L) {
-                grid.arrive(player, player.flagNanos());
-                switchedAt = grid.open();
-                away = away(player);
-            }
+            stream.event(player, SLOT, 0L, player.hand().heldSlot(), player.flagNanos());
         } else if (cause == PlayerContext.FlagCause.ATTACK || cause == PlayerContext.FlagCause.USE_ITEM) {
-            clickAfterSlot(player);
+            stream.event(player, CLICK, 0L, 0, player.flagNanos());
+        }
+    }
+
+    @Override
+    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
+        stream.acked(player, sequence, rttNanos, nanos);
+    }
+
+    @Override
+    public void onClientTick(PlayerContext player, long nanos) {
+        double aimed = aim.tick(player);
+        if (aimed != 0D) {
+            if (!evidence.add(AIM, aimed)) {
+                aim.restart();
+            }
+            settle(player);
+        }
+        if (player.clicks().swungInTick()) {
+            stream.event(player, SWUNG, 0L, 0, nanos);
+        }
+        stream.tick(player, nanos);
+    }
+
+    // ---- in the client's ticks -------------------------------------------------------------------------------------
+
+    @Override
+    public void onEvent(PlayerContext player, int kind, long value, int slot, long nanos) {
+        int i = AnchorSpots.slot(value);
+        switch (kind) {
+            case AnchorSpots.PLACED:
+                anchor[i] = value;
+                placed[i] = grid.open();
+                charged[i] = 0L;
+                setOff[i] = 0L;
+                used(slot);
+                break;
+            case AnchorSpots.CHARGED:
+                charged[i] = anchor[i] == value && charged[i] == 0L ? grid.open() : charged[i];
+                used(slot);
+                break;
+            case AnchorSpots.SET_OFF:
+                setOff[i] = anchor[i] == value ? grid.open() : setOff[i];
+                usedSlot = slot;
+                break;
+            case AnchorSpots.MISCLICKED:
+                // With the item of the next step: its slot came too early, as a hand's now and then.
+                away = away(slot);
+                slotChange(player, false);
+                break;
+            case CLICK:
+                clickAfterSlot(player);
+                break;
+            case SLOT:
+                slot(player, slot);
+                break;
+            default:
+                swung = true;
+        }
+    }
+
+    /** Slots from the click's to this one, the short way round. */
+    private int away(int slot) {
+        int by = Math.abs(slot - usedSlot);
+        return Math.min(by, 9 - by);
+    }
+
+    private void used(int slot) {
+        usedAt = grid.open();
+        usedSlot = slot;
+        switchedAt = 0L;
+    }
+
+    private void slot(PlayerContext player, int slot) {
+        if (turning) {
+            turning = false;
+            away = Math.max(away, away(slot));
+            slotChange(player, false);
+        } else if (usedAt != 0L && switchedAt == 0L) {
+            switchedAt = grid.open();
+            away = away(slot);
         }
     }
 
@@ -214,27 +245,11 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     }
 
     @Override
-    public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        grid.acked(player, sequence, nanos);
-    }
-
-    @Override
-    public void onClientTick(PlayerContext player, long nanos) {
-        grid.tick(player, nanos);
-    }
-
-    @Override
     public void onTickClosed(PlayerContext player, boolean idle) {
-        double aimed = aim.tick(player);
-        if (aimed != 0D) {
-            if (!evidence.add(AIM, aimed)) {
-                aim.restart();
-            }
-            settle(player);
-        }
         if (switchedAt != 0L && usedAt != 0L) {
             judgeSlot(player, idle);
         }
+        swung = false;
         for (int i = 0; i < ANCHORS; i++) {
             if (placed[i] == 0L) {
                 continue;
@@ -244,6 +259,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
                 placed[i] = 0L;
             } else if (grid.last() - placed[i] > LONGEST) {
                 placed[i] = 0L;
+                spots.forget(anchor[i]);
             }
         }
     }
@@ -263,7 +279,7 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
         long from = usedAt;
         long to = switchedAt;
         usedAt = 0L;
-        if (to == from || to - from > LONGEST || !certain(from, to) || !idle && player.clicks().swungInTick()) {
+        if (to == from || to - from > LONGEST || !certain(from, to) || !idle && swung) {
             return; // the button held on a block takes the slot of that tick's keys
         }
         turning = to - from == 1L;
@@ -284,10 +300,15 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private void judge(PlayerContext player, int i) {
         long from = placed[i];
         long to = setOff[i];
+        int ticks = (int) (to - from);
         if (!certain(from, to)) {
+            // Long spans are the least often certain: left out, a hand's others would look like a module's.
+            if (!stream.exact() && ticks - ABOUT >= 3) {
+                judgeSpeed(ticks - ABOUT);
+                settle(player);
+            }
             return;
         }
-        int ticks = (int) (to - from);
         judged++;
         judgeSpeed(ticks);
         judgeRhythm((int) (charged[i] - from), ticks);
@@ -316,7 +337,8 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
     private void judgeSpeed(int ticks) {
         fastOf++;
         fast += ticks <= 2 ? 1 : 0;
-        if (!evidence.add(SPEED, FAST[Math.min(ticks, FAST.length - 1)])) {
+        double[] says = stream.exact() ? FAST : FAST_ABOUT;
+        if (!evidence.add(SPEED, says[Math.min(ticks, says.length - 1)])) {
             fastOf = 0;
             fast = 0;
         }
@@ -333,10 +355,6 @@ public final class AnchorAuraChecks extends CheckFamily implements PlayerContext
             toCharge = charge;
             toSetOff = ticks;
         }
-    }
-
-    private static long key(int x, int y, int z) {
-        return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
     }
 
     // ---- for /ac info and tests ------------------------------------------------------------------------------------

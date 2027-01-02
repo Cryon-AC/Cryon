@@ -135,7 +135,7 @@ public final class TickGrid {
         }
     }
 
-    private void close(PlayerContext player, long nanos, long acked, long maybe, boolean certain, boolean idle) {
+    void close(PlayerContext player, long nanos, long acked, long maybe, boolean certain, boolean idle) {
         int i = (int) (++last & (RING - 1));
         arrived[i] = nanos;
         answered[i] = acked;

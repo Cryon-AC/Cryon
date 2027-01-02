@@ -112,6 +112,40 @@ class AnchorAuraChecksTest {
         }
     }
 
+    /** Clients that leave out idle ticks, on lines whose packets come late by 10 to 40 ms on average, each way. */
+    private static void jitters(AnchorSimulation.Config c) {
+        c.protocol = c.seed % 2 == 0 ? Protocols.V1_20 : Protocols.V1_21;
+        c.jitter = 10D + c.seed / 2 % 4 * 10D;
+    }
+
+    @Test
+    void jitterHidesNoAura() {
+        for (int[] delay : new int[][]{{0, 0}, {1, 1}, {0, 2}}) {
+            int caught = fights(16, c -> {
+                jitters(c);
+                c.steps = true;
+                c.delayMin = delay[0];
+                c.delayMax = delay[1];
+            });
+            assertTrue(caught >= 15, delay[0] + "-" + delay[1] + ": " + caught);
+        }
+    }
+
+    @Test
+    void handsNeverFlagThroughJitter() {
+        for (double interval : new double[]{55D, 80D, 100D}) {
+            fights(16, c -> {
+                jitters(c);
+                c.steps = c.seed / 8 % 2 == 0;
+                c.gap = interval;
+                c.spread = 6D + c.seed % 3 * 6D;
+                c.lead = 20D;
+            });
+        }
+        assertEquals(new ArrayList<Violation>(), raised);
+        assertTrue(judged > 5_000L, "judged " + judged);
+    }
+
     /** The next item is in hand a tick after each click, which no slot key can do: whatever it waits before the click. */
     @Test
     void readiedItemsAreCaughtAtAnyDelay() {

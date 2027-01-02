@@ -1,7 +1,7 @@
 # AnchorAuraA
 
 Code: `core/.../check/anchoraura/AnchorAuraChecks`, the evidence in `core/.../check/Evidence`, the aim in
-`core/.../check/ExactAim`, the client's ticks in `core/.../version/TickGrid`. New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
+`core/.../check/ExactAim`, the client's ticks in `core/.../version/TickStream` (`docs/checks/autototem.md`). New: alerts and `violations.log` only, nothing is punished (ban-vl 0).
 
 AnchorAuraA fails a player who places, charges and sets off respawn anchors as no hand can: AnchorAura / AutoAnchor and
 anchor macros. Only 1.16+ clients on a 1.16+ server, which says which item each click was made with (`traceUsedItem`,
@@ -39,6 +39,8 @@ next one ln 10 more; the second confirms.
   (`docs/checks/crystalaura.md`, Aim). Three exact ones are enough, whatever the module waits.
 - Judged are only spans whose ticks are certain and took no longer than their ticks do. The first click's tick has to
   be certain too: when packets come in one bunch, the ticks before it look like one, and the span too short.
+- On a 1.9-1.21.1 client's line that jitters, one span in 20 may still be a tick off: 0 ticks count +5 there, 1 counts
+  +3. Long spans are the least often certain, so one that is not counts as 3 ticks shorter, if that is a hand's.
 
 No allocation unless the check reports; at most 4 anchors are followed at a time.
 
