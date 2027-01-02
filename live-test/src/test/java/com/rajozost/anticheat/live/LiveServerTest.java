@@ -513,6 +513,7 @@ class LiveServerTest {
             for (Role role : roles) {
                 role.bot.go = true;
             }
+            ServerStops stops = ServerStops.start(server, seed, ServerStops.Kind.NONE);
             long begin = System.nanoTime();
             long end = begin + seconds * 1_000_000_000L;
             // Respawns and rejoins while the others play (the join and respawn S08s, BadPacketsM at join).
@@ -540,6 +541,7 @@ class LiveServerTest {
                     next++;
                 }
             }
+            report.append(stops.end());
             for (Role role : roles) {
                 role.bot.go = false;
             }

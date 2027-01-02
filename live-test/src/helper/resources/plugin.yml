@@ -15,6 +15,8 @@ commands:
     description: Live test only - the hooks an angler casts hold the named players (1.20+).
   livehurts:
     description: Live test only - prints what hurts the named player.
+  livelag:
+    description: Live test only - holds the server's main thread, once or in every tick.
   liveticks:
     description: Live test only - how long the server's ticks took since liveticks reset (1.8.8).
   livestates:
