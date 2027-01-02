@@ -1,8 +1,10 @@
 package com.rajozost.anticheat.core.perf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 import org.junit.jupiter.api.Test;
@@ -131,6 +133,38 @@ class ParallelDrainTest {
             n.incrementAndGet();
         }, 50);
         assertEquals(50, n.get());
+    }
+
+    @Test
+    void aWorkerThatThrowsWhileReportingDoesNotHangTheCaller() {
+        // A worker's item throws, and the error sink throws again on that worker (as on an OutOfMemoryError whose
+        // logging also fails). The worker must still count down, so the caller returns rather than parking for good.
+        Thread[] caller = new Thread[1];
+        ParallelDrain pool = new ParallelDrain(3, "test-drain", t -> {
+            if (Thread.currentThread() != caller[0]) {
+                throw new OutOfMemoryError("while logging");
+            }
+        });
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                caller[0] = Thread.currentThread();
+                pool.run((lane, index) -> {
+                    long end = System.nanoTime() + 1_000_000L; // ~1 ms each, so the run shares to the workers
+                    while (System.nanoTime() < end) {
+                        Thread.yield();
+                    }
+                    if (lane != 0) {
+                        throw new IllegalStateException("item " + index);
+                    }
+                }, 64);
+            });
+            // The pool still works after a run in which a worker's item and its report both threw.
+            AtomicInteger done = new AtomicInteger();
+            pool.run((lane, index) -> done.incrementAndGet(), 40);
+            assertEquals(40, done.get(), "the workers survived and serve the next run");
+        } finally {
+            pool.stop();
+        }
     }
 
     @Test
