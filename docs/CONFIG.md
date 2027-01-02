@@ -130,7 +130,7 @@ must follow the project migration policy.
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `mitigation.validate-hits` | `true` | Judge every hit on the server and refuse those that miss, reach too far, go through walls or land only where the target no longer was; boolean. Experimental. | `ServerSettings` |
+| `mitigation.validate-hits` | `true` | Judge every hit on the server and refuse those that miss, reach too far, go through walls or land only where the target no longer was; boolean. | `ServerSettings` |
 | `mitigation.cancel-impossible-hits` | `true` | Reject proven impossible hits; boolean. | `ServerSettings` |
 | `mitigation.cancel-lagged-hits` | `true` | Reject proven lagged hits; boolean. | `ServerSettings` |
 | `mitigation.sword-block-fix` | `true` | End stale sword blocks on relevant actions; boolean. | `ServerSettings` |
@@ -259,7 +259,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 
 | Key | Shipped default | Meaning and range | Runtime reader |
 | --- | --- | --- | --- |
-| `client-blocks` | `true` | PredictionA, Phase, Wall and Interact read the blocks each 1.8 client has (experimental); boolean. Restart required. | `AntiCheatPlugin` |
+| `client-blocks` | `true` | PredictionA, Phase, Wall and Interact read the blocks each 1.8 client has; boolean. Restart required. | `AntiCheatPlugin` |
 
 ## `chest-stealer-in-menus`
 

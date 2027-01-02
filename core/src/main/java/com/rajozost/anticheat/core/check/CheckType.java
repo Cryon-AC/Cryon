@@ -141,8 +141,7 @@ public enum CheckType {
      * Suspicion}): a hold too small, or on too seldom, for one of them.
      */
     BACKTRACK_J("Backtrack", "J", "packets later in fights of session after session",
-            "Packets later in some of the player's fights than in between, added up over its sessions. Experimental: "
-                    + "only logged.",
+            "Packets later in some of the player's fights than in between, added up over its sessions. Only logged.",
             Rule.of(Rule.LAG).logOnly()),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting",
@@ -982,6 +981,14 @@ public enum CheckType {
             "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
                     + "again (triggerbot).",
             Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * A 1.21.11+ client stabbed with a spear in fewer ticks after its last attack than the spear takes to charge.
+     * {@code Minecraft.startAttack} sends nothing before ({@code Player.cannotAttackWithItem}).
+     */
+    KILLAURA_Q("KillAura", "Q", "stabbed with a spear before it was charged",
+            "Stabbed with a spear sooner after its last attack than the spear takes to charge. The game does not send "
+                    + "such a click. Catches auras and macros that click for the player.",
+            Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
             "Released an item (C07) it was not using (fake unblock, NoSlow spam).",
@@ -1143,6 +1150,16 @@ public enum CheckType {
             "The aim came to the same point of the opponent's body (the eyes, the middle) to within 3 cm, again and again, "
                     + "however far it had to turn up or down for it. Catches auras and aimbots that aim at a fixed point.",
             Rule.of(Rule.EVIDENCE)),
+    /**
+     * In elytra flight the look is on another player again in the very next tick, whatever way the two flew.
+     *
+     * <p>AimR: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_R("Aim", "R", "aim was on the other player again in the very next tick of an elytra fight, however it flew",
+            "In elytra flight the aim was on the other player again in the very next tick, however far the two had flown "
+                    + "apart in it. A hand sees that some ticks later. Catches modules that turn and steer for a gliding "
+                    + "player.",
+            Rule.of(Rule.EVIDENCE)),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "
                     + "one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.",
@@ -1210,6 +1227,14 @@ public enum CheckType {
                     + "(modern servers).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
+     * Modern servers: an item (rocket, wind charge, pearl) taken out for one right click and put away the same number of
+     * ticks after it, use after use.
+     */
+    AUTOTOOL_D("AutoTool", "D", "put the item away exactly as many ticks after every use",
+            "Takes a rocket, wind charge or pearl out for one use and puts it away exactly as many ticks later every "
+                    + "time, as no hand can (modern servers).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
      * somewhere else (Misplace) or aimed along a ray it did not send.
@@ -1263,6 +1288,10 @@ public enum CheckType {
             "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick "
                     + "(InvMove).",
             Rule.standard().statistical()),
+    /** Moved behind a screen with the game's own debug modifier key ({@code ScreenKeys}): no cheat, and only told once. */
+    INVENTORY_WALK_E("InventoryWalk", "E", "walks with an inventory open by the debug modifier key (no cheat)",
+            "1.21.9-26.1 clients: the debug modifier key is bound to a movement key, which works with an inventory open.",
+            Rule.standard().noMitigation()),
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field",
             "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.",
             Rule.standard().noMitigation()),

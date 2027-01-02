@@ -1,4 +1,4 @@
-# AimH, AimM, AimP, AimQ (smoothing, smoothing without momentum, reflexes and frozen pitch, one point of the body)
+# AimH, AimM, AimP, AimQ, AimR (smoothing, smoothing without momentum, reflexes and frozen pitch, one point of the body, elytra)
 
 Heuristics on combat rotations. AimH judges while the player attacked within the last 20 ticks; ticks with a server-set
 rotation, spectator/camera spans and riding are skipped. Alerts and `violations.log` only (ban-vl 0). AimA to G, I to L,
@@ -16,8 +16,7 @@ Measured on the same traces (combat = an attack within 10 ticks):
 - **Small turns towards the centre** (1-2 mouse steps while near the target): towards the centre 56-64 % for the recorded assist,
   42-67 % for legit. No separation.
 - **Share of tiny turns** (1-2 mouse steps of all combat turns): the recorded assist 10-19 %, legit 3-12 % (alfa at low sensitivity
-  12 %). Promising only against the player's own calm baseline; needs traces with calm play and AimAssist from one
-  player.
+  12 %). Promising only against the player's own calm baseline.
 - **Sensitivity from the GCD in combat vs outside** for the recorded assist: identical (it adds whole mouse counts). No separation.
 
 **Fitts' law (2026-12-17, not built).** Throughput of target acquisitions (index of difficulty per second): legit
@@ -115,8 +114,6 @@ confirms 0.003 failures per 1,000 judged turns, at 12 % 0.03; ten minutes of ste
 The simulated hand follows the corpus: movement time by turn size (25 degrees 3 ticks, 52 degrees 6, 95 degrees 9),
 landing error (median 5 degrees), reaction time.
 
-**Wanted:** a legit fight at about 30 FPS, and a real aura or aim assist with a random share.
-
 ### Third rule: a turning speed with a ceiling (2026-12-24, #536)
 
 Code: `TurnSpeedCheck` (own buffer, same `AimH` settings), run by `KillAuraChecks`; unit tests `TurnSpeedTest`.
@@ -147,8 +144,6 @@ against the threshold (4): the second one confirms.
 | Simulated aura with a constant speed, with and without smooth noise | 1.1-2.3 | 0.7-1.0 | confirmed, half of them within 1.5 to 4 minutes of fighting |
 
 A scripted bot of the live test that aims with a capped speed fails too. Its recording is marked `~Aim`.
-
-**Wanted:** a long legit fight with a very low sensitivity, and one with a controller, whose stick has a highest speed.
 
 ## AimJ and AimO: now part of AimP (2026-12-22)
 
@@ -455,3 +450,29 @@ minutes hold too few turns). Research notes on what is left are private.
 AimH, M, P and Q judge 1.9+ clients (ViaVersion) as version branches with the tick gap of each flying packet, the
 crosshair half width 0.3 and the release's eye heights. Facts, rules and the per-release measurements: `docs/CLIENT-1.9.md`,
 "Aim".
+
+## AimR: on the other player again in the next tick (2026-12-31, #956)
+
+Modern servers, while the client surely glides. On elytra both players move blocks in a tick. A module that aims turns to where
+the other one is, or will be, every tick (elytra target, with rotations the player does not see); a hand needs some ticks to see that the
+other one turned away.
+
+**Which ticks count.** Those in which the other player went at least 3 hit widths from where it was seen a tick before, and is
+at least 2 of them off both a look that stays where it is and one that goes on turning as it did. A hand that waits for it to
+cross, or follows it round in a steady turn, says nothing. The player followed is the one nearest to the look a tick
+before, 1.5 to 64 blocks away.
+
+**What speaks for a module.** The look is on that player: at its body, or up to 5 ticks of its flight ahead (11 leads), seen from
+where the player's tick began or ended (2 eyes), within 0.2 or 0.35 blocks of the body's middle line (2 hit widths). Each of these 44 is
+one kind of `Evidence`: a module is on it in 0.8 of the ticks, a hand in at most 0.4. A million to one, times 44, for the first
+report; two confirm; at most one report in 100 ticks.
+
+**What says nothing, on purpose.** A critical hit while gliding and a hit right after a rocket are both possible for the vanilla client,
+so neither is judged.
+
+| Measured (`GlideFightSimulation`, `GlideAimTest`) | Result |
+|---|---|
+| Hands of every speed in the hand model and two better than anybody's, aiming up to three ticks ahead, on good and bad lines, round players on foot | 0 reports; most evidence 5.4 of the 13.8 or more a report needs |
+| Module that turns at once, exactly or 0.2 blocks beside, at the body or ahead | confirmed in every session |
+
+On the network thread, no allocation unless it reports. Alerts and log only. Code: `GlideAimCheck`.

@@ -87,5 +87,4 @@ every time (AutoMineA), and AutoMineB sees its rotations.
 
 `AutoMineChecksTest`, `BaitCellTest`; simulator: `sim-legit-mining-baits` (by hand, baits right behind it), `sim-automine-*`;
 `-Dlive.scenario=automine`: a hand and a mining bot, both at the pickaxe's speed, on a real 1.8.8 server: no flag by hand,
-the bot takes the baits. No trace of a real mining bot, and no
-long mining session by real players yet: requires more testing.
+the bot takes the baits.

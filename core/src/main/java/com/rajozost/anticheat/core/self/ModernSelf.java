@@ -222,6 +222,11 @@ public final class ModernSelf {
         return attributes[ConnectionEvents.ATTRIBUTE_BLOCK_RANGE].high();
     }
 
+    /** How high its eye is above its feet while it surely glides, or NaN. */
+    public double glidingEye() {
+        return glide.low() > 0.0D && scale.sure() ? (double) 0.4F * scale.applied() : Double.NaN;
+    }
+
     /** Whether its eye may be at the height of the low poses. */
     public boolean lowPosePossible() {
         return lowPose.high() > 0.0D || glide.high() > 0.0D;

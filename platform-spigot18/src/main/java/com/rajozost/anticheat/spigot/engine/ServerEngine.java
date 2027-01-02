@@ -103,6 +103,14 @@ public interface ServerEngine {
     default void resendInventory(Object bukkitPlayer) {
     }
 
+    /**
+     * Whether a client attacks with the held item only once it is fully charged ({@code minimum_attack_charge}), as with
+     * every spear that no plugin or data pack changed; as {@link #heldItem}.
+     */
+    default boolean fullCharge(Object bukkitPlayer, int heldSlot) {
+        return false;
+    }
+
     /** What using the held item does ({@code ConnectionEvents.USE_*}); as {@link #heldItem}. */
     int itemUse(Object bukkitPlayer, int heldSlot);
 

@@ -42,11 +42,11 @@ public final class CheckProfile {
 
     /**
      * Chance that one flag is real (not lag, measurement error or a check bug), 0-1: how proven the check is, how far
-     * beyond the limit the flag went, whether the buffer confirmed it, and the connection at the time. 0 for ClientE:
-     * the version a player joined with says nothing about cheating. Cheap, no allocation.
+     * beyond the limit the flag went, whether the buffer confirmed it, and the connection at the time. 0 for ClientE
+     * and InventoryWalkE: a version and a key setting say nothing about cheating. Cheap, no allocation.
      */
     public static double flagTrust(CheckType type, Severity severity, boolean confirmed, double linkFactor) {
-        if (type == CheckType.CLIENT_E) {
+        if (type == CheckType.CLIENT_E || type == CheckType.INVENTORY_WALK_E) {
             return 0.0D;
         }
         double t = tier(type).trust * severity.trust * (confirmed ? 1.0D : 0.6D)

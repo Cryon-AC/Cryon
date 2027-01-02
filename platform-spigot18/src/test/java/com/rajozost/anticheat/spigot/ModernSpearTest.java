@@ -71,14 +71,22 @@ class ModernSpearTest {
             }
         });
         wire.engine.mainHand = NumericItemIds.of("iron_spear");
+        stab(wire);
+        wire.receive(PacketType.Play.Client.HELD_ITEM_CHANGE, 2L, b -> b.writeShort(4));
+        assertEquals(Arrays.asList("hidden attack " + ConnectionEvents.STAB, "item " + ConnectionEvents.ITEM_SPEAR,
+                "item " + ConnectionEvents.ITEM_SPEAR, "slot 4"), got);
+        got.clear();
+        wire.engine.quickSpear = true;
+        stab(wire);
+        assertEquals("hidden attack " + ConnectionEvents.STAB_AT_ONCE, got.get(0));
+    }
+
+    private static void stab(ModernWire wire) {
         wire.receive(PacketType.Play.Client.PLAYER_DIGGING, 1L, b -> {
             ByteBufHelper.writeVarInt(b, STAB);
             b.writeLong(0L);
             b.writeByte(0);
             ByteBufHelper.writeVarInt(b, 1);
         });
-        wire.receive(PacketType.Play.Client.HELD_ITEM_CHANGE, 2L, b -> b.writeShort(4));
-        assertEquals(Arrays.asList("hidden attack " + ConnectionEvents.STAB, "item " + ConnectionEvents.ITEM_SPEAR,
-                "item " + ConnectionEvents.ITEM_SPEAR, "slot 4"), got);
     }
 }

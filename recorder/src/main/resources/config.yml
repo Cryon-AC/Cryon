@@ -1,0 +1,11 @@
+# CryonRecorder records fights and does nothing else: docs/RECORDER.md.
+
+# Off until you turn it on (/recorder on). Tell your players first.
+enabled: false
+
+# The folder recordings/ never grows past this; the oldest files are deleted first. Nothing is written while the disk has
+# less than 1 GB free.
+max-disk-mb: 2048
+
+# Older recordings are deleted (1-90).
+max-age-days: 30

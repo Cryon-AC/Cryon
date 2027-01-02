@@ -65,7 +65,7 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public String describe() {
-        return release + " (protocol " + protocol + "), experimental";
+        return release + " (protocol " + protocol + ")";
     }
 
     @Override
@@ -237,6 +237,11 @@ public final class ModernEngine implements ServerEngine {
             Bukkit.getScheduler().runTask(plugin,
                     MainTick.timed(Perf.Part.OTHER, ((Player) bukkitPlayer)::updateInventory));
         }
+    }
+
+    @Override
+    public boolean fullCharge(Object bukkitPlayer, int heldSlot) {
+        return ModernItems.fullCharge(bukkitPlayer, heldSlot);
     }
 
     @Override

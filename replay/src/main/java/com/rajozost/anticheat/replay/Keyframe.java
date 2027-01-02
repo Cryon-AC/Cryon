@@ -1,24 +1,18 @@
 package com.rajozost.anticheat.replay;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
-import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.self.InputKeys;
-import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
 import java.util.Arrays;
 
 /** The start of a recording ({@link KeyframeRecords}): the state the client is in, as records a trace can start with. */
-final class Keyframe {
+abstract class Keyframe {
 
     private static final int EFFECTS = 64;
 
-    private final PlayerContext ctx;
     /** Writes what the platform adds, after the context's own records; null for nothing. */
-    volatile ReplayRecorder.KeyframeExtra extra;
-    /** {@link #writeView} scratch: min x, y, z, max x, y, z. */
-    private final double[] viewScratch = new double[6];
+    volatile KeyframeExtra extra;
 
-    // State the context does not keep.
+    // What neither the player's context nor SeenState keeps.
     /** Per effect id of the player: amplifier + 1, or 0. */
     private final int[] effects = new int[EFFECTS];
     private boolean hasAbilities;
@@ -46,10 +40,6 @@ final class Keyframe {
     private long borderNanos;
     private int borderSize;
 
-    Keyframe(PlayerContext ctx) {
-        this.ctx = ctx;
-    }
-
     void onRespawn() {
         Arrays.fill(effects, 0);
     }
@@ -61,7 +51,7 @@ final class Keyframe {
 
     /** {@code level}: amplifier + 1, or 0 when it is removed. */
     void onEffect(int entityId, int effectId, int level) {
-        if (entityId == ctx.selfEntityId() && effectId > 0 && effectId < EFFECTS) {
+        if (entityId == self() && effectId > 0 && effectId < EFFECTS) {
             effects[effectId] = level;
         }
     }
@@ -111,24 +101,21 @@ final class Keyframe {
     }
 
     /** The records a trace started now needs to know the state the client is in (see {@code Diagnostics}). */
-    void write(ConnectionEvents w, long now) {
-        writeClient(w, now);
-        ctx.self().write(w, now);
-        if (ctx.hand().heldSlot() >= 0) {
-            w.serverHeldItemChange(now, ctx.hand().heldSlot());
-        }
-        int self = ctx.selfEntityId();
-        if (self != -1) {
-            w.serverJoinGame(now, self);
-            for (int id = 1; id < EFFECTS; id++) {
-                if (effects[id] > 0) {
-                    w.serverEntityEffect(now, self, id, effects[id] - 1);
-                }
-            }
-            if (ctx.riding().riding(self)) {
-                w.serverAttachEntity(now, self, 0);
+    abstract void write(ConnectionEvents w, long now);
+
+    /** The player's own entity id, -1 before its join. */
+    abstract int self();
+
+    final void writeEffects(ConnectionEvents w, long now) {
+        for (int id = 1; id < EFFECTS; id++) {
+            if (effects[id] > 0) {
+                w.serverEntityEffect(now, self(), id, effects[id] - 1);
             }
         }
+    }
+
+    /** The border, the vehicle, the abilities and the speed, with what the platform adds. */
+    final void writeKept(ConnectionEvents w, long now) {
         if (borderSeen) {
             writeBorder(w, now);
         }
@@ -139,48 +126,12 @@ final class Keyframe {
         if (hasAbilities) {
             w.serverAbilities(now, abilityFlags, abilityFlySpeed, abilityWalkSpeed);
         }
-        ReplayRecorder.KeyframeExtra more = extra;
+        KeyframeExtra more = extra;
         if (more != null) {
             more.write(w, now);
         }
         if (!Double.isNaN(speedBase)) {
             w.serverMovementSpeed(now, speedBase, speedUuidMost, speedUuidLeast, speedAmounts, speedOperations);
-        }
-        writeEntities(w, now);
-        if (ctx.camera().cameraEntityId() != -1 && ctx.camera().cameraEntityId() != self) {
-            w.serverCamera(now, ctx.camera().cameraEntityId());
-        }
-        w.serverGameMode(now, ctx.gameMode().applied());
-        if (ctx.gameMode().latest() != ctx.gameMode().applied()) {
-            w.serverGameMode(now, ctx.gameMode().latest());
-        }
-    }
-
-    /** What the client is and what it reports. */
-    private void writeClient(ConnectionEvents w, long now) {
-        if (ctx.serverProtocol() != 47) {
-            w.serverVersion(now, ctx.serverProtocol());
-        }
-        if (ctx.protocol() != 47) {
-            w.clientVersion(now, ctx.protocol());
-        }
-        if (ctx.tickEndReported()) {
-            w.clientTickEnd(now);
-        }
-        if (ctx.tickRate() != null) {
-            w.serverTickRate(now, ctx.tickRate().rate(), ctx.tickRate().frozen());
-        }
-        if (ctx.viaSettingsReported()) {
-            w.clientViaSettings(now, ctx.viaSettings());
-        }
-        if (ctx.keys().inputReported()) {
-            w.clientInput(now, InputKeys.STATE | ctx.keys().inputKeys());
-        }
-        if (ctx.attackCharge().viaSpeed() > 0.0F) {
-            w.serverViaAttackSpeed(now, ctx.attackCharge().viaSpeed());
-        }
-        if (ctx.selfFlagsReported()) {
-            w.serverSelfFlags(now, -1);
         }
     }
 
@@ -192,43 +143,5 @@ final class Keyframe {
                 ? borderFrom + (borderTo - borderFrom) * ((double) elapsed / (double) borderMillis) : borderTo;
         w.serverWorldBorder(now, 3, borderCenterX, borderCenterZ, size, borderTo,
                 lerping ? borderMillis - elapsed : 0L, borderSize);
-    }
-
-    /**
-     * What the client sees of the others. A modern server sends positions in blocks and tells the client its reach, scale
-     * and pose.
-     */
-    private void writeEntities(ConnectionEvents w, long now) {
-        boolean blocks = ctx.modernSelf() != null;
-        if (blocks) {
-            ctx.modernSelf().write(w, now, ctx.selfEntityId());
-        }
-        ctx.entities().forEach(p -> {
-            p.writeSpawn(w, now, blocks);
-            writeView(w, now, p);
-            p.writeSize(w, now);
-            if (ctx.riding().riding(p.entityId())) {
-                w.serverAttachEntity(now, p.entityId(), 0);
-            }
-        });
-        ctx.mobs().forEach(m -> {
-            m.writeSpawn(w, now, blocks);
-            writeView(w, now, m);
-            if (ctx.riding().riding(m.entityId())) {
-                w.serverAttachEntity(now, m.entityId(), 0);
-            }
-        });
-        ctx.hangings().writeSpawns(w, now);
-        ctx.bodies().write(w, now, ctx.entities());
-    }
-
-    /**
-     * After an entity's spawn in a keyframe: the box the client may show it in, since the spawn carries only the server
-     * position ({@code traceEntityView}).
-     */
-    private void writeView(ConnectionEvents w, long now, TrackedPlayer p) {
-        double[] b = viewScratch;
-        p.viewBounds(b);
-        w.traceEntityView(now, p.entityId(), b[0], b[1], b[2], b[3], b[4], b[5]);
     }
 }
