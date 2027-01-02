@@ -104,7 +104,7 @@ final class OwnClicks {
     }
 
     /**
-     * Adds to {@code out} what action {@code kind} may leave of {@code state}; {@code arg}: the state placed, for
+     * Adds to {@code out} what action {@code kind} may leave of {@code state}; {@code arg}: the state placed or two, for
      * {@link #TOGGLE} the item in hand (-1 not known).
      */
     static void apply(int kind, int face, int arg, int state, StateSet out) {
@@ -146,7 +146,12 @@ final class OwnClicks {
                 activate(state, kind == TOGGLE, out);
                 return;
             default:
-                place(kind, face, arg, state, out);
+                if (BlockStates.twoStates(arg)) {
+                    place(kind, face, BlockStates.first(arg), state, out);
+                    place(kind, face, BlockStates.second(arg), state, out);
+                } else {
+                    place(kind, face, arg, state, out);
+                }
         }
     }
 
@@ -201,9 +206,9 @@ final class OwnClicks {
     }
 
     /**
-     * The state the item sets at the cell, {@link BlockStates#UNKNOWN} for an item not known or a block that hangs on ones
-     * not known, or {@link #NOTHING}. {@code data}: the item's damage; {@code hitY}: where on the block's side it was
-     * clicked.
+     * The state the item sets at the cell, or two ({@link BlockStates#either}), {@link BlockStates#UNKNOWN} for an item not
+     * known or a block that hangs on ones not known, or {@link #NOTHING}. {@code data}: the item's damage; {@code hitY}:
+     * where on the block's side it was clicked.
      */
     static int placed(int item, int data, int face, float hitY, float yaw, int x, int y, int z, Around around) {
         switch (item) {
@@ -228,8 +233,11 @@ final class OwnClicks {
                 if (ClickEffects.simplePlace(item) || BlockShapes.known(item) && !BlockShapes.dataMatters(item)) {
                     return item << 4 | data & 15;
                 }
-                // The client tells sixteenths, cut off, and goes by the height itself: one that is told as half is above.
-                return ShapedItems.placed(item, data, face, face == 0 || face != 1 && hitY >= 0.5F, quarter(yaw));
+                // The client tells sixteenths, cut off, and goes by the height itself: one told as half is above half, or
+                // just half, which is the lower part.
+                int set = ShapedItems.placed(item, data, face, face == 0 || face != 1 && hitY >= 0.5F, quarter(yaw));
+                return face < 2 || hitY != 0.5F ? set
+                        : BlockStates.either(set, ShapedItems.placed(item, data, face, false, quarter(yaw)));
         }
     }
 

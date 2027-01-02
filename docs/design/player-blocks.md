@@ -29,7 +29,8 @@ else.
 - A click changes only what its item can change there: no click on air, no block where the player's own body is (its box,
   less what it may have moved untold; not while it may ride or a piston may push it), a slab on its own kind becomes the
   double one, TNT lit with flint and steel or a fire charge is gone at once. The packet has the height of the hit in
-  sixteenths, cut off, and the client goes by the height itself: told as half is above half.
+  sixteenths, cut off, and the client goes by the height itself: told as half is above half, or just half, which is
+  the lower part. Both stay possible until the server answers.
 - Two states whose data gives one shape (a fence gate's two sides, a chest's four) are one.
 - More than 16 events at one block: what the oldest may have left becomes the state before the others.
 - Up to two states go to the movement engine, the older first. `decidedBy` says which cells change together: the same

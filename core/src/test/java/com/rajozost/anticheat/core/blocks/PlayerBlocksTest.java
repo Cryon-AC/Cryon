@@ -299,7 +299,7 @@ class PlayerBlocksTest {
         assertEquals(BlockStates.UNKNOWN, clicked(0, X, Y - 1, Z, 1, 1.0F, -1, 0, 0), "an item not known");
     }
 
-    /** The packet has the height in sixteenths, cut off: one that it says is the middle was above it. */
+    /** The packet has the height in sixteenths, cut off: one that it says is the middle was above it, or just there. */
     @Test
     void theHalfThatWasClickedIsToldCutOff() {
         server.set(X, Y, Z + 1, STONE);
@@ -307,9 +307,19 @@ class PlayerBlocksTest {
             int data = item == 53 ? 2 : 0;
             int upper = item == 53 ? 4 : 8;
             assertEquals(either(0, item << 4 | data), clicked(0, X, Y, Z + 1, 2, 7 / 16.0F, item, 0, 0), "item " + item);
-            assertEquals(either(0, item << 4 | data | upper), clicked(0, X, Y, Z + 1, 2, 8 / 16.0F, item, 0, 0),
+            assertEquals(either(0, item << 4 | data | upper), clicked(0, X, Y, Z + 1, 2, 9 / 16.0F, item, 0, 0),
                     "item " + item);
+            assertEquals(BlockStates.UNKNOWN, clicked(0, X, Y, Z + 1, 2, 8 / 16.0F, item, 0, 0), "item " + item);
+            StateSet may = player.read(X, Y, Z, 1, 200);
+            assertEquals(3, may.size, "item " + item);
+            assertTrue(may.states[1] == (item << 4 | data | upper) && may.states[2] == (item << 4 | data), "item " + item);
+            send(item << 4 | data);
+            next();
+            next();
+            assertEquals(item << 4 | data, at(4, 400), "the server's answer, item " + item);
         }
+        // What is no lower or upper one is one state.
+        assertEquals(either(0, 85 << 4), clicked(0, X, Y, Z + 1, 2, 8 / 16.0F, 85, 0, 0));
     }
 
     @Test

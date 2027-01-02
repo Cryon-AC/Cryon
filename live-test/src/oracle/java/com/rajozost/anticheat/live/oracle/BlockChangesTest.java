@@ -910,8 +910,8 @@ class BlockChangesTest {
             }
             boolean sneaking = clientSneak;
             recent.append(" CLICK ").append(at).append(' ').append(side).append(" item ").append(item);
-            // The packet has sixteenths, cut off: the client itself clicked a little above.
-            use(world, v, at, side, cx, cy + 1.0F / 32.0F, cz, item, sneaking);
+            // The packet has sixteenths, cut off: the client itself clicked a little above, or just there.
+            use(world, v, at, side, cx, cx < 0.25F ? cy : cy + 1.0F / 32.0F, cz, item, sneaking);
             out.add(n -> {
                 ctx.clientBlockPlace(n, side.a());
                 mark(n, at, side.a(), item);
