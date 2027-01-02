@@ -57,6 +57,8 @@ final class TickDue {
     static final long STEADY_MS = 400;
     private static final long STEADY_NANOS = STEADY_MS * MS;
     private static final long BURST_NANOS = TICK_NANOS / 2L;
+    /** After this long without a tick the whole computer may have stood still. */
+    private static final long STOOD_NANOS = 150L * MS;
     /** Frames and jitter alone make a tick come later than the soonest one by up to about half of this. */
     private static final long FULL_UPLOAD_NANOS = 100L * MS;
     private static final double LATE_SHARE = 1.5D;
@@ -88,6 +90,8 @@ final class TickDue {
     /** The last tick: when it came and how late. */
     private long last = Stamps.NEVER;
     private long late;
+    /** When the last of the ticks came that followed the last such stop at once. */
+    private long resumed = Stamps.NEVER;
     /** The least of it in the last {@link #STEADY_MS} ms. */
     private final MinWindow lates = new MinWindow(STEADY_NANOS);
     /** When the tick before it came. */
@@ -136,6 +140,9 @@ final class TickDue {
                 emptied = nanos;
             }
         }
+        if (last != Stamps.NEVER && (nanos - last >= STOOD_NANOS || last == resumed && nanos - last < BURST_NANOS)) {
+            resumed = nanos;
+        }
         previous = last;
         last = nanos;
         lates.add(nanos, late);
@@ -162,6 +169,15 @@ final class TickDue {
      */
     long dueNanos() {
         return due;
+    }
+
+    /**
+     * True if the last tick was due while no tick came for a while: one of those the client catches up on. If its whole
+     * computer stood still (a garbage collection, too much to do), its network thread did as well, and the frame that runs
+     * them may begin before that thread has read what came meanwhile.
+     */
+    boolean caughtUp() {
+        return resumed != Stamps.NEVER && due != Stamps.NEVER && due - resumed <= 0L;
     }
 
     /**

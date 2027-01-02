@@ -21,8 +21,46 @@ final class ViewHull {
         return Math.sqrt(TrackedPlayer.squared(box[3] - box[0], box[4] - box[1], box[5] - box[2]));
     }
 
-    boolean empty() {
+    static boolean isEmpty(double[] box) {
         return !(box[0] <= box[3] && box[1] <= box[4] && box[2] <= box[5]);
+    }
+
+    /** The square of how far the farthest corner is from a point. */
+    double farthest(double x, double y, double z) {
+        return farthest(box[0], box[1], box[2], box[3], box[4], box[5], x, y, z);
+    }
+
+    /**
+     * Makes each of {@code count} branches, which are in the box, a ball that holds it, with {@code left} steps left and
+     * the earliest skip clock of them all. Returns the largest radius.
+     */
+    double hold(double[] state, long[] key, int count, int left) {
+        double r = diagonal();
+        double most = r;
+        double clock = earliestClock(state, count);
+        for (int b = 0; b < count; b++) {
+            int o = b * Generation.STRIDE;
+            state[o + Generation.R] = Math.max(state[o + Generation.R], r);
+            state[o + Generation.CLOCK] = clock;
+            key[b] = key[b] & ~Generation.INC_MASK | left;
+            most = Math.max(most, state[o + Generation.R]);
+        }
+        return most;
+    }
+
+    static double earliestClock(double[] state, int count) {
+        double earliest = Double.POSITIVE_INFINITY;
+        for (int b = 0; b < count; b++) {
+            earliest = Math.min(earliest, state[b * Generation.STRIDE + Generation.CLOCK]);
+        }
+        return earliest;
+    }
+
+    /** The square of how far the farthest corner of a box is from a point. */
+    static double farthest(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                           double x, double y, double z) {
+        return TrackedPlayer.squared(Math.max(Math.abs(minX - x), Math.abs(maxX - x)), Math.max(Math.abs(minY - y),
+                Math.abs(maxY - y)), Math.max(Math.abs(minZ - z), Math.abs(maxZ - z)));
     }
 
     /** Makes {@code box} hold nothing. */

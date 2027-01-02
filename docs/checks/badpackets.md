@@ -253,6 +253,9 @@ flying packet; the next frame's answer then lands between the action and the nex
   packet and its `CLIENT_TICK_END` is post, without an answer in between (`ActionOrder.afterMovement`).
 - The sprint C0B of a 1.19.3+ client that may ride says nothing: `LocalPlayer.tick` sends a rider's look, its vehicle's
   place and only then its sprint (from 2026-12-30: the real 1.21.11 client was flagged as it got into a boat).
+- From 26.3 the client also aborts its dig between two ticks: a teleport, the pause menu and, from 26.4, every screen
+  that opens (`Protocols.abortsBetweenTicks`, from 2027-01-02). An answer after such an `ABORT` says nothing there; one
+  behind its tick's movement packet still fails.
 - Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
   a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).
@@ -262,6 +265,15 @@ flying packet; the next frame's answer then lands between the action and the nex
 1.7 a `C09` does not count as the first action (2026-12-28; before, two scrolled slots within 150 s confirmed).
 
 Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 client.
+
+**Slow computers and bad lines (2027-01-01).** A 1.9+ client that skips idle ticks may act in one. Where a frame is about as
+long as a tick, one frame now and then runs two: the second turns nowhere, sends its swing alone, and the next frame answers
+before the next movement packet. K saw that as post: 19 failures in 51 s for a simulated player at 51 ms a frame that swings
+in those ticks. K, F, L and D now ask how late the frames may have run the ticks (`SkippedTicks.byFrames`, as PredictionA):
+0 there, and as many one-tick spans judged on a steady line (11.2 instead of 11.8 % at 20 fps, no change from 30 fps on).
+On a line with jitter or loss about 1 skipped tick in 200 to 6,000 is still called one tick, so a K failure that only the
+timing tells has weight 1: the third within about 150 s confirms. Where the client's tick ends are read, where it sends
+a packet every tick or where the move proves the tick it stays 2.
 
 Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: the recorded clients send
 their actions in the pre event). Several ticks in one frame

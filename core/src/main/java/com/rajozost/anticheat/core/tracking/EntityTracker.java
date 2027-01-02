@@ -21,6 +21,8 @@ public final class EntityTracker {
     private final int[] removalScratch = new int[64];
     /** Where each entity's next generation of branches is built in turn. */
     private final Generation generation;
+    /** Who has a shield up; null until somebody has. */
+    private Shields shields;
 
     public EntityTracker() {
         this(new Generation());
@@ -198,7 +200,29 @@ public final class EntityTracker {
         TrackedPlayer p = players.get(entityId);
         if (p != null) {
             p.onDestroy(seqBefore);
+            onShield(entityId, false, seqBefore);
         }
+    }
+
+    /** A modern server shows the viewer that a player lifts a shield, or has it up no more. */
+    public void onShield(int entityId, boolean up, long seqBefore) {
+        if (players.get(entityId) == null || shields == null && !up) {
+            return;
+        }
+        if (shields == null) {
+            shields = new Shields();
+        }
+        shields.set(entityId, up, seqBefore);
+    }
+
+    /** Some player had a shield up in the viewer's last tick, or lifts one. */
+    public boolean anyShield() {
+        return shields != null && !shields.none();
+    }
+
+    /** The ticks the viewer has begun with this player's shield up, or 0. */
+    public int shieldTicks(int entityId) {
+        return shields == null ? 0 : shields.ticks(entityId);
     }
 
     /**
@@ -206,6 +230,7 @@ public final class EntityTracker {
      * possible view until that respawn is certainly processed, like a destroy (an earlier destroy keeps its own seq).
      */
     public void destroyAll(long seqBefore) {
+        shields = null;
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p != null && !p.destroyWritten()) {
@@ -334,6 +359,9 @@ public final class EntityTracker {
     }
 
     private void tick(long ackedSeq, double viewerX, double viewerZ, boolean optional) {
+        if (shields != null && !optional) {
+            shields.tick(ackedSeq);
+        }
         tick(ackedSeq, ackedSeq, viewerX, viewerZ, optional, Double.POSITIVE_INFINITY, 0.0D);
     }
 

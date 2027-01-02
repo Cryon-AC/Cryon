@@ -95,9 +95,10 @@ class ThrowLookTest {
     @CsvSource({"765,766", "766,774", "767,774", "769,774", "774,774", "776,776"})
     void onAModernServerModulesAreCaughtAndHandsPass(int protocol, int server) {
         for (int i = 1; i <= PLAYERS; i++) {
+            int item = i % 2 == 0 ? ConnectionEvents.ITEM_WIND_CHARGE : 438;
             for (double ms : new double[] {40, 80, 130}) {
                 List<Violation> hand = play(protocol, server, i, c -> {
-                    c.item = 438;
+                    c.item = item;
                     c.data = 5;
                     c.downMs = ms;
                     c.upMs = ms;
@@ -109,7 +110,7 @@ class ThrowLookTest {
             for (int ticks = 1; ticks <= 3; ticks++) {
                 int held = ticks;
                 List<Violation> module = play(protocol, server, i, c -> {
-                    c.item = 438;
+                    c.item = item;
                     c.data = 5;
                     c.moduleTicks = held;
                 });

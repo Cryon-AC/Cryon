@@ -178,7 +178,7 @@ class StepRowsTest {
     void trackingResumesAfterADismountAndAFarTeleport() {
         TrackedPlayer p = entity(-1);
         // Put down somewhere in this box, off its path.
-        p.seatWithin(new double[]{-1.0, 64.0, -1.0, 1.0, 65.0, 1.0});
+        p.seatWithin(new double[]{-1.0, 64.0, -1.0, 1.0, 65.0, 1.0}, 0);
         assertTrue(p.degraded());
         for (int i = 0; i < 4; i++) {
             p.tick(1);

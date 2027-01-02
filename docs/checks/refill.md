@@ -148,6 +148,36 @@ a second and hands: 0 flags, the highest evidence 1.7 of 13.8. Tests of both: `R
 `sim-refill-same-times`, `sim-refill-fill`, `sim-refill-clicker-unlimited`, `sim-legit-refill-clicker`. Alerts and
 `violations.log` only.
 
+## RefillF: armour changed with clicks at one moment (2027-01-01)
+
+An ElytraSwapper or AutoArmor changes chestplate and elytra with two or three clicks at once: the new piece taken up (or
+swapped into the hotbar), the armour slot, the old piece put down. Without a screen RefillA, RefillB, InventoryWalkB and
+InventoryWalkC catch that while the player moves. RefillF also catches a player who stands still and a module that waits for
+an open inventory. Class `ArmourClickChecks`, 1.8 and modern servers, every client version; what at one moment means is `PutDown`'s
+([autototem.md](autototem.md)):
+
+- Two clicks (left, right, slot key, shift-click or drop) on different slots, within 5 ms, in one client tick and with no
+  answer to one of our transactions between them: +3.2. Any other such pair: -0.7, as a module may wait between two pieces.
+  One of the two is on an armour slot, or a shift-click on a piece of armour (1.17+ clients on a 1.8 server don't name it).
+- Slots less than three apart at one moment: nothing. Clients before 1.13 read the mouse once a tick, and a clicker held down
+  while the mouse moves reaches two slots in one.
+- Shift-clicks that the release of a double-click may have sent: nothing.
+- Clicks that one long frame of a slow client sends together: nothing.
+- Creative is not judged.
+
+Simulated at 5-150 ms one way with up to 6 ms jitter, chestplate and elytra changed every 1-6 seconds: a module in an open
+inventory or standing still is confirmed after 3 changes (400 of 400, 1.20.4 100 of 100). Hands that change them with three
+clicks, at 4-10 frames a second with a hang every second: 0 failures in 2,000 rounds of 133 changes.
+
+Simulated on a 1.8 server (`ArmourSimulation`, 1-4 pieces a visit), pieces changed until confirmed, median of 24: three clicks
+4, shift-click off and on 9, drop and shift-click 10, a whole set put on at once 29. Hands at 10 and 16 bits a second with two
+hanging frames a second, alone and with a clicker of 12 or 200 a second held down: 0 flags in 2,400 players, the highest
+evidence 9.0 of 13.8. Not caught: a tick or more between the clicks of one piece (RefillD when the times repeat), and new pieces
+put on one by one where nothing is worn.
+
+Tests: `ArmourClickChecksTest`, `ArmourShiftTest`; simulator `sim-autoarmor-shift`, `sim-legit-armour-clicker`. A mod that equips armour with several clicks at once sends the same and is flagged; a server that
+allows it turns the rule off (`checks.AutoItem.rules.RefillF.enabled: false`). Alerts and `violations.log` only.
+
 ## 1.9+ clients (2026-12-22)
 
 1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A and B alike. 1.12+ send none (1.12.2's

@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import com.rajozost.anticheat.spigot.engine.TraceCells;
 import com.rajozost.anticheat.spigot.engine.UnsentBlocks;
@@ -129,6 +130,17 @@ public final class LegacyEngine implements ServerEngine {
     public Entity hookOut(PlayerFishEvent event) {
         // The cast; every other state reels the hook in or loses it.
         return event.getState() == PlayerFishEvent.State.FISHING && !event.isCancelled() ? event.getHook() : null;
+    }
+
+    @Override
+    public PlayerTracker tracker() {
+        try {
+            return new NmsTracker(Bukkit.getServer().getClass());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Bukkit.getLogger().warning("[Cryon] This server's entity tracker cannot be read (" + e
+                    + "): anti-esp.behind-walls hides nobody.");
+            return null;
+        }
     }
 
     @Override

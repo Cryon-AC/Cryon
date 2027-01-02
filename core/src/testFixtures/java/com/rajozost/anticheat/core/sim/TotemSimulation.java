@@ -130,6 +130,9 @@ public final class TotemSimulation {
     private long tick;
     private float yaw = -90F;
     private float sentYaw = yaw;
+    private float pitch;
+    /** A hand on a mouse moves it up and down as well. Apart from {@link #r}, which decides all the rest. */
+    private final Random upAndDown = new Random(5L);
     private int sinceMoved;
     private double x = 0.5D;
     private double sentX = x;
@@ -482,6 +485,7 @@ public final class TotemSimulation {
         boolean screen = open || cfg.delayMin < 0 && cfg.hand == Hand.SCREEN;
         if (!screen && r.nextDouble() < cfg.mouse) {
             yaw += (float) ((1 + r.nextInt(5)) * 0.0324D * (r.nextBoolean() ? 1D : -1D));
+            pitch += (float) ((upAndDown.nextInt(5) - 2) * 0.0324D);
         }
         boolean walks = cfg.walks && !screen;
         int keys = !walks ? 0 : InputKeys.FORWARD | (tick / 13 % 3 == 0 ? InputKeys.LEFT : 0);
@@ -492,6 +496,7 @@ public final class TotemSimulation {
         boolean hasLook = yaw != sentYaw;
         if (hasPos || hasLook || keyed()) {
             float py = yaw;
+            float pp = pitch;
             double px = x;
             boolean newKeys = keyed() && keys != sentKeys;
             sentKeys = keys;
@@ -499,7 +504,7 @@ public final class TotemSimulation {
                 if (newKeys) {
                     sink.clientInput(nanos(), keys);
                 }
-                sink.clientFlying(nanos(), hasPos, px, 64D, 0.5D, hasLook, py, 0F, true);
+                sink.clientFlying(nanos(), hasPos, px, 64D, 0.5D, hasLook, py, pp, true);
                 if (keyed()) {
                     sink.clientTickEnd(nanos());
                 }

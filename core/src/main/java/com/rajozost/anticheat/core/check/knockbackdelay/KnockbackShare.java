@@ -18,6 +18,7 @@ final class KnockbackShare {
     final SubCheck check;
     private final double priorHeld;
     private final double priorReferences;
+    private final double overlap;
     private final double fullWeightMs;
     /** Decayed: the line's other moments, and those of them that had it. */
     private double references;
@@ -28,16 +29,28 @@ final class KnockbackShare {
 
     /** The prior is what every line is taken to have done before it is known. */
     KnockbackShare(SubCheck check, int window, double priorHeld, double priorReferences, double fullWeightMs) {
+        this(check, window, priorHeld, priorReferences, 0.0D, fullWeightMs);
+    }
+
+    /** {@code overlap}: that many references are the evidence of one (they share their ticks). 0: the rate is taken as known. */
+    KnockbackShare(SubCheck check, int window, double priorHeld, double priorReferences, double overlap,
+                   double fullWeightMs) {
         this.check = check;
         this.knockbacks = new RecentFlags(window);
         this.priorHeld = priorHeld;
         this.priorReferences = priorReferences;
+        this.overlap = overlap;
         this.fullWeightMs = fullWeightMs;
     }
 
     void addReference(boolean hadIt) {
-        references = references * KEEP + 1.0D;
-        held = held * KEEP + (hadIt ? 1.0D : 0.0D);
+        addReference(hadIt, 1.0D);
+    }
+
+    /** One that stands for {@code weight} moments. */
+    void addReference(boolean hadIt, double weight) {
+        references = references * KEEP + weight;
+        held = held * KEEP + (hadIt ? weight : 0.0D);
     }
 
     double references() {
@@ -51,6 +64,10 @@ final class KnockbackShare {
 
     /** log10 of the chance that so many of the {@code of} last knockbacks had it at the line's own rate. */
     double log10(int of) {
+        if (overlap > 0.0D) {
+            return Chance.log10BetaBinomial(of, knockbacks.count(), (held + priorHeld) / overlap,
+                    (references - held + priorReferences - priorHeld) / overlap);
+        }
         return Chance.log10Binomial(of, knockbacks.count(), rate());
     }
 

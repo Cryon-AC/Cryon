@@ -93,7 +93,7 @@ gets ~30 %.
 
 AutoPotB needs a look that lasts one tick. A module that turns first, throws a tick or more later and then hands the
 camera back passes it. D judges the look around every throw: splash potions (373 with the splash bit, 438, 441), ender
-pearls, water buckets and experience bottles. Code: `ThrowLook`, one pool of evidence (`Evidence`) with two kinds; the
+pearls, water buckets, experience bottles and, from 2026-12-31, wind charges. Code: `ThrowLook`, one pool of evidence (`Evidence`) with two kinds; the
 stronger one counts, less ln 2. A report needs ln 1,000,000, the next one ln 10 more; the second confirms.
 
 - **Snap:** the pitch turns 20 degrees or more in one tick, stays for 1-5 ticks with the throw in them, and turns back in

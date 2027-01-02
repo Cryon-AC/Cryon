@@ -182,7 +182,7 @@ main sections:
 | `client`, `client-version` | Forbidden brands, Forge mods and channels; what to do with non-1.8 clients joining through ViaVersion. |
 | `alerts`, `rating` | Alert cooldown in chat; how long a flag counts towards adaptive strictness and auto-replay. |
 | `mitigation` | Server-side hit validation, hit cancelling, Timer packet dropping, CPS cap. |
-| `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients. |
+| `anti-esp` | Hides other players' health, effects, gear details and (optionally) names from cheat clients, and does not send sneaking players behind walls. |
 | `last-hit` | The last-hit trap (KillAuraL): who is tested, who is a guard. |
 | `velocity-probe` | Decoy probe for Velocity. |
 | `arrow-path-blocker` | Ends the line of mods that draw where an arrow will hit ([details](docs/checks/arrow-path.md)). Off by default. |

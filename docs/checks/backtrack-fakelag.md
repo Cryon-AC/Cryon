@@ -1651,6 +1651,10 @@ packet waited behind a lost one from the start of the silence to its burst (`Soc
 brought an answer, a tick comes while the client owes one to a transaction its machine had acknowledged, and:
 - the acknowledgement came a round trip or more before the burst: on a full uplink it may pass the client's own packets. The
   round trip is the longest of the floor, the fastest answer in the half second before the silence, and the fastest since;
+- a tick after a later answer owes one as well, to a transaction the machine had before the burst. A computer that stops
+  altogether (a garbage collection, too much to do) acknowledges meanwhile, and the next frame may begin while the game's
+  network thread has read only some of what came; the one after it owes nothing any more. Until 2027-01-02 one such tick was
+  enough: four honest bots on one computer failed at the same moment, when it stood still for 247 ms;
 - no answer came during the silence (then it is BlinkB's);
 - the player's own machine acknowledges (`SocketAcks.direct`, "A machine in between" in `pingspoof.md`): behind another one a
   packet lost on the player's part of the line is a silence like this, and the kernel sees nothing wait. Until 2026-12-27

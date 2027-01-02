@@ -187,8 +187,9 @@ public final class Session {
     final Vehicles vehicles = new Vehicles();
     /** A modern server's: the client's own scale and reach. Network thread. */
     final OwnAttributes ownAttributes = new OwnAttributes();
-    /** A modern server's: how large those are that may push this client. Network thread. */
+    /** A modern server's: how large those are that may push this client, and who has a shield up. Network thread. */
     final BodySizes bodySizes = new BodySizes();
+    final RaisedShields shields = new RaisedShields();
     /** On a modern server: the last firework rocket the client was sent; its metadata comes next. Network thread. */
     int lastRocket = -1;
     /** The fishing hooks it sees on a modern server. */
@@ -196,7 +197,6 @@ public final class Session {
     final UsedItem used = new UsedItem();
     /** 1.8 servers: where the client's inventory is not the server's. */
     final OwnItems items = new OwnItems();
-
     /** Flying packets that wait for the next one. Network thread. */
     final HeldPackets held = new HeldPackets(this);
 

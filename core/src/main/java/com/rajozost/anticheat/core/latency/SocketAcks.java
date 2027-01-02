@@ -224,10 +224,10 @@ public final class SocketAcks {
     /**
      * For own transaction {@code sequence}, just answered: how long the player's machine had had it when the last tick
      * before the answer was due. Above {@link #marginNanos} the client ran that tick without it. {@link Stamps#NEVER} if
-     * not known.
+     * not known, or if the computer may have stood still until that tick ({@link TickDue#caughtUp}).
      */
     public long unreadNanos(long sequence) {
-        long had = seesHolds() ? receivedNanos(sequence) : Stamps.NEVER;
+        long had = seesHolds() && !ticks.caughtUp() ? receivedNanos(sequence) : Stamps.NEVER;
         return had == Stamps.NEVER ? Stamps.NEVER : ticks.dueNanos() - had;
     }
 

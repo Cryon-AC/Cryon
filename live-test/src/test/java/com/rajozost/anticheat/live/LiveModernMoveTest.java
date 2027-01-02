@@ -186,6 +186,7 @@ class LiveModernMoveTest {
         }
         ModernClient angler = angler(server, runners);
         server.command("livekb start 23,31,47 1 0.35 0.4 0.25 " + String.join(" ", runners.keySet()));
+        ServerStops stops = ServerStops.start(server, 0L, ServerStops.Kind.NONE);
         long steps = SECONDS * 4;
         for (long s = 0; s < steps; s++) {
             ModernClient c = clients.get((int) (s % clients.size()));
@@ -193,6 +194,7 @@ class LiveModernMoveTest {
             Thread.sleep(250L);
         }
         untilAllCheated(server, runners, clients, random);
+        System.out.print(stops.end());
         server.command("livekb stop");
         angler.disconnect();
         for (ModernRunner r : runners.values()) {

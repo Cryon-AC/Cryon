@@ -408,6 +408,8 @@ public final class TraceFormat {
     public static final byte SERVER_ORE_BAIT = -124;
     /** {@code long slots, byte real} (from 2027-01-01). See {@code ConnectionEvents.serverSpareTotems}. */
     public static final byte SERVER_SPARE_TOTEMS = -123;
+    /** {@code int id, boolean up} (from 2026-12-31). See {@code ConnectionEvents.serverEntityShield}. */
+    public static final byte SERVER_ENTITY_SHIELD = -122;
 
     private TraceFormat() {
     }

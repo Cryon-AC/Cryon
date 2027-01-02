@@ -318,6 +318,12 @@ public final class NetworkSimulation {
         public boolean slowSteady;
         /** Windows [from, to) ms without frames (a freeze: window dragged, GC pause, loading). */
         public long[][] freezes = new long[0][];
+        /**
+         * {@link #freezes} and {@link #tickFreezes} stop the whole process, its network thread too (a garbage collection, a
+         * busy computer): the next frame begins while that thread still reads what came meanwhile, and answers only as much
+         * as it has read, often nothing.
+         */
+        public boolean freezesReader;
         /** Windows [from, to) ms in which a tick that begins stands still until {@code to} (loading, a GC pause). */
         public long[][] tickFreezes = new long[0][];
         /** Fights: [from, to) ms. Outside them the player walks around alone. */
@@ -1079,6 +1085,7 @@ public final class NetworkSimulation {
 
     /** LAG_RANGE that sleeps: no frames before this. */
     private long frozenUntil = -1;
+    private long stoppedInTick = -1;
     /** LAG_RANGE: end of the running hold, -1 without one. */
     private long rangeHoldUntil = -1;
     private double lastShownX;
@@ -1521,6 +1528,9 @@ public final class NetworkSimulation {
                     break;
                 }
                 if (p[1] == KEEPALIVE) {
+                    if (cfg.freezesReader && (frozenSince >= 0 || stoppedInTick >= 0)) {
+                        break;
+                    }
                     it.remove();
                     if (frozenSince >= 0 && t - frozenSince > 200 && Protocols.defersKeepAliveWhileFrozen(cfg.protocol)) {
                         // ClientCommonPacketListenerImpl.sendWhen: !RenderSystem.isFrozenAtPollEvents().
@@ -1544,6 +1554,10 @@ public final class NetworkSimulation {
                     }
                     continue;
                 }
+                long stoodFrom = frozenSince >= 0 ? frozenSince : stoppedInTick;
+                long readBy = stoodFrom >= 0 && cfg.freezesReader
+                        ? stoodFrom + blockRandom.nextInt(2) * blockRandom.nextInt((int) (t - stoodFrom) + 1) : t;
+                stoppedInTick = -1;
                 frozenSince = -1;
                 double interval = inside(cfg.slowFrames, t) ? cfg.slowFrameMs
                         : 1000.0 / (cfg.fightFps > 0 && fighting(t) ? cfg.fightFps : cfg.fps);
@@ -1557,7 +1571,7 @@ public final class NetworkSimulation {
                     gateRelease(t);
                 }
                 if (!cfg.v17) {
-                    handleReceived(t);
+                    handleReceived(t, readBy);
                 }
                 if (shiftsTicks()) {
                     shiftedFrame(t);
@@ -1577,6 +1591,7 @@ public final class NetworkSimulation {
                     long begins = t + Math.round(stood + k * cost);
                     if (inside(cfg.tickFreezes, begins)) {
                         stood += release(cfg.tickFreezes, begins) - begins;
+                        stoppedInTick = begins;
                     }
                     readsMouse = k == 0;
                     if (cfg.v17) {
@@ -1613,7 +1628,12 @@ public final class NetworkSimulation {
 
     /** The client's main thread handles what it has received by {@code t}: answers go out, updates set the target. */
     private void handleReceived(long t) {
-        while (!received.isEmpty() && received.peek()[0] <= t) {
+        handleReceived(t, t);
+    }
+
+    /** Only what came by {@code readBy}: the network thread has not read more yet. */
+    private void handleReceived(long t, long readBy) {
+        while (!received.isEmpty() && received.peek()[0] <= readBy) {
             long[] p = received.poll();
             if (p[1] == TX) {
                 answeredNow = true;

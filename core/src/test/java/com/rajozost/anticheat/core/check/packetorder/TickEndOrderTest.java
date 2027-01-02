@@ -249,6 +249,28 @@ class TickEndOrderTest {
         assertEquals(1, c.fails(CheckType.BADPACKETS_K), c.all());
     }
 
+    /** A teleport, the pause menu and any screen that opens abort the dig between two ticks; behind the tick's movement nothing does. */
+    @Test
+    void anAbortBetweenTwoTicksPassesFrom26() {
+        for (int protocol : RELEASES) {
+            for (int action : new int[]{ConnectionEvents.DIG_ABORT, ConnectionEvents.DIG_RELEASE_USE_ITEM}) {
+                Client c = new Client(protocol, true);
+                c.ctx.clientDigging(c.t, action);
+                c.server();
+                c.move();
+                c.end();
+                boolean passes = action == ConnectionEvents.DIG_ABORT && protocol >= Protocols.V26_3;
+                assertEquals(passes ? 0 : 1, c.fails(CheckType.BADPACKETS_K), c.all());
+                c.move();
+                c.ctx.clientDigging(c.t, action);
+                c.end();
+                c.move();
+                c.end();
+                assertEquals(passes ? 1 : 2, c.fails(CheckType.BADPACKETS_K), c.all());
+            }
+        }
+    }
+
     /** {@code LocalPlayer.tick}: on foot the sprint comes before the movement, in a boat it is the tick's last packet. */
     @Test
     void theSprintOfARiderFollowsItsLook() {

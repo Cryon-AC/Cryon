@@ -51,6 +51,8 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
      */
     static final double LATE_PRIOR = 5.0D;
     static final double LATE_PRIOR_REFERENCES = 10.0D;
+    /** D, silent windows: one freeze is in twice as many references, those before it and the steps of its own length. */
+    static final double STOOD_OVERLAP = 2.0D * LateTicks.TICKS;
     private static final double FULL_WEIGHT_AT_MS = 200.0D;
     private static final double LATE_FULL_WEIGHT_AT_MS = 100.0D;
     private static final long MS = 1_000_000L;
@@ -68,7 +70,9 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
     private final KnockbackShare frozen = holds(CheckType.KNOCKBACK_DELAY_E, LONG_WINDOW);
     private final KnockbackShare late = new KnockbackShare(sub(CheckType.KNOCKBACK_DELAY_D), LONG_WINDOW, LATE_PRIOR,
             LATE_PRIOR_REFERENCES, LATE_FULL_WEIGHT_AT_MS);
-    private final LateTicks lateTicks = new LateTicks(late);
+    private final KnockbackShare stood = new KnockbackShare(late.check, LONG_WINDOW, LATE_PRIOR, LATE_PRIOR_REFERENCES,
+            STOOD_OVERLAP, LATE_FULL_WEIGHT_AT_MS);
+    private final LateTicks lateTicks = new LateTicks(late, stood);
 
     private long judged;
     private long slowed;
@@ -115,7 +119,7 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
             knockback |= watched[answered++] == sequence - 1;
         }
         dropWatched(answered);
-        lateTicks.onAnswer(player, knockback);
+        lateTicks.onAnswer(player, knockback, nanos);
         if (lastAckSeq > 0 && sequence == lastAckSeq + 1) {
             long onset = rttNanos - lastAckRtt;
             long gap = onset > SMALL_ONSET_MS * MS ? ticks.longestGap(nanos - rttNanos, nanos, null) : 0L;

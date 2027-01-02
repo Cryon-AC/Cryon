@@ -68,6 +68,30 @@ class KernelHoldSimulationTest {
         }
     }
 
+    /**
+     * A computer that stops altogether again and again (too little memory, too much to do): its kernel acknowledges, and the
+     * first frame after each stop runs the ticks that are due while the network thread still reads what came meanwhile.
+     */
+    @Test
+    void computersThatStopAltogetherPass() {
+        for (int ping : new int[]{4, 20, 70, 150}) {
+            for (int stopMs : new int[]{200, 400, 600}) {
+                for (int everyMs : new int[]{900, 1_300, 2_500}) {
+                    NetworkSimulation.Config c = line(4, ping, false);
+                    c.down.jitterMs = c.up.jitterMs = ping > 4 ? 5 : 1;
+                    c.freezes = new long[(int) (c.durationMs - 5_000) / everyMs][];
+                    for (int i = 0; i < c.freezes.length; i++) {
+                        long from = 5_000L + i * everyMs + 37L * i % 150;
+                        c.freezes[i] = new long[]{from, from + stopMs};
+                    }
+                    c.freezesReader = true;
+                    c.socket.everyMs = 50; // most answers come before a sample: those after the stops are the ones judged
+                    assertEquals(0, failures(c), ping + " ms, " + stopMs + " ms every " + everyMs);
+                }
+            }
+        }
+    }
+
     /** 1.7 gathers small packets in its socket for a round trip, which may hide a hold but never makes one. */
     @Test
     void heldTransactionsFail() {

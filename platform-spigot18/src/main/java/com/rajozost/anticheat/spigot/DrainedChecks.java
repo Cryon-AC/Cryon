@@ -28,6 +28,8 @@ final class DrainedChecks {
     volatile BlockClickChecks clicks;
     /** At the end of the last tick the server kept packets of it from the client. Main thread, read on drain lanes. */
     boolean heldBack;
+    /** Whom walls hide from it ({@link SightService}). Main thread and its lanes; {@code hidden}: network thread. */
+    final ViewerSight sight = new ViewerSight();
 
     /** {@code check} was registered. */
     void keep(Object check) {

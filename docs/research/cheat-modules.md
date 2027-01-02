@@ -95,7 +95,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Module (also called) | Clients | Profile | Caught by | |
 |---|---|---|---|---|
 | Refill (Replenish, AutoRefill, Restock) | LBn MT WU | `sim-refill-no-open`, `sim-refill-simulated`, `sim-refill-slow` | RefillA/B/C | ✅ |
-| AutoArmor | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF | ✅ #223 |
+| AutoArmor, ElytraSwapper | all | same clicks as `sim-refill-*` | RefillA/B (named AutoArmor), AutoClickerF, RefillF; on a modern server for an elytra used from the hotbar BadPacketsK and PacketOrderC | ✅ #223 |
 | InvManager (InventoryCleaner, ChestCleaner, AutoDrop) | all | `sim-invmanager-silent`, `sim-invmanager-no-open`, `sim-refill-*` | RefillA/B (named InvManager), InventoryWalkA/B | ✅ #223 |
 | ChestStealer (AutoSteal) | all | `sim-cheststealer`, `sim-cheststealer-instant`, `sim-cheststealer-slow*` | ChestStealerA-D | ✅ |
 | FastUse, FastEat (Instant, NCP, Timer) | LB LBn FDP | `sim-fastuse-*` | FastEatA, TimerA, BadPacketsE | ✅ |

@@ -99,20 +99,23 @@ public final class TrackedPlayer implements PickTarget {
      */
     private Generation ownScratch;
 
+    /** Tracking is lost: while the hull is active, then until the balls are small ({@link #RECOVERED}). */
     private boolean degraded;
-    /** Ticks in a row, while degraded, with one branch that applied every update. */
+    /** The transaction before the last update queued. */
+    private long newestSeq = -1L;
+    /** While {@link #degraded}: a client that answered past this has processed everything that was lost. */
+    private long lostSeq;
+    /** For a viewer with a queue of steps: ticks in a row, while degraded, with every update applied. */
     private int cleanTicks;
     /**
      * The hull holds positions the client can reach off its update path ({@link #seatWithin}: a dismount puts the rider
-     * on its vehicle), so the resync keeps the hull's diagonal as radius even at rest.
+     * on its vehicle), so the radius it resumes with stays until the next update, even at rest.
      */
     private boolean offPath;
-    /**
-     * Clean ticks after which the lost history no longer matters except as a distance: any update applied before them
-     * has finished its 3 interpolation steps, and each one applied in them was applied at a known tick, so the client
-     * and the branch share target and step and their distance shrinks like a merged branch's radius.
-     */
+    /** {@link #cleanTicks} after which {@link #resume} starts a viewer with a queue of steps over. */
     private static final int RESYNC_TICKS = 3;
+    /** The radius from which a ball of {@link #resumeBranches} stands for a place: 1.8's pick border. */
+    private static final double RECOVERED = 0.1D;
     private double maxRadius;
     /** The branches' queues of steps for a 26.3+ viewer ({@link UpdateRules#queued}); null for every other. */
     QueueRows steps;
@@ -470,12 +473,12 @@ public final class TrackedPlayer implements PickTarget {
     private boolean mayBeFarFrom(double x, double y, double z) {
         double far = 0.0D;
         if (hull.active) {
-            far = farthest(hull.box[0], hull.box[1], hull.box[2], hull.box[3], hull.box[4], hull.box[5], x, y, z);
+            far = hull.farthest(x, y, z);
         }
         for (int b = 0; b < branchCount && far <= SNAP_DISTANCE_SQUARED; b++) {
             int o = b * STRIDE;
             double r = state[o + R];
-            far = Math.max(far, farthest(state[o + X] - r, state[o + Y] - r, state[o + Z] - r, state[o + X] + r,
+            far = Math.max(far, ViewHull.farthest(state[o + X] - r, state[o + Y] - r, state[o + Z] - r, state[o + X] + r,
                     state[o + Y] + r, state[o + Z] + r, x, y, z));
             far = Math.max(far, squared(state[o + TX] - x, state[o + TY] - y, state[o + TZ] - z));
             for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
@@ -490,12 +493,6 @@ public final class TrackedPlayer implements PickTarget {
                     queue.z[slot] - z));
         }
         return far > SNAP_DISTANCE_SQUARED;
-    }
-
-    private static double farthest(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
-                                   double x, double y, double z) {
-        return squared(Math.max(Math.abs(minX - x), Math.abs(maxX - x)), Math.max(Math.abs(minY - y),
-                Math.abs(maxY - y)), Math.max(Math.abs(minZ - z), Math.abs(maxZ - z)));
     }
 
     static double squared(double dx, double dy, double dz) {
@@ -532,6 +529,7 @@ public final class TrackedPlayer implements PickTarget {
 
     private void enqueue(byte kind, double x, double y, double z, long seq) {
         size.onUpdate(seq);
+        newestSeq = seq;
         if (own != null && !sharesOwn) {
             own.onUpdate(seq);
         }
@@ -574,6 +572,7 @@ public final class TrackedPlayer implements PickTarget {
 
     private void copyFrom(TrackedPlayer from) {
         size.copyFrom(from.size);
+        newestSeq = from.newestSeq;
         own = from.own;
         sharesOwn = true;
         serverX = from.serverX;
@@ -701,6 +700,9 @@ public final class TrackedPlayer implements PickTarget {
         if (own != null && !sharesOwn) {
             own.tick(ackedLo, ackedHi, optional);
         }
+        if (hull.active && steps == null && ackedLo > lostSeq) {
+            resumeBranches();
+        }
         // Updates are queued in wire order, so seqBefore is non-decreasing along the queue.
         long must = queue.writtenThrough(queue.head, ackedLo - 1L);
         long may = queue.writtenThrough(must, ackedHi);
@@ -756,14 +758,12 @@ public final class TrackedPlayer implements PickTarget {
             // Not certainly a tick: not counted among the clean ticks the resync waits for.
             return;
         }
-        if (degraded && hull.active && minApplied == queue.tail) {
+        if (degraded && !hull.active && maxRadius <= RECOVERED) {
+            degraded = false;
+        } else if (hull.active && steps != null && minApplied == queue.tail) {
             hull.work = Math.max(0.0D, hull.work - 1.0D);
             if (++cleanTicks >= RESYNC_TICKS) {
                 resume();
-                degraded = false;
-                hull.active = false;
-                offPath = false;
-                cleanTicks = 0;
             }
         } else {
             cleanTicks = 0;
@@ -795,45 +795,44 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     /**
-     * The client has processed every update and is somewhere in the hull: from here on the distance shrinks with the
-     * interpolation.
+     * The client has processed everything that was lost, so the updates after it, still on their way or not, are all
+     * known, and every number of them it may have applied has a branch again this tick. It shows the entity somewhere in
+     * the hull, as do the branches and their targets: each becomes a ball that holds the hull, with every step left. A
+     * client that is further on its way to that target is nearer to it, so the ball holds it while it shrinks with the
+     * interpolation (as {@link #coverUnseenTicks}). One that may be off the path of the updates can rest anywhere in
+     * it, so that ball stays as it is until the next update. {@link #degraded} until the balls are small.
      */
+    private void resumeBranches() {
+        maxRadius = Math.max(maxRadius, hull.hold(state, key, branchCount, offPath ? 0 : 3));
+        found();
+    }
+
+    /** As {@link #resumeBranches} for a viewer with a queue of steps, which has processed every update. */
     private void resume() {
-        double r = hull.diagonal();
-        if (steps == null && branchCount == 1) {
-            // At rest both have reached the shared target: nothing to add, unless the client was put off the path of
-            // the updates.
-            if ((key[0] & INC_MASK) > 0 || offPath) {
-                state[R] = Math.max(state[R], r);
-            }
-            maxRadius = state[R];
-            return;
-        }
-        // One branch at the hull's centre that covers it. When the last updates were applied is not one known tick (a
-        // client that may skip ticks), but at rest until the next update the client moves only towards a target in the
-        // box, and from the next update on both step alike. A viewer with a queue of steps may have some left that end
-        // there too (QueueRows.fog).
-        double earliestClock = Double.POSITIVE_INFINITY;
-        for (int b = 0; b < branchCount; b++) {
-            earliestClock = Math.min(earliestClock, state[b * STRIDE + CLOCK]);
-        }
+        // One branch at the hull's centre that covers it, with the steps that may end there too (QueueRows.fog).
+        double clock = ViewHull.earliestClock(state, branchCount);
         double x = (hull.box[0] + hull.box[3]) * 0.5D;
         double y = (hull.box[1] + hull.box[4]) * 0.5D;
         double z = (hull.box[2] + hull.box[5]) * 0.5D;
-        r *= 0.5D;
-        if (steps == null) {
-            oneBranch(x, y, z, x, y, z, r);
-        } else if (offPath) {
-            r += ENCLOSE_SLACK;
+        double r = hull.diagonal() * 0.5D + ENCLOSE_SLACK;
+        if (offPath) {
             oneBranch(x, y, z, x, y, z, r);
             steps.offPath(0, x, y, z, r, hull.work);
         } else {
-            r += ENCLOSE_SLACK;
             oneBranch(x, y, z, serverX, serverY, serverZ, r);
             steps.fog(0, x, y, z, r, serverX, serverY, serverZ, hull.work);
         }
-        state[CLOCK] = earliestClock;
+        state[CLOCK] = clock;
         key[0] = queue.tail << INC_BITS;
+        degraded = false;
+        found();
+    }
+
+    /** The branches hold every view again. */
+    private void found() {
+        hull.active = false;
+        offPath = false;
+        cleanTicks = 0;
     }
 
     /**
@@ -919,6 +918,7 @@ public final class TrackedPlayer implements PickTarget {
      */
     private void markDegraded() {
         degraded = true;
+        lostSeq = newestSeq;
         cleanTicks = 0;
         if (hull.active) {
             return;
@@ -948,28 +948,32 @@ public final class TrackedPlayer implements PickTarget {
     }
 
     private void pathBounds(double[] out) {
-        ViewHull.empty(out);
+        shownBox(out);
+        growTargets(out);
+    }
+
+    /** The hull, or the box of every branch with its radius. */
+    private void shownBox(double[] out) {
         if (hull.active) {
             System.arraycopy(hull.box, 0, out, 0, 6);
+            return;
         }
+        ViewHull.empty(out);
         for (int b = 0; b < branchCount; b++) {
             int o = b * STRIDE;
             ViewHull.grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
-            growTargets(out, b);
-        }
-        growQueued(out);
-    }
-
-    /** Grows the box by where branch {@code b} is on its way to. */
-    private void growTargets(double[] box, int b) {
-        int o = b * STRIDE;
-        ViewHull.grow(box, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
-        for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
-            ViewHull.grow(box, steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
         }
     }
 
-    private void growQueued(double[] box) {
+    /** Grows the box by where the branches are on their way to, and every queued target. */
+    private void growTargets(double[] box) {
+        for (int b = 0; b < branchCount; b++) {
+            int o = b * STRIDE;
+            ViewHull.grow(box, state[o + TX], state[o + TY], state[o + TZ], 0.0D);
+            for (int i = steps == null ? -1 : steps.stepCount(b) - 1; i >= 0; i--) {
+                ViewHull.grow(box, steps.stepEnd(b, i, 0), steps.stepEnd(b, i, 1), steps.stepEnd(b, i, 2), 0.0D);
+            }
+        }
         for (long u = queue.head; u < queue.tail; u++) {
             int slot = queue.slot(u);
             ViewHull.grow(box, queue.x[slot], queue.shownY(slot), queue.z[slot], queue.radius(slot));
@@ -1069,20 +1073,9 @@ public final class TrackedPlayer implements PickTarget {
      * updates are applied. No allocation.
      */
     public void positionBox(boolean queued, double[] out) {
-        if (degraded && hull.active) {
-            System.arraycopy(hull.box, 0, out, 0, 6);
-        } else {
-            ViewHull.empty(out);
-            for (int b = 0; b < branchCount; b++) {
-                int o = b * STRIDE;
-                ViewHull.grow(out, state[o + X], state[o + Y], state[o + Z], state[o + R]);
-                if (queued) {
-                    growTargets(out, b);
-                }
-            }
-        }
+        shownBox(out);
         if (queued) {
-            growQueued(out);
+            growTargets(out);
         }
         addOwn(out);
     }
@@ -1090,11 +1083,12 @@ public final class TrackedPlayer implements PickTarget {
     /**
      * The client may put the entity anywhere in this box of positions, off the path of its updates (a dismount places
      * the rider on its vehicle, {@code Entity.mountEntity(null)}): tracking is treated as lost ({@link #degraded}) with
-     * the box in the hull, so hits are judged on the hull until the reconstruction resumes, with the hull's diagonal as
-     * radius ({@link #RESYNC_TICKS}). {@code b}: min x, y, z, max x, y, z.
+     * the box in the hull, so hits are judged on it, then on the balls of {@link #resumeBranches} until they are small.
+     * {@code b}: min x, y, z, max x, y, z; {@code seq}: the transaction before it.
      */
-    public void seatWithin(double[] b) {
+    public void seatWithin(double[] b, long seq) {
         markDegraded();
+        lostSeq = Math.max(lostSeq, seq);
         hull.include(b[0], b[1], b[2], 0.0D);
         hull.include(b[3], b[4], b[5], 0.0D);
         offPath = true;
@@ -1105,11 +1099,15 @@ public final class TrackedPlayer implements PickTarget {
      * grown by half the width, and by the height on top), in {@code out}. False, {@code out} unchanged, otherwise.
      */
     public boolean hullBox(Aabb out) {
-        if (!degraded || !hull.active || hull.empty()) {
+        if (!degraded) {
+            return false;
+        }
+        double[] b = hull.box;
+        shownBox(b);
+        if (ViewHull.isEmpty(b)) {
             return false;
         }
         double halfWidth = size.halfWidth;
-        double[] b = hull.box;
         double x = ownMiddle(0);
         double y = ownMiddle(1);
         double z = ownMiddle(2);
@@ -1162,7 +1160,7 @@ public final class TrackedPlayer implements PickTarget {
         return maxRadius + ownRadius();
     }
 
-    /** True if updates were lost because the client fell too far behind; geometry must not be trusted. */
+    /** True if the client's view was lost, until it is known again: only {@link #hullBox} holds the place. */
     public boolean degraded() {
         return degraded;
     }

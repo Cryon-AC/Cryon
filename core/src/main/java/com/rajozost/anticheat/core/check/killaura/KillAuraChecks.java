@@ -51,6 +51,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.KILLAURA_I), crosshair);
     /** Created for the first tick on a modern server. */
     private FirstChanceCheck chance;
+    private ShieldBreakCheck shields;
     /** Created for the first 1.9+ tick. */
     private CrystalRhythmCheck crystals;
     private final MultiTargetCheck multiTarget = new MultiTargetCheck(sub(CheckType.KILLAURA_M));
@@ -108,7 +109,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
                 CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.KILLAURA_O, CheckType.AIM_Q, CheckType.AIM_R);
+                CheckType.KILLAURA_O, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -237,10 +238,12 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         if (t.player.modernSelf() != null) {
             if (chance == null) {
                 chance = new FirstChanceCheck(sub(CheckType.KILLAURA_O), crosshair);
+                shields = new ShieldBreakCheck(sub(CheckType.KILLAURA_R), crosshair);
                 glideAim = new GlideAimCheck(sub(CheckType.AIM_R));
             }
             glideAim.onTick(t);
             chance.onTick(t, oneTick, digStarted, mobAttacks, uses.surely(t.player));
+            shields.onTick(t, oneTick, uses.surely(t.player));
         }
         trigger.onTick(t, oneTick, digStarted, rightClick, mobAttacks);
         multiTarget.onTick(t);

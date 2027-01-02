@@ -1756,7 +1756,7 @@ final class PacketFuzzer {
                 case D_POSLOOK:
                     // handlePlayerPosLook: position, no motion, rotation, and the C06 at once (M4); the last reported
                     // position stays, so the tick's own flying packet carries the position again.
-                    if (onModern && Protocols.teleportAbortsDig(protocol)) {
+                    if (onModern && Protocols.abortsBetweenTicks(protocol)) {
                         resetBlockRemoving(at);
                     }
                     if (onModern) {
@@ -3182,6 +3182,7 @@ final class PacketFuzzer {
                 break;
             case 4:
                 sink.serverEntityPose(t, id, n.nextInt(20) - 1);
+                sink.serverEntityShield(t, id, n.nextBoolean());
                 break;
             case 5:
                 sink.serverEntityAttribute(t, id, n.nextInt(4) - 1, n.nextInt(4) == 0 ? chaosFloat()

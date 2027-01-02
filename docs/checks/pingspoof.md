@@ -170,6 +170,12 @@ has not handled it, and that is exactly what PingSpoofD measures. The server was
 - `repeatedClientFreezesPassPingSpoofD` (freeze 300 ms every 1.3 s for 20 s) gave 10 failures before, now 0.
   `serverPausesPassPingSpoofD` 0, `fakeLagDuringServerPausesStillFailsPingSpoofD` still fails. FakeLag 350 ms for 15 s
   still fails.
+- A computer that stops altogether (a garbage collection, too much to do; 2027-01-02) stops its network thread too, and
+  the first frame after it runs the ticks that are due before that thread has read what came meanwhile. So the ticks a client
+  catches up on after 150 ms without one prove nothing (`TickDue.caughtUp`; also for BacktrackH). Simulator, stops of
+  400 ms every 2.5 s: 13-16 failures in two minutes before, now 0 (`computersThatStopAltogetherPass`). Live, all
+  bots on one computer that stood still 0.2-0.6 s about every three seconds (`-Dlive.stops=PLAYERS`): 3 of 28 honest bots
+  failed on 1.8.8 and 9 of 27 on 1.21.11; now none.
 
 ## The socket samples (2026-12-26)
 
@@ -522,7 +528,8 @@ only, ban-vl 0.
 - **PingSpoofG** allows the longest a vanilla transaction can wait: one server tick, or the mean spacing on a slower
   server. A low percentile would flag frame-locked clients. A respawn does not forge its proof: the client stops ticks
   until its chunk loads, but every frame still answers its transactions first.
-- `LatencyTracker`'s overflow latch sets after about 50 s of unanswered transactions and clears once they are answered.
+- `LatencyTracker`'s overflow latch sets after about 50 s of unanswered transactions and clears once the ones kept at the
+  last drop are answered, also while newer ones are on their way.
 
 ## 1.9+ clients (2026-12-22)
 

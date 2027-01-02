@@ -125,7 +125,8 @@ public final class TickSpans {
         int skipped = moved ? 0 : mostTicksSince(nanos, 0L);
         boolean anchored = moved || skippedTicks.anchored();
         int most = moved ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
-        provenOneTick = moved || skipped == 0 && unprovenSpans == 0 && skippedTicks.room(nanos, answered) == 0;
+        provenOneTick = moved || skipped == 0 && unprovenSpans == 0 && skippedTicks.room(nanos, answered) == 0
+                && skippedTicks.byFrames(nanos) == 0;
         skippedTicks.arrive(nanos, answered);
         double allowance = skippedTicks.allowed();
         coverSkippedTicks(skipped, allowance);
@@ -314,7 +315,8 @@ public final class TickSpans {
 
     /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: {@link #skippedBeforeTick} is 0, and no packet of the last
-     * second leaves room for a skipped tick when all of them came late ({@link SkippedTicks#room}).
+     * second leaves room for a skipped tick when all of them came late ({@link SkippedTicks#room}), nor do the frames
+     * of a client whose frames are about as long as a tick ({@link SkippedTicks#byFrames}).
      */
     public boolean provenOneTick() {
         return provenOneTick;

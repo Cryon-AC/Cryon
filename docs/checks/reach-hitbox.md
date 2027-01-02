@@ -121,6 +121,11 @@ What is left is in the player's favour: 0.000001 blocks, a little more for a loo
   (hits allowed) until it stood still for 3 ticks. Now `TrackedPlayer` keeps the box of every position the client can
   show from that moment (branches with radius, every queued target since) and, after 3 ticks with one branch that
   applied every update, resumes with that box's diagonal as radius, which then shrinks with the interpolation.
+  From 2027-01-01 it no longer waits for that: above a tick of ping an entity that keeps moving always has an update on
+  its way, so the 3 ticks never came and the box grew with every move. The branches start over as balls holding the box
+  as soon as the client has answered past what was lost (a dismount included), and the target stays `DEGRADED`, judged
+  on the box of those balls, until they are smaller than 0.1. Viewers from 26.3 on, which walk a queue of steps, still
+  wait for the 3 ticks. `LostTrackingTest`.
 - Checked and not changed: the transaction after every entity burst means a stalled client's updates are certainly
   unapplied, not ambiguous (no branch explosion); `PlayerContext` sets `DEGRADED`; creative reach is bounded by the
   acknowledged game-mode packets; 1.8.9 sends a flying packet every tick over TCP, so the tracker cannot fall behind

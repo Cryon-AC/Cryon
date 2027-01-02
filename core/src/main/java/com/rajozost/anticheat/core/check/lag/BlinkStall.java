@@ -55,6 +55,9 @@ final class BlinkStall {
     private long owedSent;
     /** Since when the client's machine is known to have it, or {@link Stamps#NEVER}. */
     long owedReceived;
+    /** The last transaction answered at that tick, and whether a tick after a later answer owed one as well. */
+    private long owedAfter;
+    private boolean owedAgain;
     /** How long the server itself stood still in the stall: the client's ticks waited unread on the server. */
     long paused;
 
@@ -77,6 +80,7 @@ final class BlinkStall {
         tooMany = false;
         owedSent = Long.MAX_VALUE;
         owedReceived = Stamps.NEVER;
+        owedAgain = false;
         ticks = 1;
         answers = 0;
         onTime = 0;
@@ -98,9 +102,19 @@ final class BlinkStall {
         longestRun = Math.max(longestRun, ++run);
         if (owedSent == Long.MAX_VALUE && acked > answeredBefore) {
             owedSent = nanos - latency.oldestPendingAgeNanos(nanos);
-            owedReceived = acked < latency.sentSequence()
-                    ? player.socket().receivedNanos(latency.oldestPendingSequence()) : Stamps.NEVER;
+            owedReceived = oldestReceived(player);
+            owedAfter = acked;
+        } else if (owedReceived != Stamps.NEVER && !owedAgain && acked > owedAfter) {
+            long received = oldestReceived(player);
+            owedAgain = received != Stamps.NEVER && received - end < 0L;
         }
+    }
+
+    /** Since when the client's machine is known to have the oldest transaction it owes an answer to. */
+    private static long oldestReceived(PlayerContext player) {
+        LatencyTracker latency = player.latency();
+        return latency.ackedSequence() < latency.sentSequence()
+                ? player.socket().receivedNanos(latency.oldestPendingSequence()) : Stamps.NEVER;
     }
 
     /**
@@ -115,8 +129,15 @@ final class BlinkStall {
      * The same by what the client's machine acknowledged. An acknowledgement may pass the client's own packets on a full
      * uplink, so only what was sent a round trip before the burst counts: as the fastest answers just before the silence
      * and since the burst took, or longer.
+     *
+     * <p>A computer that stops altogether (a garbage collection, too much to do) still acknowledges, and the first frame after
+     * it may begin while the game's network thread has read only some of what came. The next frame owes nothing any more, so
+     * one that ticks in between only once proves nothing.
      */
     boolean owedByMachine(LagLine line) {
+        if (!owedAgain) {
+            return false;
+        }
         long roundTrip = Math.max(line.lowestRtt(start - BEFORE_NANOS, start), line.lowestRtt(end, Long.MAX_VALUE));
         return owedReceived != Stamps.NEVER && owedReceived < end - Math.max(floor, roundTrip);
     }

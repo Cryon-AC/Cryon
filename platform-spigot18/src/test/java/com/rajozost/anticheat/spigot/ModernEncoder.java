@@ -9,10 +9,14 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.particle.type.ParticleTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.Equipment;
+import com.github.retrooper.packetevents.protocol.player.EquipmentSlot;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.protocol.world.Location;
 import com.github.retrooper.packetevents.protocol.util.LpVector3d;
@@ -580,6 +584,12 @@ final class ModernEncoder implements InvocationHandler {
                         new EntityData<>(6, EntityDataTypes.ENTITY_POSE, pose))), t);
                 break;
             }
+            case "serverEntityShield":
+                wire.send(new WrapperPlayServerEntityEquipment((int) a[1], Collections.singletonList(new Equipment(
+                        EquipmentSlot.OFF_HAND, ItemStack.builder().type(ItemTypes.SHIELD).amount(1).build()))), t);
+                wire.send(new WrapperPlayServerEntityMetadata((int) a[1], Collections.singletonList(new EntityData<>(
+                        RaisedShields.FLAGS_INDEX, EntityDataTypes.BYTE, (byte) ((boolean) a[2] ? 3 : 0)))), t);
+                break;
             case "serverEntityAttribute": {
                 Attribute attribute = (int) a[2] == ConnectionEvents.ATTRIBUTE_SCALE ? Attributes.SCALE
                         : (int) a[2] == ConnectionEvents.ATTRIBUTE_BLOCK_RANGE ? Attributes.BLOCK_INTERACTION_RANGE

@@ -7,6 +7,7 @@ import static com.rajozost.anticheat.spigot.menu.MenuItems.onOff;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.prefix;
 import static com.rajozost.anticheat.spigot.menu.MenuItems.stat;
 
+import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
 import org.bukkit.ChatColor;
@@ -20,6 +21,7 @@ import java.util.List;
 final class ShieldPage {
 
     private static final int SHIELD_FIRST = 19;
+    private static final int WALLS = SHIELD_FIRST + 6;
 
     private final CheckService checks;
 
@@ -32,7 +34,7 @@ final class ShieldPage {
                 + " or empty values about"
                 + " other players, so ESP cheats cannot read them.", null));
         ShieldOption[] options = ShieldOption.values();
-        for (int i = 0; i < options.length && i < 7; i++) {
+        for (int i = 0; i < options.length && SHIELD_FIRST + i < WALLS; i++) {
             ShieldOption option = options[i];
             boolean on = checks.settings().shield().get(option);
             List<String> extra = new ArrayList<>();
@@ -50,12 +52,27 @@ final class ShieldPage {
             inv.setItem(SHIELD_FIRST + i, glow(button(Icon.toggle(on), MenuTexts.shieldName(option),
                     MenuTexts.shieldText(option), null, extra.toArray(new String[0])), on));
         }
+        renderWalls(inv);
+    }
+
+    private void renderWalls(Inventory inv) {
+        BehindWalls now = checks.settings().shield().behindWalls();
+        inv.setItem(WALLS, glow(button(Icon.toggle(now != BehindWalls.OFF), "Behind walls", now.description()
+                        + ".", null, stat("Status", now.key()),
+                ChatColor.GRAY + "anti-esp." + BehindWalls.KEY + " (default " + BehindWalls.DEFAULT.key() + ")", "",
+                bullet("Click for " + now.next().key())), now != BehindWalls.OFF));
     }
 
     void click(Player player, int slot) {
+        if (slot == WALLS) {
+            BehindWalls next = checks.settings().shield().behindWalls().next();
+            checks.settings().setBehindWalls(next, player.getName());
+            player.sendMessage(prefix() + "Anti-ESP behind walls: " + next.key());
+            return;
+        }
         int index = slot - SHIELD_FIRST;
         ShieldOption[] options = ShieldOption.values();
-        if (index < 0 || index >= options.length || index >= 7) {
+        if (index < 0 || index >= options.length || slot >= WALLS) {
             return;
         }
         ShieldOption option = options[index];

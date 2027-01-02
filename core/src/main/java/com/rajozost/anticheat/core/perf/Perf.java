@@ -49,6 +49,8 @@ public final class Perf {
         HITS("hit validation"),
         /** Alerts to staff and the console. */
         ALERTS("alerts"),
+        /** The anti-ESP: whom each player cannot see, lanes included. */
+        SIGHT("players behind walls"),
         /** Everything else: probes, bans, alts, guards, margins, menus. */
         OTHER("other");
 

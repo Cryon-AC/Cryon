@@ -232,7 +232,7 @@ sim-blink-2000	cheat	BlinkE=28 BlinkH=1
 sim-blink-keepalives-300	cheat	BlinkB=28
 sim-blink-random-150ms	cheat	BlinkF=25 BlinkH=3
 sim-blink-both-150ms	cheat	BlinkF=27
-sim-lagswitch-100ms	cheat	BacktrackE=16 PingSpoofD=1
+sim-lagswitch-100ms	cheat	BacktrackE=16
 sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
 sim-timer-0.8	cheat	TimerB=436
@@ -431,6 +431,8 @@ sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
 sim-inventory-cleaner	cheat	RefillC=38
 sim-inventory-same-times	cheat	RefillD=3
 sim-legit-throws-sweep	legit	-
+sim-autoarmor-shift	cheat	RefillF=197
+sim-legit-armour-clicker	legit	-
 sim-refill-clicker-unlimited	cheat	ChestStealerC=74 RefillE=146
 sim-legit-refill-clicker	legit	-
 sim-legit-pots-flick	legit	-
@@ -556,6 +558,8 @@ sim19-legit-charged-fight	legit	-
 sim19-legit-charged-fight-1.20.4	legit	-
 sim19-legit-mace-dives	legit	-
 sim19-triggerbot-charged	cheat	KillAuraO=12
+sim19-legit-shield-duel	legit	-
+sim19-shield-breaker	cheat	KillAuraR=9
 sim19-aura-eyes	cheat	AimM=1 AimP=18 AimQ=215 KillAuraO=14
 sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=108 KillAuraO=14
 sim19-aura-silent	cheat	AimQ=100 KillAuraG=3 KillAuraO=12
@@ -625,6 +629,8 @@ sim-legit-mining-baits	legit	-
 sim-automine-scanner	cheat	AutoMineA=3 AutoMineB=418
 sim-automine-scanner-rounded	cheat	AutoMineA=5 AutoMineB=168
 sim-automine-route	cheat	AutoMineC=116
+sim-path-bot	cheat	AutoMineD=60
+sim-path-bot-exact	cheat	AutoMineD=28 AutoMineE=105
 sim-legit-walk	legit	-
 sim17-legit-combat-40ms	legit	-
 sim17-legit-combat-150ms-jitter	legit	-

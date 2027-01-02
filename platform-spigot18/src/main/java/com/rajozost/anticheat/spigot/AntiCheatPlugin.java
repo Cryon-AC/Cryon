@@ -208,6 +208,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
+        takeBack.add(SightService.start(this, sessions, checks, mainTick));
         VelocityProbe velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
         takeBack.add(velocityProbe::stop);
@@ -315,6 +316,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         OldClients oldClients = old == engine ? null
                 : new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick, statusProbe);
         takeBack.add(oldClients == null ? () -> { } : oldClients::stop);
+        takeBack.add(SightService.start(this, sessions, checks, mainTick));
         MineBaitService mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
         takeBack.add(mineBaits::stop);

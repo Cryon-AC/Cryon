@@ -881,6 +881,10 @@ public enum CheckType {
     REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
             "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Armour or an elytra changed with clicks on two slots at one moment (ElytraSwapper, AutoArmor). */
+    REFILL_F("Refill", "F", "changed armour with several clicks at once",
+            "Clicked an armour slot and another one at the same moment, with no time for the mouse to get there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *
@@ -988,6 +992,16 @@ public enum CheckType {
     KILLAURA_Q("KillAura", "Q", "stabbed with a spear before it was charged",
             "Stabbed with a spear sooner after its last attack than the spear takes to charge. The game does not send "
                     + "such a click. Catches auras and macros that click for the player.",
+            Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * Takes out another item the same number of ticks after its crosshair is on a raised shield, more often than a hand
+     * does (shield breaker). 1.9+ clients on a modern server.
+     *
+     * <p>KillAuraR: a failure is already evidence of a million to one; the second confirms.
+     */
+    KILLAURA_R("KillAura", "R", "took out another item the same number of ticks after a shield (shield breaker)",
+            "Takes out its axe always the same number of ticks after an opponent raised a shield, more often than a hand "
+                    + "does (shield breaker, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
@@ -1417,7 +1431,17 @@ public enum CheckType {
     XRAY_A("XRay", "A", "dug to hidden ores only it was shown",
             "Digs again and again to a fake ore deep in the rock that only its own client was shown, at one of up to "
                     + "20 places drawn at random (bait).",
-            Rule.of(Rule.EVIDENCE).noMitigation());
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Shook its look from side to side in three windows of two seconds, and never up or down (Baritone). */
+    AUTOMINE_D("AutoMine", "D", "looked from side to side every tick, never up or down",
+            "Turned a little to one side and back again tick after tick, without ever moving up or down, for six "
+                    + "seconds: software that walks or digs by itself (Baritone).",
+            Rule.of(2.5D, 0.5D, 0.0D).noMitigation()),
+    /** Turned exactly to the middle of the next block in three windows of ten turns while walking (Baritone). */
+    AUTOMINE_E("AutoMine", "E", "walked with its look exactly to the middle of each next block",
+            "Turned to the exact middle of the block in front of it again and again while walking: software that "
+                    + "follows a path (Baritone).",
+            Rule.of(2.5D, 0.5D, 0.0D).noMitigation());
 
     private final String family;
     private final String letter;

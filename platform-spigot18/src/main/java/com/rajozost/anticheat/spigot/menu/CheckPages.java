@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.RuleSettings;
@@ -115,10 +116,11 @@ final class CheckPages {
                 for (ShieldOption option : ShieldOption.values()) {
                     on += checks.settings().shield().get(option) ? 1 : 0;
                 }
+                on += checks.settings().shield().behindWalls() == BehindWalls.OFF ? 0 : 1;
                 inv.setItem(e.getKey(), glow(button(tile.icon, Category.SHIELD_TILE, "Hides other"
                         + " players' health,"
                         + " effects, equipment and names from cheats.", "Click to open",
-                        stat("Status", on + "/" + ShieldOption.values().length + " on")), on > 0));
+                        stat("Status", on + "/" + (ShieldOption.values().length + 1) + " on")), on > 0));
                 continue;
             }
             List<String> extra = status(tile.check);

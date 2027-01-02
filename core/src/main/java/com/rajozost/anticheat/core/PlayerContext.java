@@ -603,7 +603,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             hand.released(nanos);
             return;
         }
-        order.action(ActionOrder.ORDER_DIG);
+        order.dig(action);
         clicks.onDig(action);
         digs.onDig(action);
         if (action == DIG_START) {
@@ -956,6 +956,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverEntityShield(long nanos, int entityId, boolean up) {
+        entities().onShield(entityId, up, latency.sentSequence());
+    }
+
+    @Override
     public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
         if (entityId == selfEntityId) {
             if (modernSelf != null && Protocols.hasAttribute(protocol, attribute)) {
@@ -1051,7 +1056,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         self.setLegacyEye(legacyClient());
         attacks.attacker.setVersion(protocol, tickEnd, serverProtocol);
-        charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
+        charge.teleportAborts(Protocols.abortsBetweenTicks(protocol));
         world.setVersion(protocol, serverProtocol);
     }
 

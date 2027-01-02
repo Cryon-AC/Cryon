@@ -92,6 +92,39 @@ class BlinkOrderTest {
         assertTrue(problems.isEmpty(), problems.toString());
     }
 
+    /**
+     * A stop of the whole computer (a garbage collection, too much to do), in a tick or between two frames: its kernel has
+     * every packet, and the next frame begins while the network thread has read only some of them, or none.
+     */
+    @Test
+    void aStopOfTheWholeComputerIsNoBlink() {
+        List<String> problems = new ArrayList<>();
+        for (int protocol : new int[]{47, 340, 769}) {
+            for (int pingMs : new int[]{4, 20, 70, 150}) {
+                for (long stopMs : new long[]{160, 250, 400, 700}) {
+                    for (boolean inTick : new boolean[]{true, false}) {
+                        LagChecks checks = run(1, pingMs, c -> {
+                            c.protocol = protocol;
+                            c.stepping = protocol > 47;
+                            c.fps = 60;
+                            c.tickFreezes = inTick ? every(1_500, stopMs) : c.tickFreezes;
+                            c.freezes = inTick ? c.freezes : every(1_500, stopMs);
+                            c.freezesReader = true;
+                        });
+                        for (CheckType rule : new CheckType[]{CheckType.BLINK_B, CheckType.BLINK_E, CheckType.BLINK_F,
+                                CheckType.BLINK_G, CheckType.BLINK_H, CheckType.BACKTRACK_H}) {
+                            if (checks.failures(rule) > 0) {
+                                problems.add(protocol + ", " + pingMs + " ms, stops " + stopMs + ", in a tick " + inTick
+                                        + ": " + rule + " " + checks.failures(rule));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(problems.isEmpty(), problems.toString());
+    }
+
     /** An idle 1.9+ client writes no ticks and answers on; a freeze after that ends in a burst of ticks. */
     @Test
     void anIdleClientThatFreezesIsNoBlink() {

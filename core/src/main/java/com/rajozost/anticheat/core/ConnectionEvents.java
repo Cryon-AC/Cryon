@@ -273,6 +273,13 @@ public interface ConnectionEvents {
     default void serverEntityPose(long nanos, int entityId, int pose) {
     }
 
+    /**
+     * A modern server shows this client that another player lifts a shield, or has it up no more: a transaction follows.
+     * From 2026-12-31.
+     */
+    default void serverEntityShield(long nanos, int entityId, boolean up) {
+    }
+
     /** {@link #serverEntityAttribute}: {@code entity_interaction_range}, how far this client may hit an entity. */
     int ATTRIBUTE_ENTITY_RANGE = 0;
     /** {@link #serverEntityAttribute}: {@code scale}, which multiplies a living entity's box and eye height. */
@@ -929,6 +936,7 @@ public interface ConnectionEvents {
     int ITEM_MODERN = 2000;
     int ITEM_RESPAWN_ANCHOR = 2001;
     int ITEM_SPEAR = 2002;
+    int ITEM_WIND_CHARGE = 2003;
     /** {@link #traceUsedItem}: a fishing rod (1.8's id), the only item a 1.7 or 1.8 client swings for when it is used. */
     int ITEM_FISHING_ROD = 346;
     /** {@link #traceUsedItem}: a block of glowstone, which charges a respawn anchor (1.8's id). */

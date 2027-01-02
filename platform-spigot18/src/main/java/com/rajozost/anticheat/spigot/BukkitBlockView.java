@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.sight.BlockView;
 import com.rajozost.anticheat.core.sight.RayShapes;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.NumericBlocks;
+import com.rajozost.anticheat.spigot.engine.OpaqueIds;
 import org.bukkit.World;
 
 
@@ -18,25 +19,22 @@ import org.bukkit.World;
 final class BukkitBlockView implements BlockView {
 
     /**
-     * Full cubes for the 1.8.9 mouse-over ray trace in every state: opaque ones, and the ones a player can see through
+     * Full cubes for the 1.8.9 mouse-over ray trace in every state: {@link OpaqueIds}, and these, which a player can see through
      * but whose box still stops the ray ({@code Block.collisionRayTrace} with full bounds), glass, stained glass,
      * leaves, ice and mob spawners. Left out on purpose: anything with a smaller or state-dependent box (slabs, stairs,
      * soil, soul sand, chests, pistons, snow layers, cactus, panes, fences), blocks a player cannot see (barrier), and
      * blocks some clients render or trace differently (slime, beacon). Every one is a full outline on 1.9-1.21.11 too
      * (no {@code getBoundingBox}/{@code getShape} of its own in the decompiled clients).
      */
-    private static final int[] FULL_CUBES = {
-        1, 2, 3, 4, 5, 7, 12, 13, 14, 15, 16, 17, 162, 19, 21, 22, // stone, grass, dirt, planks, bedrock, sand, ores, logs
-        23, 158, 24, 179, 25, 35, 41, 42, 43, 125, 181, 45, 46, 47, // dispenser, sandstone, wool, double slabs, bricks
-        48, 49, 56, 57, 58, 61, 62, 73, 74, 174, 80, 82, 172, 159, // obsidian, workbench, furnaces, redstone ore, clay
-        84, 86, 91, 103, 87, 89, 169, 97, 98, 99, 100, 110, 112, // jukebox, pumpkins, melon, nether, stone bricks, mycelium
-        121, 123, 124, 129, 133, 153, 155, 152, 173, 170, 168, // end stone, redstone lamps, quartz, hay, prismarine
-        20, 95, 18, 161, 79, 52}; // glass, leaves, ice, mob spawner
+    private static final int[] CLEAR_CUBES = {20, 95, 18, 161, 79, 52}; // glass, leaves, ice, mob spawner
 
     private static final boolean[] FULL_CUBE_IDS = new boolean[4096];
 
     static {
-        for (int id : FULL_CUBES) {
+        for (int id = 0; id < FULL_CUBE_IDS.length; id++) {
+            FULL_CUBE_IDS[id] = OpaqueIds.holds(id);
+        }
+        for (int id : CLEAR_CUBES) {
             FULL_CUBE_IDS[id] = true;
         }
     }

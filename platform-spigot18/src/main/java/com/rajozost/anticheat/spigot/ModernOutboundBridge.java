@@ -92,7 +92,8 @@ final class ModernOutboundBridge implements PacketListener {
             return;
         }
         PacketType.Play.Server type = (PacketType.Play.Server) common;
-        if (!reads(type)) {
+        boolean reads = reads(type);
+        if (!reads && !HiddenPackets.names(type)) {
             return;
         }
         Session session = sessions.get(event.getUser());
@@ -100,6 +101,9 @@ final class ModernOutboundBridge implements PacketListener {
             if (type == PacketType.Play.Server.CHUNK_DATA) {
                 sessions.chunkUnseen(event.getUser());
             }
+            return;
+        }
+        if (HiddenPackets.keepsBack(event, type, session.drained.sight.hidden) || !reads) {
             return;
         }
         read(event, type, session, now);
@@ -283,6 +287,7 @@ final class ModernOutboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         session.riders.clear();
         session.bodySizes.clear();
+        session.shields.clear();
         session.vehicles.clear(session.context(), sink, now);
         session.used.cooldowns.respawned(session.context().latency().sentSequence());
         if (session.blocks() != null) {

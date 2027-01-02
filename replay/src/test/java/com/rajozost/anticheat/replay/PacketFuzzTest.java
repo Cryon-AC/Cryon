@@ -75,12 +75,13 @@ class PacketFuzzTest {
 
     /**
      * Checks whose verdicts are statistics of a person, not facts about what the client can send: the aim checks, the
-     * combat score built on them and KillAuraG's snap onto the target and back judge how a hand moves a mouse, and the fuzzer's mouse is
-     * a controller with tremor (vanilla-valid steps, M5, but no human). A flag there says nothing about the client model
-     * and is not counted. Every other check must stay at 0 (or at its {@link #KNOWN} false positive).
+     * combat score built on them, KillAuraG's snap onto the target and back and AutoMineD's shaking look judge how a hand
+     * moves a mouse, and the fuzzer's mouse is a controller with a new random error every tick (vanilla-valid steps, M5,
+     * but no human). A flag there says nothing about the client model and is not counted. Every other check must stay at 0 (or at its {@link #KNOWN} false positive).
      */
     static boolean notModelled(CheckType t) {
-        return t.family().equals("Aim") || t.family().equals("CombatScore") || t == CheckType.KILLAURA_G;
+        return t.family().equals("Aim") || t.family().equals("CombatScore") || t == CheckType.KILLAURA_G
+                || t == CheckType.AUTOMINE_D;
     }
 
     /**

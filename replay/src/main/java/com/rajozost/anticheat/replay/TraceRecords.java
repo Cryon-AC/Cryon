@@ -146,6 +146,11 @@ abstract class TraceRecords implements ConnectionEvents {
     }
 
     @Override
+    public void serverEntityShield(long nanos, int entityId, boolean up) {
+        record(TraceFormat.SERVER_ENTITY_SHIELD, nanos).i32(entityId).i8(up ? 1 : 0).end();
+    }
+
+    @Override
     public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
         record(TraceFormat.SERVER_ENTITY_ATTRIBUTE, nanos).i32(entityId).i8(attribute).f64(value).end();
     }

@@ -97,7 +97,9 @@ final class ModernDuels {
             server.command("gamerule spawn_mobs false");
             try {
                 join(on.states(server, "modern-" + plan.name + "-states"));
+                ServerStops stops = ServerStops.start(server, 0L, ServerStops.Kind.NONE);
                 fight();
+                report.append(stops.end());
                 leave(report);
             } finally {
                 for (LagProxy line : lines) {

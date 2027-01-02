@@ -63,6 +63,11 @@ public final class ChargedFightSimulation {
         public boolean dives;
         /** Share of the time the player keeps out of reach until the weapon is charged (spacing). */
         public double spacing = 0.6D;
+        /** The other player has a shield, which the player's axe breaks. */
+        public boolean shields;
+        public ShieldDuel.Skill shield = new ShieldDuel.Skill();
+        /** Null: the hand takes the axe out. */
+        public ShieldDuel.Breaker breaker;
     }
 
     static final double TICK = 50D;
@@ -128,6 +133,7 @@ public final class ChargedFightSimulation {
     private int waits = -1;
     private int swapIn = -1;
     private int swapBack = -1;
+    final ShieldDuel duel;
 
     private final Aabb box = new Aabb();
     private final Vec3 look = new Vec3();
@@ -143,6 +149,7 @@ public final class ChargedFightSimulation {
         this.view = new ClientEntityView(cfg.protocol, server(), false, cfg.seed);
         this.mouse = new HumanHand(cfg.aim, new Random(cfg.seed * 31L + 5L));
         this.hand = new ChargedHand(cfg.hand, new Random(cfg.seed * 17L + 3L));
+        this.duel = cfg.shields ? new ShieldDuel(cfg.breaker, cfg.shield, cfg.seed) : null;
         other.z = 6D;
     }
 
@@ -223,6 +230,38 @@ public final class ChargedFightSimulation {
                 asks();
             }
         }
+        if (seen && duel != null && duel.serverTick(Math.hypot(other.x - known[0], other.z - known[2]))) {
+            shield();
+        }
+    }
+
+    /** Its metadata, at the end of the server's tick, and the transaction right behind it. */
+    private void shield() {
+        boolean up = duel.up;
+        sink.serverEntityShield(nanos(), TARGET, up);
+        at(downFree, () -> inbox.add(() -> duel.shows(up, now)));
+        asks();
+    }
+
+    private void duels(boolean on) {
+        int does = duel.tick(now, on);
+        if ((does & (ShieldDuel.AXE | ShieldDuel.SWORD)) != 0) {
+            up(() -> sink.clientHeldItemChange(nanos(), does & ShieldDuel.AXE));
+        }
+        if ((does & ShieldDuel.HIT) != 0) {
+            click(on);
+            if (on) {
+                axed();
+            }
+        }
+    }
+
+    private void axed() {
+        up(() -> {
+            if (duel.hit()) {
+                shield();
+            }
+        });
     }
 
     /** A transaction, as one goes before and after a tick's moves in the same flush. */
@@ -344,11 +383,21 @@ public final class ChargedFightSimulation {
             aim();
         }
         boolean on = seen && pick(self.x, self.y + EYE, self.z, view.x, view.y, view.z) <= REACH;
+        if (duel != null) {
+            duels(on);
+        }
         if (cfg.module != null) {
             trigger(cfg.module, cfg.module.frame ? frameOn && on : on);
         } else {
             for (int clicks = hand.pressed(now); clicks > 0; clicks--) {
+                boolean breaks = duel != null && duel.clicks(now);
+                if (breaks) {
+                    up(() -> sink.clientHeldItemChange(nanos(), ShieldDuel.AXE));
+                }
                 click(on);
+                if (breaks && on) {
+                    axed();
+                }
                 if (!on) {
                     break; // missTime
                 }
@@ -414,6 +463,9 @@ public final class ChargedFightSimulation {
         backsOff = r.nextDouble() < cfg.spacing;
         wantsJump = r.nextDouble() < cfg.jumps;
         hits += hit ? 1 : 0;
+        if (hit && duel != null) {
+            duel.expects(now);
+        }
         misses += hit ? 0 : 1;
         boolean smash = self.vy < -0.5D;
         up(() -> {
