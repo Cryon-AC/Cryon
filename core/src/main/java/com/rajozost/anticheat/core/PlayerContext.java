@@ -603,7 +603,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             hand.released(nanos);
             return;
         }
-        order.action(ActionOrder.ORDER_DIG);
+        order.dig(action);
         clicks.onDig(action);
         digs.onDig(action);
         if (action == DIG_START) {
@@ -1056,7 +1056,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
         self.setLegacyEye(legacyClient());
         attacks.attacker.setVersion(protocol, tickEnd, serverProtocol);
-        charge.teleportAborts(Protocols.teleportAbortsDig(protocol));
+        charge.teleportAborts(Protocols.abortsBetweenTicks(protocol));
         world.setVersion(protocol, serverProtocol);
     }
 

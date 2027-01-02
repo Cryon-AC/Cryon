@@ -59,6 +59,16 @@ public final class ActionOrder {
      * server's packets, so an answer after that {@code C09} says nothing.
      */
     void action(int kind) {
+        action(kind, kind != ORDER_HELD_ITEM || !player.legacyClient());
+    }
+
+    /** A {@code C07}: an answer after an abort that came between two ticks says nothing. */
+    void dig(int action) {
+        action(ORDER_DIG, action != ConnectionEvents.DIG_ABORT || !Protocols.abortsBetweenTicks(player.protocol()));
+    }
+
+    /** {@code inTick}: the client sends it nowhere but in its tick, before the tick's movement packet. */
+    private void action(int kind, boolean inTick) {
         actionsThisTick++;
         if (kind == ORDER_ENTITY_ACTION && sprintsLast()) {
             return;
@@ -70,7 +80,7 @@ public final class ActionOrder {
                 && player.keys().sentInTick() && !player.ends().moved()) {
             afterKeys = kind;
         }
-        if (orderKind < 0 && (kind != ORDER_HELD_ITEM || !player.legacyClient())) {
+        if (orderKind < 0 && inTick) {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
             orderAnswers = player.packetAnswers();

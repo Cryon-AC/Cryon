@@ -253,6 +253,9 @@ flying packet; the next frame's answer then lands between the action and the nex
   packet and its `CLIENT_TICK_END` is post, without an answer in between (`ActionOrder.afterMovement`).
 - The sprint C0B of a 1.19.3+ client that may ride says nothing: `LocalPlayer.tick` sends a rider's look, its vehicle's
   place and only then its sprint (from 2026-12-30: the real 1.21.11 client was flagged as it got into a boat).
+- From 26.3 the client also aborts its dig between two ticks: a teleport, the pause menu and, from 26.4, every screen
+  that opens (`Protocols.abortsBetweenTicks`, from 2027-01-02). An answer after such an `ABORT` says nothing there; one
+  behind its tick's movement packet still fails.
 - Not judged in a tick where a teleport or respawn may have applied (`rotationForcedThisTick`: a fresh player can skip
   a flying packet) or while the camera may be on another entity. Attacks are KillAuraA's. C0D, C16, chat, C0C and
   abilities are not judged (sent from places that are not tick-bound, or no event in our model).

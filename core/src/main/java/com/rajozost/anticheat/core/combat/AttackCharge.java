@@ -145,7 +145,7 @@ public final class AttackCharge {
         java.util.Arrays.fill(otherItem, -1L);
     }
 
-    /** The client's release: whether a teleport aborts its dig ({@code Protocols.teleportAbortsDig}). */
+    /** The client's release: whether a teleport aborts its dig ({@code Protocols.abortsBetweenTicks}). */
     public void teleportAborts(boolean aborts) {
         teleportAborts = aborts;
     }
