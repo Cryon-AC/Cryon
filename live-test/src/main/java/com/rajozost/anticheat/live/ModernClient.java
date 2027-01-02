@@ -178,7 +178,7 @@ public final class ModernClient implements Connection.Listener {
         }
 
         /** Another player or a mob as it is shown, before the move of the tick. */
-        default void beside(Aabb box) {
+        default void beside(Aabb box, boolean player) {
         }
 
         /** A boat, which stands in the way of the move of the tick. */
@@ -980,12 +980,12 @@ public final class ModernClient implements Connection.Listener {
         click(t);
         work(t, c);
         for (ModernPlayer p : players.values()) {
-            ticks(p);
+            ticks(p, true);
         }
         for (ModernPlayer p : mobs.values()) {
             if (!p.rides()) {
-                ticks(p);
-                p.riders().forEach(this::ticks); // from the last tick's seat (ClientLevel.tickPassenger)
+                ticks(p, false);
+                p.riders().forEach(r -> ticks(r, false)); // from the last tick's seat (ClientLevel.tickPassenger)
                 p.seats();
             }
         }
@@ -1026,9 +1026,9 @@ public final class ModernClient implements Connection.Listener {
         sentTicks++;
     }
 
-    private void ticks(ModernPlayer other) {
+    private void ticks(ModernPlayer other, boolean player) {
         if (script != null) {
-            script.beside(other.box());
+            script.beside(other.box(), player);
             if (other.boat()) {
                 script.stands(other.box());
             }
