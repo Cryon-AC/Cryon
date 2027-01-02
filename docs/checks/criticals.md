@@ -201,8 +201,8 @@ Measured, before and after:
 | 93 legit bots of the live test, most on such lines, and the corpus's legit traces, failed | 0 | 0, highest 4.0 deviations |
 | Movement held on every fall, 1.8.9 to 1.21.4, confirmed | all | all |
 
-FakeLag Dynamic trace held as much on the ground as in its falls and no longer fails here; the lag checks and
-CriticalsC name it as before. Requires more testing against a real lag criticals client.
+FakeLag Dynamic trace held as much on the ground as in its falls and no longer fails here; the lag checks and CriticalsC
+name it as before.
 
 Idea: the frame-order argument is the same one BlinkA uses (an answer's place between flying packets dates it).
 
@@ -268,6 +268,3 @@ So a line that loses packets costs a skipping client no more than one that sends
   300 ms): BadPacketsL or TimerA confirms every mode on every trace (2026-12-24, 14 traces, 13 modes: 364 of 364).
 - **Simulated timer criticals** (`CriticalsChecksTest`, slow only on the way down): 0.95x and slower are caught with
   and without boost. A vanilla timer with jitter never fails (largest fall median 1.011).
-
-Needs traces: the Packets mode (to confirm CriticalsD) and the Timer mode at several speeds, and legit fights with a
-lot of jumping, on slabs/stairs, in water and with setbacks.

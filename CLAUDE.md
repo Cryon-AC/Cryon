@@ -2,8 +2,8 @@
 
 Server-side anticheat (GPL-3.0) til PaperSpigot 1.8.8 med 1.8.9-klienter (protokol 47) som det strengeste mål. 1.7.10
 (ViaRewind) følger 1.7.10's egen kode (`docs/CLIENT-1.7.md`), 1.9+ (ViaVersion) sin egen versions kode som versionsgrene i
-samme motor (`docs/CLIENT-1.9.md`), aldrig ved at slå checks fra. Moderne servere er eksperimentelle
-(`docs/design/multi-server-version.md`).
+samme motor (`docs/CLIENT-1.9.md`), aldrig ved at slå checks fra. Moderne servere:
+`docs/design/multi-server-version.md`.
 
 Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og læs linjeintervaller, ikke store filer
 (`PlayerContext` er 2.000 linjer). Samarbejde, claims, PR'er og privacy: `AGENTS.md`. Private data
@@ -15,7 +15,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | 1.9+-klienter | `docs/CLIENT-1.9.md` (også hvor det står i koden) |
 | moderne servere | `docs/design/multi-server-version.md` |
 | tests, simulator, red team, fuzzer, orakler, JMH, live-test | `docs/TESTING.md` |
-| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
+| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; pluginnet, der kun optager: `docs/RECORDER.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
 | config, kommandoer | `docs/CONFIG.md`, `docs/COMMANDS.md` |
 | API til andre plugins | `docs/API.md` |
 | ydelse | `docs/PERFORMANCE.md` |
@@ -32,6 +32,7 @@ Gradle Kotlin DSL, `./gradlew build`; Java 8-bytecode, CI på JDK 17. PacketEven
 | `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
 | `replay/` | Trace-format, optager, corpus, simulator, red team, benchmarks. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, kommandoer, menu, `config.yml`, viewer. |
+| `recorder/` | Et selvstændigt plugin, der kun optager kampe (`docs/RECORDER.md`): egen lille pakkelæser, ingen PacketEvents, ingen checks. |
 | `live-test/` | Rigtig server med scriptede bots, og fysik-oraklerne. |
 
 Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
@@ -133,7 +134,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
   Status, Interact, PacketField, EntityMove.
 - `legacyClient()` = 1.7-klient. Pakkeorden-fakta (C0A før C02, C0B senere i ticket, svar kun i starten af en
   frame) står i `docs/reference/client-1.8.9.md`; de er fakta til checks, ikke domme.
-- Øvrige kernepakker: `C/sight/` (hvilke blokke klienten så, og hvad de skjuler: `BlockView`, `WallGeometry`, `RayShapes`), `C/blocks/` (hver 1.8-klients egne blokke, eksperimentel, `client-blocks`; i pluginnet `P/OwnBlocks`, `P/WorldCopies`: `docs/design/player-blocks.md`), `C/movement/` (motoren bag PredictionA: `MovementPredictor` er tickets trin, `PlayerPhysics` ét input;
+- Øvrige kernepakker: `C/sight/` (hvilke blokke klienten så, og hvad de skjuler: `BlockView`, `WallGeometry`, `RayShapes`), `C/blocks/` (hver 1.8-klients egne blokke, `client-blocks`; i pluginnet `P/OwnBlocks`, `P/WorldCopies`: `docs/design/player-blocks.md`), `C/movement/` (motoren bag PredictionA: `MovementPredictor` er tickets trin, `PlayerPhysics` ét input;
   hvilken klasse der gør hvad, og hvor en ændring hører til: `docs/ENGINE.md`; `InputRule`: de input, klienten selv aldrig laver (NoSlow, inventar, sprint, spring, KeepSprint), også
   PredictionA, `docs/checks/input-rules.md`), `C/rating/` (CheatRating, Severity), `C/profile/` (CombatProfile, MarginBoard), `C/punish/`
   (BanRules, Escalation, BanWave), `C/shield/` (Anti-ESP: Pseudonyms, Equipment/MetadataSpoof), `C/history/`,

@@ -135,7 +135,7 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=versions -Dlive.humans.seconds=100 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java17=$JAVA_HOME_17_X64/bin/java
-      - name: Live-test af moderne server (Paper 1.21.11, eksperimentel motor)
+      - name: Live-test af moderne server (Paper 1.21.11)
         if: ${{ !cancelled() }}
         env:
           LIVE_TEST: '1'

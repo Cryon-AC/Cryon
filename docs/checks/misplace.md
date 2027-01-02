@@ -79,8 +79,8 @@ from 0 to 300 ± 120 ms and 80 ± 200 ms jitter):
 - Misplace on attacks only (no right clicks, 6,000 ticks), MisplaceB confirmed / ReachA, HitboxB or HitboxC
   confirmed (fights of 18): 0.03: 18 / 16 (281 of 54,159 hits fail MisplaceB); 0.05: 18 / 18; 0.10: 18 / 18.
 
-Real traces (353 corpus, archive and project traces): no trace holds a right click on a player
-yet, so MisplaceA and HitboxD have no real data. MisplaceB: 0 failures on every legit trace; cheat traces e.g.
+Real traces (353 corpus, archive and project traces): none holds a right click on a player, so they do not measure
+MisplaceA and HitboxD. MisplaceB: 0 failures on every legit trace; cheat traces e.g.
 hitbox-cheat-03 34, reach-cheat-01 21, reach-cheat-06 33, reach-cheat-02 24, killaura-cheat-01 273, killaura-cheat-06
 17 (simulator baseline updated).
 

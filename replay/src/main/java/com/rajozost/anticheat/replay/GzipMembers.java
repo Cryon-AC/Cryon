@@ -1,4 +1,4 @@
-package com.rajozost.anticheat.spigot;
+package com.rajozost.anticheat.replay;
 
 import java.io.IOException;
 import java.io.OutputStream;

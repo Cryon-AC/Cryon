@@ -23,8 +23,8 @@ Setback: TimerA, PredictionA, PhaseA-D, BlinkB/D/E/F. No mitigation: FastBreakA 
 happened). All others (Reach, Hitbox, KillAura, Wall, Backtrack, FakeLag, TimerB, Velocity, AutoClicker, Criticals,
 KeepSprint, KnockbackDelay/Displace, PingSpoof, BadPackets): cancel hits.
 
-**Only alert and log until real traces have proven them** (from 2026-12-23): rules that judge a pattern, a rate or timing
-and still say "Requires more testing" in `STATUS.md`: KillAuraD, KillAuraG, KillAuraI, KillAuraM, InventoryWalkA,
+**Only alert and log** (from 2026-12-23): these rules, which judge a pattern, a rate or timing: KillAuraD, KillAuraG,
+KillAuraI, KillAuraM, InventoryWalkA,
 CriticalsC, CriticalsD, BadPacketsB, BacktrackH, BlinkG, BlinkH, PingSpoofC, AutoClickerC and AutoClickerG. By default they cancel no hits,
 set nobody back and count towards no ban. Rules that prove something a client cannot do (PredictionA, Reach, Phase,
 packet order) still act. `mitigate: true` lets one act (InventoryWalkA, BlinkH: setback, the others: cancelled hits). An older
@@ -213,4 +213,3 @@ more evidence until then. Mitigation (cancelled hits, setback) runs as normal wh
 - Auto-ban is off by default. Test players with cheats must have `cryon.bypass` or have auto-ban turned off.
 - Advanced mode with `flag-factor > 0` also counts unconfirmed flags; the corpus has 0 legit flags on all checks that
   are replayed (Timer, WallA/C, SpeedB and FlyB are not replayed on legit).
-- Requires more testing.

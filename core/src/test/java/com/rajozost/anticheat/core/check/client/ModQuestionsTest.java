@@ -8,6 +8,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.self.InputKeys;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -27,7 +28,7 @@ class ModQuestionsTest {
             .filter(t -> t.contains("=" + ModQuestions.BINDING)).count();
     /** The key a binding is on, of a client without any of them: its name. */
     private UnaryOperator<String> bindings = name -> name;
-    private final PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+    private PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
     private final List<Violation> raised = new ArrayList<>();
     private ClientRules rules = ClientRules.DEFAULTS;
     private ClientChecks checks;
@@ -38,6 +39,8 @@ class ModQuestionsTest {
     private void join(int protocol, String brand) {
         checks = ClientChecks.onModernServer(CheckConfig::defaults, () -> rules, raised::add, protocol, false);
         ctx.addTickListener(checks);
+        ctx.clientVersion(now, protocol);
+        ctx.clientTickEnd(now);
         byte[] text = (" " + brand).getBytes(StandardCharsets.UTF_8);
         text[0] = (byte) brand.length();
         checks.onPluginMessage(ctx, ClientChecks.BRAND, text);
@@ -49,12 +52,12 @@ class ModQuestionsTest {
         x += step;
         yaw += turn;
         ctx.clientFlying(now, step != 0.0D, x, 64, 0, turn != 0F, yaw, 0F, true);
-        return checks.takeModQuestions();
+        return checks.takeModQuestions(ctx);
     }
 
     /** Stands still, then turns. */
     private List<ModQuestion> calmTurn() {
-        for (int i = 0; i < ModQuestions.CALM_TICKS; i++) {
+        for (int i = 0; i < QuietMoment.CALM_TICKS; i++) {
             assertTrue(tick(0, 0F).isEmpty());
         }
         assertTrue(tick(0, 3F).isEmpty(), "one turn may be a teleport's");
@@ -138,6 +141,45 @@ class ModQuestionsTest {
             assertTrue(raised.isEmpty(), raised.toString());
             assertTrue(checks.summary().contains("forbidden mods: none"), checks.summary());
         }
+    }
+
+    /** Holds {@code key} behind a screen; the client's answers when it is asked for its debug modifier key. */
+    private void debugKey(int protocol, int key, UnaryOperator<String> bound) {
+        join(protocol, "vanilla");
+        answer(calmTurn(), HONEST);
+        ctx.keys().behindScreen().held(key);
+        bindings = bound;
+        answer(calmTurn(), text -> "Not bound");
+        neverAsked();
+    }
+
+    @Test
+    void theDebugKeyIsAskedForOnceAKeyIsHeldBehindAScreen() {
+        UnaryOperator<String> onW = name -> name.equals("key.forward") || name.equals("key.debug.modifier") ? "W" : name;
+        debugKey(Protocols.V1_21_11, InputKeys.FORWARD, onW);
+        assertTrue(ctx.keys().behindScreen().known());
+        assertTrue(ctx.keys().behindScreen().mayHold(InputKeys.FORWARD, Protocols.V1_21_11));
+        assertFalse(ctx.keys().behindScreen().mayHold(InputKeys.LEFT, Protocols.V1_21_11));
+        assertTrue(checks.summary().contains("forbidden mods: none"), checks.summary());
+    }
+
+    @Test
+    void aDebugKeyOfItsOwnOrOnNoKeyExplainsNothing() {
+        for (String modifier : Arrays.asList("F3", "Not bound")) {
+            ctx = new PlayerContext(UUID.randomUUID(), "t");
+            bindings = name -> name;
+            debugKey(Protocols.V1_21_11, InputKeys.FORWARD, name -> name.equals("key.debug.modifier") ? modifier
+                    : name.equals("key.forward") ? "W" : "Not bound");
+            assertFalse(ctx.keys().behindScreen().known());
+            assertFalse(ctx.keys().behindScreen().mayHold(InputKeys.FORWARD, Protocols.V1_21_11));
+        }
+    }
+
+    @Test
+    void aClientThatDoesNotSayStaysUnknown() {
+        debugKey(Protocols.V1_21_11, InputKeys.FORWARD, name -> name);
+        assertFalse(ctx.keys().behindScreen().known());
+        assertTrue(ctx.keys().behindScreen().mayHold(InputKeys.FORWARD, Protocols.V1_21_11));
     }
 
     @Test

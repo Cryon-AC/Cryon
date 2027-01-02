@@ -30,6 +30,7 @@ final class UseComponents {
             "KINETIC_WEAPON");
     /** 1.21.11+. */
     private static final Object[] SLOWS = known("USE_EFFECTS");
+    private static final Object[] CHARGES = known("MINIMUM_ATTACK_CHARGE");
 
     private static final MethodHandle GET_INVENTORY = method(USES, Object.class, "net.minecraft.world.entity.player.Player",
             "getInventory", INVENTORY);
@@ -87,6 +88,19 @@ final class UseComponents {
             float pace = (float) SPEED.invokeExact(effects);
             return pace != SLOW ? ConnectionEvents.USE_PACE + Math.round(pace * 100.0F)
                     : (boolean) SPRINTS.invokeExact(effects) ? ConnectionEvents.USE_UNCLEAR : NOT_OWN;
+        } catch (Throwable e) {
+            throw ServerBlocks.failed(e);
+        }
+    }
+
+    /** Its owner's client sends no attack with it before it is fully charged. */
+    static boolean fullCharge(Object stack) {
+        if (stack == null || CHARGES.length == 0) {
+            return false;
+        }
+        try {
+            Object least = (Object) GET.invokeExact(stack, CHARGES[0]);
+            return least instanceof Float && (Float) least >= 1.0F;
         } catch (Throwable e) {
             throw ServerBlocks.failed(e);
         }

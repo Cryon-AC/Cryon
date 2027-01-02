@@ -33,6 +33,9 @@ package com.rajozost.anticheat.core.latency;
  *   SocketAcks#lostSince}), or that the line was dead ({@link SocketAcks#silent}).</li>
  * </ul>
  *
+ * <p>While the server itself stands still ({@link LatencyTracker#serverPausedNanos}), it reads nothing: that time is no
+ * part of a silence. What came meanwhile it reads in up to {@value #CATCH_UP_MS} ms: the burst goes on until then.
+ *
  * <p>Several segments are often lost together. The next one comes after another silence, and what waited behind it was
  * sent before the first burst arrived: silences that follow one another, with nothing on its own between them, count as one,
  * which may always take three timeouts. What was lost may also come a segment a round trip at first: the burst goes on until
@@ -50,6 +53,7 @@ public final class UplinkClock {
     static final long LONG_EVERY_SECONDS = 30L;
     static final long LOST_MS = 1500L;
     static final long MEND_TRIPS = 2L;
+    static final long CATCH_UP_MS = 200L;
     /** So many timeouts one lost segment takes at most, and several lost together or one that was lost twice. */
     private static final int ONE_LOST = 2;
     private static final int SEVERAL_LOST = 3;
@@ -61,8 +65,10 @@ public final class UplinkClock {
     private static final long RTO_MIN_NANOS = RTO_MIN_MS * MS;
     private static final long LONG_EVERY_NANOS = LONG_EVERY_SECONDS * 1000L * MS;
     private static final long LOST_NANOS = LOST_MS * MS;
+    private static final long CATCH_UP_NANOS = CATCH_UP_MS * MS;
     private static final long NONE = Long.MIN_VALUE / 4;
 
+    private final LatencyTracker latency;
     private final SocketAcks socket;
     private long lastNanos = NONE;
     private boolean bursting;
@@ -72,6 +78,8 @@ public final class UplinkClock {
     private long answerBound = NONE;
     /** The last packet before the silence that led to the current burst, or before the first of several. */
     private long silentSince = NONE;
+    /** How long the server itself stood still since then. */
+    private long paused;
     /** When the first packet after the silence came. */
     private long burstSince = NONE;
     /** Silences followed one another for longer than losses do: until a packet comes on its own, each counts alone. */
@@ -88,7 +96,8 @@ public final class UplinkClock {
     private long lastLong = NONE;
     private long longBefore = NONE;
 
-    public UplinkClock(SocketAcks socket) {
+    public UplinkClock(LatencyTracker latency, SocketAcks socket) {
+        this.latency = latency;
         this.socket = socket;
     }
 
@@ -122,7 +131,7 @@ public final class UplinkClock {
         if (tickDate == NONE || !explained) {
             return nanos;
         }
-        return Math.min(nanos, Math.max(nanos - LOST_NANOS, Math.max(tickDate + TICK_NANOS, answerBound)));
+        return Math.min(nanos, Math.max(nanos - LOST_NANOS - paused, Math.max(tickDate + TICK_NANOS, answerBound)));
     }
 
     /** Records an arrival; true if it belongs to a burst after an uplink silence. */
@@ -139,16 +148,17 @@ public final class UplinkClock {
             boolean next = bursting && (mended || !endless && lost(nanos, silentSince, SEVERAL_LOST));
             endless = bursting && !next;
             silentSince = next ? silentSince : nanos - gap;
+            paused = latency.serverPausedNanos(silentSince, nanos);
             answerBound = next ? Math.max(answerBound, tickDate) : silentSince;
             explained = next || lost(nanos, silentSince, ONE_LOST);
             burstSince = mended ? burstSince : nanos;
-            if (explained && !mended && nanos - silentSince > timeouts(next ? SEVERAL_LOST : ONE_LOST)) {
+            if (explained && !mended && nanos - silentSince - paused > timeouts(next ? SEVERAL_LOST : ONE_LOST)) {
                 longBefore = lastLong;
                 lastLong = nanos;
                 mending = true;
             }
             bursting = true;
-        } else if (gap > BURST_GAP_NANOS && !(explained && resent(nanos, gap))) {
+        } else if (gap > BURST_GAP_NANOS && !(explained && goesOn(nanos, gap))) {
             bursting = false;
             mending = false;
         }
@@ -160,7 +170,7 @@ public final class UplinkClock {
      * always up to {@code most} timeouts.
      */
     private boolean lost(long nanos, long since, int most) {
-        long silence = nanos - since;
+        long silence = nanos - since - latency.serverPausedNanos(since, nanos);
         if (silence <= timeouts(most) || silence > LOST_NANOS || nanos - longBefore < LONG_EVERY_NANOS) {
             return silence <= timeouts(most);
         }
@@ -172,8 +182,9 @@ public final class UplinkClock {
         return Math.min(MAX_CREDIT_NANOS, count * timeout);
     }
 
-    /** The next lost segment came: a round trip after the one that ended the silence. */
-    private boolean resent(long nanos, long gap) {
-        return gap >= trip && nanos - burstSince <= MEND_TRIPS * trip;
+    /** The next lost segment came, a round trip after the one that ended the silence, or the server still catches up. */
+    private boolean goesOn(long nanos, long gap) {
+        return gap >= trip && nanos - burstSince <= MEND_TRIPS * trip
+                || paused > 0L && nanos - burstSince <= CATCH_UP_NANOS;
     }
 }

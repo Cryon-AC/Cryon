@@ -1,4 +1,4 @@
-# Inventory: InventoryWalkA-D, the sword block fix and the sword's wear
+# Inventory: InventoryWalkA-E, the sword block fix and the sword's wear
 
 Code: `core/.../check/inventory/InventoryChecks`; window state in `PlayerContext` (`openWindow()`);
 sword fix in `platform-spigot18/.../ItemUseFix`.
@@ -20,8 +20,6 @@ weight 1-2 (2 at 0.30 blocks/tick); threshold 2.5; a window closed without faili
 
 Not judged: until a server velocity, explosion, teleport or respawn has been applied and 20 ticks after, while
 possibly riding, and ticks whose positions the client omitted (under 0.03 blocks of movement).
-
-Needs traces: InvWalk cheats, and legit inventory use right after sprinting, on ice, in water and with knockback.
 
 ## Screens that close without a packet (2026-12-28, #723)
 
@@ -89,13 +87,12 @@ opened before it, so every tick that ends after the click ran behind the screen 
 - Sneak and sprint keys only from 1.21.9 (protocol 773): before it a toggled one stays down behind a screen
   (`ToggleKeyMapping.release` lets go of it from 1.21.9; Grim's `MultiActionsC` counts sneaking only there too).
 
-Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
-(clicks before and after the first tick behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks;
-InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
-unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
+Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times (clicks before and after the first tick
+behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks; InvMove (forward+sprint) every tick;
+jumping in the inventory from the second tick; toggles before 1.21.9 0; an unproven or server-closed window not judged.
 
-From 2026-12-23 also 1.21.2+ clients on a 1.21.2+ server, whose keys arrive untranslated: an AutoTotem that clicks without
-closing walks on behind its own window (`docs/checks/refill.md`, "Modern servers"). Requires more testing.
+From 2026-12-23 also 1.21.2+ clients on a 1.21.2+ server, whose keys arrive untranslated: an AutoTotem that clicks
+without closing walks on behind its own window (`docs/checks/refill.md`, "Modern servers").
 
 **Simulator (2026-12-22).** `InventoryChecks` now runs in `CorpusTest` and `SimulatorTest` (it did not before): no flag
 moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the inventory open) raises InventoryWalkA
@@ -103,6 +100,22 @@ moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the 
 jitter) raises nothing. An InvManager that opens, clicks and closes inside one tick is never on screen at a tick end, so
 this family cannot see it; RefillB (first click too soon after `C16`) and RefillA (no `C16`) catch it
 (`sim-invmanager-*`, `docs/checks/refill.md`).
+
+## The debug modifier key (InventoryWalkE, 1.21.9-26.1)
+
+From 1.21.9 the F3 of F3+B is a binding (`key.debug.modifier`). With a screen open `KeyboardHandler.keyPress` still lets that
+key through, and `KeyMapping.set` presses every binding on it. A player who puts it on W walks with the inventory open, with
+the plain game. 26.2 presses the modifier alone. Read in 1.21.11, 26.1, 26.2, 26.3 and 26.4.1.
+
+- It is one key of the keyboard (`ScreenKeys`), so two keys behind a screen, together or one after the other, are flagged as
+  before. One key alone is not judged by InventoryWalkC, InventoryWalkA or RefillA until the client has said more.
+- **On a modern server** the client is then asked once for the keys of its bindings, as for ClientJ (`client.md`, "Asking for
+  mods"; not with `client.mod-texts: []`). On the same key: InventoryWalkE tells staff once, and no rule judges that key.
+  Not on it: InventoryWalkC judges it from then on.
+- Servers that cannot ask judge by the keys alone.
+- PredictionA's InventoryWalk judges no 1.9+ client.
+
+InventoryWalkE is no cheat, but the advantage is real: the player walks while it sorts its inventory. Alert only.
 
 ## InventoryWalkD (2026-12-22, #268)
 

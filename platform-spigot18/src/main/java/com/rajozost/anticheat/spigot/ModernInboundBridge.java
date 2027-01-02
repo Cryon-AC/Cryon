@@ -402,7 +402,8 @@ final class ModernInboundBridge implements PacketListener {
             return; // 26.3+: the same block through another face, which has no packet before
         }
         if (action == DiggingAction.STAB) {
-            sink.clientHiddenAttack(now, ConnectionEvents.STAB);
+            sink.clientHiddenAttack(now, session.engine().fullCharge(player, session.heldSlot()) ? ConnectionEvents.STAB
+                    : ConnectionEvents.STAB_AT_ONCE);
             return;
         }
         if (action == DiggingAction.CANCEL_USE_ITEM) {

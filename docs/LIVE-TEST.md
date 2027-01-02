@@ -16,6 +16,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=watch -Dlive.java=...         # watch-only does nothing to a player
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recorder -Dlive.java=... -Dlive.java17=...  # the plugin that only records (RECORDER.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...          # long crowded fights, recording, logins, reloads
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
@@ -61,6 +62,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.soak.reloads` | 3 | soak scenario: how many `/reload`s |
 | `live.soak.everyAddress` | false | soak scenario: an empty `server-ip` instead of 127.0.0.1 |
 | `live.soak.dump` | false | soak scenario: a heap dump after each phase (`live-test/build/live/soak-<phase>.hprof`) |
+| `live.recorder.phases` | cryon,grim | recorder scenario: `cryon` (record for record as Cryon's own recording), `grim` (beside Grim and ViaVersion, on `live.java17`), `perf` (its cost; bots and seconds as for soak) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.trigger.client`, `live.trigger.seconds` | 47, 90 | trigger scenario: the players' protocol (763 and 769 join through ViaVersion on `live.java17`), play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
@@ -410,6 +412,11 @@ without a password). Report `live-rough-report.md`, traces in `rough/corpus/`.
   after it), freezes of up to 1.5 s and stutter. A freeze comes anywhere, also in the middle of a tick, and two in five
   stop the network thread as well.
 - **Styles**: the fights of `pvp`, a player who eats and fights, and lone bots that walk, build, bridge and empty chests.
+- **The server** stands still itself every 5 to 15 s, for 0.3 to 1.4 s (`ServerStops`, SIGSTOP), as in a long garbage
+  collection or on a busy machine.
+
+A hit that is refused as Backtrack is explained in the report: its trace is played again, and what the client, the server
+and the server's kernel said in the 2.5 s before it is printed (`RefusedWindow`).
 
 The bot follows the client in two more things since: `Minecraft.Timer` loses what is over ten ticks in a frame, and the
 network thread waits while a frame empties its queue (`Minecraft.scheduledTasks` is locked), so keep-alives wait as well.

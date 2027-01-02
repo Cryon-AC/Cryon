@@ -25,19 +25,19 @@ class ContinuousRecorderTest {
     private static final UUID PSEUDONYM = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
 
     /** Keeps the traces in memory; {@code chunksLeft} is the room there is. */
-    private static final class Memory implements ContinuousRecorder.Traces {
+    private static final class Memory implements Traces {
         final List<ByteArrayOutputStream> traces = new ArrayList<>();
         int chunksLeft = Integer.MAX_VALUE;
         int ended;
 
         @Override
-        public ContinuousRecorder.Trace open() {
+        public Traces.Trace open() {
             if (chunksLeft <= 0) {
                 return null;
             }
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             traces.add(bytes);
-            return new ContinuousRecorder.Trace() {
+            return new Traces.Trace() {
                 @Override
                 public byte[] chunk() {
                     return chunksLeft-- > 0 ? new byte[1024] : null;
@@ -137,7 +137,7 @@ class ContinuousRecorderTest {
             t += SECOND / 20;
             sink.clientFlying(t, true, 0.5D, 64D, 0.5D, true, 0F, 0F, true);
         }
-        assertEquals(ContinuousRecorder.RETRY_NANOS, t - lost);
+        assertEquals(Traces.RETRY_NANOS, t - lost);
         recorder.close();
         assertEquals(20 * 1024, memory.traces.get(0).size());
         for (ByteArrayOutputStream b : memory.traces) {
