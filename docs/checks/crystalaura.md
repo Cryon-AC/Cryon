@@ -150,7 +150,7 @@ A player sees end crystals either way and plays on. A module looks for the item,
   obsidian, where only an armor stand is used up, gets its slot written again.
 - A window that opens or a click in one ends it: the server's own items come back, 10 server ticks after a click. If some
   of ours were on their way during the click, the server writes the whole inventory once more.
-- Only plain crystals, at least four in a stack. Not in creative or spectator mode, not with
+- At least four crystals in a stack, with a name and data of their own or not (`docs/checks/autototem.md`). Not in creative or spectator mode, not with
   `watch-only`, not when the rule is off (`checks.KillAura.rules.CrystalAuraB.enabled: false`).
 
 ## The evidence

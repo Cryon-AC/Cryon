@@ -17,6 +17,8 @@ public final class LookalikeItems {
     public static final String CRYSTALS = "crystals";
     /** Ten glowstone for the same slot. */
     public static final String GLOWSTONE = "glowstone";
+    /** Before each: the same of a kit, with a name and more of their own. */
+    public static final String KIT = "kit_";
 
     private static final int REAL = 2;
     private static final int LOOKALIKE = 4;

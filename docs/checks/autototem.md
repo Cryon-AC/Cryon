@@ -124,8 +124,8 @@ A player sees a totem either way. A module that asks for the item finds none and
 - A click in a window restarts the wait, and nothing is written for 10 server ticks: a client moves a click's items itself,
   and one of ours could stay on the screen in a slot the server has empty. If one was on its way during the click, the server
   writes the whole inventory once more.
-- Only plain totems: one with a name, an enchantment or other data of its own is left as it is. Not in creative or
-  spectator mode, not with `watch-only`, not when the rule is off (`checks.AutoItem.rules.AutoTotemB.enabled: false`).
+- A totem of a kit gets a look-alike with the same name, lore, enchantments and data. One with something that decides what a
+  use does (a cooldown, food) is left as it is: `CopiedComponents` has the list. Not in creative or spectator mode, not with `watch-only`, not when the rule is off (`checks.AutoItem.rules.AutoTotemB.enabled: false`).
 
 ## The evidence
 
@@ -202,7 +202,7 @@ none and does nothing.
 - What the server writes there meanwhile (a totem picked up, one that a swap brings back) is rewritten to match.
 - While AutoTotemB asks, the spare totems are real: its modules have to find them.
 - The rest is as with the other look-alikes (`docs/checks/crystalaura.md`): a sample of 8 pops, more only while something
-  speaks for a module, only plain totems, nothing written for 10 server ticks after a click, not with `watch-only`, not when
+  speaks for a module, a kit's totems too, nothing written for 10 server ticks after a click, not with `watch-only`, not when
   the rule is off (`checks.AutoItem.rules.AutoTotemC.enabled: false`).
 
 ## The evidence

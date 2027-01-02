@@ -7,6 +7,7 @@ import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPing;
 import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.check.ModernGates;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.MainTick;
@@ -48,6 +49,8 @@ public final class ModernEngine implements ServerEngine {
     private PacketBlocks blocks;
     /** How fast its items break its blocks can be read. */
     private boolean digs;
+    /** {@link CopyableItems} works here. */
+    private boolean copies;
     private Map<String, double[]> entitySizes = Collections.emptyMap();
     private BaitBlocks baits;
     private RockBlocks rock;
@@ -101,6 +104,15 @@ public final class ModernEngine implements ServerEngine {
             digs = true;
         } catch (RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how fast this server's items break blocks.", e);
+        }
+        try {
+            if (ModernGates.showsLookalikes(protocol, protocol)) {
+                CopyableItems.load();
+                copies = true;
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read what this server's items have of their own: no"
+                    + " look-alikes.", e);
         }
         try {
             entitySizes = ServerEntities.sizes();
@@ -234,8 +246,13 @@ public final class ModernEngine implements ServerEngine {
     }
 
     @Override
-    public int plain(Object bukkitPlayer, int slot, int itemId) {
-        return ModernItems.plain(bukkitPlayer, slot, itemId);
+    public int copyable(Object bukkitPlayer, int slot, int itemId) {
+        return copies ? CopyableItems.amount(bukkitPlayer, slot, itemId) : 0;
+    }
+
+    @Override
+    public com.github.retrooper.packetevents.protocol.item.ItemStack copyableStack(Object bukkitPlayer, int slot, int itemId) {
+        return copies ? CopyableItems.stack(bukkitPlayer, slot, itemId) : null;
     }
 
     @Override
