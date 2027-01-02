@@ -1060,6 +1060,11 @@ public enum CheckType {
             "Kept answering the server but sent no movement packets (Freecam, PotionSaver, Freeze). 1.8.9 "
                     + "sends one every tick, also when standing still.",
             Rule.standard()),
+    /** Confirmed a teleport id the server never sent, or the same one twice (modern servers). */
+    BADPACKETS_Z("BadPackets", "Z", "confirmed a teleport it was never sent",
+            "Confirmed a teleport the server never sent, or the same one twice (disablers that answer in advance). The game "
+                    + "confirms each teleport once.",
+            Rule.standard()),
     /**
      * Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump).
      *

@@ -269,8 +269,8 @@ final class TeleportQueue {
         if (id == joinConfirms + 1 && id < firstId && id <= JOIN_TELEPORTS) {
             joinConfirms++;
             joinConfirmed = true;
-        } else {
-            // Never sent, or given up on: what follows is an ordinary movement packet, so no tick can hide behind it.
+        } else if (id >= firstId && lost == 0) {
+            // Never sent, or confirmed before: what follows is an ordinary movement packet, so no tick can hide behind it.
             unknownConfirms++;
         }
     }

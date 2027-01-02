@@ -14,10 +14,12 @@ import java.util.function.Supplier;
 
 /**
  * AutoTotemC: a module that brings the next totem of undying after a pop, whatever wakes it and however long and unevenly it
- * waits. In a fight the client is given all its spare totems anew before the next pop, half of the time as look-alikes:
- * another item with the totem's picture, name and size. The server holds the real ones, so the swap key brings a real
- * totem either way. A hand cannot tell which it has; a module looks for a totem, finds none and does nothing, and its player
- * comes later or not at all ({@link ConnectionEvents#serverHotbarItems}, {@link DelayDraws}).
+ * waits. In a fight the client is given its spare totems anew before the next pop, all but one of them as look-alikes:
+ * another item with the totem's picture, name and size. The server holds real ones everywhere, so the swap key brings a real
+ * totem either way. Which one the client has a real one of is drawn anew each time: a slot of the hotbar, each as often as
+ * the main inventory; none at all half of the time if there is a single spare one. A hand takes the one it always takes. A
+ * module looks for a totem and takes the real one, or none if it does not look there, and its player comes later or not at
+ * all ({@link ConnectionEvents#serverSpareTotems}, {@link DelayDraws}).
  *
  * <p>{@link TotemBaitChecks} only sees what watches the off hand's item. While that one asks, the spare totems are real: its
  * modules have to find them. A window ends with the first totem the client reaches for after the pop. Network thread; no
@@ -25,16 +27,26 @@ import java.util.function.Supplier;
  */
 public final class SpareTotemChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener, PlayerContext.WindowListener,
-        PlayerContext.OffhandListener, PlayerContext.HotbarItemsListener {
+        PlayerContext.OffhandListener {
 
     /** Nothing in so long after the client saw the pop: it left the hand empty. */
     static final long LONGEST_NANOS = 3_000_000_000L;
     /** One pop is a fight, for so long. */
     private static final long FIGHT_NANOS = 40_000_000_000L;
+    /** {@code real} for none. */
+    public static final int NONE = -1;
+    private static final int HOTBAR = 9;
+    private static final int INVENTORY = 36;
+    private static final long IN_HOTBAR = (1L << HOTBAR) - 1L;
+    /** The mode of a click with a slot key, whose button is that slot or the off hand's. */
+    private static final int MODE_SWAP = 2;
 
     private final TotemBaitChecks offhand;
     private final BaitWindows windows = new BaitWindows(1, FIGHT_NANOS);
     private final DelayDraws draws = new DelayDraws();
+    /** The slots with spare totems, and which of them the client has a real one in ({@link #NONE}). */
+    private long slots;
+    private int real;
     /** The window has had its pop: the transaction before it, and when the client had seen it (0: not yet). */
     private boolean popped;
     private long before;
@@ -52,11 +64,11 @@ public final class SpareTotemChecks extends CheckFamily
     }
 
     @Override
-    public void onHotbarItems(PlayerContext player, int flags, long nanos) {
-        if ((flags & ConnectionEvents.HOTBAR_TOTEMS) != 0) {
-            windows.given(player, flags);
-            popped = false;
-        }
+    public void onSpareTotems(PlayerContext player, long slots, int real, long nanos) {
+        this.slots = slots;
+        this.real = real;
+        windows.given(player, slots == 0L ? 0 : ConnectionEvents.HOTBAR_SHOWN);
+        popped = false;
     }
 
     @Override
@@ -77,37 +89,78 @@ public final class SpareTotemChecks extends CheckFamily
         }
     }
 
+    // ---- the draw --------------------------------------------------------------------------------------------------
+
+    /** Which of {@code slots} holds the real one; {@code random}: 0 to 1, without it. */
+    public static int draw(long slots, double random) {
+        int ways = ways(slots);
+        double way = random * ways;
+        int hotbar = Long.bitCount(slots & IN_HOTBAR);
+        if (way < hotbar) {
+            return nth(slots, (int) way);
+        }
+        int rest = Long.bitCount(slots) - hotbar;
+        return way >= hotbar + 1D || rest == 0 ? NONE : nth(slots, hotbar + (int) ((way - hotbar) * rest));
+    }
+
+    /** The slots of the hotbar, the main inventory as one, and none at all if there is only one totem. */
+    private static int ways(long slots) {
+        return Long.bitCount(slots & IN_HOTBAR) + ((slots & ~IN_HOTBAR) != 0L ? 1 : 0) + (Long.bitCount(slots) == 1 ? 1 : 0);
+    }
+
+    private static int nth(long slots, int n) {
+        long left = slots;
+        for (int i = 0; i < n; i++) {
+            left &= left - 1L;
+        }
+        return Long.numberOfTrailingZeros(left);
+    }
+
+    /** How often the draw makes this slot the real one. */
+    private double odds(int slot) {
+        return 1D / ways(slots) / (slot < HOTBAR ? 1 : Long.bitCount(slots & ~IN_HOTBAR));
+    }
+
     // ---- a totem for a hand ----------------------------------------------------------------------------------------
 
     @Override
     public void onOffhandSwap(PlayerContext player, int item, long nanos) {
         if (item == ConnectionEvents.ITEM_TOTEM) {
-            reached(player, nanos);
+            reached(player, player.hand().heldSlot(), nanos);
         }
     }
 
     @Override
     public void onTotemHeld(PlayerContext player, long nanos) {
         if (seen != 0L) {
-            reached(player, nanos);
+            reached(player, player.hand().heldSlot(), nanos);
         }
     }
 
-    /** Any click: it opened the inventory for a totem, whichever way it takes it out. */
+    /** It takes the totem under the mouse, or with a slot key the one of that slot. */
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
-        reached(player, nanos);
+        int from = windowId != 0 ? NONE : slot >= INVENTORY && slot < INVENTORY + HOTBAR ? slot - INVENTORY
+                : slot >= HOTBAR && slot < INVENTORY ? slot : NONE;
+        if (!spare(from) && windowId == 0 && mode == MODE_SWAP && button < HOTBAR) {
+            from = button;
+        }
+        reached(player, from, nanos);
     }
 
-    private void reached(PlayerContext player, long nanos) {
-        if (!popped) {
+    private boolean spare(int slot) {
+        return slot >= 0 && slot < INVENTORY && (slots >>> slot & 1L) != 0L;
+    }
+
+    private void reached(PlayerContext player, int slot, long nanos) {
+        if (!popped || !spare(slot)) {
             return;
         }
         if (seen == 0L) {
             popped = false; // it was on its way before the client saw the pop, and there is none to bring any more
             windows.over();
         } else {
-            over(player, nanos - seen);
+            over(player, slot, nanos - seen);
         }
     }
 
@@ -116,7 +169,7 @@ public final class SpareTotemChecks extends CheckFamily
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
         if (popped && seen != 0L && nanos - seen > LONGEST_NANOS) {
-            over(player, DelayDraws.NEVER);
+            over(player, NONE, DelayDraws.NEVER);
         }
         if (offhand.asking()) {
             windows.pause(nanos);
@@ -125,11 +178,15 @@ public final class SpareTotemChecks extends CheckFamily
         }
     }
 
-    private void over(PlayerContext player, long nanos) {
+    private void over(PlayerContext player, int slot, long nanos) {
         popped = false;
         seen = 0L;
         windows.over();
-        int result = draws.window(windows.lookalike(), nanos);
+        // A module that only looks in the hotbar finds none when the real one is in the main inventory.
+        boolean single = Long.bitCount(slots) == 1;
+        boolean out = (slots & IN_HOTBAR) != 0L && (slots & ~IN_HOTBAR) != 0L;
+        int result = draws.window(slot >= 0 && slot == real, slot < 0 ? 0D : odds(slot),
+                real == NONE || out && real >= HOTBAR, single || out ? 1D / ways(slots) : 0D, single, nanos);
         CheckSettings s = settings(CheckType.AUTOTOTEM_C);
         if (result < 0) {
             sub(CheckType.AUTOTOTEM_C).pass(s);

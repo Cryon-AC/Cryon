@@ -2,11 +2,12 @@ package com.rajozost.anticheat.core.check.autototem;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.BlindTest;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Evidence;
+import com.rajozost.anticheat.core.check.Surprises;
 import com.rajozost.anticheat.core.check.ViolationSink;
 
 import java.util.function.Supplier;
@@ -16,36 +17,43 @@ import java.util.function.Supplier;
  * by clicks. When a totem comes into the off hand, the client is mostly given a look-alike instead: another item with
  * the totem's picture, name and size, which does nothing when used, as a totem does. The server holds the real one, so
  * it still saves the player. A player sees a totem either way; a module that reads the item finds none and puts in another
- * ({@link ConnectionEvents#serverOffhandTotem}, {@link BlindTest}).
+ * ({@link ConnectionEvents#serverOffhandTotem}).
  *
- * <p>The first windows cost nothing: the item changes there anyway. Once a look-alike was replaced, more windows follow at
- * once ({@link Table#deal}), each with a new item in the off hand (it dips), until the client leaves look-alikes alone or it
- * is certain ({@link BlindTest#undecided}). Network thread; no allocation unless the check reports.
+ * <p>Those look-alikes cost nothing: the item changes there anyway. They only say whom to ask. Whoever puts a totem over one
+ * is dealt more of them, each at a moment nobody can foresee ({@link Table#deal}; the off hand dips), until it leaves one
+ * alone or it is certain ({@link Surprises}). Network thread; no allocation unless the check reports.
  */
 public final class TotemBaitChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener, PlayerContext.WindowListener,
         PlayerContext.OffhandListener {
 
+    /** Share of look-alikes among the totems that come into the off hand. */
+    public static final double FAKES = 0.75D;
+
     /** Who writes the items. */
     public interface Table {
-        /** A new window: a real totem or a look-alike, drawn at random; false if there cannot be one now. */
+        /** A look-alike into the client's off hand; false if there cannot be one now. */
         boolean deal();
 
         /** The real totem back into the client's off hand, if the server still holds one there. */
         void putBack();
     }
 
-    /** A window ends without a refill after this long: one in the server's own packet, and one that follows a refill. */
-    static final long LONG_NANOS = 5_000_000_000L;
-    static final long SHORT_NANOS = 600_000_000L;
+    /** A look-alike that came by itself speaks for a module when it is replaced within so many ticks. */
+    private static final int ANSWER = 100;
     /**
-     * From a window's end, or a try that could not be, to the next, drawn anew: no refill may be under way, and a hand that
-     * a mod warns must not get into the rhythm.
+     * Ticks with the real totem before the next deal is drawn: whatever the client still sent about the look-alike came
+     * before. After a click in a window nothing can be written for a while.
      */
-    static final long GAP_NANOS = 700_000_000L;
-    private static final long SPREAD_NANOS = 2_300_000_000L;
+    static final int SETTLE = 2;
+    private static final int CLICKED = 12;
     /** The off hand or the hotbar has had no totem for this many tries: the fight is over. */
-    static final int PATIENCE = 40;
+    private static final int PATIENCE = 40;
+    /** So many deals without a report will not lead to one: then the spare totems get their turn ({@link #asking}). */
+    static final int MOST = 80;
+    /** Replaced look-alikes that are passed over after that, and at most after a shorter try. */
+    private static final int REST = 40;
+    private static final int PASSES = 7;
 
     /** Window 0's off-hand slot, and the button of a swap with it ({@code Inventory.SLOT_OFFHAND}). */
     private static final int OFFHAND_SLOT = 45;
@@ -53,26 +61,34 @@ public final class TotemBaitChecks extends CheckFamily
     private static final int MODE_PICKUP = 0;
     private static final int MODE_SWAP = 2;
 
-    private final BlindTest test = new BlindTest();
+    private final Surprises test = new Surprises();
     private volatile Table table;
 
     /** What the client was last given ({@code TOTEM_*}), 0 for something else. */
     private int given;
-    /** The transaction written before it, and when the client had it (0: not yet). */
+    /** The transaction written before it, when the client had it (0: not yet), and its ticks since. */
     private long after;
     private long seen;
-    /** The window has no result yet. */
+    private int ticks;
+    /** It is a look-alike without a result. */
     private boolean open;
-    /** More windows follow: when the next one may, and how many tries in a row there could be none. */
+    /** More are dealt: ticks to settle first, ticks until the next one (-1: not drawn yet), tries in a row that failed. */
     private boolean asking;
-    private long next;
+    private int settle;
+    private int wait = -1;
     private int tries;
+    /** Deals since it began to ask, replaced look-alikes until it asks again, and as many after the next try in vain. */
+    private int dealt;
+    private int pass;
+    private int passes;
+    /** Staff asks. */
+    private volatile TotemQuestion question;
 
     public TotemBaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.AUTOTOTEM_B);
     }
 
-    /** Without a table (a replay) only the windows it is told of are judged. */
+    /** Without a table (a replay) only the look-alikes it is told of are judged. */
     public void setTable(Table table) {
         this.table = table;
     }
@@ -80,16 +96,28 @@ public final class TotemBaitChecks extends CheckFamily
     @Override
     public void onOffhandTotem(PlayerContext player, int flags, long nanos) {
         given = flags;
-        open = flags != 0;
+        open = is(ConnectionEvents.TOTEM_LOOKALIKE);
         after = player.latency().sentSequence();
         seen = 0L;
+        ticks = 0;
+        again(SETTLE);
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        if (seen == 0L && given != 0 && sequence > after) {
+        if (seen == 0L && sequence > after) {
             seen = nanos;
         }
+    }
+
+    private boolean is(int flag) {
+        return (given & flag) != 0;
+    }
+
+    /** The next deal is drawn anew after so many ticks. */
+    private void again(int ticks) {
+        settle = ticks;
+        wait = -1;
     }
 
     // ---- a refill of an off hand that shows a totem ----------------------------------------------------------------
@@ -107,74 +135,137 @@ public final class TotemBaitChecks extends CheckFamily
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
             refilled(player, nanos);
         }
+        again(CLICKED);
     }
 
     private void refilled(PlayerContext player, long nanos) {
-        if (seen == 0L) {
-            return; // on its way before the client had what it was given
+        if (!open) {
+            if (wait >= 0) {
+                over(player, Surprises.EARLY, 0L);
+            }
+            return;
         }
-        if (open) {
-            over(player, true, nanos);
+        if (is(ConnectionEvents.TOTEM_ASKED)) {
+            // Before the client had it: on its way already.
+            over(player, seen == 0L ? Surprises.EARLY : ticks, nanos - seen);
+        } else if (seen != 0L) {
+            open = false;
+            if (ticks <= ANSWER && !asking && --pass < 0) {
+                asking = true;
+                tries = 0;
+                dealt = 0;
+            }
+        } else {
+            return;
         }
-        if (is(ConnectionEvents.TOTEM_LOOKALIKE) && table != null) {
-            given = 0;
-            table.putBack(); // or a module would go on for as long as it lies there
+        putBack(); // or a module would go on for as long as it lies there
+    }
+
+    private void putBack() {
+        if (table != null) {
+            given = 0; // until it says that it did
+            table.putBack();
         }
     }
 
-    private boolean is(int flag) {
-        return (given & flag) != 0;
-    }
-
-    // ---- windows ---------------------------------------------------------------------------------------------------
+    // ---- deals -----------------------------------------------------------------------------------------------------
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (open && seen != 0L && is(ConnectionEvents.TOTEM_MORE)
-                && nanos - seen > (is(ConnectionEvents.TOTEM_ASKED) ? SHORT_NANOS : LONG_NANOS)) {
-            over(player, false, nanos);
+        if (question != null) {
+            askForStaff();
         }
-        // One nobody could answer yet, as the hotbar had no totem, gives way to one that can be.
-        if (asking && (!open || !is(ConnectionEvents.TOTEM_MORE)) && nanos - next >= 0L && table != null) {
-            next = nanos + gap(nanos);
-            tries = table.deal() ? 0 : tries + 1;
-            asking = tries < PATIENCE;
+        if (seen == 0L) {
+            return;
+        }
+        ticks++;
+        if (open && is(ConnectionEvents.TOTEM_ASKED)) {
+            if (ticks >= Surprises.LONGEST) {
+                over(player, Surprises.NEVER, 0L);
+                putBack();
+            }
+        } else if (asking && given != 0 && !open && table != null && --settle < 0) {
+            if (wait < 0) {
+                wait = Surprises.draw(nanos); // the nanoseconds of a packet's arrival are as good as a draw
+            } else if (wait-- == 0) {
+                again(SETTLE);
+                tries = table.deal() ? 0 : tries + 1;
+                asking = tries < PATIENCE;
+            }
         }
     }
 
-    /** The nanoseconds of a packet's arrival are as good as a draw. */
-    private static long gap(long nanos) {
-        return GAP_NANOS + (nanos * 0x9E3779B97F4A7C15L >>> 1) % SPREAD_NANOS;
-    }
-
-    private void over(PlayerContext player, boolean refilled, long nanos) {
+    private void over(PlayerContext player, int answer, long nanos) {
         open = false;
-        next = nanos + gap(nanos);
-        int result = test.window(is(ConnectionEvents.TOTEM_LOOKALIKE), refilled,
-                refilled ? nanos - seen <= SHORT_NANOS : is(ConnectionEvents.TOTEM_ASKED));
-        asking = test.undecided();
+        again(SETTLE);
+        int result = test.deal(answer, nanos);
+        dealt++;
+        if (result > 0) {
+            passes = 0;
+        }
+        TotemQuestion staff = question;
+        if (staff != null && staff.dealt(answer)) {
+            end(staff);
+        }
+        if (question == null && (!test.undecided() || dealt >= MOST)) {
+            asking = false;
+            pass = dealt >= MOST ? REST : passes;
+            passes = Math.min(PASSES, 2 * passes + 1);
+        }
         CheckSettings s = settings(CheckType.AUTOTOTEM_B);
         if (result < 0) {
             sub(CheckType.AUTOTOTEM_B).pass(s);
         } else if (result > 0 && s.enabled) {
-            sub(CheckType.AUTOTOTEM_B).fail(player, s, sink, 1.0D, "put a new totem over " + test.counts()
-                    + " in the off hand; no player can tell them apart");
+            sub(CheckType.AUTOTOTEM_B).fail(player, s, sink, 1.0D, "put a new totem over a look-alike in the off hand "
+                    + test.counts() + "; no player can tell it from a real one");
         }
     }
 
+    // ---- for staff -------------------------------------------------------------------------------------------------
+
+    /** Deals look-alikes from the next tick on, whatever speaks for a module. Any thread; ends the one before. */
+    public void ask(TotemQuestion staff) {
+        question = staff;
+    }
+
+    public boolean asked() {
+        return question != null;
+    }
+
+    private void askForStaff() {
+        TotemQuestion staff = question;
+        if (staff.late()) {
+            asking = false;
+            end(staff);
+        } else if (!asking) {
+            asking = true;
+            tries = 0;
+            dealt = 0;
+        }
+        if (open && !is(ConnectionEvents.TOTEM_ASKED)) {
+            open = false; // one that came by itself, and nobody replaced
+            putBack();
+        }
+    }
+
+    private void end(TotemQuestion staff) {
+        question = null;
+        staff.over(evidence() >= Evidence.FIRST);
+    }
+
     /** It wants more windows: for those a module needs real totems to refill from. */
-    boolean asking() {
+    public boolean asking() {
         return asking;
     }
 
     // ---- for /ac info and tests ------------------------------------------------------------------------------------
 
-    /** Windows that ended with a result. */
+    /** Look-alikes dealt that ended with a result. */
     public long judged() {
-        return test.windows();
+        return test.deals();
     }
 
-    /** {@link BlindTest#evidence()}. */
+    /** {@link Surprises#evidence()}. */
     public double evidence() {
         return test.evidence();
     }

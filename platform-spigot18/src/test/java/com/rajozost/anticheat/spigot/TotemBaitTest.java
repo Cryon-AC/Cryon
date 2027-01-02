@@ -13,9 +13,9 @@ import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSe
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerSetSlot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
-import com.rajozost.anticheat.core.check.BlindTest;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 import java.util.ArrayList;
@@ -121,28 +121,42 @@ class TotemBaitTest {
                     assertEquals(told, client.told.size());
                 }
             }
-            assertEquals(BlindTest.FAKES, fakes / (double) windows, 0.1D);
+            assertEquals(TotemBaitChecks.FAKES, fakes / (double) windows, 0.1D);
         }
     }
 
+    /** The item changes every time, whatever it was: nobody sees which of the two it is by that. */
     @Test
-    void ourOwnWindowsChangeTheItemEveryTime() {
+    void whoIsAskedGetsALookalikeEveryTime() {
         Client client = new Client(Protocols.V1_21_11);
         client.untilFake();
         client.told.clear();
-        int fakes = 0;
-        for (int i = 0; i < 200; i++) {
+        for (int i = 0; i < 20; i++) {
             assertTrue(client.bait.deal());
-            boolean fake = (client.last() & ConnectionEvents.TOTEM_LOOKALIKE) != 0;
+            assertEquals(ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE | ConnectionEvents.TOTEM_LOOKALIKE
+                    | ConnectionEvents.TOTEM_ASKED, client.last());
             ItemStack item = client.own.get(i);
-            assertEquals(fake ? ItemTypes.RECOVERY_COMPASS : ItemTypes.TOTEM_OF_UNDYING, item.getType());
-            assertTrue((client.last() & ConnectionEvents.TOTEM_ASKED) != 0);
+            assertEquals(ItemTypes.RECOVERY_COMPASS, item.getType());
             assertTrue(i == 0 || item.getComponentOr(ComponentTypes.REPAIR_COST, 0).intValue()
                     != client.own.get(i - 1).getComponentOr(ComponentTypes.REPAIR_COST, 0));
-            fakes += fake ? 1 : 0;
         }
-        assertEquals(200, client.told.size());
-        assertEquals(BlindTest.FAKES, fakes / 200.0D, 0.12D);
+        assertEquals(20, client.told.size());
+    }
+
+    /** What comes by itself only says whom to ask; whoever is asked has the real one until the next deal. */
+    @Test
+    void whoIsAskedGetsRealOnesOtherwise() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.untilFake();
+        client.answerAll();
+        client.wire.session.sink().traceUsedItem(client.now, TOTEM, 0);
+        client.wire.session.sink().clientOffhand(client.now, ConnectionEvents.OFFHAND_SWAP, TOTEM, 0, 0, 0, 0, 0);
+        assertTrue(client.wire.session.check(TotemBaitChecks.class).asking());
+        assertEquals(ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE, client.last(), "the real one is back");
+        for (int i = 0; i < 50; i++) {
+            assertNull(client.given(SET_SLOT, ItemStack.EMPTY));
+            assertNull(client.given(SET_SLOT, totem()));
+        }
     }
 
     @Test
@@ -152,7 +166,9 @@ class TotemBaitTest {
         client.bait.putBack();
         assertEquals(1, client.own.size());
         assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(0).getType());
-        assertEquals(0, client.last());
+        assertEquals(ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE, client.last());
+        assertNull(client.given(SET_SLOT, totem()));
+        assertEquals(ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE, client.last(), "still a real one");
         client.bait.putBack();
         assertEquals(1, client.own.size(), "it is there already");
         client.untilFake();
@@ -160,6 +176,42 @@ class TotemBaitTest {
         client.bait.putBack();
         assertEquals(1, client.own.size(), "the server has none there any more");
         assertFalse(client.bait.deal());
+    }
+
+    /** A totem from before anything was known: staff asks about it. */
+    @Test
+    void staffAsksAboutATotemThatWasThere() {
+        Client client = new Client(Protocols.V1_21_11);
+        assertNull(client.bait.problem(client));
+        client.ticks(1);
+        assertEquals(0, client.told.size());
+        client.bait.asks(client);
+        client.ticks(1);
+        assertEquals(ConnectionEvents.TOTEM_SHOWN | ConnectionEvents.TOTEM_MORE, client.last());
+        client.ticks(1);
+        assertEquals(1, client.told.size());
+        assertTrue(client.bait.deal());
+        client.wire.engine.mainHand = 0;
+        assertNotNull(client.bait.problem(client), "a module would have none to answer with");
+        client.wire.engine.offHand = 0;
+        assertNotNull(client.bait.problem(client));
+    }
+
+    /** The server ends its tick with a totem there as before, and says nothing. */
+    @Test
+    void itComesBackAfterAPopAndASwapInOneTick() {
+        Client client = new Client(Protocols.V1_21_11);
+        client.untilFake();
+        client.wire.engine.offHand = 0; // it popped
+        client.bait.putBack();
+        client.ticks(1);
+        assertEquals(0, client.own.size());
+        client.wire.engine.offHand = TOTEM; // the swap that the check saw
+        client.ticks(1);
+        assertEquals(1, client.own.size());
+        assertEquals(ItemTypes.TOTEM_OF_UNDYING, client.own.get(0).getType());
+        client.ticks(1);
+        assertEquals(1, client.own.size());
     }
 
     /** The client moves the items of a click itself: ours must not land in a slot it has just emptied. */

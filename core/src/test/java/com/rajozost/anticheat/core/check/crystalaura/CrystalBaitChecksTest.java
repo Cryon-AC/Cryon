@@ -106,6 +106,29 @@ class CrystalBaitChecksTest {
         }
     }
 
+    /** The off hand's never leave the hand: a window takes longer, and one ends without a crystal when nobody uses them. */
+    @Test
+    void theOffHandIsJudgedAsWell() {
+        for (Who who : new Who[] {Who.HAND, Who.HOLD, Who.SHOWS_AT_ONCE}) {
+            for (int seed = 0; seed < 40; seed++) {
+                Fight fight = new Fight(seed, c -> {
+                    c.who = who;
+                    c.offHand = true;
+                });
+                assertEquals(0, fight.flags, who + " " + seed);
+                assertTrue(fight.check.judged() >= 2 * BaitWindows.SAMPLE, who + " " + seed + " " + fight.check.judged());
+            }
+        }
+        for (Who who : new Who[] {Who.MODULE_BUTTON, Who.MODULE_KEY, Who.AURA}) {
+            int caught = caught(20, c -> {
+                c.who = who;
+                c.offHand = true;
+                c.manual = 0D;
+            });
+            assertTrue(caught >= 18, who + ": " + caught);
+        }
+    }
+
     /** A sample of a fight, and then the server's own crystals until the next one. */
     @Test
     void leavesAHandAloneAfterTheSample() {

@@ -2,14 +2,15 @@ package com.rajozost.anticheat.core.sim;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.BaitWindows;
-import com.rajozost.anticheat.core.check.BlindTest;
-import com.rajozost.anticheat.core.check.DelayDraws;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 
 import java.util.ArrayDeque;
 import java.util.PriorityQueue;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 
 /**
  * A 1.21.2+ player on a modern server whose totems pop, with both baits: the off hand's totem is mostly a look-alike
@@ -27,6 +28,8 @@ public final class TotemBaitSimulation {
         TWICE,
         /** Presses the swap key several times around every pop, on whatever it holds. */
         MASH,
+        /** Flicks the mouse onto a totem it knows in the open inventory and presses the swap key there, often twice. */
+        FLICK,
         /** Plays with a mod that warns while the off hand holds no totem, by the item: it refills until that stops. */
         WARNED,
         /** A module, {@link Config#delayMin} to {@link Config#delayMax} ticks after it finds no totem. */
@@ -47,8 +50,11 @@ public final class TotemBaitSimulation {
         /** Ticks from one pop to the next. */
         public int popMin = 40;
         public int popMax = 400;
-        /** Hotbar slots with totems when they are filled up. */
+        /** Hotbar slots with totems when they are filled up, and how many lie in the main inventory all along. */
         public int totems = 2;
+        public int bag = 4;
+        /** The module takes them from the main inventory too, by clicks. */
+        public boolean digs;
         /** From the picture to the keys, ms; never under 130. */
         public double reaction = 260D;
         public double spread = 60D;
@@ -80,8 +86,7 @@ public final class TotemBaitSimulation {
     private final Random r;
     private final Random coin;
     private final ConnectionEvents sink;
-    private final PriorityQueue<Event> events = new PriorityQueue<>();
-    private long order;
+    private final SimEvents events = new SimEvents();
     private double now;
     private double upFree;
     private double downFree;
@@ -97,8 +102,9 @@ public final class TotemBaitSimulation {
     // The client: what its off hand holds (0 nothing, 1 a totem, 2 a look-alike).
     private final ArrayDeque<Runnable> inbox = new ArrayDeque<>();
     private int sees = 1;
-    /** Its spare totems are the real ones. */
-    private boolean real = true;
+    /** Which of its spare totems is a real one: all of them, or that slot. */
+    private static final int ALL = -2;
+    private int real = ALL;
     private boolean popped;
     private final PriorityQueue<Double> keys = new PriorityQueue<>();
     private long tick;
@@ -110,6 +116,8 @@ public final class TotemBaitSimulation {
     /** Items written only for a window, and look-alikes among all windows. */
     public int dips;
     public int fakes;
+    /** {@link TotemBaitChecks#asking}: the totems that come by themselves are real then. */
+    public BooleanSupplier asked = () -> false;
     /** The bait among the spare totems. */
     public final Spares spares = new Spares();
 
@@ -125,7 +133,7 @@ public final class TotemBaitSimulation {
     }
 
     private void at(double time, Runnable what) {
-        events.add(new Event(time, order++, what));
+        events.at(time, what);
     }
 
     private double late() {
@@ -156,10 +164,9 @@ public final class TotemBaitSimulation {
         at(2D + r.nextDouble() * TICK, this::serverTick);
         at(2D + r.nextDouble() * TICK, this::clientTick);
         double end = cfg.ticks * TICK;
-        while (!events.isEmpty() && events.peek().time < end) {
-            Event e = events.poll();
-            now = Math.max(now, e.time);
-            e.what.run();
+        while (events.before(end)) {
+            now = Math.max(now, events.time());
+            events.next().run();
         }
     }
 
@@ -197,7 +204,7 @@ public final class TotemBaitSimulation {
     }
 
     private boolean more() {
-        return !spares.fake && spare();
+        return !spares.ours && spare();
     }
 
     private boolean spare() {
@@ -209,6 +216,15 @@ public final class TotemBaitSimulation {
         return false;
     }
 
+    /** The slots of its spare totems, as {@link ConnectionEvents#serverSpareTotems} has them. */
+    private long slots() {
+        long slots = (1L << HOTBAR + cfg.bag) - (1L << HOTBAR);
+        for (int i = 0; i < HOTBAR; i++) {
+            slots |= bar[i] ? 1L << i : 0L;
+        }
+        return slots;
+    }
+
     /** AutoTotemC's look-alikes. */
     public final class Spares implements BaitWindows.Table {
 
@@ -216,20 +232,17 @@ public final class TotemBaitSimulation {
         private static final double CLICK = 500D;
 
         private boolean ours;
-        private boolean fake;
         private double free;
         public int dealt;
-        public int fakes;
 
         @Override
         public boolean deal(boolean evenInHand) {
-            if (now < free || !off || !spare() || !evenInHand && bar[slot]) {
+            long slots = slots();
+            if (now < free || !off || slots == 0L || !evenInHand && bar[slot]) {
                 return false;
             }
-            fake = coin.nextDouble() < DelayDraws.FAKES;
             dealt++;
-            fakes += fake ? 1 : 0;
-            give(ConnectionEvents.HOTBAR_SHOWN | (fake ? ConnectionEvents.HOTBAR_LOOKALIKE : 0));
+            give(slots, SpareTotemChecks.draw(slots, coin.nextDouble()));
             return true;
         }
 
@@ -238,16 +251,15 @@ public final class TotemBaitSimulation {
             if (now < free || !evenInHand && bar[slot]) {
                 return false;
             }
-            fake = false;
-            give(0);
+            give(0L, SpareTotemChecks.NONE);
             return true;
         }
 
-        private void give(int flags) {
-            ours = flags != 0;
-            boolean lookalikes = fake;
-            sink.serverHotbarItems(nanos(), flags | ConnectionEvents.HOTBAR_TOTEMS);
-            down(() -> real = !lookalikes);
+        private void give(long slots, int which) {
+            ours = slots != 0L;
+            sink.serverSpareTotems(nanos(), slots, which);
+            int shown = ours ? which : ALL;
+            down(() -> real = shown);
             transaction();
         }
 
@@ -255,14 +267,14 @@ public final class TotemBaitSimulation {
         private void clicked() {
             free = now + CLICK;
             if (ours) {
-                give(0);
+                give(0L, SpareTotemChecks.NONE);
             }
         }
     }
 
     /** The server's own packet for a totem that came into the empty off hand. */
     private void filled() {
-        write(0);
+        write(0, !asked.getAsBoolean() && coin.nextDouble() < TotemBaitChecks.FAKES);
     }
 
     /** A window of its own; false if the off hand or the hotbar holds no totem. */
@@ -271,12 +283,11 @@ public final class TotemBaitSimulation {
             return false;
         }
         dips++;
-        write(ConnectionEvents.TOTEM_ASKED);
+        write(ConnectionEvents.TOTEM_ASKED, true);
         return true;
     }
 
-    private void write(int flags) {
-        boolean fake = coin.nextDouble() < BlindTest.FAKES;
+    private void write(int flags, boolean fake) {
         fakes += fake ? 1 : 0;
         sink.serverOffhandTotem(nanos(), flags | ConnectionEvents.TOTEM_SHOWN
                 | (fake ? ConnectionEvents.TOTEM_LOOKALIKE : 0) | (more() ? ConnectionEvents.TOTEM_MORE : 0));
@@ -286,10 +297,26 @@ public final class TotemBaitSimulation {
 
     public void putBack() {
         if (off) {
-            sink.serverOffhandTotem(nanos(), 0);
+            sink.serverOffhandTotem(nanos(), ConnectionEvents.TOTEM_SHOWN);
             down(() -> gets(1));
             transaction();
         }
+    }
+
+    /** The client sees its totem pop, the server keeps it (the plugin's {@code FakePops}); false without a spare one. */
+    public boolean fakePop() {
+        if (!off || !more()) {
+            return false;
+        }
+        pops++;
+        sink.serverTotemPop(nanos());
+        sink.serverOffhandTotem(nanos(), 0);
+        down(() -> {
+            popped = true;
+            gets(0);
+        });
+        transaction();
+        return true;
     }
 
     private void swap() {
@@ -329,9 +356,14 @@ public final class TotemBaitSimulation {
     private void gets(int what) {
         boolean empty = what == 0 && sees != 0;
         sees = what;
-        if (cfg.who == Who.HAND || cfg.who == Who.TWICE) {
+        if (cfg.who == Who.FLICK && empty) {
+            double key = now + reacts() + 60D + 120D * r.nextDouble();
+            for (int n = r.nextDouble() < cfg.twice ? 2 : 1; n > 0; n--) {
+                at(key += 70D + 60D * r.nextDouble(), () -> take(HOTBAR + (int) (cfg.seed % cfg.bag), true));
+            }
+        } else if (cfg.who == Who.HAND || cfg.who == Who.TWICE) {
             if (empty) {
-                double key = now + reacts() + (!real && r.nextDouble() < cfg.doubts ? 1000D : 0D);
+                double key = now + reacts() + (real == -1 && r.nextDouble() < cfg.doubts ? 1000D : 0D);
                 keys.add(key);
                 if (cfg.who == Who.TWICE && r.nextDouble() < cfg.twice) {
                     keys.add(key + 100D + r.nextInt(600));
@@ -402,17 +434,48 @@ public final class TotemBaitSimulation {
         }
         if (tick >= moduleAt) {
             moduleAt = Long.MAX_VALUE;
-            if (real && r.nextDouble() >= cfg.misses) {
-                press(true);
+            if (r.nextDouble() >= cfg.misses) {
+                find();
             }
         }
     }
 
-    /** Slot key and swap key, or the swap key alone; the module's client knows its slots. */
+    /** A module takes a real one where it looks. */
+    private void find() {
+        if (real >= HOTBAR || real == ALL && !spare()) {
+            if (cfg.digs && cfg.bag > 0) {
+                take(real == ALL ? HOTBAR : real, false);
+            }
+        } else if (real != -1) {
+            press(true, real);
+        }
+    }
+
+    /** The swap key on that slot of its own inventory. */
+    private void take(int from, boolean closes) {
+        up(() -> {
+            sink.clientWindowClick(nanos(), 0, from, 40, 2);
+            spares.clicked();
+            boolean was = off;
+            off = true;
+            if (!was) {
+                filled();
+            }
+            if (closes) {
+                sink.clientCloseWindow(nanos(), 0);
+            }
+        });
+    }
+
     private void press(boolean choose) {
+        press(choose, ALL);
+    }
+
+    /** Slot key and swap key, or the swap key alone; the client knows its slots. {@code only}: of a module, which. */
+    private void press(boolean choose, int only) {
         int totem = -1;
         for (int i = 0; i < HOTBAR; i++) {
-            totem = bar[i] ? i : totem;
+            totem = bar[i] && (only == ALL || only == i) ? i : totem;
         }
         int to = totem;
         if (choose && to < 0) {
@@ -443,24 +506,6 @@ public final class TotemBaitSimulation {
             slot = 0;
             sink.traceUsedItem(nanos(), 0, 0);
             sink.clientHeldItemChange(nanos(), 0);
-        }
-    }
-
-    private static final class Event implements Comparable<Event> {
-        private final double time;
-        private final long order;
-        private final Runnable what;
-
-        Event(double time, long order, Runnable what) {
-            this.time = time;
-            this.order = order;
-            this.what = what;
-        }
-
-        @Override
-        public int compareTo(Event o) {
-            int c = Double.compare(time, o.time);
-            return c != 0 ? c : Long.compare(order, o.order);
         }
     }
 }

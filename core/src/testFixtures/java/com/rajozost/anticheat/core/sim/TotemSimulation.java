@@ -29,7 +29,16 @@ public final class TotemSimulation {
         /** Presses it a few times in a row whenever it is in danger: from a hit it sees coming to the pop's picture. */
         PANIC,
         /** Sees the hit coming and presses the swap key at about its time, before or after the pop. */
-        EXPECT
+        EXPECT,
+        /**
+         * Three taps once it sees the pop: the inventory key, the swap key on whatever is under the cursor, and the
+         * inventory key again, {@link Config#tap} ms apart. The mouse still moves from the fight.
+         */
+        TAP,
+        /** ... and flicks the mouse onto a totem it knows before the swap key. */
+        FLICK,
+        /** ... and picks it up there with a click, flicks over to the off-hand slot and clicks again. */
+        CLICK
     }
 
     public static final class Config {
@@ -61,11 +70,26 @@ public final class TotemSimulation {
         public double own;
         public double ownGap = 80D;
         public double ownSpread = 20D;
+        /** {@link Hand#TAP}, {@link Hand#FLICK}: ms from one tap to the next, and its spread. */
+        public double tap = 60D;
+        public double tapSpread = 15D;
+        /** {@link Hand#TAP}: how fast the mouse is at most when the inventory opens, pixels of the interface a ms. */
+        public double drift = 0.6D;
+        /** {@link Hand#FLICK}: ms a bit (Fitts); the best aim takes 60 to 80. */
+        public double perBit = 60D;
+        /** Slots of the main inventory with totems: all of them, or three drawn anew for each opening. */
+        public boolean full = true;
+        /** The reaction has a tail: some are later, by this much on average. */
+        public double tail;
+        /** How often a second the player's line holds everything back for 100-400 ms and then delivers it at once. */
+        public double stalls;
         /** A module fills it: ticks after the one that saw the pop, drawn anew for each; {@code -1}: a hand. */
         public int delayMin = -1;
         public int delayMax = -1;
         /** The module clicks the totem and the off-hand slot in window 0 instead of the swap key. */
         public boolean clicks;
+        /** ... or the swap key on the totem there: one click. */
+        public boolean swaps;
         /** ... and closes the window right after. */
         public boolean closes;
         /** The player walks: movement keys down (1.21.2+ sends them) and a position every tick, but behind a screen. */
@@ -82,12 +106,16 @@ public final class TotemSimulation {
 
     private static final double TICK = 50D;
     private static final double MS = 1_000_000D;
+    private static final int OFF_HAND = 45;
+    private static final int OFFHAND_BUTTON = 40;
+    /** A walking player on the ground: what a tick adds to its speed, and what is left of it in the next. */
+    private static final double STEP = 0.098D;
+    private static final double FRICTION = 0.546D;
 
     private final Config cfg;
     private final Random r;
     private final ConnectionEvents sink;
-    private final PriorityQueue<Event> events = new PriorityQueue<>();
-    private long order;
+    private final SimEvents events = new SimEvents();
     private double now;
     private double upFree;
     private double downFree;
@@ -104,6 +132,8 @@ public final class TotemSimulation {
     private float sentYaw = yaw;
     private int sinceMoved;
     private double x = 0.5D;
+    private double sentX = x;
+    private double speed;
     private int sentKeys;
     private int held;
     private boolean changed;
@@ -113,6 +143,14 @@ public final class TotemSimulation {
     private double heldUntil;
     private double nextRepeat;
     private boolean popShown;
+    /** The inventory: its key's clicks since the last tick, whether it is open, the taps to come and the mouse. */
+    private int openings;
+    private boolean open;
+    private final PriorityQueue<Double> openKeys = new PriorityQueue<>();
+    private final InventoryCursor cursor = new InventoryCursor();
+    private int known;
+    /** Slots the mouse clicked on since the last frame. */
+    private final ArrayDeque<Integer> clicks = new ArrayDeque<>();
     private boolean ownClick;
     private boolean ownArrived;
     private long moduleAt = Long.MAX_VALUE;
@@ -135,7 +173,7 @@ public final class TotemSimulation {
     }
 
     private void at(double time, Runnable what) {
-        events.add(new Event(time, order++, what));
+        events.at(time, what);
     }
 
     private double late() {
@@ -172,10 +210,9 @@ public final class TotemSimulation {
         at(2D + r.nextDouble() * TICK, this::serverTick);
         at(tickDue, this::frame);
         double end = cfg.ticks * TICK;
-        while (!events.isEmpty() && events.peek().time < end) {
-            Event e = events.poll();
-            now = Math.max(now, e.time);
-            e.what.run();
+        while (events.before(end)) {
+            now = Math.max(now, events.time());
+            events.next().run();
         }
     }
 
@@ -191,6 +228,9 @@ public final class TotemSimulation {
     private void serverTick() {
         at(now + TICK, this::serverTick);
         transaction();
+        if (cfg.stalls > 0D && r.nextDouble() < cfg.stalls / 20D) {
+            upFree = Math.max(upFree, now + 100D + 300D * r.nextDouble());
+        }
         if (ownArrived) {
             ownArrived = false;
             pop();
@@ -262,7 +302,8 @@ public final class TotemSimulation {
 
     /** The pop is in the picture at {@code picture}. */
     private void seen(double picture) {
-        double key = picture + Math.max(130D, cfg.reaction + cfg.spread * r.nextGaussian());
+        double key = picture + Math.max(130D, cfg.reaction + cfg.spread * r.nextGaussian())
+                - cfg.tail * Math.log(1D - r.nextDouble());
         switch (cfg.hand) {
             case REACT:
                 keys.add(key + (r.nextBoolean() ? 0D : Math.max(5D, 60D + 20D * r.nextGaussian())));
@@ -270,6 +311,11 @@ public final class TotemSimulation {
             case SCREEN:
             case PANIC:
                 keys.add(key);
+                break;
+            case TAP:
+            case FLICK:
+            case CLICK:
+                visit(key);
                 break;
             case EXPECT:
                 // It did not see this one coming, or its key came before the pop did.
@@ -280,7 +326,83 @@ public final class TotemSimulation {
         }
     }
 
+    /** The inventory key, the swap key where the mouse is by then, and the inventory key; again until that was a totem. */
+    private void visit(double key) {
+        openKeys.add(key);
+        if (cfg.hand == Hand.TAP) {
+            keys.add(key + tap());
+            openKeys.add(keys.peek() + tap());
+        }
+        at(key + 450D, () -> {
+            if (!filled) {
+                visit(now);
+            }
+        });
+    }
+
+    private double tap() {
+        return Math.max(8D, cfg.tap + cfg.tapSpread * r.nextGaussian());
+    }
+
+    private void pressInventoryKey() {
+        for (; !openKeys.isEmpty() && openKeys.peek() <= now; openKeys.poll()) {
+            if (open) {
+                open = false;
+                up(() -> sink.clientCloseWindow(nanos(), 0));
+            } else {
+                openings++;
+            }
+        }
+    }
+
+    /** {@code handleKeybinds}: the screen opens, and lets go of every key. */
+    private void opens() {
+        openings = 0;
+        presses = 0;
+        open = true;
+        if (cfg.hand == Hand.TAP) {
+            cursor.drifts(now, cfg.drift, r);
+            return;
+        }
+        known = 9 + r.nextInt(27);
+        double there = now + cursor.flicks(now, known, cfg.perBit, r);
+        if (cfg.hand == Hand.CLICK) {
+            double placed = there + InventoryCursor.between(known, OFF_HAND, cfg.perBit) + tap();
+            at(there + tap(), () -> clicks.add(known));
+            at(placed, () -> clicks.add(OFF_HAND));
+            openKeys.add(placed + tap());
+            return;
+        }
+        keys.add(there + 12D * r.nextGaussian());
+        openKeys.add(there + tap());
+    }
+
+    private void click(int slot) {
+        if (open) {
+            up(() -> {
+                sink.clientWindowClick(nanos(), 0, slot, 0, 0);
+                filled |= slot == OFF_HAND;
+            });
+        }
+    }
+
+    /** The swap key on the slot under the mouse. */
+    private void swapSlot(int slot) {
+        if (slot == InventoryCursor.NOTHING) {
+            return;
+        }
+        boolean totem = cfg.hand == Hand.SCREEN || (cfg.full ? slot < 36 : slot == known);
+        up(() -> {
+            sink.clientWindowClick(nanos(), 0, slot, OFFHAND_BUTTON, 2);
+            filled |= totem;
+        });
+    }
+
     private void pressKeys() {
+        while (!clicks.isEmpty()) {
+            click(clicks.poll());
+        }
+        pressInventoryKey();
         int pressed = 0;
         for (; !keys.isEmpty() && keys.peek() <= now; keys.poll()) {
             pressed++;
@@ -303,11 +425,8 @@ public final class TotemSimulation {
             }
         }
         for (; pressed > 0; pressed--) {
-            if (cfg.hand == Hand.SCREEN) {
-                up(() -> {
-                    sink.clientWindowClick(nanos(), 0, 20, 40, 2);
-                    filled = true;
-                });
+            if (cfg.hand == Hand.SCREEN || open) {
+                swapSlot(open ? cursor.slot(now) : 20);
             } else {
                 presses++;
             }
@@ -328,6 +447,9 @@ public final class TotemSimulation {
                 ownArrived = true;
             });
         }
+        if (openings > 0) {
+            opens();
+        }
         for (; presses > 0; presses--) {
             swap();
         }
@@ -339,8 +461,10 @@ public final class TotemSimulation {
             moduleAt = Long.MAX_VALUE;
             if (cfg.clicks) {
                 up(() -> {
-                    sink.clientWindowClick(nanos(), 0, 20, 0, 0);
-                    sink.clientWindowClick(nanos(), 0, 45, 0, 0);
+                    sink.clientWindowClick(nanos(), 0, 20, cfg.swaps ? OFFHAND_BUTTON : 0, cfg.swaps ? 2 : 0);
+                    if (!cfg.swaps) {
+                        sink.clientWindowClick(nanos(), 0, OFF_HAND, 0, 0);
+                    }
                     if (cfg.closes) {
                         sink.clientCloseWindow(nanos(), 0);
                     }
@@ -355,14 +479,16 @@ public final class TotemSimulation {
         if (r.nextDouble() < cfg.scroll / 20D) {
             hold();
         }
-        boolean screen = cfg.delayMin < 0 && cfg.hand == Hand.SCREEN;
+        boolean screen = open || cfg.delayMin < 0 && cfg.hand == Hand.SCREEN;
         if (!screen && r.nextDouble() < cfg.mouse) {
             yaw += (float) ((1 + r.nextInt(5)) * 0.0324D * (r.nextBoolean() ? 1D : -1D));
         }
         boolean walks = cfg.walks && !screen;
         int keys = !walks ? 0 : InputKeys.FORWARD | (tick / 13 % 3 == 0 ? InputKeys.LEFT : 0);
-        x += walks ? tick / 200 % 2 == 0 ? 0.2D : -0.2D : 0D;
-        boolean hasPos = ++sinceMoved >= 20 || walks;
+        x += speed += walks ? tick / 200 % 2 == 0 ? STEP : -STEP : 0D;
+        speed = Math.abs(speed) < 0.003D ? 0D : speed * FRICTION;
+        double far = x - sentX;
+        boolean hasPos = ++sinceMoved >= 20 || far * far > Protocols.movementThresholdSquared(cfg.protocol);
         boolean hasLook = yaw != sentYaw;
         if (hasPos || hasLook || keyed()) {
             float py = yaw;
@@ -380,6 +506,7 @@ public final class TotemSimulation {
             });
         }
         sinceMoved = hasPos ? 0 : sinceMoved;
+        sentX = hasPos ? x : sentX;
         sentYaw = yaw;
     }
 
@@ -407,23 +534,5 @@ public final class TotemSimulation {
             sink.clientHeldItemChange(nanos(), slot);
             filled |= cfg.hotbar;
         });
-    }
-
-    private static final class Event implements Comparable<Event> {
-        private final double time;
-        private final long order;
-        private final Runnable what;
-
-        Event(double time, long order, Runnable what) {
-            this.time = time;
-            this.order = order;
-            this.what = what;
-        }
-
-        @Override
-        public int compareTo(Event o) {
-            int c = Double.compare(time, o.time);
-            return c != 0 ? c : Long.compare(order, o.order);
-        }
     }
 }
