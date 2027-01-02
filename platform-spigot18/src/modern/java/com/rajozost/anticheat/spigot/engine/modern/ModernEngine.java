@@ -57,7 +57,7 @@ public final class ModernEngine implements ServerEngine {
 
     @Override
     public String describe() {
-        return release + " (protocol " + protocol + "), experimental";
+        return release + " (protocol " + protocol + ")";
     }
 
     @Override

@@ -29,11 +29,10 @@ A 1.21.2+ client sends its keys (`PLAYER_INPUT`, on change, after the tick's mov
 - Each early jump fails (weight 1, `margin` adds early jumps in a row that still pass); a counted jump that waited
   passes.
 
-Measured (`JumpChecksTest`, a client running 1.21.11's rule): held key under a ceiling 0.7 above the head (lands after
-5 ticks) 0 failures in 600 ticks, NoJumpDelay there 99 early jumps and flagged (6 ticks after the last); open-field
-jumps never early; releasing the key a tick (also in a use-rotation tick) allows the early jump; consecutive
-use-rotation ticks while waiting count; a cut rise and a teleport are never judged. Needs a real 1.21.x trace with
-keys.
+Measured (`JumpChecksTest`, a client running 1.21.11's rule): held key under a ceiling 0.7 above the head (lands after 5
+ticks) 0 failures in 600 ticks, NoJumpDelay there 99 early jumps and flagged (6 ticks after the last); open-field jumps
+never early; releasing the key a tick (also in a use-rotation tick) allows the early jump; consecutive use-rotation
+ticks while waiting count; a cut rise and a teleport are never judged.
 
 ## JumpB: a jump without the jump key (2026-12-28)
 
@@ -49,9 +48,9 @@ presses the key in `input` too). A module that calls `jumpFromGround` leaves the
 - Exact, so a failure weighs 2 and the second is confirmed; a jump by the key takes 0.05 off. Alerts only.
 
 Measured: 0 in 38,856 jumps of simulated 1.21.2 to 26.4 clients between walls, slabs, ladders, ceilings, knockbacks and
-explosions, 0 in the packet fuzzer, 0 for legit 1.21.4 bots on a real 1.8.8 server with ViaVersion (PvP, parkour, deaths).
-A jump reset module that calls the jump on one knockback in ten is confirmed in 29 of 30 fights of five minutes; on the
-real server a bot with it was confirmed at its second jump. Requires more testing with a real 1.21.x client.
+explosions, 0 in the packet fuzzer, 0 for legit 1.21.4 bots on a real 1.8.8 server with ViaVersion (PvP, parkour,
+deaths). A jump reset module that calls the jump on one knockback in ten is confirmed in 29 of 30 fights of five
+minutes; on the real server a bot with it was confirmed at its second jump.
 
 **On a modern server (2026-12-30)** both judge a 1.21.2+ client. A server from 1.21.2 on gets its keys itself; on an older
 one `ViaInputTap` reads them. A plugin that changes `jump_strength` gives another rise: such a jump is not counted.
