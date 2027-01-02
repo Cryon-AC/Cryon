@@ -4,7 +4,7 @@ Bots that walk and dig by themselves, and macros. They dig as fast as vanilla, i
 block, so that FastBreak, Nuker and Interact have nothing to say. Code: `core/.../check/automine/` (`AutoMineChecks`;
 `BlockBait`, `BaitCell`, `MiddleAim`, `TurnRoute`, `ShakenLook`, `MiddleWalk`), the bait in
 `platform-spigot18/.../MineBaitService`. Alerts only, ban-vl 0, nothing cancelled. 1.8, 1.7 and 1.9+ clients on a 1.8
-server, 1.16.2+ clients on a modern one.
+server, 1.14+ clients on a modern one.
 
 | Rule | Fails | Targets |
 |---|---|---|

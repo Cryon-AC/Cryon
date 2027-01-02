@@ -42,7 +42,7 @@ final class PoseFit {
             if (sprints || swims) {
                 p.body |= Body.SWIM_UNSEEN;
             }
-            if (p.protocol < Protocols.V1_16) {
+            if (p.protocol < Protocols.V1_16_2) {
                 boolean wasUncertain = p.uncertain;
                 inside.touch(w);
                 p.uncertain = wasUncertain;

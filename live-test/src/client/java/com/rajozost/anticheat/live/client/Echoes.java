@@ -112,7 +112,7 @@ final class Echoes {
             if (kept.pose != pose) {
                 player.serverEntityPose(begin, self, switch (kept.pose.toString()) {
                     case "STANDING" -> ConnectionEvents.POSE_STANDING;
-                    case "CROUCHING" -> ConnectionEvents.POSE_CROUCHING;
+                    case "SNEAKING", "CROUCHING" -> ConnectionEvents.POSE_CROUCHING;
                     case "SWIMMING" -> ConnectionEvents.POSE_SWIMMING;
                     case "FALL_FLYING" -> ConnectionEvents.POSE_FALL_FLYING;
                     case "SPIN_ATTACK" -> ConnectionEvents.POSE_SPIN_ATTACK;

@@ -104,18 +104,16 @@ final class FluidTravel {
         s.waterX = f.flowX * 0.014D;
         s.waterY = f.flowY * 0.014D;
         s.waterZ = f.flowZ * 0.014D;
-        if (p.protocol >= Protocols.V1_16) {
+        if (p.protocol >= Protocols.V1_16_2 || p.protocol >= Protocols.V1_16 && !s.inWater) {
             f.scan(w, p.protocol, true, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, true);
             p.uncertain |= f.uncertain;
             double strength = w.ultraWarm() ? 0.007D : 0.0023333333333333335D;
-            s.inLava = f.height > 0.0D;
             s.lava = f.height;
             s.lavaX = f.flowX * strength;
             s.lavaY = f.flowY * strength;
             s.lavaZ = f.flowZ * strength;
-        } else {
-            s.inLava = (p.body & Body.TOUCHED_LAVA) != 0;
         }
+        s.inLava = p.protocol >= Protocols.V1_16_2 ? s.lava > 0.0D : (p.body & Body.TOUCHED_LAVA) != 0;
         boolean eyes = eyesInWater(w, f);
         p.uncertain |= f.uncertain;
         return eyes;
@@ -134,6 +132,16 @@ final class FluidTravel {
     private boolean waterAtFeet(BlockStates w) {
         int s = w.state(PlayerPhysics.floor(p.x), PlayerPhysics.floor(p.y), PlayerPhysics.floor(p.z));
         return s != BlockStates.UNKNOWN && BlockEffects.water(w, BlockStates.first(s));
+    }
+
+    /** The surface of the lava in the block, NaN without any. */
+    double lavaTop(BlockStates w, int x, int y, int z) {
+        if (fluid == null) {
+            fluid = new ModernFluid();
+        }
+        double top = fluid.lavaSurface(w, x, y, z);
+        p.uncertain |= fluid.uncertain;
+        return top;
     }
 
     /** The surface of the water in the block, NaN without any; {@code own}: whatever water is above. */

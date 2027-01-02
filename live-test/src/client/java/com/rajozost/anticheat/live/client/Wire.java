@@ -123,9 +123,9 @@ final class Wire {
 
     private void action(long now, String action) {
         switch (action) {
-            case "PRESS_SHIFT_KEY":
-            case "RELEASE_SHIFT_KEY":
-                sneaks = alwaysSneaks || action.startsWith("PRESS");
+            case "START_SNEAKING", "PRESS_SHIFT_KEY":
+            case "STOP_SNEAKING", "RELEASE_SHIFT_KEY":
+                sneaks = alwaysSneaks || action.startsWith("PRESS") || action.startsWith("START");
                 if (late == null) {
                     timer(now);
                 }

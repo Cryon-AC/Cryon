@@ -92,7 +92,7 @@ before (`BlockFeed.usedOn`).
 
 ## Modern servers (2026-12-29, #307)
 
-For 1.16.2+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
+For 1.14+ clients. `BreakSpeed` holds 1.8's blocks and tools; here the server
 itself tells what the player digs with what (`ConnectionEvents.digSpeed`, `DugBlock`): the block's hardness, the item's
 speed on it and whether it is the right tool, from the same methods the client asks. `DigDamage` does the rest as the
 client's `Player.getDestroySpeed`: Efficiency, Haste and Conduit Power, Mining Fatigue, `block_break_speed`,
@@ -120,6 +120,9 @@ the blocks and tools that two releases both have, only this differs (`ReleaseBlo
 |---|---|
 | 1.21 | trial spawner, vault |
 | 1.21.4 | ender chest, bell, brewing stand, lanterns, iron and copper doors, the pressure plates that are not of wood |
+
+And these were softer before: infested blocks broke at once up to 1.16.5, pistons took a third of the time up to 1.15.2
+and end stone bricks a good quarter in 1.14.4.
 
 A client before 1.21 reads Efficiency off its item, a later one is told an attribute; one before 1.20.5 knows none of
 `block_break_speed`. On a 1.20.5/6 server ViaVersion

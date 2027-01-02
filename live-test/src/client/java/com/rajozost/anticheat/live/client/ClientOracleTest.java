@@ -220,6 +220,7 @@ class ClientOracleTest {
         Played p = new Played(release);
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
+            p.compared |= line.startsWith(ArenaClient.PLAYED) || line.startsWith("caught ");
             if (line.startsWith(ClientOracle.MISSED)) {
                 p.wrong.add("not caught: " + line);
             } else if (line.startsWith(ClientOracle.LOOKALIKE)) {

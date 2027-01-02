@@ -25,15 +25,7 @@ final class ServerBlockReader {
     private static final String STATE = BLOCKS + "state.BlockBehaviour$BlockStateBase";
     private static final String GETTER = "net.minecraft.world.level.BlockGetter";
     private static final String POSITION = "net.minecraft.core.BlockPos";
-    private static final String DRAGON_HEAD = "block.minecraft.dragon_head";
-    private static final String HONEY = "block.minecraft.honey_block";
-    private static final String GRATE = "copper_grate";
-    private static final String CHORUS = "block.minecraft.chorus_flower";
-    private static final String PETALS = "block.minecraft.pink_petals";
-    private static final String TORCHFLOWER = "block.minecraft.torchflower_crop";
-    private static final String ROOTS = "block.minecraft.hanging_roots";
-    private static final String END_PORTAL = "block.minecraft.end_portal";
-    private static final String LEAVES = "_leaves";
+    static final String HONEY = "block.minecraft.honey_block";
     private static final String[] DIRECTIONS = {"down", "up", "north", "south", "west", "east"};
 
     private final Object nowhere = constant("net.minecraft.world.level.EmptyBlockGetter", "INSTANCE");
@@ -133,39 +125,16 @@ final class ServerBlockReader {
             ServerBlockReader reader = new ServerBlockReader();
             for (int id = 0; id < states.length; id++) {
                 Object state = byId.invoke(registry, id);
-                states[id] = (short) (state == null ? BlockStates.UNKNOWN : reader.add(state, table, false));
-                int release = state == null ? 0 : release((String) reader.describe.invoke(reader.getBlock.invoke(state)));
-                if (release != 0) {
-                    changed.add(new Changed(id, release, (short) reader.add(state, table, true)));
+                states[id] = (short) (state == null ? BlockStates.UNKNOWN : reader.add(state, table, 0));
+                if (state != null) {
+                    for (int release : ReleaseChanges.of((String) reader.describe.invoke(reader.getBlock.invoke(state)))) {
+                        changed.add(new Changed(id, release, (short) reader.add(state, table, release)));
+                    }
                 }
             }
             return states;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("cannot read this server's blocks", e);
-        }
-    }
-
-    /**
-     * The release that changed the block for who stands in, on or before it, 0 for all the others: every release's blocks
-     * from 1.16.5 to 26.4.1 were compared with the next one's (docs/PHYSICS-ORACLE.md).
-     */
-    private static int release(String block) {
-        switch (block) {
-            case END_PORTAL:
-                return Protocols.V1_17;
-            case ROOTS:
-                return Protocols.V1_18;
-            case TORCHFLOWER:
-                return Protocols.V1_20;
-            case PETALS:
-            case CHORUS:
-                return Protocols.V1_20_2;
-            case DRAGON_HEAD:
-                return Protocols.V26_3;
-            case HONEY:
-                return Protocols.V26_4;
-            default:
-                return block.endsWith(LEAVES) ? Protocols.V1_19 : block.endsWith(GRATE) ? Protocols.V26_4 : 0;
         }
     }
 
@@ -250,8 +219,8 @@ final class ServerBlockReader {
                 .invoke(registry, constant(BLOCKS + "Blocks", name.toUpperCase(Locale.ROOT)));
     }
 
-    /** {@code otherwise}: as it is on the other side of the {@link #release} that changed it. */
-    private int add(Object state, BlockTable.Builder table, boolean otherwise) throws ReflectiveOperationException {
+    /** {@code release}: as it is on the other side of that one, which changed it ({@link ReleaseChanges}); 0 as it is here. */
+    private int add(Object state, BlockTable.Builder table, int release) throws ReflectiveOperationException {
         Object block = getBlock.invoke(state);
         Integer known = perBlock.get(block);
         if (known == null) {
@@ -286,30 +255,15 @@ final class ServerBlockReader {
             }
         }
         double[] boxes = boxes(getCollision.invoke(state, nowhere, origin));
-        double[] outline = boxes(getOutline.invoke(state, nowhere, origin));
-        int fluid = fluid(getFluid.invoke(state));
-        String changed = otherwise ? (String) describe.invoke(block) : "";
-        if (changed.equals(DRAGON_HEAD) && outline[1] == 0.0D) { // not on a wall
-            outline[4] = outline[4] == 0.5D ? 0.53125D : 0.5D;
-        } else if (changed.equals(HONEY)) {
-            traits ^= BlockTable.STURDY * 0xF; // from 26.4 on a flow stops at it
-        } else if (changed.endsWith(GRATE) && fluid != BlockTable.DRY) {
-            fluid ^= BlockTable.FALLING; // until 26.4 the water in it counts as falling
-        } else if (changed.equals(PETALS)) {
-            outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.1875D, 1.0D}; // up to 1.20.1 as wide with one as with four
-        } else if (changed.equals(END_PORTAL)) {
-            outline = new double[] {0.0D, 0.0D, 0.0D, 1.0D, 0.75D, 1.0D};
-        } else if (changed.equals(ROOTS)) {
-            outline = new double[] {0.25D, 0.5625D, 0.25D, 0.75D, 1.0D, 0.75D};
-        } else if (changed.endsWith(LEAVES)) {
-            fluid = BlockTable.DRY; // before 1.19 no leaves held water
-        } else if (changed.equals(TORCHFLOWER)) {
-            outline[4] = 0.625D; // in 1.19.4 as high when it is new
-        } else if (changed.equals(CHORUS)) {
-            traits |= BlockTable.STURDY * 0xF; // up to 1.20.1 a flow stops at it
+        ReleaseChanges is = new ReleaseChanges();
+        is.outline = boxes(getOutline.invoke(state, nowhere, origin));
+        is.fluid = fluid(getFluid.invoke(state));
+        is.traits = traits;
+        if (release != 0) {
+            is.undo((String) describe.invoke(block), release, state);
         }
-        return table.add(boxes, outline, (Float) friction.invoke(block), (Float) speed.invoke(block),
-                (Float) jump.invoke(block), fluid, traits | stateKind(block, state, boxes));
+        return table.add(boxes, is.outline, (Float) friction.invoke(block), (Float) speed.invoke(block),
+                (Float) jump.invoke(block), is.fluid, is.traits | stateKind(block, state, boxes));
     }
 
     /** What the state makes of the block: the way it faces, open or not, which way it carries. */
@@ -420,7 +374,7 @@ final class ServerBlockReader {
     }
 
     /** A property's value from the state's text ({@code Block{minecraft:ladder}[facing=north,open=false]}), or "". */
-    private static String property(Object state, String name) {
+    static String property(Object state, String name) {
         String s = state.toString();
         int at = Math.max(s.indexOf('[' + name + '='), s.indexOf(',' + name + '='));
         if (at < 0) {

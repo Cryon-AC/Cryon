@@ -63,6 +63,8 @@ final class ServerDigs {
     /** {@link ToolBlocks} of each block. */
     private static final int[] FREE_SINCE = since(ToolBlocks::freeSince);
     private static final int[] HARD_SINCE = since(ToolBlocks::hardSince);
+    /** In {@link Float#floatToIntBits}. */
+    private static final int[] HARDNESS_BEFORE = since(block -> Float.floatToIntBits(ToolBlocks.hardnessBefore(block)));
     private static final Enchantment EFFICIENCY = Enchantment.getByKey(NamespacedKey.minecraft("efficiency"));
 
     private ServerDigs() {
@@ -97,7 +99,7 @@ final class ServerDigs {
             block = ServerBlocks.block(shown);
             hardness = (float) GET_HARDNESS.invokeExact(state, level,
                     ServerBlocks.position(at.getX(), at.getY(), at.getZ()));
-            hardness = client < HARD_SINCE[block] ? 0.0F : hardness;
+            hardness = client < HARD_SINCE[block] ? Float.intBitsToFloat(HARDNESS_BEFORE[block]) : hardness;
             speed = (float) GET_SPEED.invokeExact(item, state);
             boolean tool = (boolean) IS_TOOL.invokeExact(item, state);
             if (shown != id) {

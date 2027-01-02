@@ -82,7 +82,7 @@ final class VehicleJudge {
             judgeFree(m, world, speed);
             return;
         }
-        judgeFalling(m, world, flags, world.slip(), fall, speed);
+        judgeFalling(m, world, flags, Math.max(world.slip(), deeper(m, world)), fall, speed);
     }
 
     /** One that falls when nothing holds it up: {@code flags} are around the way it went, {@code slip} is under it. */
@@ -253,6 +253,18 @@ final class VehicleJudge {
     private static int look(VehicleMove m, VehicleWorld world, double half, double up) {
         return world.look(Math.min(m.fromX, m.x) - half, Math.min(m.fromY, m.y) - BELOW, Math.min(m.fromZ, m.z) - half,
                 Math.max(m.fromX, m.x) + half, Math.max(m.fromY, m.y) + up, Math.max(m.fromZ, m.z) + half);
+    }
+
+    /** Up to 1.14.4 a mount slides on the block a whole one below its feet ({@link Protocols#frictionY}): how slippery. */
+    private static double deeper(VehicleMove m, VehicleWorld world) {
+        if (m.boat() || m.player.protocol() >= Protocols.V1_15) {
+            return 0.0D;
+        }
+        double half = m.width / 2.0D;
+        double y = Math.min(m.fromY, m.y);
+        world.look(Math.min(m.fromX, m.x) - half, y - 1.0D, Math.min(m.fromZ, m.z) - half,
+                Math.max(m.fromX, m.x) + half, y - BELOW, Math.max(m.fromZ, m.z) + half);
+        return world.slip();
     }
 
     /** True if something certainly stopped the mount's fall in this move: then it stands ({@code Entity.onGround}). */

@@ -79,9 +79,13 @@ final class Footing {
         return p.own.soulSpeed && onSoulSand(w) ? 1.0D : (double) (f + p.own.movementEfficiency * (1.0F - f));
     }
 
-    /** 1.20.5: Soul Speed counts for the block under the feet, which honey slows with it as without. */
+    /**
+     * Soul Speed counts for the block under the feet, which honey slows with it as without. Up to 1.16.1 that is the one
+     * 0.2 under them, the one they bounce on: none any more as soon as they are off the ground.
+     */
     private boolean onSoulSand(BlockStates w) {
-        int by = Protocols.frictionY(p.protocol, p.y);
+        int by = p.protocol < Protocols.V1_16_2 ? PlayerPhysics.floor(p.y - (double) 0.2F)
+                : Protocols.frictionY(p.protocol, p.y);
         return under(w, by, BlockEffects.SPEED) != 1.0F && under(w, by, BlockEffects.JUMP) == 1.0F;
     }
 

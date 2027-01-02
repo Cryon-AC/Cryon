@@ -58,7 +58,8 @@ class EarlierClient extends NbtClient {
         return Connection.BOTS == PROTOCOL ? new EarlierClient(READS, WRITES, PLAYER, ROCKET, 0x03, true)
                 : Connection.BOTS == PROTOCOL_1_19_2
                 ? new EarlierClient(READS_1_19_2, WRITES, PLAYER_1_19_2, ROCKET_1_19_2, 0x02, false)
-                : Connection.BOTS == ConfirmingClient.PROTOCOL ? new ConfirmingClient() : UncountedClient.ofTheBots();
+                : Connection.BOTS == ConfirmingClient.PROTOCOL ? new ConfirmingClient()
+                : Connection.BOTS < ConfirmingClient.PROTOCOL ? WholeChunkClient.ofTheBots() : UncountedClient.ofTheBots();
     }
 
     /** Its login: the name, up to 1.19.2 no key for its chat, that it has an id, and that; before 1.19 the name alone. */

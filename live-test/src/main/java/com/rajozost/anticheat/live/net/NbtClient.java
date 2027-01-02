@@ -23,6 +23,8 @@ class NbtClient extends OlderClient {
     private static final int PLAYER = 124;
     private static final int ROCKET = 38;
     private static final String SPEED = "generic.movement_speed";
+    /** Up to 1.15.2. */
+    private static final String SPEED_BEFORE = "generic.movementSpeed";
     /** 1.21.1's numbers of that and of armor, which the bots do not read. */
     private static final int SPEED_THERE = 21;
     private static final int ARMOR_THERE = 0;
@@ -46,7 +48,9 @@ class NbtClient extends OlderClient {
         int count = in.readVarInt();
         out.writeVarInt(count);
         for (int i = 0; i < count; i++) {
-            out.writeVarInt(in.readString().endsWith(SPEED) ? SPEED_THERE : ARMOR_THERE).writeDouble(in.readDouble());
+            String name = in.readString();
+            boolean speed = name.endsWith(SPEED) || name.equals(SPEED_BEFORE);
+            out.writeVarInt(speed ? SPEED_THERE : ARMOR_THERE).writeDouble(in.readDouble());
             OldItems.modifiers(in, out);
         }
         return out;
