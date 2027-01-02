@@ -298,6 +298,11 @@ public final class HistoryStore {
     }
 
     private void writeFile(PlayerHistory h) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            // The folder was removed while the server ran (an owner cleaning up, a vanished mount). Recreate it, so
+            // writing resumes instead of failing once per player every flush until a restart.
+            throw new IOException("cannot create " + dir);
+        }
         File target = file(h.player);
         if (unread.contains(h.player)) {
             PlayerHistory older = target.exists() ? stored(h.player) : null;

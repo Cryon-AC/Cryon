@@ -31,6 +31,25 @@ class HistoryStoreTest {
     }
 
     @Test
+    void recreatesTheFolderIfItDisappearsWhileRunning() throws IOException {
+        HistoryStore store = new HistoryStore(dir);
+        store.record(reach(1, true, 0.5), 1000L);
+        assertTrue(store.flush(1000L, 0L).isEmpty());
+        // The owner cleans up, or a mount drops, while the server runs.
+        for (File f : dir.listFiles()) {
+            assertTrue(f.delete());
+        }
+        assertTrue(dir.delete());
+        assertFalse(dir.exists());
+
+        store.record(reach(2, true, 0.6), 2000L);
+        List<String> problems = store.flush(2000L, 0L);
+        assertTrue(problems.isEmpty(), "writing recreated the folder: " + problems);
+        assertTrue(dir.isDirectory(), "the folder is back");
+        assertTrue(new File(dir, ALICE + ".achist").exists(), "the player's file was written");
+    }
+
+    @Test
     void survivesRestartAndFindsOfflinePlayerByName() throws IOException {
         HistoryStore store = new HistoryStore(dir);
         assertEquals(0, store.load(new ArrayList<>()));
