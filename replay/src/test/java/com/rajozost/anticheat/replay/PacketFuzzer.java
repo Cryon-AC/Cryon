@@ -672,7 +672,7 @@ final class PacketFuzzer {
         }
         // All of the chunks it loads (chunks), as a knockback carries the client past R now and then: a cell of them
         // left out reads as air, so past R + 2 only the blocks are named.
-        int size = kit == null ? R : 3 * R; // launched far
+        int size = kit == null ? R : 4 * R; // launched far
         for (int x = -size - 2 >> 4 << 4; x < ((size + 1 >> 4) + 1) << 4 && !onModern; x++) {
             for (int z = -size - 2 >> 4 << 4; z < ((size + 1 >> 4) + 1) << 4; z++) {
                 boolean near = x >= -R - 2 && x < R + 2 && z >= -R - 2 && z < R + 2;
