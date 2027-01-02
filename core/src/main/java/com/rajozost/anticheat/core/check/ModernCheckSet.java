@@ -140,7 +140,7 @@ public final class ModernCheckSet {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             KillAuraChecks aura = new KillAuraChecks(config, sink, host.camera());
             host.add(aura);
-            host.add(new TriggerTrapChecks(config, sink, aura::triggerEvidence));
+            host.add(new TriggerTrapChecks(config, sink, aura));
             host.add(new SpearChecks(config, sink));
         }
     }
