@@ -179,6 +179,7 @@ class LiveRecorderTest {
         String marks = new String(Files.readAllBytes(folder(server).resolve("labels.csv")), StandardCharsets.UTF_8);
         assertTrue(marks.matches("player,mark,marked\nplayer-1,cheat,[-0-9]+\nplayer-2,legit,[-0-9]+\n"), marks);
         assertFalse(new String(Files.readAllBytes(private0), StandardCharsets.UTF_8).contains("Fight5"));
+        int hits = 0;
         for (Path file : files) {
             byte[] trace = unpacked(file);
             String text = file.getFileName() + new String(trace, StandardCharsets.ISO_8859_1);
@@ -193,10 +194,13 @@ class LiveRecorderTest {
             report.append(String.format(Locale.ROOT, "%nBeside Grim: %s: %d ticks, %d hits, %d transactions answered, %d"
                     + " KB, protocol %d", reader.playerName(), counts[0], counts[1], context.latency().ackedSequence(),
                     Files.size(file) / 1024, context.protocol()));
-            assertTrue(counts[0] > 200 && counts[1] > 5, file + ": " + counts[0] + " ticks, " + counts[1] + " hits");
+            hits += counts[1];
+            assertTrue(counts[0] > 200 && counts[1] > 0, file + ": " + counts[0] + " ticks, " + counts[1] + " hits");
             assertTrue(context.latency().ackedSequence() > 200, "Grim's transactions: " + context.latency().ackedSequence());
             assertEquals(0L, context.latency().anomalyCount(), "answers out of order");
         }
+        // One hand may land only a few in these 16 seconds.
+        assertTrue(hits > 30, hits + " hits in all");
     }
 
     /** The same crowd without and with it. */

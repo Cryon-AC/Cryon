@@ -1407,7 +1407,12 @@ public enum CheckType {
     /** Turned to a rotation it had turned to before, to the last digit, four times in a row while mining (macro). */
     AUTOMINE_C("AutoMine", "C", "turned to exactly the same rotations again and again while mining",
             "Ended four turns in a row on exactly the same yaw and pitch as an earlier turn while mining (macro).",
-            Rule.of(3.5D, 1.0D, 0.0D).noMitigation());
+            Rule.of(3.5D, 1.0D, 0.0D).noMitigation()),
+    /** Modern servers: dug again and again to an ore deep in the rock, at one of many like places, which only it was shown. */
+    XRAY_A("XRay", "A", "dug to hidden ores only it was shown",
+            "Digs again and again to a fake ore deep in the rock that only its own client was shown, at one of up to "
+                    + "20 places drawn at random (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation());
 
     private final String family;
     private final String letter;

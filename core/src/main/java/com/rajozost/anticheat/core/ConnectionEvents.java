@@ -999,6 +999,22 @@ public interface ConnectionEvents {
     default void serverBlockBait(long nanos, int action, int x, int y, int z, int state) {
     }
 
+    /** {@link #serverOreBait}: one of the places, numbered from 0. */
+    int ORE_PLACE = 0;
+    /** {@link #serverOreBait}: after the last of them, the one that was drawn: only there the client is shown an ore. */
+    int ORE_DRAWN = 1;
+    /** {@link #serverOreBait}: this place is not covered any more, or its chunk was sent again. */
+    int ORE_OPENED = 2;
+    /** {@link #serverOreBait}: all of them end without a result. */
+    int ORE_OVER = 3;
+
+    /**
+     * Not a packet: hidden places deep in the rock, of which this client alone is shown one with an ore (XRayA, from
+     * 2026-12-31). Written right after the blocks themselves.
+     */
+    default void serverOreBait(long nanos, int action, int place, int x, int y, int z) {
+    }
+
     /**
      * {@code S1C EntityMetadata} for the own entity with watcher index 0, the flag byte (2 sneaking, 8 sprinting, 16
      * eating/blocking): the server's echo of its own flags, which overwrites the client's sprint flag without
