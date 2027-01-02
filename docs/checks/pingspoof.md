@@ -522,7 +522,8 @@ only, ban-vl 0.
 - **PingSpoofG** allows the longest a vanilla transaction can wait: one server tick, or the mean spacing on a slower
   server. A low percentile would flag frame-locked clients. A respawn does not forge its proof: the client stops ticks
   until its chunk loads, but every frame still answers its transactions first.
-- `LatencyTracker`'s overflow latch sets after about 50 s of unanswered transactions and clears once they are answered.
+- `LatencyTracker`'s overflow latch sets after about 50 s of unanswered transactions and clears once the ones kept at the
+  last drop are answered, also while newer ones are on their way.
 
 ## 1.9+ clients (2026-12-22)
 

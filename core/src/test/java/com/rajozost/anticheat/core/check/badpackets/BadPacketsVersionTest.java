@@ -23,6 +23,7 @@ class BadPacketsVersionTest {
     private static final int SELF = 1;
 
     private final List<Violation> violations = new ArrayList<>();
+    private int answered;
     private final PlayerContext player = new PlayerContext(UUID.randomUUID(), "test");
     private final BadPacketsChecks checks = new BadPacketsChecks(CheckConfig::defaults, violations::add);
 
@@ -36,6 +37,13 @@ class BadPacketsVersionTest {
 
     private void fly(long ms, boolean pos, double x, boolean look, float yaw) {
         player.clientFlying(ms * MS, pos, x, 64, 1, look, yaw, 10.0F, true);
+    }
+
+    /** As {@link #fly}, of a client whose frames are short: it answered a transaction 10 ms before. */
+    private void flyInTime(long ms, boolean pos, double x, float yaw) {
+        player.serverTransaction((ms - 30) * MS, 0, (short) -++answered, false);
+        player.clientTransaction((ms - 10) * MS, 0, (short) -answered, true);
+        fly(ms, pos, x, true, yaw);
     }
 
     private long failures(CheckType type) {
@@ -59,10 +67,10 @@ class BadPacketsVersionTest {
         // judged then.
         double x = 1.0;
         for (int i = 0; i < SkippedTicks.WINDOW; i++) {
-            fly(ms += 50, true, x += 0.05, true, 7F + i);
+            flyInTime(ms += 50, true, x += 0.05, 7F + i);
         }
         assertEquals(0, failures(CheckType.BADPACKETS_L));
-        fly(ms + 50, true, x, true, 50F);
+        flyInTime(ms + 50, true, x, 50F);
         assertEquals(1, failures(CheckType.BADPACKETS_L));
     }
 
@@ -120,7 +128,7 @@ class BadPacketsVersionTest {
         version(755);
         fly(0, true, 1.0, true, 0F);
         for (int i = 1; i <= 10; i++) {
-            fly(i * 50, true, 1.0, true, i);
+            flyInTime(i * 50, true, 1.0, i);
         }
         assertEquals(5, failures(CheckType.BADPACKETS_L));
     }
@@ -176,7 +184,7 @@ class BadPacketsVersionTest {
         fly(ms, false, 0, true, 2F);
         assertEquals(0, failures(CheckType.BADPACKETS_F));
         for (int i = 0; i < SkippedTicks.WINDOW; i++) {
-            fly(ms += 50, false, 0, true, 3F + i);
+            flyInTime(ms += 50, false, 0, 3F + i);
         }
         player.clientEntityAction((ms + 10) * MS, ConnectionEvents.ACTION_START_SPRINTING);
         player.clientEntityAction((ms + 20) * MS, ConnectionEvents.ACTION_STOP_SPRINTING);
@@ -239,6 +247,31 @@ class BadPacketsVersionTest {
             fly(i * 50 + 40, true, 1.0 + i, true, i);
         }
         assertEquals(0, failures(CheckType.BADPACKETS_K));
+    }
+
+    /** Frames a little longer than a tick: now and then one runs two ticks, and the second turns nowhere but swings. */
+    private long swingInTheSecondTickOfAFrame(long frameMs) {
+        version(Protocols.V1_17_1);
+        int tick = 0;
+        float yaw = 0F;
+        for (int frame = 0; frame < 1000; frame++) {
+            long ms = 1000 + frame * frameMs;
+            player.serverTransaction((ms - 40) * MS, 0, (short) (-1 - frame), false);
+            player.clientTransaction(ms * MS, 0, (short) (-1 - frame), true);
+            for (int first = tick; 1000 + tick * 50L <= ms; tick++) {
+                if (tick == first) {
+                    fly(ms, false, 0, true, yaw += 1F);
+                } else {
+                    player.clientSwing(ms * MS);
+                }
+            }
+        }
+        return failures(CheckType.BADPACKETS_K);
+    }
+
+    @Test
+    void aSwingInATickWithoutAPacketAtTwentyFramesK() {
+        assertEquals(0, swingInTheSecondTickOfAFrame(51));
     }
 
     @Test

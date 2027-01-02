@@ -199,7 +199,7 @@ public final class SkippedTicks {
      * runs two of them and the first, an idle one, has no packet: the {@link #bound} is 0 there. No anchor leaves less room
      * than there was, so the least of them would do; the third least, as jitter can make a frame look shorter.
      */
-    int byFrames(long nanos) {
+    public int byFrames(long nanos) {
         int anchors = (int) Math.min(recorded, WINDOW);
         long least = Long.MAX_VALUE;
         long second = Long.MAX_VALUE;
