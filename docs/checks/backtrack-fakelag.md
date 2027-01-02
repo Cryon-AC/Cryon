@@ -222,9 +222,15 @@ line that loses many packets one loss runs into the next, so such rows also came
 rate at rest explains them, but a player who fights from the first second has none, and neither has one whose ping is so
 close to 80 ms that the rest is hardly judged. The prior stood in, and honest players were confirmed. Now, with less than
 10 s of rest, a row whose mean is as long as a lost packet can hold, or a tick more, only counts if none of its six holds
-let go at once, and at least 75 % of at least 12 combat holds are as long. A lost packet also holds for the sender's
-timeout (200 ms on Linux, and up to the floor + 50 ms + twice the usual excess more) when too little follows it; a row that
-mostly lets go at once is its as well, whatever the rest.
+let go at once, and at least 75 % of at least 12 combat holds are as long. If it is that tick longer, 90 % of 12 are
+enough, however they let go: one loss running into the next gives other lengths as well, a fixed delay only its own. A
+lost packet also holds for the sender's timeout (200 ms on Linux, and up to the floor + 50 ms + twice the usual excess
+more) when too little follows it; a row that mostly lets go at once is its as well, whatever the rest.
+
+With the 90 %, `backtrack-cheat-05` and `-06` (80 ms on a 7 ms line, fighting from the first second, recorded without the
+kernel's word) are caught again, after 30 and 17 s, and a simulated delay of 150 ms at 40 ms ping after 10 s instead of
+36. 9,500 simulated legit sessions on lossy lines without the kernel's word: 167 failures before, 168 with it, 7 sessions
+confirmed either way.
 
 **What the player's machine says (2027-01-02).** A fixed delay can be as long as a lost packet's hold, so the length alone
 cannot tell them apart. The kernel can (`SocketAcks`, where the player's own machine acknowledges): a lost packet reaches
