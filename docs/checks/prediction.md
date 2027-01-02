@@ -969,6 +969,14 @@ one more is not compared.
 1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
 (`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test.
 
+From 2027-01-02 a 1.9+ client's tick is also not compared where a boat may be that only the client still has there
+(`VehiclePackets`, `Bodies`, `ShownBoats`): the server's world is read as it is when the tick is judged, so the edge of a
+boat it had just removed was a wall nobody knew of (off by 0.007 blocks on 1.21.11, 150 ms of ping). Each boat is
+followed by the places the client was sent, as on a modern server, until it has surely read that it is gone. One the
+player steered and got off may be anywhere until the client is sent its place ([CLIENT-VEHICLES.md](../CLIENT-VEHICLES.md));
+Cryon repeats that place right behind the `S1B` (`OwnPackets.placeVehicle`), so that takes a round trip and eleven
+ticks, not three seconds. Proof: `ShownBoatsTest` (fails before), `LeftVehicleWireTest`.
+
 ### Round 7: exact again at once (2026-12-26)
 
 What the engine does not know of a 1.8 client for some ticks (blocks not told yet) it learned again over three sent

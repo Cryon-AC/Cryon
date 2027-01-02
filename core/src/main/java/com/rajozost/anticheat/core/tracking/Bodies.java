@@ -150,6 +150,14 @@ public final class Bodies {
         steers = false;
     }
 
+    /** It got off {@code id}, which it steered without a word of where: that may be anywhere until it is sent somewhere. */
+    public void astray(int id) {
+        ShownBody b = bodies.get(id);
+        if (b != null) {
+            b.anywhere();
+        }
+    }
+
     /** The client, which has answered {@code acked}, steered its vehicle there: also the one it does not know it has left. */
     public void steered(double x, double y, double z, long acked) {
         if (left != null && acked <= leftAt) {

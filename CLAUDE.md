@@ -108,7 +108,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | `gameMode` | `C/self/GameModeTracker` | Spiltilstand med transaction-skift. |
 | `entities`, `mobs` | `C/tracking/EntityTracker` | Klientens syn af spillere/mobs (`TrackedPlayer`: grene; dele: `UpdateQueue`, `EntityInterpolation`, `EntitySize`, `ViewHull`, `FreshView`) pr. transaction. |
 | `fireballs` | `C/tracking/Fireballs` | Ildkugler, som klienten flyver dem (AntiFireballA/B), alle mulige positioner pr. transaction. |
-| `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. |
+| `boats()` | `C/tracking/Boats` | Både, som 1.8-klienten flytter dem (de eneste entities, der stopper dens spiller), pr. transaction. En 1.9+-klients både på 1.8-serveren: `C/VehiclePackets` → `bodies()`. |
 | `decoys()` | `C/EntityUpdates`, `C/DecoyHits` | Kopien af en vagt, som kun én klient ser (KillAuraL, `serverDecoy`), og dens slag på den; i pluginnet `P/LastHitService`, `P/LastHitCopy`. Den usynlige spiller under sigtet, som kun en triggerbot slår på (KillAuraP): `P/TriggerBait`, `P/UnseenPlayer`. Ikke en vagt: den usynlige magma cube, som ender stregen for mods, der tegner pilens bane (`P/ArrowPathBlocker`, `docs/checks/arrow-path.md`). |
 | `riding` | `C/tracking/RidingTracker` | Køretøj/hest. På moderne servere flytter klienten selv det, den styrer: `P/Vehicles` → `serverVehicle` → VehicleA-C. |
 | `translation()` | `C/version/Translation` | Hvad ViaVersion/ViaBackwards gør ved serverens knockback, eksplosioner og teleports til en klient af en anden version. |

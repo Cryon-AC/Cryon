@@ -1,10 +1,13 @@
 package com.rajozost.anticheat.spigot;
 
+import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityVelocity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerKeepAlive;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
@@ -148,6 +151,23 @@ final class OwnPackets implements Unanswered.Answer {
             return;
         }
         user.sendPacket(new WrapperPlayServerEntityVelocity(id, new Vector3d(x, y, z)));
+    }
+
+    /**
+     * Network thread, while an {@code S1B} that puts {@code rider} on {@code vehicle} (-1: none) is being written, before
+     * the core reads it. A 1.9+ client shows a boat or mount it got off where it steered it, and the tracker repeats the
+     * place of one that stands only once in three seconds: it is told that at once, by a move of 0.
+     */
+    void placeVehicle(PacketSendEvent event, int rider, int vehicle) {
+        int from = context.riding().vehicle(rider);
+        if (!inWorld || rider != context.selfEntityId() || from == -1 || from == vehicle
+                || !Protocols.newerThan18(context.protocol())
+                || !context.bodies().has(from) && context.mobs().get(from) == null) {
+            return;
+        }
+        Object channel = event.getChannel();
+        event.getTasksAfterSend().add(() -> ChannelHelper.runInEventLoop(channel,
+                () -> user.writePacket(new WrapperPlayServerEntityRelativeMove(from, 0.0D, 0.0D, 0.0D, true))));
     }
 
     /**
