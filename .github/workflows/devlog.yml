@@ -1,15 +1,15 @@
 name: Dev log
 run-name: Dev log${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && ' (dry run)' || '' }}
 
-# Daily grouped dev log of merged PRs, and a changelog on each tag. Style: docs/DEVLOG-STYLE.md.
+# Daily grouped dev log of merged PRs, and a changelog on each published release. Style: docs/DEVLOG-STYLE.md.
 # GitHub starts scheduled runs hours late, so they are scheduled early and wait for 23:00 Danish time. The second one
 # is a spare: whichever posts first, the script skips the other (nothing within 12 hours of the last post).
 on:
   schedule:
     - cron: "23 16 * * *"
     - cron: "37 18 * * *"
-  push:
-    tags: ["*"]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       mode:
@@ -52,14 +52,15 @@ jobs:
     needs: wait
     if: ${{ !cancelled() && (needs.wait.result == 'success' || needs.wait.result == 'skipped') }}
     concurrency:
-      group: devlog-${{ github.event_name == 'push' && 'release' || 'daily' }}
+      group: devlog-${{ github.event_name == 'release' && 'release' || 'daily' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && 'main' || github.ref }}
+          ref: ${{ github.event_name == 'release' && 'main' || github.ref }}
+          fetch-depth: ${{ (github.event_name == 'release' || inputs.mode == 'release') && '0' || '1' }}
           persist-credentials: false
       - name: Post dev log
         env:
@@ -68,9 +69,9 @@ jobs:
           DEVLOG_AUTOMATIC: ${{ github.event_name == 'schedule' && '1' || '' }}
           DISCORD_DEVLOG_WEBHOOK: ${{ secrets.DISCORD_DEVLOG_WEBHOOK }}
           DISCORD_DEVLOG_ROLE_ID: ${{ secrets.DISCORD_DEVLOG_ROLE_ID }}
-          DEVLOG_MODE: ${{ github.event_name == 'push' && 'release' || inputs.mode || 'daily' }}
+          DEVLOG_MODE: ${{ github.event_name == 'release' && 'release' || inputs.mode || 'daily' }}
           DEVLOG_DATE: ${{ inputs.date }}
-          DEVLOG_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          DEVLOG_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.tag }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
         run: python3 .github/scripts/devlog.py
       - name: Mark the window as posted

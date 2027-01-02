@@ -36,6 +36,8 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
     static final double MIN_VELOCITY = 0.1D;
     static final int RECENT = 10;
     public static final long SMALL_ONSET_MS = 8L;
+    /** The transactions around a velocity are written within this (99 % in half of it, a real server with 70 bots). */
+    static final long TOGETHER_MS = 1L;
     static final int MIN_SLOWED = 4;
     static final double SMALL_RATIO = 2.0D;
     /** B: log10 of the most that so many held knockbacks of {@value #RECENT} may be chance at the line's own rate. */
@@ -63,6 +65,7 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
     private int watchedCount;
     private long lastAckSeq;
     private long lastAckRtt;
+    private long lastAckSent;
     private final RecentTimes ticks = new RecentTimes(128);
 
     private final KnockbackShare small = holds(CheckType.KNOCKBACK_DELAY_B, RECENT);
@@ -123,10 +126,24 @@ public final class KnockbackDelayChecks extends CheckFamily implements PlayerCon
         if (lastAckSeq > 0 && sequence == lastAckSeq + 1) {
             long onset = rttNanos - lastAckRtt;
             long gap = onset > SMALL_ONSET_MS * MS ? ticks.longestGap(nanos - rttNanos, nanos, null) : 0L;
-            onPair(player, knockback, onset, gap);
+            if (!knockback || !nextFrame(onset, nanos - rttNanos - lastAckSent, gap)) {
+                onPair(player, knockback, onset, gap);
+            }
         }
         lastAckSeq = sequence;
         lastAckRtt = rttNanos;
+        lastAckSent = nanos - rttNanos;
+    }
+
+    /**
+     * True if the second answer may only have waited for the next frame: the server wrote its transaction {@code
+     * apartNanos} after the first, so a frame can have begun between them. A client at 20 fps runs a tick in each, in step
+     * with the server's ticks, and then it does so at every knockback. Written right behind each other, as they nearly
+     * always are, both are in the same frame but for chance.
+     */
+    private static boolean nextFrame(long onset, long apartNanos, long gap) {
+        return onset > SMALL_ONSET_MS * MS && apartNanos > TOGETHER_MS * MS
+                && onset + apartNanos <= gap + SMALL_ONSET_MS * MS;
     }
 
     /**

@@ -33,14 +33,17 @@ final class Lookalikes {
     /** Of {@link #ITEMS}. */
     private final String[] item;
     private final boolean totem;
+    /** {@link LookalikeItems#KIT}, or nothing. */
+    private final String kit;
     private final Reach reach;
     private final Object registries;
     private final Iterable<?> components;
 
-    private Lookalikes(RealClient client, String[] item, Object registries) throws ReflectiveOperationException {
+    private Lookalikes(RealClient client, String[] item, String kit, Object registries) throws ReflectiveOperationException {
         this.client = client;
         this.item = item;
         this.totem = item == ITEMS[0];
+        this.kit = kit;
         this.reach = client.reach;
         this.registries = registries;
         this.components = (Iterable<?>) Reach.field(reach.type("core.registries.BuiltInRegistries"), "DATA_COMPONENT_TYPE")
@@ -75,8 +78,10 @@ final class Lookalikes {
         client.answers.put("ClientLevel.registryAccess", registries); // 26.4+: a block's sounds
         List<String> wrong = new ArrayList<>();
         for (String[] item : ITEMS) {
-            for (String line : new Lookalikes(client, item, registries).compare()) {
-                wrong.add(item[0] + ": " + line);
+            for (String kit : new String[] {"", LookalikeItems.KIT}) {
+                for (String line : new Lookalikes(client, item, kit, registries).compare()) {
+                    wrong.add(kit + item[0] + ": " + line);
+                }
             }
         }
         return wrong.isEmpty() ? List.of(SAME) : wrong;
@@ -88,6 +93,12 @@ final class Lookalikes {
         List<String> bare = new ArrayList<>();
         compare(vanilla, stack(item[2], amount), 2, bare);
         List<String> wrong = new ArrayList<>();
+        if (!kit.isEmpty()) {
+            Object plain = vanilla;
+            vanilla = read(false, 0, wrong);
+            bare.clear();
+            compare(plain, vanilla, 0, bare);
+        }
         if (bare.size() < BARE) {
             wrong.add("the other item as it comes differs only in " + bare);
         }
@@ -123,7 +134,7 @@ final class Lookalikes {
 
     private Object read(boolean lookalike, int look, List<String> wrong) throws ReflectiveOperationException {
         ClassLoader loader = reach.type("world.item.ItemStack").getClassLoader();
-        byte[] bytes = LookalikeItems.packet(item[0], client.protocol, lookalike, look);
+        byte[] bytes = LookalikeItems.packet(kit + item[0], client.protocol, lookalike, look);
         Class<?> bytebuf = Class.forName("io.netty.buffer.ByteBuf", true, loader);
         Object raw = Class.forName("io.netty.buffer.Unpooled", true, loader).getMethod("wrappedBuffer", byte[].class)
                 .invoke(null, (Object) bytes);

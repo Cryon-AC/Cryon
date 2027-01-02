@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.github.retrooper.packetevents.protocol.component.ComponentType;
 import com.github.retrooper.packetevents.protocol.component.ComponentTypes;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
@@ -18,6 +19,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.version.Protocols;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -44,9 +46,9 @@ class CrystalBaitTest {
         long now = 1_000_000_000L;
 
         Client() {
-            wire.engine.plain = new int[41];
-            wire.engine.plain[FULL] = 64;
-            wire.engine.plain[REST] = 7;
+            wire.engine.copyable = new int[41];
+            wire.engine.copyable[FULL] = 64;
+            wire.engine.copyable[REST] = 7;
             wire.engine.mainHand = CRYSTAL;
             wire.session.setHeldSlot(SWORD_SLOT);
             wire.session.context().addListeners(this);
@@ -138,6 +140,29 @@ class CrystalBaitTest {
         assertEquals(0.5D, fakes / 400D, 0.1D);
     }
 
+    /** The name and all else a kit gives them: the same on the look-alikes, and as it was when the server's come back. */
+    @Test
+    void kitsToo() {
+        Client client = new Client();
+        client.wire.engine.own = KitItem::dress;
+        ItemStack kit = plain(64);
+        KitItem.dress(kit);
+        client.untilFake();
+        ItemStack rewritten = client.slot(FULL, kit);
+        assertTrue(client.bait.deal(false));
+        for (ItemStack item : Arrays.asList(rewritten, client.own.get(FULL))) {
+            for (ComponentType<?> type : kit.getComponents().getPatches().keySet()) {
+                if (type != ComponentTypes.REPAIR_COST) { // tells two looks apart
+                    assertEquals(kit.getComponent(type), item.getComponent(type), type.getName().toString());
+                }
+            }
+        }
+        assertEquals(ItemTypes.ARMOR_STAND, rewritten.getType());
+        assertTrue(client.bait.putBack(false));
+        assertEquals(kit, client.own.get(FULL));
+        assertNull(client.slot(FULL, kit));
+    }
+
     /** The server counts its crystals down, or picks some up: the client sees its count of what it has. */
     @Test
     void theServersOwnPacketsMatch() {
@@ -151,8 +176,7 @@ class CrystalBaitTest {
             assertEquals(ours.getComponents(), item.getComponents());
             assertEquals(63, item.getAmount());
             assertNull(client.slot(FULL, ItemStack.EMPTY));
-            assertNull(client.slot(FULL, ItemStack.builder().type(ItemTypes.END_CRYSTAL).amount(9)
-                    .component(ComponentTypes.REPAIR_COST, 3).build()), "a named one, or a kit's");
+            assertNull(client.slot(FULL, KitItem.special(plain(9))));
             assertNull(client.slot(FULL, ItemStack.builder().type(ItemTypes.OBSIDIAN).amount(64).build()));
             seen[client.fake() ? 1 : 0] = true;
         }
@@ -178,10 +202,10 @@ class CrystalBaitTest {
     @Test
     void notWithTheLastFew() {
         Client client = new Client();
-        client.wire.engine.plain[REST] = 1;
-        client.wire.engine.plain[FULL] = 3;
+        client.wire.engine.copyable[REST] = 1;
+        client.wire.engine.copyable[FULL] = 3;
         assertFalse(client.bait.deal(true));
-        client.wire.engine.plain[FULL] = 4;
+        client.wire.engine.copyable[FULL] = 4;
         assertTrue(client.bait.deal(true));
     }
 
@@ -190,7 +214,7 @@ class CrystalBaitTest {
     void theOffHandsAreAmongThem() {
         Client client = new Client();
         client.wire.engine.offHand = CRYSTAL;
-        client.wire.engine.plain[ServerEngine.SLOT_OFFHAND] = 1;
+        client.wire.engine.copyable[ServerEngine.SLOT_OFFHAND] = 1;
         assertFalse(client.bait.deal(false));
         do {
             assertTrue(client.bait.deal(true));
@@ -201,7 +225,7 @@ class CrystalBaitTest {
         ItemStack written = client.wire.rewritten(new WrapperPlayServerSetSlot(0, 7, TotemBait.OFFHAND, plain(5)), client.now);
         assertEquals(ItemTypes.ARMOR_STAND, written.getType());
         assertEquals(5, written.getAmount());
-        client.wire.engine.plain[ServerEngine.SLOT_OFFHAND] = 5;
+        client.wire.engine.copyable[ServerEngine.SLOT_OFFHAND] = 5;
         client.wire.session.sink().clientOffhand(client.now, ConnectionEvents.OFFHAND_USE_ON, CRYSTAL,
                 ConnectionEvents.USE_NONE, 2, 63, 0, 1);
         client.clicksDone();

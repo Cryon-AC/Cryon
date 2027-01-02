@@ -1,6 +1,5 @@
 package com.rajozost.anticheat.spigot;
 
-import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -14,11 +13,6 @@ final class CrystalBait extends HotbarBait implements PlayerContext.OffhandListe
 
     CrystalBait(Session session, Supplier<CheckConfig> config, WatchOnly watch) {
         super(CheckType.CRYSTALAURA_B, ConnectionEvents.ITEM_END_CRYSTAL, 0, true, session, config, watch);
-    }
-
-    @Override
-    protected ItemStack stack(boolean fake, int look, int amount) {
-        return Lookalikes.crystals(fake, look, amount);
     }
 
     @Override

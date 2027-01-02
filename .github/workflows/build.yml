@@ -37,6 +37,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Scripts bag udgivelsen
+        run: python3 .github/scripts/test_release.py
       - run: ./gradlew assemble --no-daemon
       - id: name
         run: echo "artifact=Cryon-build${BUILD_NUMBER}-${BUILD_SHA::7}" >> "$GITHUB_OUTPUT"

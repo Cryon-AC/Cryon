@@ -100,7 +100,7 @@ A player sees glowstone either way and plays on. A module looks for the item, fi
 - Only with a median ping up to 300 ms. The evidence holds at any ping, since only the first click counts; with more, an
   anchor that stays dark for a round trip would be in the way of its player. At most half of the sampled anchors do.
 - The rest is as with CrystalAuraB (`docs/checks/crystalaura.md`): dealt while the hand holds something else, a sample of 8
-  windows, more only while something speaks for a module, only plain items and at least four in a stack, not with
+  windows, more only while something speaks for a module, a kit's items too, at least four in a stack, not with
   `watch-only`, not when the rule is off (`checks.KillAura.rules.AnchorAuraB.enabled: false`).
 
 ## The evidence

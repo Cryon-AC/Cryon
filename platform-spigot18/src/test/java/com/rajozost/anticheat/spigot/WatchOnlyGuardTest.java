@@ -67,7 +67,7 @@ class WatchOnlyGuardTest {
         known("CheckMenu.stop", 1, MENU);
         known("SettingsPages.clickSettings", 1, MENU);
         known("CheckRegistry.fallDebt", 1, "CheckRegistry.fallDebt");
-        known("ItemBait.sent", 1, "ItemBait.allowed");
+        known("SlotPacket.set", 1, "ItemBait.allowed", "TotemBait.allowed");
         known("ItemBait.write", 1, "ItemBait.allowed");
         // Anti-ESP works by the settings the plugin hands it; the made-up names by those a session starts with.
         // anti-esp.behind-walls is part of ServerSettings.shieldInUse: nobody is hidden while watch-only is on.
@@ -137,7 +137,6 @@ class WatchOnlyGuardTest {
         known("Setbacks.askedSetback", 1, "Setbacks.guard");
         known("Setbacks.blinkSetback", 1, "Setbacks.guard");
         known("Setbacks.predictionSetback", 1, "Setbacks.guard");
-        known("TotemBait.rewrite", 1, "TotemBait.allowed");
         known("TotemBait.write", 1, "TotemBait.allowed");
         known("ArrowPathBlocker.hide", 1, "Pinger.run");
         known("ArrowPathBlocker.show", 1, "Pinger.run");

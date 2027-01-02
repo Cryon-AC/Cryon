@@ -141,8 +141,8 @@ class ProxyNamedReleaseTest {
     @Test
     void noLookAlikesBeforeItIsKnownToShowThemRight() {
         ModernWire wire = join();
-        wire.engine.plain = new int[41];
-        wire.engine.plain[3] = 64;
+        wire.engine.copyable = new int[41];
+        wire.engine.copyable[3] = 64;
         wire.engine.mainHand = 426;
         wire.session.setHeldSlot(0);
         CrystalBait bait = wire.session.check(CrystalBait.class);

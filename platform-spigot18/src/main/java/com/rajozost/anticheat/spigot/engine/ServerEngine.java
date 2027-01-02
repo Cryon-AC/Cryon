@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.spigot.engine;
 
+import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
@@ -92,11 +93,16 @@ public interface ServerEngine {
     int heldItemId(Object bukkitPlayer, int heldSlot);
 
     /**
-     * How many of an item ({@link #heldItemId}) the slot has, if they have nothing of their own (name, enchantment);
+     * How many of an item ({@link #heldItemId}) the slot has, if all they have of their own is of {@link CopiedComponents};
      * else 0. As {@link #heldItem}.
      */
-    default int plain(Object bukkitPlayer, int slot, int itemId) {
+    default int copyable(Object bukkitPlayer, int slot, int itemId) {
         return 0;
+    }
+
+    /** Those, as the server's packets have them; null for none. Only for the moments when one is written: it costs more. */
+    default ItemStack copyableStack(Object bukkitPlayer, int slot, int itemId) {
+        return null;
     }
 
     /** Has the server write the player's whole inventory to the client, from the main thread. Network thread. */

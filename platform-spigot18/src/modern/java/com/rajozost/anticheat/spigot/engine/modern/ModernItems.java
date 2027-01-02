@@ -172,18 +172,6 @@ final class ModernItems {
         }
     }
 
-    static int plain(Object bukkitPlayer, int slot, int itemId) {
-        if (!(bukkitPlayer instanceof Player)) {
-            return 0;
-        }
-        try {
-            ItemStack item = stack(((Player) bukkitPlayer).getInventory(), slot);
-            return item != null && IDS[item.getType().ordinal()] == itemId && !item.hasItemMeta() ? item.getAmount() : 0;
-        } catch (RuntimeException e) {
-            return 0;
-        }
-    }
-
     /** The item's type, null for none or if it is not known. */
     static Material type(Object bukkitPlayer, int slot) {
         if (!(bukkitPlayer instanceof Player)) {

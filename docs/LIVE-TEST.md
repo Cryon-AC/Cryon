@@ -577,6 +577,7 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 
 Both with a sword must have been shown KillAuraP's invisible players, and keep none. After the fight, with nobody hurt,
 `/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
+HeldCrystal, HeldAnchor, SlowTotem and three of the hands get items of a kit (a name, lore, an enchantment, data).
 
 `-Dlive.pvp.seconds` (90). Report: `live-modern-pvp-report.md`.
 

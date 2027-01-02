@@ -217,7 +217,7 @@ final class CheckFileValues {
     static void backupBeforeMerge(ConfigurationSection file, File target, Consumer<String> log) {
         ConfigurationSection old = file.getConfigurationSection("checks");
         File copy = new File(target.getParentFile(), BACKUP);
-        if (file.getBoolean(MERGE_MIGRATION, false) || old == null || old.getKeys(false).isEmpty() || copy.exists()) {
+        if (file.getBoolean(MERGE_MIGRATION, false) || old == null || copy.exists() || !hasOldIds(old)) {
             return;
         }
         try {
@@ -227,6 +227,34 @@ final class CheckFileValues {
         } catch (IOException e) {
             log.accept("config.yml could not be copied to " + BACKUP + ": " + e);
         }
+    }
+
+    /** Takes out every rule value that equals the built-in default; how many there were. */
+    private static int clearDefaults(ConfigurationSection file) {
+        int removed = 0;
+        for (CheckType type : CheckType.values()) {
+            ConfigurationSection s = file.getConfigurationSection(rulePath(type));
+            if (s == null) {
+                continue;
+            }
+            for (String key : KEYS) {
+                if (s.isSet(key) && same(s.get(key), defaultValue(type, key))) {
+                    clear(file, type, key);
+                    removed++;
+                }
+            }
+        }
+        return removed;
+    }
+
+    /** A file written by hand for this version (only merged checks under {@code checks:}) has nothing to move. */
+    private static boolean hasOldIds(ConfigurationSection checks) {
+        for (CheckType type : CheckType.values()) {
+            if (checks.isConfigurationSection(type.id()) && Check.byName(type.id()) == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -376,23 +404,14 @@ final class CheckFileValues {
             changed = true;
         }
         if (!file.getBoolean(SHORT_CONFIG_MIGRATION, false)) {
-            int removed = 0;
-            for (CheckType type : CheckType.values()) {
-                ConfigurationSection s = file.getConfigurationSection(rulePath(type));
-                if (s == null) {
-                    continue;
-                }
-                for (String key : KEYS) {
-                    if (s.isSet(key) && same(s.get(key), defaultValue(type, key))) {
-                        clear(file, type, key);
-                        removed++;
-                    }
-                }
-            }
+            int removed = clearDefaults(file);
             file.set(SHORT_CONFIG_MIGRATION, true);
             changed = true;
-            log.accept("config.yml: " + removed + " check values equal to the built-in defaults removed; the file"
-                    + " now holds only your own changes, and later default changes reach the rest");
+            if (removed > 0) {
+                // A new install has none: it is told nothing about a change that did not happen to it.
+                log.accept("config.yml: " + removed + " check values equal to the built-in defaults removed; the"
+                        + " file now holds only your own changes, and later default changes reach the rest");
+            }
         }
         if (!file.getBoolean(MERGE_MIGRATION, false)) {
             gatherSwitches(file, log);
