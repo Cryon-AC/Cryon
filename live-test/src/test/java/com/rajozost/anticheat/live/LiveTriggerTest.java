@@ -63,10 +63,11 @@ class LiveTriggerTest {
             assertEquals(0, person.shown + cheat.shown, "traps in watch-only mode");
             server.command("cryon watch off");
             Thread.sleep(SECONDS * 1000L);
-            hand.go = false;
-            trigger.go = false;
-            Thread.sleep(1_500);
-            int left = person.left + cheat.left;
+            person.rests = true;
+            cheat.rests = true;
+            // Some still come, each for a few ticks; one that is never taken back stays.
+            await("no trap on the hand's client", () -> person.left == 0);
+            await("no trap on the triggerbot's client", () -> cheat.left == 0);
             bots.forEach(Bot::disconnect);
             server.close();
 
@@ -75,7 +76,6 @@ class LiveTriggerTest {
             System.out.println("Trigger: " + cheat.shown + " traps, " + cheat.taken + " clicked, " + log.byCheck("Trigger"));
             assertTrue(person.shown > 0, "no trap for the hand");
             assertTrue(cheat.taken >= 5, "traps the triggerbot clicked: " + cheat.taken);
-            assertEquals(0, left, "traps still on a client");
             // ClientE only tells which release somebody plays.
             List<String> flags = log.of("Hand").stream().filter(e -> !e.check.equals("ClientE")).map(e -> e.line)
                     .collect(Collectors.toList());
