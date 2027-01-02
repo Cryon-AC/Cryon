@@ -380,7 +380,7 @@ anti-esp:
   # Players the client cannot see, because full blocks stand between them, are not sent to it at all: ESP and tracers have
   # nothing to draw. They are sent again before a line of sight can open, ping included.
   # sneaking: only players who sneak. Vanilla shows the names of the others through walls, and this leaves them.
-  # all: everyone; names no longer show through walls. off: everyone is sent. Only on a 1.8.8 server.
+  # all: everyone; names no longer show through walls. off: everyone is sent.
   # In third person (F5) a player whom only the camera could see, round a corner or over a wall, is not shown either.
   behind-walls: sneaking
 

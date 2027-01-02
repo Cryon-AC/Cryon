@@ -475,7 +475,8 @@ real values, the other must not be told one of them, nor that one changed ([chec
 `LiveModernShieldTest` (`-Dlive.scenario=modern`) does the same on a modern server.
 
 `LiveBehindWallsTest` (`-Dlive.scenario=behindwalls`): a player in a closed stone room sneaks, stands up and walks, the wall opens and
-closes, and the setting changes. The bot outside must hear nothing of it while it is hidden, and afterwards have it to 1/32
+closes, and the setting changes; `-Dlive.modern=true` plays it on a modern server. `LiveModernBehindWallsTest` (`-Dlive.scenario=modern`)
+does it there with the server's own clients. The bot outside must hear nothing of it while it is hidden, and afterwards have it to 1/32
 block where it is.
 
 ## Shaded PacketEvents (`LivePacketEventsTest`)

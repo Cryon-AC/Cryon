@@ -11,6 +11,8 @@ public final class HiddenPlayers {
     private static final class Entry {
         /** Its next spawn goes out, at this place in 1/32 blocks. */
         boolean comesBack;
+        /** And nowhere else, whatever the spawn says. */
+        boolean placed;
         int x;
         int y;
         int z;
@@ -18,6 +20,7 @@ public final class HiddenPlayers {
 
     private final IntObjectMap<Entry> hidden = new IntObjectMap<>(8);
     /** Where {@link #spawns} said the player stands. */
+    private boolean placed;
     private int x;
     private int y;
     private int z;
@@ -39,9 +42,18 @@ public final class HiddenPlayers {
         Entry e = hidden.get(id);
         if (e != null) {
             e.comesBack = true;
+            e.placed = true;
             e.x = x;
             e.y = y;
             e.z = z;
+        }
+    }
+
+    /** As {@link #comesBack(int, int, int, int)}, where the spawn itself says. */
+    public void comesBack(int id) {
+        Entry e = hidden.get(id);
+        if (e != null) {
+            e.comesBack = true;
         }
     }
 
@@ -54,17 +66,25 @@ public final class HiddenPlayers {
         return hidden.size() > 0 && hidden.get(id) != null;
     }
 
-    /** A spawn of a hidden player: true if it goes out, at {@link #x()}, {@link #y()}, {@link #z()}; it is hidden no more. */
+    /**
+     * A spawn of a hidden player: true if it goes out, if {@link #placed()} at {@link #x()}, {@link #y()}, {@link #z()};
+     * it is hidden no more.
+     */
     public boolean spawns(int id) {
         Entry e = hidden.get(id);
         if (e == null || !e.comesBack) {
             return false;
         }
+        placed = e.placed;
         x = e.x;
         y = e.y;
         z = e.z;
         hidden.remove(id);
         return true;
+    }
+
+    public boolean placed() {
+        return placed;
     }
 
     public int x() {

@@ -12,7 +12,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.potion.PotionEffect;
-import org.bukkit.potion.PotionEffectType;
 
 import java.util.Arrays;
 
@@ -127,7 +126,8 @@ final class ViewerSight {
         ys[at] = l.getY();
         zs[at] = l.getZ();
         box(body);
-        boolean plain = !player.isDead() && player.getGameMode() != GameMode.SPECTATOR && !player.isInsideVehicle();
+        boolean plain = !player.isDead() && player.getGameMode() != GameMode.SPECTATOR && !player.isInsideVehicle()
+                && server.walks(player);
         hideable = plain && player.getPassenger() == null && !player.isSleeping()
                 && (!sneakingOnly || player.isSneaking()) && !server.fishing(player);
         judged = plain && !player.isFlying() && !acts.pushed();
@@ -161,7 +161,7 @@ final class ViewerSight {
         out[5] = maxZ + BODY;
     }
 
-    private void motion(Session session, Player player) {
+    private void motion(PlayerTracker server, Session session, Player player) {
         EyeReach.Motion m = motion;
         m.x = xs[at];
         m.y = ys[at];
@@ -188,25 +188,22 @@ final class ViewerSight {
         // A 1.13+ client may lie, a 1.14+ one sneaks lower.
         m.lowEye = session.protocol() >= Protocols.V1_13 ? 0.4D : 1.54D;
         m.highEye = STANDING;
-        double speed = player.getWalkSpeed() / 0.2D;
         m.jumpBoost = 0.0D;
         for (PotionEffect e : player.getActivePotionEffects()) {
-            if (e.getType().equals(PotionEffectType.SPEED)) {
-                speed *= 1.0D + 0.2D * (e.getAmplifier() + 1);
-            } else if (e.getType().getName().startsWith("JUMP")) { // JUMP_BOOST on newer servers
+            if (e.getType().getName().startsWith("JUMP")) { // JUMP_BOOST on newer servers
                 m.jumpBoost = 0.1D * (e.getAmplifier() + 1);
             }
         }
-        m.acceleration = SPRINT * speed;
+        m.acceleration = SPRINT * server.walk(player);
         long median = session.context().latency().medianRttNanos();
         // One tick until the server has handled a move, one until the client has handled the spawn.
         trip = median < 0L ? UNKNOWN_TRIP : (int) Math.min(MOST_TICKS, (median + TICK_NANOS - 1L) / TICK_NANOS + 2L);
     }
 
     /** Where the eye can be by the time a packet sent now arrives. On the lane, only for one who has somebody to hide. */
-    double[] eye(Session session, Player player, BlockView blocks) {
+    double[] eye(PlayerTracker server, Session session, Player player, BlockView blocks) {
         if (!eyeKnown) {
-            motion(session, player);
+            motion(server, session, player);
             eyeBox = reach.after(motion, trip, blocks);
             eyeKnown = true;
         }

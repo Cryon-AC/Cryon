@@ -1,8 +1,11 @@
 package com.rajozost.anticheat.spigot.engine.legacy;
 
+import com.rajozost.anticheat.spigot.engine.OpaqueIds;
 import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -85,6 +88,24 @@ final class NmsTracker implements PlayerTracker {
         } catch (Throwable t) {
             throw failed(t);
         }
+    }
+
+    @Override
+    public double walk(Player player) {
+        double speed = player.getWalkSpeed() / 0.2D;
+        for (PotionEffect e : player.getActivePotionEffects()) {
+            if (e.getType().equals(PotionEffectType.SPEED)) {
+                speed *= 1.0D + 0.2D * (e.getAmplifier() + 1);
+            }
+        }
+        return speed;
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public boolean opaque(World world, int x, int y, int z, boolean old) {
+        return y >= 0 && y <= 255 && world.isChunkLoaded(x >> 4, z >> 4)
+                && OpaqueIds.holds(world.getBlockTypeIdAt(x, y, z));
     }
 
     @Override

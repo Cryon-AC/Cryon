@@ -71,9 +71,8 @@ class WatchOnlyGuardTest {
         known("ItemBait.write", 1, "ItemBait.allowed");
         // Anti-ESP works by the settings the plugin hands it; the shared names by those a session starts with.
         // anti-esp.behind-walls is part of ServerSettings.shieldInUse: nobody is hidden while watch-only is on.
-        known("HiddenPackets.hides", 1, "AntiCheatPlugin.onEnable");
-        known("HiddenPackets.keepsBack", 1, "AntiCheatPlugin.onEnable");
-        known("SightService.hide", 1, "AntiCheatPlugin.onEnable");
+        known("HiddenPackets.spawnKept", 1, "SightService.start");
+        known("HiddenPackets.keepsBack", 1, "SightService.start");
         for (String[] shield : new String[][] {{"after", "1"}, {"attach", "1"}, {"attributes", "2"}, {"destroy", "1"},
             {"equipment", "1"}, {"hideFakeName", "1"}, {"playerInfo", "1"}, {"refreshAll", "2"}, {"rewrite", "6"},
             {"score", "2"}, {"spawnPlayer", "2"}, {"teleport", "1"}}) {
