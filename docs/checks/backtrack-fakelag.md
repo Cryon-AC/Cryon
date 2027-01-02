@@ -226,19 +226,32 @@ let go at once, and at least 75 % of at least 12 combat holds are as long. A los
 timeout (200 ms on Linux, and up to the floor + 50 ms + twice the usual excess more) when too little follows it; a row that
 mostly lets go at once is its as well, whatever the rest.
 
-| Simulated, 3 minutes: failed / confirmed | Before | Now |
-|---|---|---|
-| Legit, ten lines of 20-83 ms with 2-8 % loss, 60 fps, jitter 4 ms | 290 / 91 of 5,000 | 0 / 0 |
-| Legit, the same with jitter 1-30 ms each way, 20-200 fps, 1-4 transactions a tick, Wi-Fi bursts, one packet a tick and a sender without RACK, drawn for each session | 473 / 326 of 5,000 | 3 / 1 |
-| Backtrack that holds from a hit, 20 s of rest before each fight, four settings of 20-75 ms and 100-200 ms: confirmed, median time | 160 of 160, 21-23 s | 160, 21-23 s |
-| The same for 150 ms at 20 / 40 / 75 ms, fighting from the first second | 120 of 120, 9 / 6 / 5 s | 119, 9 / 35 / 34 s |
-| The same for 100 ms | 120 of 120, 7-12 s | 33, 90-98 s |
+**What the player's machine says (2027-01-02).** A fixed delay can be as long as a lost packet's hold, so the length alone
+cannot tell them apart. The kernel can (`SocketAcks`, where the player's own machine acknowledges): a lost packet reaches
+that machine only when the game answers it, and what a cheat holds has been there since. Two facts, both per hold:
 
-Left: a cheat that never lets a fight rest and holds for about as long as a lost packet is judged later, or not by this
-rule. That is the price of not taking a bad line for one. backtrack-cheat-05 and -06 (80 ms on a 7 ms line) fight from their
-first second: as recorded they no longer fail BacktrackA, after 40 s of walking (`LagWarmup`) they do as before. A looser
-rule for holds a tick longer than a lost packet's kept 05, but failed 31 of the 5,000 mixed legit sessions instead of 3.
-Tests: `LossWithoutRestTest`.
+- *The game kept it.* A tick was due later than the machine had one of the packets, by more than the margin
+  (`UnreadTicks.ranWithout`, the evidence BacktrackH counts). With two such holds among the last six, the row is judged as
+  before, however long its holds are and however little rest came before it. Honest sessions had 43 such holds in 550,000,
+  on computers that need just over 50 ms for a frame, and no failure from them.
+- *The line kept it.* The packet that waited longest was not acknowledged 20 ms before its answer (at a low frame rate: the
+  longest gap between two ticks less the kernel's delay of 40 ms). Then the game held it for no longer than a frame explains,
+  so the hold never fails; it still counts for the calm rate and breaks a row of equal holds.
+
+| Legit, simulated, 1,500 sessions of 3 minutes each: failures / sessions confirmed | Length alone | With the kernel's word |
+|---|---|---|
+| 2-8 % loss, jitter 1-4 ms, 20-200 fps, 1-4 transactions a tick, one packet a tick, a sender without RACK, drawn for each session | 4 / 1 | 0 / 0 |
+| The same with jitter up to 30 ms | 0 / 0 | 0 / 0 |
+| The same on weak PCs: 12-64 fps, ticks of up to 35 ms, hits that cost a frame, a stop of 60-300 ms every few seconds | 101 / 3 | 58 / 1 |
+
+Backtrack that holds for 100-200 ms from a hit, in a fight from the first second, on lines of 7-75 ms: 240 of 240 sessions
+confirmed, after 7-37 s; 80 ms at 20 and 40 ms: 40 of 40, after 9 and 10 s.
+
+Before 2027, 290 of 5,000 simulated legit sessions on ten lines of 20-83 ms with 2-8 % loss failed and 91 were confirmed.
+Now none fails, with or without the kernel's word.
+
+Tests: `LossWithoutRestTest`. Until then the simulated machine acknowledged a lost packet as soon as an earlier one of the
+same millisecond arrived (`NetworkSimulation`).
 
 **Jitter alone.** When a line's ping jumps far enough, that alone brings answers more than 50 ms above the floor. The
 longest of many round trips all lie near the top of the jitter, so six such holds in a row are often within 15 ms of each

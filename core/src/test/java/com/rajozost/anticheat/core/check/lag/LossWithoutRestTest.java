@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.core.check.lag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.core.PlayerContext;
@@ -9,7 +10,9 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.NetworkSimulation;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Cheat;
 import com.rajozost.anticheat.core.sim.NetworkSimulation.Config;
+import com.rajozost.anticheat.core.sim.SimSocket;
 
+import java.util.Arrays;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -58,30 +61,79 @@ class LossWithoutRestTest {
         }
     }
 
+    /** As long as a lost packet's holds, but the kernel says that the player's machine had what the game did not answer. */
+    @Test
+    void theMachineTellsAShortFixedDelayFromALostPacket() {
+        for (int[] pingAndHold : new int[][] {{7, 100}, {20, 80}, {20, 100}, {40, 80}, {40, 100}, {75, 100}}) {
+            Config config = line(pingAndHold[0], 0.0D);
+            config.cheat = Cheat.BACKTRACK_ON_HIT;
+            config.cheatMs = pingAndHold[1];
+            int caught = failed(config, FROM_THE_FIRST_SECOND, true);
+            assertTrue(caught >= SEEDS * 9 / 10, Arrays.toString(pingAndHold) + " ms: " + caught);
+        }
+    }
+
+    /** With the kernel's word the rule is not harder on a line that loses packets. */
+    @Test
+    void norDoesTheMachineAccuseALossyLine() {
+        for (int ping : new int[] {20, 40, 75, 83}) {
+            Config config = line(ping, 0.08D);
+            assertEquals(0, failed(config, FROM_THE_FIRST_SECOND, true), ping + " ms");
+        }
+    }
+
+    /** 30 fps in a fight, and a sender that waits for three later packets: confirmed until the kernel was asked. */
+    @Test
+    void whatTheMachineDidNotHaveWaitedOnTheLine() {
+        Config config = line(40, 0.08D);
+        config.down.oneSegment = true;
+        config.down.duplicatesOnly = true;
+        config.fightFps = 30;
+        config.fights = RESTS_BEFORE;
+        for (long seed : new long[] {107, 130}) {
+            config.seed = seed;
+            config.socket = new SimSocket();
+            assertFalse(run(config)[1], "seed " + seed);
+        }
+    }
+
     private static Config line(int ping, double loss) {
         Config config = new Config();
         config.durationMs = 120_000;
         config.movingTarget = true;
         config.transactions = 3;
-        config.down.baseMs = config.up.baseMs = ping / 2.0D - 2.0D;
-        config.down.jitterMs = config.up.jitterMs = 4;
+        config.down.baseMs = config.up.baseMs = Math.max(1.0D, ping / 2.0D - 2.0D);
+        config.down.jitterMs = config.up.jitterMs = Math.min(4, ping / 7);
         config.down.tcp = config.up.tcp = true;
         config.down.loss = loss;
         return config;
     }
 
-    /** How many of the sessions fail BacktrackA. */
     private static int failed(Config config, long[][] fights) {
+        return failed(config, fights, false);
+    }
+
+    /** How many of the sessions fail BacktrackA. {@code kernel}: the server sees what the player's machine acknowledges. */
+    private static int failed(Config config, long[][] fights, boolean kernel) {
         config.fights = fights;
         int failed = 0;
         for (long seed = 1; seed <= SEEDS; seed++) {
             config.seed = seed;
-            boolean[] fails = {false};
-            PlayerContext player = new PlayerContext(new UUID(1, 2), "a");
-            player.addListeners(new LagChecks(CheckConfig::defaults, v -> fails[0] |= v.check == CheckType.BACKTRACK_A));
-            new NetworkSimulation(config, player).run();
-            failed += fails[0] ? 1 : 0;
+            config.socket = kernel ? new SimSocket() : null;
+            failed += run(config)[0] ? 1 : 0;
         }
         return failed;
+    }
+
+    /** If the session fails BacktrackA, and if it is confirmed. */
+    private static boolean[] run(Config config) {
+        boolean[] fails = {false, false};
+        PlayerContext player = new PlayerContext(new UUID(1, 2), "a");
+        player.addListeners(new LagChecks(CheckConfig::defaults, v -> {
+            fails[0] |= v.check == CheckType.BACKTRACK_A;
+            fails[1] |= v.check == CheckType.BACKTRACK_A && v.confirmed;
+        }));
+        new NetworkSimulation(config, player).run();
+        return fails;
     }
 }

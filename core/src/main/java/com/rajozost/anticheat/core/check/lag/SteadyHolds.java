@@ -17,6 +17,8 @@ final class SteadyHolds {
 
     static final int ROW = 6;
     static final int MIN_ANSWERS = 3;
+    /** So many holds of the row must be seen to have waited in the game: a slow computer hardly ever shows one. */
+    static final int SHOWN = 2;
     static final long SPREAD_MS = 15L;
     static final double RATIO = 1.5D;
     /** At rest counts as if there had been one such hold more, in this many seconds more. */
@@ -93,6 +95,7 @@ final class SteadyHolds {
     private final long[] excess = new long[ROW];
     private final int[] answers = new int[ROW];
     private final long[] span = new long[ROW];
+    private final boolean[] unread = new boolean[ROW];
     private int combatHolds;
     private boolean resting;
     /** The rest known when this one began. */
@@ -127,12 +130,16 @@ final class SteadyHolds {
         }
     }
 
-    /** A combat hold that began at {@code start}: its last answer came {@code spanNanos} after its first one. */
-    void addCombat(long start, long held, int heldAnswers, long spanNanos) {
+    /**
+     * A combat hold that began at {@code start}: its last answer came {@code spanNanos} after its first one. {@code
+     * ranWithout}: {@link UnreadTicks#ranWithout} of one of its packets.
+     */
+    void addCombat(long start, long held, int heldAnswers, long spanNanos, boolean ranWithout) {
         int slot = combatHolds++ % ROW;
         excess[slot] = held;
         answers[slot] = heldAnswers;
         span[slot] = spanNanos;
+        unread[slot] = ranWithout;
         fight.add(start, held, 0.0D, false);
     }
 
@@ -147,7 +154,7 @@ final class SteadyHolds {
             min = Math.min(min, excess[k]);
             max = Math.max(max, excess[k]);
         }
-        return max - min <= SPREAD_MS * MS && !jitterHolds() && !lostPackets(floor);
+        return max - min <= SPREAD_MS * MS && !jitterHolds() && (inGame() || !lostPackets(floor));
     }
 
     /**
@@ -176,8 +183,17 @@ final class SteadyHolds {
      * Nearly all of a fixed delay's are alike.
      */
     private boolean neverLost(long usual, int count, int all, long floor) {
-        return !resent(usual, floor) && !resent(usual - TICK_NANOS, floor)
+        return inGame() || !resent(usual, floor) && !resent(usual - TICK_NANOS, floor)
                 || atOnce() == 0 && all >= ALIKE_HOLDS && count >= ALIKE_SHARE * all;
+    }
+
+    /** True if the client's ticks show that its game kept packets of the row that its machine had: no line does that. */
+    private boolean inGame() {
+        int shown = 0;
+        for (boolean without : unread) {
+            shown += without ? 1 : 0;
+        }
+        return shown >= SHOWN;
     }
 
     /** True if the usual answer comes nearer to a hold than to the floor: the longest of many then hold by themselves. */

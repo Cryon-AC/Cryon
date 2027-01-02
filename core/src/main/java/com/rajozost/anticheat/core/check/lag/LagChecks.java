@@ -100,7 +100,7 @@ public final class LagChecks extends CheckFamily implements PlayerContext.TickLi
             return;
         }
         hitHolds.onAnswer(player, nanos, rttNanos, floor);
-        inbound.onAnswer(player, nanos, rttNanos, floor);
+        inbound.onAnswer(player, sequence, nanos, rttNanos, floor);
     }
 
     @Override
