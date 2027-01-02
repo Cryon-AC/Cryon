@@ -62,11 +62,6 @@ class LiveModernMoveTest {
     private static final int MIN_CHEATED = 5;
     private static final int MIN_FLAGS = 3;
     /**
-     * Clicks through others that give a flag for sure: among runners who stands where is known well enough in one to
-     * three of ten.
-     */
-    private static final int CLICKS_THROUGH = 50;
-    /**
      * Of its positions on the ground: a block it broke itself is gone for the server a trip later, and the other way.
      * They have 99 %, one on a server that hung for ten seconds 95 %.
      */
@@ -271,19 +266,22 @@ class LiveModernMoveTest {
         }
     }
 
-    /** Who found next to nothing to cheat with by chance is sent back until it has, for as long again at the most. */
+    /**
+     * Who found next to nothing to cheat with by chance is sent back until it has, for twice as long again at the most.
+     * The one that clicks through others goes on until one of those clicks is flagged: among runners, who stands where is
+     * known well enough in one to three of ten, and with an older client in fewer.
+     */
     private static void untilAllCheated(TestServer server, Map<String, ModernRunner> runners, List<ModernClient> clients,
                                         Random random) throws Exception {
         boolean all = false;
-        for (int s = 0; s < SECONDS && !all; s += 2) {
-            all = true;
+        for (int s = 0; s < 2 * SECONDS && !all; s += 2) {
+            all = !Violations.read(server.dataFolder().resolve("violations.log")).of("CLICK_PLAYERS").isEmpty();
             for (ModernClient c : clients) {
                 ModernRunner r = runners.get(c.name);
                 if (!c.name.startsWith("Legit") && r.cheated() < 2 * MIN_CHEATED) {
                     inside(server, c, random);
                     all = false;
                 }
-                all &= !c.name.equals("CLICK_PLAYERS") || r.cheated() >= CLICKS_THROUGH;
             }
             Thread.sleep(all ? 0L : 2000L);
         }

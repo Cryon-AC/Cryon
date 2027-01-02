@@ -38,9 +38,12 @@ final class ResumedDig {
     /** No attack or miss since the ABORT: the button may never have come up. */
     private boolean held;
     private boolean swungThisTick;
+    /** No packet ended the last dig: the client may still have it, behind a screen. */
+    private boolean open;
 
     /** A START: the client digs, or broke the block at once. Its block follows in {@link #target}, if it is known. */
     void started() {
+        open = false;
         possible = false;
         blockKnown = false;
     }
@@ -53,12 +56,20 @@ final class ResumedDig {
 
     /** An ABORT, or a FINISH after which the client keeps the block. */
     void stopped() {
+        open = false;
         possible = blockKnown;
         held = possible;
     }
 
+    /** The client stopped swinging at the block, but no packet ended the dig: a screen may have opened. */
+    void leftOpen() {
+        stopped();
+        open = possible;
+    }
+
     /** The client can no longer go on with the block. */
     void ended() {
+        open = false;
         possible = false;
     }
 
@@ -73,11 +84,17 @@ final class ResumedDig {
      */
     int clicks(PlayerContext player, int swings, int attacks, float yaw, float pitch) {
         swungThisTick = false;
+        open &= attacks == 0; // the tick of an attack sends the ABORT
         if (!possible || swings == 0 && attacks == 0) {
             return swings;
         }
         int gap = player.spans().tickGap();
         if (attacks == 0 && swings > 1 + gap) {
+            if (open && onBlock(player, yaw, pitch)) {
+                held = true; // a click at the block it still digs sends no START, and the button digs on behind it
+                swungThisTick = true;
+                return swings - 1 - gap;
+            }
             possible = false; // no client swings twice a tick at a block without a START
             return swings;
         }

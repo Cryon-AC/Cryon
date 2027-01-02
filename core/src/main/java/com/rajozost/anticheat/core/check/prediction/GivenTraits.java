@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.prediction;
 
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.latency.SyncedValue;
+import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.movement.OwnTraits;
 import com.rajozost.anticheat.core.self.ModernSelf;
 
@@ -26,11 +27,11 @@ final class GivenTraits {
     private final SyncedValue[] effects = {levitation, slowFalling, dolphinsGrace, weaving};
 
     /** An effect given, or taken with {@code amplifier} -1, after transaction {@code sent}. */
-    void effect(int effectId, int amplifier, long sent) {
+    void effect(int effectId, int amplifier, long sent, int protocol) {
         SyncedValue effect = effectId == LEVITATION ? levitation : effectId == SLOW_FALLING ? slowFalling
                 : effectId == DOLPHINS_GRACE ? dolphinsGrace : effectId == WEAVING ? weaving : null;
         if (effect != null) {
-            effect.set(Math.max(0, amplifier + 1), sent);
+            effect.set(ClientJumpBoost.held((int) effect.latest(), Math.max(0, amplifier + 1), protocol), sent);
         }
     }
 

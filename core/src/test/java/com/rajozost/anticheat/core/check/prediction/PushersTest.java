@@ -87,6 +87,26 @@ class PushersTest {
         assertFalse(pushers.any());
     }
 
+    /** KillAuraP's, which nobody sees: the client that has it collides with it all the same, until it hears that it went. */
+    @Test
+    void whoOnlyThisClientIsShownPushesIt() {
+        joins(Protocols.V1_21_11);
+        for (int i = 0; i < 10; i++) {
+            moves(ping(), 0.5D, 0.5D);
+        }
+        range(NOBODY);
+        player.decoys().onSpawn(9, 29, 64 * 32, 16, player.latency().sentSequence());
+        for (int i = 0; i < 3; i++) {
+            moves(ping(), 0.5D, 0.5D);
+        }
+        assertTrue(known);
+        assertEquals(-0.05D * Math.sqrt(0.40625D), pushers.minX, 1.0e-4D);
+        player.decoys().onDestroy(9, player.latency().sentSequence());
+        moves(ping(), 0.5D, 0.5D);
+        moves(ping(), 0.5D, 0.5D);
+        range(NOBODY);
+    }
+
     /** Its next tick has the new size, and may come before the player's own. */
     @Test
     void whoGrowsPushesAtOnce() {
