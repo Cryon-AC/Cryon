@@ -69,7 +69,8 @@ public final class AltService {
     private final Plugin plugin;
     private final CheckService checks;
     private final AltStore store;
-    private final Background io;
+    /** Recreated by {@link #start(SessionRegistry)} after a {@link #close()}, so the plugin survives a re-enable. */
+    private volatile Background io;
     /** Io thread only. */
     private AddressHasher hasher;
     /** Io thread only: per online player, the score band already reported per banned account (1 alert, 2 strong). */
@@ -110,6 +111,10 @@ public final class AltService {
 
     /** Main thread, once the sessions exist. */
     void start(SessionRegistry sessions) {
+        // A re-enable of the same plugin instance reuses a shut-down executor: give it a fresh one first.
+        if (io.isShutdown()) {
+            io = new Background(plugin, "Cryon-alts", "Alts");
+        }
         this.sessions = sessions;
         sessions.onCreate(s -> {
             UUID id = s.context().uuid();

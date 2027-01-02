@@ -476,6 +476,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
             staff.stopWatching();
         }
         takeBack.forEach(Runnable::run);
+        // A re-enable of the same instance runs onEnable again and adds to this list; without clearing it, the old
+        // stop tasks would run a second time on the next disable.
+        takeBack.clear();
         if (walls != null) {
             walls.stop();
         }

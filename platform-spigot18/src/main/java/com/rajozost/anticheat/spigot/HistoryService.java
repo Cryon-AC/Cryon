@@ -37,7 +37,8 @@ public final class HistoryService {
     /** Long-term combat profiles of every player ({@code profiles.dat}), owned by the history thread. */
     private final ProfileStore profiles;
     private final File profileFile;
-    private final Background io;
+    /** Recreated by {@link #start()} after a {@link #close()}, so the plugin survives a disable + re-enable. */
+    private volatile Background io;
     /** Violations waiting for the history thread; beyond this a flood is dropped instead of queued without bound. */
     static final int PENDING_MAX = 4096;
     private final AtomicInteger pending = new AtomicInteger();
@@ -55,6 +56,10 @@ public final class HistoryService {
     }
 
     void start() {
+        // A re-enable of the same plugin instance reuses a shut-down executor: give it a fresh one first.
+        if (io.isShutdown()) {
+            io = new Background(plugin, "Cryon-history", "History");
+        }
         io.run(() -> {
             List<String> problems = new ArrayList<>();
             int players = store.load(problems);
