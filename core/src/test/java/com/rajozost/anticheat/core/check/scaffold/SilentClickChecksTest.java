@@ -94,7 +94,7 @@ class SilentClickChecksTest {
         }
     }
 
-    /** 1.9-1.21.1 clients send nothing while they hold the look, so some fights say too little: three of four do not. */
+    /** 1.9-1.21.1 clients send nothing while they hold the look. */
     @Test
     void olderClientsThatHoldTheLookAreCaught() {
         long caught = confirmed(fights(16, c -> {

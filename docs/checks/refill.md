@@ -163,8 +163,7 @@ an open inventory. Class `ArmourClickChecks`, modern servers, every client versi
 
 Simulated at 5-150 ms one way with up to 6 ms jitter, chestplate and elytra changed every 1-6 seconds: a module in an open
 inventory or standing still is confirmed after 3 changes (400 of 400, 1.20.4 100 of 100). Hands that change them with three
-clicks, at 4-10 frames a second with a hang every second: 0 failures in 2,000 rounds of 133 changes. A module that swaps with one
-slot-key click looks like a hand here; without a screen, while its player moves, the other rules catch it. Tests:
+clicks, at 4-10 frames a second with a hang every second: 0 failures in 2,000 rounds of 133 changes. Tests:
 `ArmourClickChecksTest`. A mod that equips armour with several clicks at once sends the same and is flagged; a server that
 allows it turns the rule off (`checks.AutoItem.rules.RefillF.enabled: false`). Alerts and `violations.log` only.
 

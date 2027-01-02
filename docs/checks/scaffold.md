@@ -107,8 +107,7 @@ and anchor auras, surrounds and scaffolds turn the same way. Three differences:
 - A 1.9-1.21.1 client sends nothing in a tick that holds the look, which one slow frame looks like as well. It counts once
   the client has answered the server's transactions a tick apart (25-90 ms) from 150 ms before the turn until the look is
   back (`ShortFrames`): a slow frame answers several at once. Otherwise the click says nothing, for or against
-  (2027-01-01). Simulated crystal auras on 1.12-1.21.1 that keep their look 1, 2 or 3 ticks after the click: 96, 76 and 40
-  of 100 fights confirmed (88, 49 and 15 before); on 1.21.2+ all of them.
+  (2027-01-01).
 
 Measured with hands fitted to real players that flick from block to block up to three times a second at 8-144 fps, 2,058
 fights and 574,000 judged clicks: 26 single failures, 0 flags. Hands in an anchor fight, 2,800 fights of 5 minutes: 69
