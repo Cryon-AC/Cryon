@@ -23,7 +23,9 @@ import org.junit.jupiter.api.Test;
 class LiveModernStaffTest {
 
     private static final int DETECTIONS = 20;
-    private static final int[] CATEGORIES = {19, 21, 23, 25};
+    /** The detections page's switch for what nobody on this server can fail. */
+    private static final int HIDE_UNUSED = 40;
+    private static final int[] CATEGORIES = {11, 13, 15, 29, 31, 33};
     private static final int BACK = 36;
     private static final int CHECK_ENABLED = 1;
     private static final String CHEATER = "CheatBrand";
@@ -95,6 +97,10 @@ class LiveModernStaffTest {
         Thread.sleep(500L);
         Set<String> seen = new TreeSet<>();
         click(hands, DETECTIONS);
+        click(hands, HIDE_UNUSED);
+        if (!read(config).contains("hide-unused: false")) {
+            problems.add("the menu did not save menu.hide-unused");
+        }
         for (int category : CATEGORIES) {
             click(hands, category);
             for (int slot = 9; slot < BACK; slot++) {
