@@ -30,6 +30,13 @@ final class SteadyHolds {
     /** The last seconds of fighting, and of rest, that count, however long ago. */
     static final int WINDOW_SECONDS = 120;
     static final long RESEND_SLACK_MS = 3L;
+    /** A sender that hears of nothing behind a lost packet sends it again after this (Linux), and the line's round trip. */
+    static final long TIMEOUT_MS = 200L;
+    /** With too little rest, this share of at least this many holds as long as a lost packet's must be alike. */
+    static final double ALIKE_SHARE = 0.75D;
+    static final int ALIKE_HOLDS = 12;
+    /** And this share of those a tick longer than that, which a line that loses packets mixes with others. */
+    static final double ALL_ALIKE = 0.9D;
     /** Answers this much later than in the fight: slower frames. */
     static final long SLOWER_NANOS = 5L * MS;
     /** A hold let go at once: its answers arrive within this (a frame, and what the line splits). */
@@ -148,18 +155,34 @@ final class SteadyHolds {
     /**
      * True if holds as long as those of the row come clearly more often while fighting than at rest. How often they come at
      * rest is only known from a few, so their number in a fight is negative binomial: a short rest proves little.
+     * With hardly any, holds as long as a lost packet's must also look like none ({@link #neverLost}).
      */
-    boolean tooOften() {
+    boolean tooOften(long floor) {
         long usual = mean();
         int count = fight.like(usual, SPREAD_MS * MS, 0.0D);
         int atRest = rest.like(usual, SPREAD_MS * MS, line.usualExcess);
         double restSeconds = rest.known() + PRIOR_SECONDS;
         double fightSeconds = RATIO * fight.known();
         if (atRest == 0 && rest.known() < MIN_REST_SECONDS) {
-            return count >= fightSeconds / restSeconds && 3 * count > fight.like(usual, Long.MAX_VALUE, 0.0D);
+            int all = fight.like(usual, Long.MAX_VALUE, 0.0D);
+            return count >= fightSeconds / restSeconds && 3 * count > all && neverLost(usual, count, all, floor);
         }
         return Chance.negativeBinomial(count, atRest + 1.0D, restSeconds / (restSeconds + fightSeconds))
                 < FightHolds.CHANCE;
+    }
+
+    /**
+     * True if {@code count} of {@code all} holds, {@code usual} long, are no lost packets, on a line of which nothing else
+     * is known. One that loses many holds often, and evenly where each tick is one packet; but some of its holds end at
+     * once, and one loss that runs into the next makes the others of all lengths, a tick more at most when they are even.
+     * Nearly all of a fixed delay's are alike, whether it lets go at once or not.
+     */
+    private boolean neverLost(long usual, int count, int all, long floor) {
+        boolean many = all >= ALIKE_HOLDS;
+        if (many && atOnce() == 0 && count >= ALIKE_SHARE * all) {
+            return true;
+        }
+        return !resent(usual, floor) && (!resent(usual - TICK_NANOS, floor) || many && count >= ALL_ALIKE * all);
     }
 
     /** True if the usual answer comes nearer to a hold than to the floor: the longest of many then hold by themselves. */
@@ -171,16 +194,26 @@ final class SteadyHolds {
      * True if one lost packet per hold explains a row of steady ones. TCP sends it again a round trip after a later one
      * was written, at once or a tick later, so every loss holds for about the same time and then lets everything go at
      * once. The resend took the line's round trip (at least the floor, usually {@link LagLine#usualExcess} more), and its
-     * answer came as late as this player's usually do.
+     * answer came as late as this player's usually do. Where too little follows the lost one, it waits for its timeout.
      */
     private boolean lostPackets(long floor) {
+        return 2 * atOnce() > ROW && resent(mean(), floor);
+    }
+
+    /** True if a hold as long as {@code held} may be one lost packet's: sent again a round trip or a timeout later. */
+    private boolean resent(long held, long floor) {
+        long late = floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS;
+        return held >= line.resendLeast && held <= late + RESEND_SLACK_MS * MS
+                || held >= TIMEOUT_MS * MS - TICK_NANOS / 2 && held <= late + TIMEOUT_MS * MS;
+    }
+
+    /** How many of the row let everything go at once. */
+    private int atOnce() {
         int atOnce = 0;
-        for (int k = 0; k < ROW; k++) {
-            atOnce += span[k] <= AT_ONCE_MS * MS ? 1 : 0;
+        for (long held : span) {
+            atOnce += held <= AT_ONCE_MS * MS ? 1 : 0;
         }
-        long mean = mean();
-        return 2 * atOnce > ROW && mean >= line.resendLeast
-                && mean <= floor + Math.round(2.0D * line.usualExcess) + TICK_NANOS + RESEND_SLACK_MS * MS;
+        return atOnce;
     }
 
     private long mean() {
