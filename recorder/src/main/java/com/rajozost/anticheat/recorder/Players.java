@@ -9,19 +9,20 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Who is which number. The list ({@code private/players.yml}) stays on the server and is the only thing that leads from a
  * recording back to a player: the numbers and UUIDs in the recordings are made up, not computed from the real ones.
  * {@code recordings/labels.csv} says for each marked number what staff know of it, and goes along with the recordings.
- * Main thread; the files are written on {@code disk}.
+ * Changed on the main thread. The text is made and written on {@code disk}, from the live list and at most once per round of
+ * changes, so a join costs the same however long the list is.
  */
 final class Players {
 
@@ -32,10 +33,10 @@ final class Players {
     static final class Entry {
         private final int number;
         private final UUID recordedAs;
-        private String lastName;
-        private long seenMillis;
-        private Mark mark = Mark.UNKNOWN;
-        private long markedMillis;
+        private volatile String lastName;
+        private volatile long seenMillis;
+        private volatile Mark mark = Mark.UNKNOWN;
+        private volatile long markedMillis;
 
         private Entry(int number, UUID recordedAs) {
             this.number = number;
@@ -60,11 +61,15 @@ final class Players {
     private final File file;
     private final File labels;
     private final Executor disk;
-    private final Map<UUID, Entry> entries = new HashMap<>();
+    private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
     /** Never recorded: {@code /recorder forget}. */
-    private final List<UUID> left = new ArrayList<>();
+    private final Set<UUID> left = ConcurrentHashMap.newKeySet();
     /** Numbers are never used twice, so a deleted player's never points at another. */
-    private int next = 1;
+    private volatile int next = 1;
+    /** A write is waiting on {@link #disk}; it takes what changes until it starts. */
+    private final AtomicBoolean waiting = new AtomicBoolean();
+    /** Only when somebody was last here has changed, which can wait for the next {@link #tidy}. */
+    private boolean seenLater;
 
     /** Reads the list. An unreadable one throws: starting over would give old numbers to new players. */
     Players(File folder, Executor disk) throws IOException {
@@ -109,14 +114,23 @@ final class Players {
             return null;
         }
         Entry e = entries.get(player);
-        if (e == null) {
+        if (e != null && name.equals(e.lastName)) {
+            e.seenMillis = now;
+            seenLater = true;
+            return e;
+        }
+        boolean isNew = e == null;
+        if (isNew) {
             SecureRandom random = new SecureRandom();
-            e = new Entry(next++, new UUID(random.nextLong() & ~0xF000L | 0x4000L,
+            e = new Entry(next, new UUID(random.nextLong() & ~0xF000L | 0x4000L,
                     random.nextLong() & 0x3FFFFFFFFFFFFFFFL | 0x8000000000000000L));
-            entries.put(player, e);
+            next = e.number + 1;
         }
         e.lastName = name;
         e.seenMillis = now;
+        if (isNew) {
+            entries.put(player, e);
+        }
         save();
         return e;
     }
@@ -145,16 +159,14 @@ final class Players {
 
     void mark(UUID player, Mark mark, long now) {
         Entry e = entries.get(player);
-        e.mark = mark;
         e.markedMillis = now;
+        e.mark = mark;
         save();
     }
 
     /** Takes the player out of the list for good; the number (whose files the caller deletes), or null if not in it. */
     Entry forget(UUID player) {
-        if (!left.contains(player)) {
-            left.add(player);
-        }
+        left.add(player);
         Entry e = entries.remove(player);
         save();
         return e;
@@ -167,9 +179,15 @@ final class Players {
         return was;
     }
 
-    /** Players last here before {@code oldest}, whose recordings are all deleted by now. */
-    void dropOlder(long oldest) {
-        if (entries.values().removeIf(e -> e.seenMillis < oldest)) {
+    /** Takes out the players last here before {@code oldest}, whose recordings are all deleted by now. */
+    void tidy(long oldest) {
+        seenLater |= entries.values().removeIf(e -> e.seenMillis < oldest);
+        finish();
+    }
+
+    /** Saves what could wait. */
+    void finish() {
+        if (seenLater) {
             save();
         }
     }
@@ -183,34 +201,33 @@ final class Players {
     }
 
     private void save() {
-        String list = list();
-        String marks = marks();
-        disk.execute(() -> {
-            write(file, list);
-            write(labels, marks);
-        });
+        seenLater = false;
+        if (waiting.compareAndSet(false, true)) {
+            disk.execute(() -> {
+                waiting.set(false); // before the list is read: a change from here on gets a write of its own
+                write(file, list());
+                write(labels, marks());
+            });
+        }
     }
 
+    /** The YAML that {@link #read} reads, by hand: the library takes far longer for a list of thousands. */
     private String list() {
-        YamlConfiguration yaml = new YamlConfiguration();
-        yaml.options().header("Who is which number in recordings/. Never pass this file on.");
-        yaml.set("next", next);
-        List<String> never = new ArrayList<>();
+        StringBuilder b = new StringBuilder(64 + 200 * entries.size());
+        b.append("# Who is which number in recordings/. Never pass this file on.\n");
+        b.append("never-record:").append(left.isEmpty() ? " []\n" : "\n");
         for (UUID id : left) {
-            never.add(id.toString());
+            b.append("- ").append(id).append('\n');
         }
-        yaml.set("never-record", never);
-        for (Map.Entry<UUID, Entry> p : entries.entrySet()) {
-            Entry e = p.getValue();
-            String at = "players." + p.getKey() + ".";
-            yaml.set(at + "number", e.number);
-            yaml.set(at + "recorded-as", e.recordedAs.toString());
-            yaml.set(at + "name", e.lastName);
-            yaml.set(at + "seen", e.seenMillis);
-            yaml.set(at + "mark", e.mark.name());
-            yaml.set(at + "marked", e.markedMillis);
-        }
-        return yaml.saveToString();
+        b.append("players:").append(entries.isEmpty() ? " {}\n" : "\n");
+        entries.forEach((id, e) -> b.append("  ").append(id).append(":\n    number: ").append(e.number)
+                .append("\n    recorded-as: ").append(e.recordedAs)
+                .append("\n    name: '").append(e.lastName.replace("'", "''"))
+                .append("'\n    seen: ").append(e.seenMillis)
+                .append("\n    mark: ").append(e.mark)
+                .append("\n    marked: ").append(e.markedMillis).append('\n'));
+        // Last: it is above every number in the list, also one given while it was written.
+        return b.append("next: ").append(next).append('\n').toString();
     }
 
     private String marks() {
