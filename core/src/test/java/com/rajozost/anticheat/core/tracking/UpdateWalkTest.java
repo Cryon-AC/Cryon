@@ -44,8 +44,11 @@ class UpdateWalkTest {
         }
     }
 
+    /** What may come on top of a limit: the work of one branch, which is not stopped halfway. */
+    private static final int ONE_BRANCH = 4_096;
+
     @Test
-    void aLongPauseCostsTimeForEachUpdateOnce() {
+    void oneEntityTakesItsWorkInATickAndNoMore() {
         assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
             Generation scratch = new Generation();
             for (int viewer : VIEWERS) {
@@ -53,21 +56,51 @@ class UpdateWalkTest {
                     for (int kind = 0; kind < 5; kind++) {
                         TrackedPlayer p = new TrackedPlayer(1, 0, 64 * 32, 0, 0);
                         p.setVersion(viewer, server);
-                        Random r = new Random(kind);
-                        long seq = 1L;
-                        for (int i = 0; i < 120; i++) {
-                            update(p, kind, i, r, seq++);
-                        }
+                        long seq = updates(p, kind, 120);
                         // Ticks it may have run without a packet, each after any of the updates; then the one it sent.
-                        for (int i = 0; i < EntityTracker.MAX_SKIPPED_TICKS; i++) {
-                            p.tick(0L, seq, true, scratch, true);
+                        for (int i = 0; i <= EntityTracker.MAX_SKIPPED_TICKS; i++) {
+                            boolean sent = i == EntityTracker.MAX_SKIPPED_TICKS;
+                            p.tick(sent ? seq : 0L, seq, !sent, scratch, !sent);
+                            assertTrue(scratch.work <= Generation.ENTITY_WORK + ONE_BRANCH, "work " + scratch.work);
+                            assertTrue(p.branchCount() > 0);
                         }
-                        p.tick(seq, seq, false, scratch, false);
-                        assertTrue(p.branchCount() > 0);
                     }
                 }
             }
         });
+    }
+
+    @Test
+    void allEntitiesShareTheWorkOfATick() {
+        assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+            for (int viewer : new int[] {Protocols.V1_8, 498, Protocols.V1_21_11, 778}) {
+                Generation scratch = new Generation();
+                EntityTracker tracker = new EntityTracker(scratch);
+                tracker.setVersion(viewer, 778);
+                long seq = 1L;
+                for (int id = 0; id < 300; id++) {
+                    tracker.onSpawn(id, 0, 64 * 32, 0, 0L);
+                    seq = updates(tracker.get(id), id % 5, 120);
+                }
+                tracker.skippedTicks(0L, seq, EntityTracker.MAX_SKIPPED_TICKS, 1.0e18D, 0.0D, 0.0D);
+                long took = Generation.VIEWER_WORK - scratch.left + scratch.work;
+                assertTrue(took > Generation.VIEWER_WORK, "the limit was not met: " + took);
+                assertTrue(took <= Generation.VIEWER_WORK + 300L * ONE_BRANCH / 4L, "work " + took);
+                tracker.tick(seq, 0.0D, 0.0D);
+                for (int id = 0; id < 300; id++) {
+                    assertTrue(tracker.get(id).branchCount() > 0);
+                }
+            }
+        });
+    }
+
+    private static long updates(TrackedPlayer p, int kind, int count) {
+        Random r = new Random(kind);
+        long seq = 1L;
+        for (int i = 0; i < count; i++) {
+            update(p, kind, i, r, seq++);
+        }
+        return seq;
     }
 
     @Test

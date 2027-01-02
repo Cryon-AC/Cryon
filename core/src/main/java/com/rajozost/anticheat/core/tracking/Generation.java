@@ -34,8 +34,8 @@ public final class Generation {
 
     /**
      * The most updates handled and successors built in one tick, for one entity and for all of an {@link EntityTracker},
-     * give or take one branch's. A viewer among 200 moving players takes 20,000 in a normal tick; only one that handles
-     * the updates of many seconds at once comes near.
+     * give or take one branch's for each. A viewer among 200 moving players takes 20,000 in a normal tick; only one that
+     * handles the updates of many seconds at once comes near.
      */
     static final int ENTITY_WORK = 32_768;
     static final int VIEWER_WORK = 8 * ENTITY_WORK;
@@ -65,7 +65,7 @@ public final class Generation {
     /** Updates handled and successors built for this entity in this tick. */
     int work;
     /** What is left of {@link #VIEWER_WORK}; not counted for an entity that is ticked alone. */
-    private long left = Long.MAX_VALUE;
+    long left = Long.MAX_VALUE;
     /** For a 26.3+ viewer's entities, made with the first. */
     private QueueRows.Scratch steps;
     /** For every other viewer's: what one branch can be after the updates it handles. */

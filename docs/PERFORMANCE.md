@@ -85,9 +85,9 @@ What it showed:
   cannot be strictly nearer), so the winner and its distance are bit for bit the same. 5.1 → 3.6 µs per entity tick in
   isolation (-30 %); corpus fingerprint and load-test fingerprints identical.
 - An update that may leave an entity in two states (a teleport near it, one that restates its target) is walked once
-  for each state it can be in, at most 4 (`UpdateWalk`), however many updates one tick handles. 250 waiting updates cost
-  1 to 6 ms per entity, and up to 20 ms for 26.3+, whose queue of steps is followed in two for at most 1,024 updates
-  per tick.
+  for each state it can be in, at most 4 (`UpdateWalk`), however many updates one tick handles. A tick handles at most
+  32,768 updates and successors for one entity and 262,144 for all of a viewer's (`Generation`); past that an entity's
+  view is the box of every place it can be shown at. 200 moving players take about 20,000.
 - The main thread costs about 30 µs per player per server tick, most of it PredictionA's movement search (about 45
   physics simulations per client tick): 6 ms per tick at 200 players.
 - Tried and dropped (slower): swapping the branch generations by reference instead of copying, and hashing the

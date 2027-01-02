@@ -722,9 +722,7 @@ public final class TrackedPlayer implements PickTarget {
         for (int b = 0; b < branchCount; b++) {
             double clock = state[b * STRIDE + CLOCK] + cost;
             // Else the time since the flying packets this branch's ticks were counted against allows no more.
-            if (clock <= allowance && next.spent()) {
-                lose();
-            } else if (clock <= allowance) {
+            if (clock <= allowance) {
                 follow(next, coarse, optional, b, must, may, clock);
             }
         }
@@ -780,7 +778,7 @@ public final class TrackedPlayer implements PickTarget {
             next.walk.begin(state, b * STRIDE, (int) (key[b] & INC_MASK));
         }
         for (long count = Math.max(applied, must); count <= Math.max(applied, may); count++) {
-            while (steps == null && handled < count) {
+            while (steps == null && handled < count && !next.spent()) {
                 next.work += next.walk.handle(this, handled++);
             }
             if (steps != null && queue.withinPacket(count)) {
