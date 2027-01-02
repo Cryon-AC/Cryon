@@ -37,6 +37,28 @@ public final class Chance {
         return Math.min(0.0D, (lnFirst + Math.log(sum)) / Math.log(10.0D));
     }
 
+    /**
+     * The same where the chance itself is only known from {@code hits} and {@code misses} seen before, a prior of both
+     * included (X beta-binomial): few of them leave room for a much higher one. O(n).
+     */
+    public static double log10BetaBinomial(int n, int k, double hits, double misses) {
+        if (k <= 0) {
+            return 0.0D;
+        }
+        double lnFirst = lnChoose(n, k);
+        for (int i = 0; i < n; i++) {
+            lnFirst += Math.log((i < k ? hits + i : misses + i - k) / (hits + misses + i));
+        }
+        // Terms from i = k upwards, scaled by the first, as above.
+        double sum = 1.0D;
+        double term = 1.0D;
+        for (int i = k; i < n; i++) {
+            term *= (double) (n - i) / (i + 1) * (hits + i) / (misses + n - i - 1);
+            sum += term;
+        }
+        return Math.min(0.0D, (lnFirst + Math.log(sum)) / Math.log(10.0D));
+    }
+
     private static double lnChoose(int n, int k) {
         if (n <= TABLE) {
             return LN_FACTORIAL[n] - LN_FACTORIAL[k] - LN_FACTORIAL[n - k];
