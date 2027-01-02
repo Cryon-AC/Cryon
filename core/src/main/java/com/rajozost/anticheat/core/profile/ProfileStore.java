@@ -12,8 +12,11 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -130,7 +133,28 @@ public final class ProfileStore {
         } catch (EOFException e) {
             throw new IOException("profile file cut short after " + players.size() + " players");
         }
+        trimToCap();
         return players.size();
+    }
+
+    /**
+     * Brings the store within {@link #MAX_RECORDS}, keeping the most recently seen profiles. Covers a file written by
+     * an older build with no cap, or a lowered cap: the excess is dropped in one pass and the store marked dirty, so
+     * the next {@link #save()} also shrinks the file. One sort, so the cost is bounded by the file size.
+     */
+    private void trimToCap() {
+        int excess = players.size() - MAX_RECORDS;
+        if (excess <= 0) {
+            return;
+        }
+        List<Map.Entry<UUID, ProfileTotals>> byAge = new ArrayList<>(players.entrySet());
+        byAge.sort(Comparator.comparingLong(e -> e.getValue().lastMillis));
+        for (int i = 0; i < excess; i++) {
+            UUID id = byAge.get(i).getKey();
+            ProfileTotals t = players.remove(id);
+            byName.remove(t.name.toLowerCase(Locale.ROOT), id);
+        }
+        dirty = true;
     }
 
     private static void readBuckets(DataInputStream in, long[] clicks, long[] hits) throws IOException {
@@ -165,7 +189,7 @@ public final class ProfileStore {
     public void add(UUID id, String name, long millis, ProfileTotals session) {
         ProfileTotals t = players.get(id);
         if (t == null) {
-            if (players.size() >= MAX_RECORDS) {
+            while (players.size() >= MAX_RECORDS) {
                 evictLongestUnseen();
             }
             t = new ProfileTotals();

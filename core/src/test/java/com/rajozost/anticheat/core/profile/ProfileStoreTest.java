@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,6 +110,51 @@ class ProfileStoreTest {
         assertEquals(ProfileStore.MAX_RECORDS, again.load(), "the store never grows past the cap");
         assertNull(again.find("oldest"), "the longest-unseen profile was dropped to stay within the cap");
         assertNotNull(again.find("p" + (ProfileStore.MAX_RECORDS - 1)), "the most recent profiles are kept");
+    }
+
+    @Test
+    void trimsAnOversizedFileOnLoadAndShrinksIt(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        // A file left by an older build with no cap: more records than the cap allows. Written straight into the
+        // store's maps so add()'s cap does not get in the way, then saved through the real writer.
+        ProfileStore writer = new ProfileStore(f);
+        @SuppressWarnings("unchecked")
+        Map<UUID, ProfileTotals> players = (Map<UUID, ProfileTotals>) fieldValue(writer, "players");
+        @SuppressWarnings("unchecked")
+        Map<String, UUID> byName = (Map<String, UUID>) fieldValue(writer, "byName");
+        int over = ProfileStore.MAX_RECORDS + 3;
+        for (int i = 0; i < over; i++) {
+            ProfileTotals t = new ProfileTotals();
+            t.name = "p" + i;
+            t.lastMillis = 1_000L + i; // p0 is the longest-unseen, p(over-1) the most recent
+            players.put(new UUID(7L, i), t);
+            byName.put(t.name.toLowerCase(), new UUID(7L, i));
+        }
+        setField(writer, "dirty", true);
+        writer.save();
+
+        ProfileStore again = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, again.load(), "an oversized file is trimmed to the cap on load");
+        assertNull(again.find("p0"), "the longest-unseen profiles are dropped");
+        assertNull(again.find("p2"), "the excess beyond the cap is dropped, not just one record");
+        assertNotNull(again.find("p" + (over - 1)), "the most recent profiles are kept");
+
+        // The trim marked the store dirty, so saving again shrinks the file on disk.
+        again.save();
+        ProfileStore reloaded = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, reloaded.load(), "the shrunk store is persisted to disk");
+    }
+
+    private static Object fieldValue(Object target, String name) throws Exception {
+        java.lang.reflect.Field field = ProfileStore.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(target);
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        java.lang.reflect.Field field = ProfileStore.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     @Test
