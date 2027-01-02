@@ -138,12 +138,20 @@ public final class ParallelDrain {
                 continue; // not one of the run's: woken by chance
             }
             long a0 = Perf.threadAllocatedBytes();
-            work(lane, job, count);
-            if (a0 >= 0L) {
-                workerAlloc.add(Perf.threadAllocatedBytes() - a0);
-            }
-            if (busy.decrementAndGet() == 0) {
-                LockSupport.unpark(caller);
+            try {
+                work(lane, job, count);
+            } catch (Throwable t) {
+                // work() swallows item and sink failures itself; this only keeps an unexpected throw from killing the
+                // worker thread, which would never serve another run.
+                report(t);
+            } finally {
+                // Always count down and wake the caller, so a failure here can never leave it parked for good.
+                if (a0 >= 0L) {
+                    workerAlloc.add(Perf.threadAllocatedBytes() - a0);
+                }
+                if (busy.decrementAndGet() == 0) {
+                    LockSupport.unpark(caller);
+                }
             }
         }
     }
@@ -159,7 +167,17 @@ public final class ParallelDrain {
         try {
             job.run(lane, index);
         } catch (Throwable t) {
+            report(t);
+        }
+    }
+
+    /** Hands a failure to the sink, swallowing a throw from the sink itself (e.g. an OutOfMemoryError while logging),
+     *  so neither a worker nor the caller dies on the report. */
+    private void report(Throwable t) {
+        try {
             errors.accept(t);
+        } catch (Throwable ignored) {
+            // Nothing safe left to do; dropping it keeps the drain alive.
         }
     }
 }
