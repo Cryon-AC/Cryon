@@ -5,9 +5,9 @@
 legit-pvp-a-01.actrace	legit	-
 legit-pvp-b-01.actrace	legit	-
 reach-cheat-01.actrace	cheat	ReachA=20 ReachB=12
-reach-cheat-02.actrace	cheat	AimP=1 HitboxA=2 ReachA=21 ReachB=15
+reach-cheat-02.actrace	cheat	HitboxA=2 ReachA=21 ReachB=15
 reach-cheat-03.actrace	cheat	ReachA=107 ReachB=96
-reach-cheat-04.actrace	cheat	AimP=1 HitboxA=3 ReachA=24 ReachB=21
+reach-cheat-04.actrace	cheat	HitboxA=3 ReachA=24 ReachB=21
 killaura-cheat-01.actrace	cheat	AutoClickerA=21 AutoClickerD=56 AutoClickerE=24 AutoClickerI=29 HitboxA=525 HitboxB=8 KillAuraI=12 ReachA=101 ReachB=245
 hitbox-cheat-01.actrace	cheat	HitboxA=248 HitboxB=1 MisplaceB=1 ReachA=74 ReachB=159
 legit-highping-200ms-25min.actrace	legit	AimP=8
@@ -23,36 +23,36 @@ killaura-cheat-06.actrace	cheat	HitboxA=132 HitboxB=17 KillAuraI=2
 legit-player-lag-340ms.actrace	legit	-
 legit-player-02.actrace	legit	-
 reach-cheat-05.actrace	cheat	HitboxA=3 ReachB=3
-backtrack-cheat-01.actrace	cheat	AutoClickerE=4 AutoClickerH=1 BacktrackA=102 BacktrackB=15 BacktrackE=28 BacktrackF=2
+backtrack-cheat-01.actrace	cheat	AutoClickerE=4 AutoClickerH=1 BacktrackA=99 BacktrackB=14 BacktrackE=28 BacktrackF=2
 backtrack-cheat-02.actrace	cheat	-
-backtrack-cheat-03.actrace	cheat	AimP=1 AutoClickerJ=7 HitSelectC=1
+backtrack-cheat-03.actrace	cheat	AutoClickerJ=7 HitSelectC=1
 lagrange-cheat-01.actrace	cheat	BacktrackE=9
 fakelag-cheat-01.actrace	pending	-
-fakelag-cheat-02.actrace	cheat	AutoClickerE=3 AutoClickerH=1 AutoClickerI=2 CriticalsC=7 FakeLagC=32
+fakelag-cheat-02.actrace	cheat	AutoClickerE=3 AutoClickerH=1 AutoClickerI=2 CriticalsC=7 FakeLagC=33
 fakelag-cheat-03.actrace	pending	-
-fakelag-cheat-04.actrace	cheat	AimP=1
+fakelag-cheat-04.actrace	cheat	-
 timer-cheat-05.actrace	cheat	TimerA=4713 TimerB=196
-legit-player-lag75-190ms.actrace	legit	AimP=1
+legit-player-lag75-190ms.actrace	legit	-
 legit-player-lag75-drop3.actrace	legit	-
-legit-player-lag150-330ms.actrace	legit	AimP=1
-reach-cheat-06.actrace	cheat	AimP=3 AutoClickerA=10 ReachA=32 ReachB=24
+legit-player-lag150-330ms.actrace	legit	-
+reach-cheat-06.actrace	cheat	AimP=1 AutoClickerA=10 ReachA=32 ReachB=24
 hitbox-cheat-02.actrace	cheat	AutoClickerA=3 HitboxA=173 KillAuraI=3 ReachA=103 ReachB=161
 timer-cheat-06.actrace	cheat	TimerA=11
 killaura-cheat-07.actrace	cheat	AutoClickerD=24 AutoClickerI=9 HitSelectC=3 HitboxA=26 KillAuraI=2
 backtrack-cheat-04.actrace	cheat	BacktrackA=1
-lagrange-cheat-02.actrace	cheat	BacktrackA=11 CriticalsC=4 FakeLagA=4
+lagrange-cheat-02.actrace	cheat	BacktrackA=10 CriticalsC=4 FakeLagA=4
 legit-drop4-alfa.actrace	legit	-
 legit-lag75-alfa-02.actrace	legit	-
 legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-cheat-01.actrace	cheat	AimP=2
 killaura-cheat-08.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitSelectC=30 HitboxA=4
-backtrack-cheat-05.actrace	cheat	AimP=1 AutoClickerJ=8 BacktrackA=43
-backtrack-cheat-06.actrace	cheat	BacktrackA=27
+backtrack-cheat-05.actrace	cheat	AutoClickerJ=8 BacktrackA=43
+backtrack-cheat-06.actrace	cheat	BacktrackA=26
 backtrack-cheat-07.actrace	cheat	AimP=1 BacktrackC=3 RefillB=1
-blink-cheat-01.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
+blink-cheat-01.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=7
 blink-cheat-02.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9
-lagrange-cheat-03.actrace	cheat	AimP=1 AutoClickerD=42 AutoClickerI=38 KnockbackDelayE=35
+lagrange-cheat-03.actrace	cheat	AutoClickerD=42 AutoClickerI=38 KnockbackDelayE=35
 keepsprint-cheat-01.actrace	pending	-
 keepsprint-cheat-02.actrace	pending	-
 keepsprint-cheat-03.actrace	pending	-
@@ -114,7 +114,7 @@ legit-eat-jump-drop-alfa-02.actrace	legit	-
 blink-eat-alfa-03.actrace	cheat	BlinkE=3 BlinkF=13
 killaura-snap-alfa-01.actrace	cheat	AutoClickerD=2 AutoClickerI=1
 legit-water-fall-alfa-01.actrace	legit	-
-velocity-cheat-01.actrace	cheat	AutoClickerH=9 VelocityE=17
+velocity-cheat-01.actrace	cheat	AutoClickerH=9 VelocityE=15
 velocity-cheat-02.actrace	pending	-
 velocity-cheat-03.actrace	pending	-
 velocity-cheat-04.actrace	pending	-
@@ -178,7 +178,7 @@ archive/velocity-test-05.actrace	cheat	-
 archive/velocity-test-06.actrace	cheat	-
 archive/velocity-cheat-06.actrace	cheat	-
 archive/velocity-cheat-07.actrace	cheat	-
-archive/velocity-cheat-08.actrace	cheat	VelocityE=11
+archive/velocity-cheat-08.actrace	cheat	VelocityE=10
 archive/walla-cheat-01.actrace	cheat	-
 archive/walla-cheat-02.actrace	cheat	-
 archive/legit-tunnel-mining-delta-01.actrace	legit	-
@@ -221,7 +221,7 @@ sim-legit-net-tcp-loss	legit	-
 sim-legit-net-tcp-loss-proxy	legit	-
 sim-backtrack-30-long	cheat	BacktrackI=1
 sim-backtrack-50-long	cheat	BacktrackI=1 PingSpoofC=2
-sim-backtrack-onhit-50-long	cheat	BacktrackA=159 BacktrackI=1
+sim-backtrack-onhit-50-long	cheat	BacktrackA=156 BacktrackI=1
 sim-fakelag-random-60-long	cheat	FakeLagE=2
 sim-backtrack-on-hit-300	cheat	BacktrackA=31 BacktrackB=2 BacktrackE=79 BacktrackH=48 PingSpoofD=58
 sim-fakelag-300	cheat	BlinkD=184 BlinkH=16 FakeLagA=194
@@ -229,9 +229,9 @@ sim-blink-600	cheat	BlinkD=22 BlinkF=3 BlinkH=3
 sim-blink-600-every-8s	cheat	BlinkD=6 BlinkF=5 BlinkH=3
 sim-blink-1000	cheat	BlinkF=27 BlinkH=1
 sim-blink-2000	cheat	BlinkE=28 BlinkH=1
-sim-blink-keepalives-300	cheat	BlinkB=28
+sim-blink-keepalives-300	cheat	BlinkB=28 FakeLagC=28
 sim-blink-random-150ms	cheat	BlinkF=25 BlinkH=3
-sim-blink-both-150ms	cheat	BlinkF=27
+sim-blink-both-150ms	cheat	BlinkF=27 BlinkG=28
 sim-lagswitch-100ms	cheat	BacktrackE=16 PingSpoofD=1
 sim-timer-1.03	cheat	TimerA=69
 sim-timer-1.1	cheat	TimerA=236
@@ -239,7 +239,7 @@ sim-timer-0.8	cheat	TimerB=436
 sim-autoclicker-20cps	cheat	AutoClickerD=108 AutoClickerE=104 AutoClickerI=58
 sim-bypass-smart-backtrack	cheat	BacktrackA=159 BacktrackE=3 BacktrackF=3 BacktrackH=35 PingSpoofD=5
 sim-bypass-smart-backtrack-always	cheat	BacktrackA=199 BacktrackB=1 BacktrackE=7 BacktrackF=3 BacktrackH=49 PingSpoofD=39
-sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=107 BacktrackB=2 BacktrackE=2 BacktrackF=3 BacktrackH=24
+sim-bypass-smart-backtrack-16fps	cheat	BacktrackA=101 BacktrackB=1 BacktrackE=2 BacktrackF=3 BacktrackH=24
 sim-bypass-smart-backtrack-80ms	cheat	BacktrackF=3 BacktrackH=26
 sim-bypass-smart-backtrack-150ms	cheat	BacktrackF=2 BacktrackH=23
 sim-bypass-random-fakelag	cheat	BlinkH=17 FakeLagA=11 FakeLagD=8
@@ -250,8 +250,8 @@ sim-bypass-lagrange-aura	cheat	FakeLagD=47
 sim-legit-net-strafing-stalls	legit	-
 sim-bypass-pingspoof-500	cheat	HitboxA=310 HitboxB=1 PingSpoofC=9 PingSpoofD=111 PingSpoofF=2
 sim-bypass-pingspoof-keepalive-500	cheat	PingSpoofA=478
-sim-bypass-transaction-delay-100	cheat	HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofD=1 PingSpoofF=2 PingSpoofG=22
-sim-bypass-transaction-delay-60-tick	cheat	PingSpoofF=2 PingSpoofG=22
+sim-bypass-transaction-delay-100	cheat	FakeLagC=286 HitboxA=3 HitboxB=1 MisplaceB=1 PingSpoofD=1 PingSpoofF=2 PingSpoofG=22
+sim-bypass-transaction-delay-60-tick	cheat	FakeLagC=152 PingSpoofF=2 PingSpoofG=22
 sim-disabler-transaction-drop	cheat	BadPacketsA=11
 sim-disabler-transaction-stop	cheat	BadPacketsB=12 BlinkG=1 HitboxA=72
 sim-disabler-keepalive-drop	cheat	PingSpoofA=432
@@ -264,7 +264,7 @@ sim-autoblock-80ms	cheat	BlockHitA=19
 sim-autoblock-answers-150ms	cheat	BlockHitA=21
 sim-autoblock-blink-80ms	cheat	BlockHitA=25
 sim-bypass-timer-pulse	cheat	TickBaseB=2 TimerA=391 TimerB=622
-sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=732 TimerB=512
+sim-bypass-timer-pulse-balanced	cheat	TickBaseB=2 TimerA=732 TimerB=513
 sim-bypass-timer-pulse-mild	cheat	TimerA=58 TimerB=15
 sim-bypass-tickbase-charge	cheat	TimerA=4
 sim-bypass-tickbase-past	cheat	BlinkB=55 FakeLagD=3 TickBaseA=51
@@ -359,8 +359,8 @@ sim-legit-fight-lag75-delta002-02	legit	-
 sim-legit-fight-sprint-held-01	legit	-
 sim-legit-fight-velocity-LEGITCPS034	legit	AimM=1
 sim-legit-fight-highping-200ms-25min	legit	-
-sim-aimassist-hand	cheat	AimM=1 AimP=23
-sim-triggerbot-hand	cheat	KillAuraI=37
+sim-aimassist-hand	cheat	AimM=1 AimP=20
+sim-triggerbot-hand	cheat	KillAuraI=32
 sim-legit-net-human-velocity-LEGITCPS029	legit	-
 sim-legit-net-human-velocity-LEGITCPS034	legit	-
 sim-legit-net-human-sprint-held-01	legit	-
@@ -373,7 +373,7 @@ sim-legit-bridge-ninja	legit	-
 sim-legit-bridge-speed	legit	-
 sim-legit-bridge-telly	legit	-
 sim-legit-tower	legit	-
-sim-scaffold-snap	cheat	ScaffoldD=1544 ScaffoldE=10 ScaffoldI=1585
+sim-scaffold-snap	cheat	ScaffoldD=1350 ScaffoldE=10 ScaffoldI=1585
 sim-scaffold-silent-100	cheat	ScaffoldI=526
 sim-scaffold-telly-90	cheat	ScaffoldI=291
 sim-legit-pots	legit	-
@@ -404,10 +404,10 @@ sim-legit-fish-baits-150ms	legit	-
 sim-autofish-baits	cheat	AutoFishA=39 AutoFishB=15
 sim-legit-chest	legit	-
 sim-legit-chest-150ms	legit	-
-sim-cheststealer	cheat	ChestStealerA=35
+sim-cheststealer	cheat	ChestStealerA=33
 sim-cheststealer-instant	cheat	ChestStealerA=41 ChestStealerB=43 ChestStealerC=16
 sim-legit-loot	legit	-
-sim-legit-loot-spam	legit	ChestStealerC=16
+sim-legit-loot-spam	legit	-
 sim-cheststealer-slow	cheat	ChestStealerD=28
 sim-cheststealer-slow-shuffled	cheat	ChestStealerD=13
 sim-cheststealer-same-times	cheat	ChestStealerE=9
@@ -426,7 +426,7 @@ sim-refill-slow	cheat	RefillC=17
 sim-refill-instant	cheat	ChestStealerB=108 RefillC=44 RefillE=77
 sim-legit-refill-frames-hang	legit	-
 sim-legit-refill-keys	legit	-
-sim-refill-same-times	cheat	RefillC=2 RefillD=39
+sim-refill-same-times	cheat	RefillC=3 RefillD=39
 sim-refill-fill	cheat	ChestStealerB=3 RefillE=67
 sim-inventory-cleaner	cheat	RefillC=38
 sim-inventory-same-times	cheat	RefillD=3
@@ -490,8 +490,8 @@ sim19-legit-fireballs-1.12.2	legit	-
 sim19-legit-fireballs-1.21.1	legit	-
 sim19-legit-fireballs-1.21.4	legit	-
 sim19-legit-fireballs-1.21.11-proxy	legit	-
-sim19-antifireball-1.12.2	cheat	AntiFireballA=38
-sim19-antifireball-no-rotate-1.21.1	cheat	AntiFireballA=51
+sim19-antifireball-1.12.2	cheat	AntiFireballA=41
+sim19-antifireball-no-rotate-1.21.1	cheat	AntiFireballA=54
 sim19-antifireball-1.21.11	cheat	AntiFireballA=64
 sim19-antifireball-small-1.21.4	cheat	AntiFireballB=66
 sim-legit-deaths	legit	-
@@ -511,10 +511,10 @@ sim19-legit-crystal-flick	legit	-
 sim19-legit-crystal-human	legit	-
 sim19-crystalaura	cheat	AutoClickerA=1 AutoClickerD=74 AutoClickerE=26 AutoClickerI=36 AutoClickerJ=2 BadPacketsV=3 CrystalAuraA=260 FastPlaceA=422 InteractF=45 KillAuraG=1 KillAuraI=5
 sim19-crystalaura-random-delay	cheat	BadPacketsV=25 CrystalAuraA=1251 InteractF=37 KillAuraG=31
-sim19-crystalaura-1.12	cheat	AutoClickerD=56 AutoClickerH=1 AutoClickerI=13 BadPacketsV=7 CrystalAuraA=180 FastPlaceA=364 InteractF=859 KillAuraI=7
+sim19-crystalaura-1.12	cheat	AutoClickerD=56 AutoClickerH=1 AutoClickerI=13 BadPacketsV=7 CrystalAuraA=178 FastPlaceA=364 InteractF=859 KillAuraI=7
 sim19-crystal-triggerbot	cheat	CrystalAuraA=9 KillAuraI=4
 sim19-crystal-triggerbot-paced	cheat	CrystalAuraA=22
-sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=755 InteractF=1 KillAuraG=281
+sim19-crystalaura-slow	cheat	BadPacketsV=205 CrystalAuraA=756 InteractF=1 KillAuraG=281
 sim19-crystalaura-no-rotations	cheat	InteractF=277
 sim19-crystalaura-offhand	cheat	AutoClickerJ=4 BadPacketsV=81 InteractF=1615 KillAuraG=218
 sim19-crystalaura-inexact	cheat	BadPacketsV=170 KillAuraG=243
@@ -525,7 +525,7 @@ sim19-anchoraura	cheat	AnchorAuraA=288
 sim19-anchoraura-random-delay	cheat	AnchorAuraA=303 PacketOrderC=789
 sim19-anchoraura-slow	cheat	AnchorAuraA=33
 sim19-legit-anchor-wheel	legit	-
-sim19-anchoraura-ready	cheat	AnchorAuraA=69
+sim19-anchoraura-ready	cheat	AnchorAuraA=68
 sim19-anchor-macro	cheat	AnchorAuraA=72
 sim19-legit-totem	legit	-
 sim19-legit-totem-screen	legit	-
@@ -538,7 +538,7 @@ sim19-autototem	cheat	AutoTotemA=81
 sim19-autototem-random-delay	cheat	AutoTotemA=36
 sim19-autototem-slow	cheat	AutoTotemA=21 InventoryWalkB=328 RefillB=1
 sim19-autototem-hotbar	cheat	AutoTotemA=49
-sim19-autototem-inventory	cheat	RefillA=272
+sim19-autototem-inventory	cheat	RefillA=269 RefillB=3
 sim19-legit-mace-swap	legit	-
 sim19-legit-mace-swap-wheel	legit	-
 sim19-legit-stun-slam	legit	-
@@ -548,23 +548,23 @@ sim19-mace-macro-next-tick	cheat	AutoToolC=47
 sim19-attribute-swap	cheat	AutoToolC=19
 sim19-stun-slam-macro	cheat	AutoToolC=16
 sim19-mace-macro-same-tick	cheat	PacketOrderC=600
-sim19-stun-slam-same-tick	cheat	PacketOrderC=591
-sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4201
-sim19-mace-kill-tick-ends	cheat	TimerA=4340
-sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=963
-sim19-legit-charged-fight	legit	-
-sim19-legit-charged-fight-1.20.4	legit	-
-sim19-legit-mace-dives	legit	-
-sim19-triggerbot-charged	cheat	KillAuraO=13
-sim19-aura-eyes	cheat	AimM=1 AimP=22 AimQ=218 KillAuraO=15
-sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=99 KillAuraO=16
-sim19-aura-silent	cheat	AimQ=100 KillAuraG=7 KillAuraO=14
+sim19-stun-slam-same-tick	cheat	PacketOrderC=596
+sim19-mace-kill	cheat	BadPacketsK=602 PacketOrderF=4214 TimerA=4124
+sim19-mace-kill-tick-ends	cheat	TimerA=4299
+sim19-mace-kill-1.21	cheat	BadPacketsK=42 BadPacketsL=15 TimerA=954
 sim19-legit-rocket-swap	legit	-
 sim19-legit-spear-swap	legit	-
 sim19-rocket-macro	cheat	AutoToolD=59
 sim19-spear-macro	cheat	AutoToolC=16
 sim19-spear-macro-after-tick	cheat	BadPacketsK=707
 sim19-item-macro-after-tick	cheat	BadPacketsK=699
+sim19-legit-charged-fight	legit	-
+sim19-legit-charged-fight-1.20.4	legit	-
+sim19-legit-mace-dives	legit	-
+sim19-triggerbot-charged	cheat	KillAuraO=12
+sim19-aura-eyes	cheat	AimM=1 AimP=18 AimQ=215 KillAuraO=14
+sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=108 KillAuraO=14
+sim19-aura-silent	cheat	AimQ=100 KillAuraG=3 KillAuraO=12
 sim19-legit-glide-fight	legit	-
 sim19-legit-glide-fight-best	legit	-
 sim19-legit-glide-on-foot	legit	-
@@ -594,12 +594,12 @@ sim-constant-delay-200-status-ping	cheat	PingSpoofE=5 PingSpoofF=5
 sim-constant-delay-100-join-ping	cheat	PingSpoofF=5
 sim-pingspoof-150-join-ping	cheat	HitboxA=160 HitboxB=32 PingSpoofF=5
 sim-legit-duel	legit	-
-sim-knockback-timer-0.73	cheat	KnockbackDelayD=180
-sim-knockback-timer-0.8	cheat	KnockbackDelayD=144
+sim-knockback-timer-0.73	cheat	KnockbackDelayD=179
+sim-knockback-timer-0.8	cheat	KnockbackDelayD=141
 sim-scaffold-expand-3	cheat	ScaffoldA=2010 ScaffoldD=9 ScaffoldE=21 ScaffoldI=169
-sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=6 ScaffoldE=393 ScaffoldI=132
+sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=3 ScaffoldE=393 ScaffoldI=132
 sim-scaffold-expand-6-keepy	cheat	FastPlaceA=8 ScaffoldA=2159 ScaffoldB=5 ScaffoldC=2137 ScaffoldE=1286 ScaffoldI=4
-sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldI=420
+sim-scaffold-airplace	cheat	ScaffoldD=1342 ScaffoldF=1716 ScaffoldI=420
 sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9
@@ -614,8 +614,8 @@ sim-legit-block-next-hit	legit	-
 sim-legit-block-spam	legit	-
 sim-legit-crit-blockhit-50ms	legit	-
 sim-legit-crit-blockhit-200ms	legit	-
-sim-noitemrelease-crits-50ms	cheat	AutoBlockA=64 BadPacketsG=168 KillAuraE=64
-sim-noitemrelease-crits-200ms	cheat	AutoBlockA=50 BadPacketsG=432 KillAuraE=49
+sim-noitemrelease-crits-50ms	cheat	AutoBlockA=43 BadPacketsG=171 KillAuraE=64
+sim-noitemrelease-crits-200ms	cheat	AutoBlockA=49 BadPacketsG=432 KillAuraE=44
 sim-legit-mining	legit	-
 sim-legit-mining-150ms	legit	-
 sim-nuker-face-down	cheat	AutoMineB=419 InteractE=449

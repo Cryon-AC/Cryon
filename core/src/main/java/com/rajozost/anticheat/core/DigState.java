@@ -152,8 +152,9 @@ public final class DigState {
         if (attacked) {
             resumedDig.ended();
         } else {
-            // The button may be held down in the air next to the block (missTime): back on it, it goes on.
-            resumedDig.stopped();
+            // The button may be held down in the air next to the block (missTime): back on it, it goes on. A screen
+            // that opened (the own inventory says nothing) keeps the dig, too.
+            resumedDig.leftOpen();
         }
     }
 

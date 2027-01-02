@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
  */
 class IdleTapTest {
 
-    private static final BlockStates FLOOR = new BlockStates() {
+    private int protocol = Protocols.V1_14_4;
+    private final BlockStates floor = new BlockStates() {
         @Override
         public int state(int x, int y, int z) {
             return y == 0 ? 1 << 4 : 0;
@@ -20,7 +21,7 @@ class IdleTapTest {
 
         @Override
         public int protocol() {
-            return Protocols.V1_14_4;
+            return protocol;
         }
     };
 
@@ -35,12 +36,12 @@ class IdleTapTest {
         client.sprinting = sprint;
         client.sneaking = sneak;
         client.moveSpeed = sprint ? (float) (speed * 1.3D) : speed;
-        client.tick(FLOOR, forward, strafe, false, false);
-        client.endPose(FLOOR);
+        client.tick(floor, forward, strafe, false, false);
+        client.endPose(floor);
     }
 
     private void sent(int hidden) {
-        t.protocol = Protocols.V1_14_4;
+        t.protocol = protocol;
         t.exact = true;
         t.ghosts = hidden;
         t.x = client.x;
@@ -51,7 +52,7 @@ class IdleTapTest {
         t.sprintSpeed = (float) (t.walkSpeed * 1.3D);
         t.altWalkSpeed = speed;
         t.altSprintSpeed = (float) (speed * 1.3D);
-        predictor.tick(FLOOR, t);
+        predictor.tick(floor, t);
     }
 
     private boolean near() {
@@ -132,13 +133,15 @@ class IdleTapTest {
         }
     }
 
-    private static int taps(boolean sprint, boolean sneak) {
+    private static int taps(int protocol, boolean sprint, boolean sneak) {
         int hidden = 0;
         for (int walked = 4; walked < 16; walked++) {
             for (int keys = sprint ? 6 : 0; keys < 9; keys++) {
                 for (int held = 1; held < 4; held++) {
                     for (int still = 1; still < 19; still += 5) {
-                        hidden += new IdleTapTest().tap(walked, sprint, sneak, keys, held, still) ? 1 : 0;
+                        IdleTapTest run = new IdleTapTest();
+                        run.protocol = protocol;
+                        hidden += run.tap(walked, sprint, sneak, keys, held, still) ? 1 : 0;
                     }
                 }
             }
@@ -148,16 +151,17 @@ class IdleTapTest {
 
     @Test
     void aSprintTappedBetweenTwoPackets() {
-        assertTrue(taps(true, false) > 20);
+        assertTrue(taps(Protocols.V1_14_4, true, false) > 20);
     }
 
     @Test
     void aSneakTappedBetweenTwoPackets() {
-        assertTrue(taps(false, true) > 20);
+        // Up to 1.14.4 the key slows its own tick, too, which then brakes too little to go unseen.
+        assertTrue(taps(Protocols.V1_15, false, true) > 20);
     }
 
     @Test
     void aKeyTappedBetweenTwoPackets() {
-        assertTrue(taps(false, false) > 20);
+        assertTrue(taps(Protocols.V1_14_4, false, false) > 20);
     }
 }
