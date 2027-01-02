@@ -324,6 +324,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=shield -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af Anti-ESP's navne (rang, tal i tab og linjen under navnet)
+        if: ${{ !cancelled() && matrix.part == 'snyd' }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=names -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af replays i spillet (/cryon play)
         if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:

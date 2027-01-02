@@ -17,7 +17,6 @@ file	core.tracking.TrackedPlayer	1200
 file	core.tracking.WeightRows	675
 file	spigot.AntiCheatPlugin	525
 file	spigot.BukkitPredictionWorld	775
-file	spigot.EspShield	925
 file	spigot.InboundBridge	625
 file	spigot.OutboundBridge	675
 file	spigot.ReplayService	525
@@ -74,7 +73,7 @@ method	spigot.BanWaveCommand.banWave	100
 method	spigot.ClientBlockChanges.placed	125
 method	spigot.ConfigMigrations.run	100
 method	spigot.Diagnostics.onCommand	125
-method	spigot.EspShield.rewrite	125
+method	spigot.EspShield.rewrite	100
 method	spigot.InboundBridge.handleReceive	350
 method	spigot.InfoCommand.show	100
 method	spigot.ModernInboundBridge.handleReceive	125

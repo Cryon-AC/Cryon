@@ -104,7 +104,7 @@ class NameTagsTest {
     @Test
     void tabLabelIsSentOnceAndNotOverServerDisplayNames() {
         NameTags t = new NameTags();
-        t.tabAdded(ALICE, "Alice", false);
+        t.tabAdded(ALICE, "Alice", "ANTICHEAT", false);
         assertEquals("Alice", t.tabLabelToSend(ALICE));
         assertNull(t.tabLabelToSend(ALICE));
         t.createTeam("red", "\u00a7c", "", NameTags.Visibility.ALWAYS, false, Collections.singletonList("Alice"));
@@ -121,22 +121,37 @@ class NameTagsTest {
     @Test
     void joinGameForgetsTeamsButKeepsTabNames() {
         NameTags t = new NameTags();
-        t.tabAdded(ALICE, "Alice", false);
+        t.tabAdded(ALICE, "Alice", "ANTICHEAT", false);
         t.createTeam("red", "R", "", NameTags.Visibility.ALWAYS, false, Collections.singletonList("Alice"));
         t.clear();
         assertEquals("Alice", t.label("Alice"));
         assertEquals("Alice", t.realName(ALICE));
     }
 
+    /** As vanilla: near by, with the name, not while sneaking; and not on a vehicle. */
     @Test
-    void hideTeamOncePerScoreboard() {
+    void theLineBelowTheNameIsDrawnWhereVanillaDrawsIt() {
         NameTags t = new NameTags();
-        assertTrue(t.hideTeamToSend());
-        assertFalse(t.hideTeamToSend());
-        t.entitiesCleared();
-        assertFalse(t.hideTeamToSend());
-        t.clear();
-        assertTrue(t.hideTeamToSend());
+        NameTags.Tag tag = t.spawned(7, "Alice", 0, 0, 0, 0);
+        t.refresh(tag, "Viewer");
+        assertTrue(tag.drawsLine(319, 0, 0));
+        assertFalse(tag.drawsLine(320, 0, 0));
+        tag.line = "20 HP";
+        assertTrue(tag.drawsLine(335, 0, 0), "gone a little further off");
+        assertFalse(tag.drawsLine(336, 0, 0));
+        assertEquals(NameTags.LABEL_OFFSET + NameTags.LINE_HEIGHT, tag.standOffset());
+        t.flags(tag, NameTags.FLAG_SNEAKING);
+        t.refresh(tag, "Viewer");
+        assertFalse(tag.drawsLine(0, 0, 0));
+        t.flags(tag, NameTags.FLAG_INVISIBLE);
+        t.refresh(tag, "Viewer");
+        assertFalse(tag.drawsLine(0, 0, 0));
+        t.flags(tag, 0);
+        t.refresh(tag, "Viewer");
+        assertTrue(tag.drawsLine(0, 0, 0));
+        tag.riding = true;
+        assertFalse(tag.drawsLine(0, 0, 0));
+        assertTrue(tag.lineId() < 0 && tag.lineId() != tag.standId);
     }
 
     @Test

@@ -5,18 +5,20 @@ import com.rajozost.anticheat.core.util.IntObjectMap;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Anti-Nametags for one viewer. Every other player's profile reaches the client under one shared name
- * ({@link ShieldSettings#fakeName()}), so a Nametags or Teams module that reads the entity's name sees the same name
- * on everyone; that name is in a team whose nametag visibility is {@code never}, so vanilla does not draw it. The real
+ * Anti-Nametags for one viewer. Every other player's profile reaches the client under a made-up name ({@link AliasCodes}),
+ * and that is what a Nametags or Teams module that reads the entity's name sees; the name is in a team whose nametag
+ * visibility is {@code never}, so vanilla does not draw it ({@link SortTeams}). The real
  * name is shown by an invisible marker armor stand that follows the player packet for packet, placed so its label is
  * where vanilla draws a player's ({@link #LABEL_OFFSET}), labelled like vanilla would label the player: team prefix,
  * name, suffix, hidden by the team's nametag visibility and invisibility, dimmed and lowered while sneaking. The tab
- * list gets the same label as the entry's display name.
+ * list gets the same label as the entry's display name, in the same order as with the real names. What the server shows
+ * below the names ({@link DrawnScores#line}) is on a second stand, where and when vanilla draws it ({@link Tag#line}).
  *
  * <p>This class keeps what the label depends on: the scoreboard teams the client was sent (read, never rewritten),
  * the real names behind the tab entries, and one {@link Tag} per spawned player. Owned by the viewer's network thread.
@@ -38,6 +40,11 @@ public final class NameTags {
     public static final int LABEL_OFFSET = 58;
     /** A sneaking player is rendered 0.125 lower (1/32), label included ({@code RenderPlayer.doRender}). */
     public static final int SNEAK_DROP = 4;
+    /** The name is this much higher over a line: 9 x 1.15 x 0.02666667 blocks ({@code RenderPlayer.renderOffsetLivingLabel}). */
+    public static final int LINE_HEIGHT = 9;
+    /** Vanilla draws the line to players nearer than 10 blocks; it goes again a little further off, not at every step. */
+    private static final double LINE_NEAR = 10.0D * 32.0D;
+    private static final double LINE_FAR = 10.5D * 32.0D;
 
     /** Vanilla nametag visibility of a team (1.8 ids). */
     public enum Visibility {
@@ -70,6 +77,10 @@ public final class NameTags {
         public boolean riding;
         /** Platform state of the stand (its reusable move packet). */
         public Object handle;
+        /** The line below the name that its stand shows now; null: there is no such stand. */
+        public String line;
+        /** As {@link #handle}, for the line. */
+        public Object lineHandle;
         int flags;
         String sentLabel;
         boolean sentShown;
@@ -94,18 +105,40 @@ public final class NameTags {
             return sentFlags;
         }
 
-        /** The stand's height above the player's position (1/32) for the flags last sent. */
+        /** The stand's height above the player's position (1/32) for the flags and the line last sent. */
         public int standOffset() {
-            return LABEL_OFFSET - ((sentFlags & FLAG_SNEAKING) != 0 ? SNEAK_DROP : 0);
+            return LABEL_OFFSET - ((sentFlags & FLAG_SNEAKING) != 0 ? SNEAK_DROP : 0) + (line != null ? LINE_HEIGHT : 0);
+        }
+
+        /** The entity id of the line's stand: negative as the other, and never the same. */
+        public int lineId() {
+            return standId + (1 << 30);
+        }
+
+        /**
+         * Whether vanilla draws the line below the name to a viewer there (1/32): near by, with the name, not while
+         * sneaking. Not on a vehicle: a player carries one stand.
+         */
+        public boolean drawsLine(double viewerX, double viewerY, double viewerZ) {
+            double dx = viewerX - x;
+            double dy = viewerY - y;
+            double dz = viewerZ - z;
+            double reach = line != null ? LINE_FAR : LINE_NEAR;
+            return sentShown && !riding && (sentFlags & FLAG_SNEAKING) == 0 && dx * dx + dy * dy + dz * dz < reach * reach;
         }
     }
 
     private static final class Team {
+        final String name;
         String prefix = "";
         String suffix = "";
         Visibility visibility = Visibility.ALWAYS;
         boolean seeFriendlyInvisibles;
         final Set<String> members = new HashSet<>();
+
+        Team(String name) {
+            this.name = name;
+        }
     }
 
     private final Map<String, Team> teams = new HashMap<>();
@@ -114,7 +147,9 @@ public final class NameTags {
     private final Map<UUID, String> tabLabels = new HashMap<>();
     private final Set<UUID> serverDisplayNames = new HashSet<>();
     private final IntObjectMap<Tag> tags = new IntObjectMap<>(64);
-    private boolean hideTeamSent;
+    private final AliasCodes codes = new AliasCodes(System.nanoTime());
+    private final Map<String, String> aliases = new HashMap<>();
+    private final SortTeams sorted = new SortTeams();
 
     /** The stand's entity id for a player entity: negative, never used by the server, a pure function of the id. */
     public static int standId(int playerEntityId) {
@@ -127,7 +162,7 @@ public final class NameTags {
     public void createTeam(String name, String prefix, String suffix, Visibility visibility,
                            boolean seeFriendlyInvisibles, Collection<String> members) {
         removeTeam(name);
-        Team t = new Team();
+        Team t = new Team(name);
         teams.put(name, t);
         updateTeam(name, prefix, suffix, visibility, seeFriendlyInvisibles);
         addMembers(name, members);
@@ -186,19 +221,10 @@ public final class NameTags {
 
     /** Join game: the client starts with an empty scoreboard and no entities. */
     public void clear() {
-        hideTeamSent = false;
+        sorted.clear();
         teams.clear();
         teamOf.clear();
         tags.clear();
-    }
-
-    /** True once per scoreboard: the caller then sends the team that hides the fake name's own nametag. */
-    public boolean hideTeamToSend() {
-        if (hideTeamSent) {
-            return false;
-        }
-        hideTeamSent = true;
-        return true;
     }
 
     // ---- what vanilla would show ----------------------------------------------------------------------------------
@@ -243,19 +269,37 @@ public final class NameTags {
 
     // ---- tab list --------------------------------------------------------------------------------------------------
 
-    /** A tab entry added under the fake name; {@code serverDisplayName}: the server set its own display name. */
-    public void tabAdded(UUID uuid, String realName, boolean serverDisplayName) {
-        realNames.put(uuid, realName);
+    /**
+     * A tab entry added: the made-up name it goes out with, which ends in {@code fakeName}. {@code serverDisplayName}: the
+     * server set its own display name.
+     */
+    public String tabAdded(UUID uuid, String realName, String fakeName, boolean serverDisplayName) {
+        String before = realNames.put(uuid, realName);
+        if (before != null && !before.equals(realName)) {
+            forget(before);
+        }
         tabLabels.remove(uuid);
         if (serverDisplayName) {
             serverDisplayNames.add(uuid);
         } else {
             serverDisplayNames.remove(uuid);
         }
+        return aliases.computeIfAbsent(realName, n -> codes.take(n, fakeName));
+    }
+
+    private void forget(String realName) {
+        codes.free(realName);
+        String alias = aliases.remove(realName);
+        if (alias != null) {
+            sorted.gone(alias);
+        }
     }
 
     public void tabRemoved(UUID uuid) {
-        realNames.remove(uuid);
+        String real = realNames.remove(uuid);
+        if (real != null) {
+            forget(real);
+        }
         tabLabels.remove(uuid);
         serverDisplayNames.remove(uuid);
     }
@@ -268,6 +312,25 @@ public final class NameTags {
             serverDisplayNames.remove(uuid);
         }
         tabLabels.remove(uuid);
+    }
+
+    /** The name this client knows {@code realName} by; null: no renamed player in its tab list. */
+    public String alias(String realName) {
+        return aliases.get(realName);
+    }
+
+    /** Sends the teams that put the made-up names where the real ones would be, as far as they have changed. */
+    public void sort(String viewerName, TeamSink out) {
+        String own = team(viewerName);
+        for (Map.Entry<String, String> e : aliases.entrySet()) {
+            sorted.place(e.getValue(), SortTeams.beside(team(e.getKey()), e.getKey(), own, viewerName));
+        }
+        sorted.flush(out);
+    }
+
+    private String team(String realName) {
+        Team t = teamOf.get(realName);
+        return t == null ? "" : t.name;
     }
 
     /** The real name behind a renamed tab entry, or null. */
@@ -295,6 +358,14 @@ public final class NameTags {
     /** Renamed tab entries, for a refresh after a team change. */
     public Collection<UUID> tabEntries() {
         return realNames.keySet();
+    }
+
+    /** Takes the teams of {@link #sort}, in order. */
+    public interface TeamSink {
+        /** {@code members} go to {@code team}, leaving the one they were in; {@code create}: it is new to the client. */
+        void join(String team, List<String> members, boolean create);
+
+        void remove(String team);
     }
 
     // ---- stands ----------------------------------------------------------------------------------------------------

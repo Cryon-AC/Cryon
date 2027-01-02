@@ -360,7 +360,7 @@ anti-esp:
   # and ArmorHUD cheats learn nothing useful. Checks still see the real values. See
   # docs/checks/anti-esp.md for what still leaks.
   # Others' health is always sent as 20 (dead players keep their real health) and their absorption as 0. Their maximum
-  # health is not sent, and with names (below) neither are scores in the tab list or below the name.
+  # health is not sent. Health that the server itself shows, in the tab list or below the names, stays real.
   health: true
   # Others' potion effects and movement speed are not sent and their potion particles are cleared (others' particles
   # disappear).
@@ -369,15 +369,14 @@ anti-esp:
   # (an empty enchantment list: no enchantment or level is sent). Item type, variants (wool color, potion type), dyed
   # leather color, skull skins and banner patterns stay.
   equipment: false
-  # Other players' entities all carry one shared name (fake-name below), so Nametags and Teams modules show the same
-  # name on everyone and find no teammates. Legit players still see the real name over the head at the normal height
+  # Other players' entities carry made-up names (ending in fake-name below), so Nametags and Teams modules show no real
+  # name and find no teammates. Legit players still see the real name over the head at the normal height
   # (an invisible armor stand that follows the player, with team prefix/suffix and nametag visibility) and in tab. Chat, kill messages
   # and tab-complete keep real names. Applies to players who join after the change; not for 1.7 clients, and not on a
   # modern server (1.20 and newer), where everyone keeps their name.
-  # What it costs: scores below the names (such as health) and the order of ranks or teams in the tab list are gone for
-  # the other players. If the server uses either, set this to false.
+  # The order of ranks in the tab list, the scores there and a line below the names (such as health) stay as they are.
   names: true
-  # The shared name: 1-16 letters, digits or _.
+  # What the made-up names end in: 1-16 letters, digits or _ (the first 9 are used).
   fake-name: ANTICHEAT
   # Players the client cannot see, because full blocks stand between them, are not sent to it at all: ESP and tracers have
   # nothing to draw. They are sent again before a line of sight can open, ping included.
