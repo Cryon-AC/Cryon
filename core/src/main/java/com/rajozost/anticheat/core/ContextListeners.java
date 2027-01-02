@@ -1,6 +1,6 @@
 package com.rajozost.anticheat.core;
 
-import com.rajozost.anticheat.core.PlayerEvents.CrystalListener;
+import com.rajozost.anticheat.core.ModernEvents.CrystalListener;
 import com.rajozost.anticheat.core.PlayerEvents.DeathListener;
 import com.rajozost.anticheat.core.PlayerEvents.DecoyListener;
 import com.rajozost.anticheat.core.PlayerEvents.DigListener;
@@ -13,13 +13,13 @@ import com.rajozost.anticheat.core.PlayerEvents.InteractListener;
 import com.rajozost.anticheat.core.PlayerEvents.ItemUseListener;
 import com.rajozost.anticheat.core.PlayerEvents.KeepAliveListener;
 import com.rajozost.anticheat.core.PlayerEvents.SocketListener;
-import com.rajozost.anticheat.core.PlayerEvents.BlockClickListener;
+import com.rajozost.anticheat.core.ModernEvents.BlockClickListener;
 import com.rajozost.anticheat.core.PlayerEvents.LeftClickListener;
 import com.rajozost.anticheat.core.PlayerEvents.MotionListener;
 import com.rajozost.anticheat.core.PlayerEvents.PacketFieldListener;
 import com.rajozost.anticheat.core.PlayerEvents.PlaceListener;
-import com.rajozost.anticheat.core.PlayerEvents.HotbarItemsListener;
-import com.rajozost.anticheat.core.PlayerEvents.OffhandListener;
+import com.rajozost.anticheat.core.ModernEvents.HotbarItemsListener;
+import com.rajozost.anticheat.core.ModernEvents.OffhandListener;
 import com.rajozost.anticheat.core.PlayerEvents.StatusListener;
 import com.rajozost.anticheat.core.PlayerEvents.TeleportAnswerListener;
 import com.rajozost.anticheat.core.PlayerEvents.TickListener;
