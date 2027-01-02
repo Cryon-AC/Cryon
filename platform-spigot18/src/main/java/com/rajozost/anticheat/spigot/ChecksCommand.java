@@ -54,7 +54,9 @@ final class ChecksCommand {
         Check check = Check.byName(name);
         CheckType rule = check != null ? null : Check.parseRule(name);
         if (check == null && rule == null) {
-            sender.sendMessage(ChatColor.RED + "Unknown check. Checks: " + checkNames());
+            sender.sendMessage(ChatColor.RED + (name.isEmpty() ? "Name a check or a rule, for example /cryon toggle"
+                    + " Reach or /cryon toggle ReachA." : "'" + name + "' is not a check or a rule.") + " Checks: "
+                    + checkNames() + ". /cryon checks <check> lists a check's rules.");
             return;
         }
         boolean on;

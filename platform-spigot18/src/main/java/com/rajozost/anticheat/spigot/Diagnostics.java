@@ -267,20 +267,32 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
     private static void showHelp(CommandSender sender, String command) {
         if (command != null) {
             StaffCommands.Entry entry = StaffCommands.entry(command);
-            if (entry == null) {
+            if (command.equalsIgnoreCase("report")) {
+                sender.sendMessage(REPORT_HELP);
+            } else if (entry == null) {
                 sender.sendMessage(ChatColor.RED + "Unknown command. Use /cryon help.");
             } else {
-                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " — " + entry.description);
+                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " - " + entry.description);
             }
             return;
         }
         sender.sendMessage(ChatTheme.PREFIX + "Staff commands" + ChatColor.WHITE + " (/cryon help <command>)");
         for (StaffCommands.Entry entry : StaffCommands.Entry.values()) {
             if (sender instanceof Player || !entry.playerOnly) {
-                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " — " + entry.description);
+                sender.sendMessage(ChatColor.AQUA + "/cryon " + entry.usage + ChatColor.WHITE + " - " + entry.description);
             }
         }
+        if (sender instanceof Player) {
+            sender.sendMessage(REPORT_HELP);
+        }
     }
+
+    /**
+     * The one command that is not staff's: it is answered by {@link ReportService}, and listed here to be found. The
+     * permission is not named: the 1.8 server makes a link of a word with a dot in it.
+     */
+    private static final String REPORT_HELP = ChatColor.AQUA + "/cryon report [what happened]" + ChatColor.WHITE
+            + " - Save your own last minutes for a false flag report (in game, with the report permission).";
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
