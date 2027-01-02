@@ -97,7 +97,8 @@ A player sees glowstone either way and plays on. A module looks for the item, fi
 - With real glowstone the client lights the anchor itself, with a look-alike the server's answer does. So the real items
   come back at that first click, in every window: up to it nothing tells the two apart, and nothing after it counts. A click
   on an anchor that is still dark to the client has the server write the inventory once more.
-- Only with a median ping up to 100 ms: with more, that light would come late enough to see.
+- Only with a median ping up to 300 ms. The evidence holds at any ping, since only the first click counts; with more, an
+  anchor that stays dark for a round trip would be in the way of its player. At most half of the sampled anchors do.
 - The rest is as with CrystalAuraB (`docs/checks/crystalaura.md`): dealt while the hand holds something else, a sample of 8
   windows, more only while something speaks for a module, only plain items and at least four in a stack, not with
   `watch-only`, not when the rule is off (`checks.KillAura.rules.AnchorAuraB.enabled: false`).
@@ -133,6 +134,10 @@ once nothing happens.
 | ... 4-9 ticks | 100 / 100 / 97 / 93 % | 18-78 |
 | ... 0-12 ticks | 100 / 100 / 95 / 89 % | 18-93 |
 
+- **High ping:** 10, 100, 250 and 300 ms, with jitter up to 40 ms each way. Hands that charge after 70, 260 or 650 ms, half
+  of them watching for the light, clicking again when the anchor stays dark and slower after that: 0 of 16,200 fights
+  reported. Modules with a player who never helps: 20 of 20 in every row, after as many anchors as at a low ping; with one
+  who helps 60 % of the time 17-20 of 20.
 - **Mojang's own clients**, 1.21.3 to 26.4.1, read the plugin's packets and click with both items on every side of an anchor,
   obsidian, stone and a crafting table (`ClientOracleTest`, `docs/PHYSICS-ORACLE.md`). Nothing differs.
 - A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).

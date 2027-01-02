@@ -184,10 +184,11 @@ class AnchorBaitTest {
         assertEquals(0, client.wire.engine.resent);
     }
 
-    /** Its anchors would light up late enough to see. */
+    /** At 260 ms it is dealt; with more than 300 ms its anchors would stay dark for too long. */
     @Test
     void notWithASlowConnection() {
-        Client slow = new Client(130_000_000L);
+        assertTrue(new Client(260_000_000L).bait.deal(true));
+        Client slow = new Client(330_000_000L);
         assertFalse(slow.bait.deal(true));
         for (int i = 0; i < 400; i++) {
             slow.transaction(TICK);
