@@ -82,9 +82,7 @@ final class CellHistory {
 
     private void insert(int at, int kind, int face, int state, long sequence, long stamp, boolean tie) {
         if (size == MAX_EVENTS) {
-            // Too much at one block: from before the oldest it is not known any more.
-            base.set(BlockStates.UNKNOWN);
-            drop(1);
+            mergeOldest();
             at = Math.max(0, at - 1);
         }
         int after = size - at;
@@ -101,6 +99,21 @@ final class CellHistory {
         stamps[at] = stamp;
         ties[at] = tie;
         size++;
+    }
+
+    /** Too much at one block: {@link #base} is what it may have been before the oldest event or after it. */
+    private void mergeOldest() {
+        for (int s = 0, before = base.size; s < before && s < base.size; s++) {
+            if (kinds[0] == SENT) {
+                base.add(states[0]);
+            } else if (kinds[0] != FALLS) {
+                OwnClicks.apply(kinds[0], faces[0], states[0], base.states[s], base);
+            } else if (base.hasBlock(states[0])) {
+                base.add(0);
+            }
+        }
+        own |= kinds[0] != SENT;
+        drop(1);
     }
 
     private void drop(int events) {

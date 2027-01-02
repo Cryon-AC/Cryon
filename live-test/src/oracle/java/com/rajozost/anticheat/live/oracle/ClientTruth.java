@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.blocks.WorldBlocks;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.BoxList;
 import com.rajozost.anticheat.core.sight.RayShapes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -201,10 +202,25 @@ final class ClientTruth {
         return BlockShapes.dataMatters(state >>> 4) ? state : state & ~15;
     }
 
+    /** Alike for the movement: a chest's facing or a repeater's delay changes nothing it collides with. */
     private static boolean same(int a, int b) {
-        // A repeater's delay and a comparator's mode change nothing it collides with.
-        int id = a >>> 4;
-        return ClickEffects.sameShape(a, b)
-                || id == b >>> 4 && (id == 93 || id == 94 || id == 149 || id == 150);
+        return ClickEffects.sameShape(a, b) || a >>> 4 == b >>> 4 && a >= 0 && b >= 0 && boxes(a).size() > 0
+                && sameBoxes(boxes(a), boxes(b));
+    }
+
+    /** The boxes of the block with nothing beside it. */
+    private static BoxList boxes(int state) {
+        BoxList out = new BoxList();
+        BlockShapes.collect((x, y, z) -> x == 0 && y == 0 && z == 0 ? state : 0, 0, 0, 0, -1, -1, -1, 2, 2, 2, out);
+        return out;
+    }
+
+    private static boolean sameBoxes(BoxList a, BoxList b) {
+        boolean same = a.size() == b.size() && !a.uncertain() && !b.uncertain();
+        for (int i = 0; same && i < a.size(); i++) {
+            same = a.minX(i) == b.minX(i) && a.minY(i) == b.minY(i) && a.minZ(i) == b.minZ(i) && a.maxX(i) == b.maxX(i)
+                    && a.maxY(i) == b.maxY(i) && a.maxZ(i) == b.maxZ(i);
+        }
+        return same;
     }
 }
