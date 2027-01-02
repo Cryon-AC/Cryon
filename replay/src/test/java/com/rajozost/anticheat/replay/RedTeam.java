@@ -820,7 +820,7 @@ final class RedTeam {
         return a;
     }
 
-    static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
+    static final String[] AIM_SCOPE = {"Aim", "KillAura", "TriggerBot", "Reach", "Hitbox", "Misplace"};
 
     /**
      * {@link SimScenarios#NETWORK_SCOPE} without the clickers: the simulator's chance clicker is no hand, and over a fight
@@ -955,7 +955,7 @@ final class RedTeam {
                         + names[i], (reset ? "KillAura med sprint-reset før slaget på " : "KillAura der slår efter"
                         + " bevægelsespakken på ") + names[i] + ", 40 ms", "% af slagene",
                         new Param[]{new Param("share", 0.0, 1.0, false)}, new double[]{0.0}, new double[]{0.005},
-                        x -> x[0] * 100.0, new String[]{"KillAura"}, SEEDS, (x, seed, sink) -> {
+                        x -> x[0] * 100.0, new String[]{"KillAura", "TriggerBot"}, SEEDS, (x, seed, sink) -> {
                             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
                             p.protocol = protocol;
                             p.durationMs = 300_000.0D;
@@ -2466,7 +2466,7 @@ final class RedTeam {
      * The packet rules of attacks, uses and digs. Not BadPackets: the simulated hand turns on through its longest frame
      * hitches, past the 320 degrees BadPacketsV knows no hand to reach.
      */
-    private static final String[] BUSY_SCOPE = {"KillAura", "PacketOrder", "FastBreak", "AutoBlock"};
+    private static final String[] BUSY_SCOPE = {"KillAura", "TriggerBot", "PacketOrder", "FastBreak", "AutoBlock"};
 
     /** How much the drawn lengths of {@link #blink} differ: few of them come within BlinkD's 8 ms of each other. */
     private static final int BLINK_SPREAD_MS = 150;

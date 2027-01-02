@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * KillAuraP's trap on one client. {@link TriggerTrapChecks} says how likely one may come this tick and judges the clicks;
+ * TriggerBotC's trap on one client. {@link TriggerTrapChecks} says how likely one may come this tick and judges the clicks;
  * the main thread draws the lot ({@link #draw}), and the network thread shows an {@link UnseenPlayer} right before the
  * tick's first transaction and takes it back {@value #STAYS} ticks later, or as soon as it is hit or in the
  * way ({@link #begin}). The server never hears of a click on it.

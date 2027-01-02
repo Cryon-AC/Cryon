@@ -5,7 +5,7 @@ import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerEntityRelativeMove;
 
 /**
- * Anti-ESP's name stand of one player for one viewer: mirrors the player's relative moves without allocating. The
+ * One of anti-ESP's stands ({@link NameStands}) of one player for one viewer: mirrors the player's relative moves without allocating. The
  * move is added up and sent once, after the player's packet, with one reused packet object. Viewer's network thread
  * only.
  */
@@ -37,6 +37,12 @@ final class NameStand implements Runnable {
             scheduledOn = event;
             event.getTasksAfterSend().add(this);
         }
+    }
+
+    /** Up or down (1/32) at once, outside any packet. */
+    void moveNow(int y) {
+        dy += y;
+        run();
     }
 
     @Override

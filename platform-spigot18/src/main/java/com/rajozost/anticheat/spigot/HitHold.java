@@ -27,6 +27,8 @@ final class HitHold {
 
     // Written on the network thread only; read by /ac info.
     volatile long passed;
+    /** Attacks that never waited here ({@link HitHoldBridge}), on top of {@link #passed}. */
+    volatile long passedAtOnce;
     volatile long refusedReach;
     volatile long refusedHitbox;
     volatile long refusedBacktrack;

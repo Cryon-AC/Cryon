@@ -24,7 +24,7 @@ class CheckTest {
             }
         }
         assertEquals(EnumSet.allOf(CheckType.class), seen);
-        assertEquals(22, Check.values().length);
+        assertEquals(23, Check.values().length);
     }
 
     @Test
@@ -54,7 +54,7 @@ class CheckTest {
     /** Rules that judge a pattern or timing and are not proven on real traces: no cancelled hit, setback or ban. */
     @Test
     void unprovenStatisticalRulesOnlyFlag() {
-        for (CheckType rule : EnumSet.of(CheckType.KILLAURA_D, CheckType.KILLAURA_G, CheckType.KILLAURA_I,
+        for (CheckType rule : EnumSet.of(CheckType.KILLAURA_D, CheckType.KILLAURA_G, CheckType.TRIGGERBOT_A,
                 CheckType.KILLAURA_M, CheckType.INVENTORY_WALK_A, CheckType.CRITICALS_C, CheckType.CRITICALS_D,
                 CheckType.BADPACKETS_B, CheckType.BACKTRACK_H, CheckType.BLINK_G, CheckType.BLINK_H,
                 CheckType.PINGSPOOF_C, CheckType.AUTOCLICKER_C, CheckType.AUTOCLICKER_G)) {
@@ -73,5 +73,17 @@ class CheckTest {
         assertNull(Check.parseRule("Reach"));
         assertEquals("Reach (A)", Check.labelOf("ReachA"));
         assertEquals("AimA", Check.labelOf("AimA"));
+    }
+
+    /** A rule that changed family is found by its former ID too, and no new rule takes that ID. */
+    @Test
+    void aFormerIdFindsItsRule() {
+        assertSame(Check.TRIGGERBOT, Check.of(CheckType.TRIGGERBOT_A));
+        assertSame(CheckType.TRIGGERBOT_A, CheckType.byId("KillAuraI"));
+        assertSame(CheckType.TRIGGERBOT_C, Check.parseRule("KillAura (P)"));
+        assertEquals("TriggerBot (B)", Check.labelOf("KillAuraO"));
+        for (CheckType rule : CheckType.values()) {
+            assertFalse(RenamedRules.FORMER.containsKey(rule.id()), rule.id());
+        }
     }
 }

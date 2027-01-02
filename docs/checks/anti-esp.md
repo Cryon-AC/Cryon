@@ -1,7 +1,7 @@
 # Anti-ESP / anti-Nametags (packet spoofing)
 
-Code: pure decisions in `core/.../shield` (`MetadataSpoof`, `AttributeSpoof`, `EquipmentSpoof`, `HiddenScores`, `NameTags`,
-`PlayerEntities`, `ShownPlayer`, `ShieldSettings`), packet rewriting in `platform-spigot18/.../EspShield`, called by
+Code: pure decisions in `core/.../shield` (`MetadataSpoof`, `AttributeSpoof`, `EquipmentSpoof`, `HiddenScores`, `DrawnScores`, `NameTags`, `AliasCodes`, `SortTeams`,
+`PlayerEntities`, `ShownPlayer`, `ShieldSettings`), packet rewriting in `platform-spigot18/.../EspShield` (names: `NameShield`, `NameStands`, `ScoreShield`), called by
 `OutboundBridge`. What one client was sent of the others is its `ShieldView`.
 
 This is not a check: nothing is detected or alerted. Every client is told less about **other players**, so ESP,
@@ -19,9 +19,9 @@ touched.
 | `health` | on | `S1C EntityMetadata`, metadata in `S0C`, `S20 UpdateAttributes`; with `names` also `S3C UpdateScore` | Health (index 6) is always 20.0. A player at or below 0 keeps the real value, so the death animation plays. Absorption (17) is 0. The maximum health is not sent. Scores that tell a health are 20 (below). |
 | `effects` | on | `S1D EntityEffect`, `S1E RemoveEntityEffect`, metadata, `S20` | Effect packets are dropped; potion particle color (7) and ambient flag (8) are 0. Index 0 (flags, invisibility) is untouched. The movement speed is not sent: its modifiers name Speed and Slowness. |
 | `equipment` | off | `S04 EntityEquipment` | Armor and held item keep their type. Items with durability are sent undamaged; for other items the damage value is the variant (wool color, potion type, notch apple, skull type) and is kept. A stack is sent as one item: vanilla draws no number on it. All NBT goes, enchantments included, except an empty `ench` list on enchanted gear (glint only, no enchantment or level), `display.color` (dyed leather, so team armor still looks right), `SkullOwner` (worn heads) and `BlockEntityTag` (banner patterns). |
-| `names` | on | `S38 PlayerInfo` (add, display name, remove), `S0C`, `S13`, `S15`, `S17`, `S18`, `S1B`, `S1C`, `S3E` (read only) | Other connected players are added under one shared name (`fake-name`, default `ANTICHEAT`), same UUID and skin; its own nametag is hidden by a client-only team. The real name is drawn at vanilla's height by an invisible armor stand that follows the player, and is the tab entry's display name. |
+| `names` | on | `S38 PlayerInfo` (add, display name, remove), `S0C`, `S13`, `S15`, `S17`, `S18`, `S1B`, `S1C`, `S3E` (read only), `S3B`, `S3C`, `S3D` | Other connected players are added under made-up names (`#K3X0QZANTICHEAT`), same UUID and skin; the nametag of each is hidden by a client-only team. The real name is drawn at vanilla's height by an invisible armor stand that follows the player, and is the tab entry's display name. |
 | `behind-walls` | `sneaking` | Every packet that names the player | A player the client cannot see behind full blocks is not sent at all: `sneaking` only those who sneak, `all` everyone, `off` nobody ([below](#players-behind-walls)). |
-| `fake-name` | `ANTICHEAT` | | 1-16 of `A-Z a-z 0-9 _`; anything else falls back to `ANTICHEAT` (logged). |
+| `fake-name` | `ANTICHEAT` | | What the made-up names end in: 1-16 of `A-Z a-z 0-9 _`, of which the first 9 are used; anything else falls back to `ANTICHEAT` (logged). |
 
 Defaults (the owner, 2026-12-20): health, effects and names on, equipment off. Health and effects change nothing a
 vanilla player can see on another player, except that other players' potion particles disappear.
@@ -36,27 +36,30 @@ client sets the health to 0 itself) the next health is sent.
 ### Scores
 
 A server can show health on the scoreboard: hearts (criterion `health`) or a number, below the name or in the tab list.
-Vanilla looks that number up under the profile name, so with `names` it draws none for the others, and what the server
-sends under the real name only serves a client that reads the packet. `HiddenScores` sends such a score once as 20 (0
+Vanilla looks that number up under the profile name. With `names`, `DrawnScores` keeps what the server sends and gives it to
+the client where vanilla would draw it: in the tab list as a score of the made-up name, below the name on a stand of its own
+(below). What the server shows itself is no secret, so both are the real values; the health of the entity stays 20.
+
+The score under the real name only serves a client that reads the packet. `HiddenScores` sends it once as 20 (0
 or less stays), for players who are on the server. Not touched: the viewer's own score, NPCs, lines of text, and every objective
 in a sidebar, which vanilla draws with all its names. If an objective moves to a sidebar, the real scores follow at once.
-Without `names`, and for 1.7 clients, the client draws these scores, and they stay as the server sends them: remove such
-objectives if health matters.
+Without `names`, and for 1.7 clients, every score stays as the server sends it.
 
 ### Names
 
 What a Nametags or Teams module reads is the entity's name: the profile name from `PlayerInfo` and the scoreboard
-team of that name. Every other player is therefore sent under the same name, so:
+team of that name. Every other player is therefore sent under a made-up name, new at each join and for each viewer: `#`, six
+letters or digits, and `fake-name`. So:
 
-- **Nametags** draws `ANTICHEAT` over every player. Health is fake (`health`).
-- **Teams** (scoreboard or name color) finds no teammate: the shared name is only in the client-only team
-  `cryon-names`, which the viewer is not in, and carries no color.
-- **Friend lists and target filters keyed by name** match everyone or no one.
+- **Nametags** draws something like `#K3X0QZANTICHEAT` over every player. Health is fake (`health`).
+- **Teams** (scoreboard or name color) finds no teammate: the made-up names are in client-only teams, which the
+  viewer is never in and which carry no color.
+- **Friend lists and target filters keyed by name** match no one.
 
 Legit players still see who is who:
 
-- **Over the head, at vanilla's height**: `cryon-names` (the fake name alone, nametag visibility `never`, sent once
-  per scoreboard after the first renamed tab entry) stops vanilla from drawing `ANTICHEAT`; Nametags modules ignore
+- **Over the head, at vanilla's height**: the client-only teams (nametag visibility `never`) stop vanilla from drawing the
+  made-up name; Nametags modules ignore
   team visibility. An invisible marker armor stand carries the label vanilla would draw: team prefix, real name,
   suffix. The 1.8.9 client sizes a marker 0 x 0 (`EntityArmorStand`, checked in the 1.8.9 client jar) and draws its
   label 0.5 above its feet; vanilla draws a player's at 1.8 + 0.5. The stand therefore stands 58/32 above the
@@ -68,7 +71,15 @@ Legit players still see who is who:
   teammate may see friendly invisibles). Team changes update it at once.
 - **On a vehicle**: the server stops moving a riding player, so the stand rides the player meanwhile (label about
   0.45 lower than vanilla) and gets off with it.
-- **Tab list**: the entry's display name is the same label (unless the server set its own display name).
+- **The line below the name** (`belowName` objective): score and title on a second stand at the name's height, and the name
+  0.28 higher, as `RenderPlayer.renderOffsetLivingLabel` draws them: to viewers nearer than 10 blocks (gone again at 10.5),
+  not while the player sneaks or its name is hidden. The distance is looked at once per tick, when the client answers it.
+- **Tab list**: the entry's display name is the same label (unless the server set its own display name), its score is the
+  server's, and its place is the one the real name has. The client sorts by the name of the team, then that of the
+  profile (`GuiPlayerTabOverlay`). Each real team therefore has a client-only one whose name sorts right behind it (the name and
+  U+0001); who shares the viewer's own team is right before or behind it, by name. Within a team the six letters sort as
+  the real names do: each lies somewhere between its two neighbours', and tells nothing else. Names that begin with `#`
+  are left out of a sidebar by the client.
 - Chat, kill messages, `/msg` and tab-complete are not touched.
 
 Stands use negative entity ids (`Integer.MIN_VALUE + player id`), are sent silently after the player's packet and
@@ -156,12 +167,15 @@ cannot be rewritten it is sent unchanged and the error is logged once.
 - **The real name is still sent**, on purpose: in the stand's custom name, the tab display name, chat and kill
   messages. A cheat written against this shield can match a stand to the player under it. What the name spoof breaks is
   the standard Nametags and Teams modules, which read the entity's own name.
-- **Below-name scores** (`belowName` objective) are not drawn: they belong to the player's own nametag, which the
-  hiding team turns off. In the tab list the others have none either.
-- **The tab list** sorts by team then profile name; with one shared name, other players appear in arrival order.
+- **Health the server shows itself** can be read by a cheat as well: in the tab list at any distance, below the name
+  within 10 blocks.
+- **The line below the name** is not drawn while the player is on a vehicle: a player carries one stand.
+- **Teams whose names have 16 letters and differ in the last only** keep their order, but the viewer and NPCs among them
+  come first in the tab list.
+- **Scores of players who are away** are kept for the first 512 per objective and viewer; anyone beyond them has 0 after
+  joining until the server sends the score again.
 - A player whose `PlayerInfo` arrives after its spawn packet (some vanish or NPC plugins) gets no stand and shows the
   fake name over its head until it is spawned again.
-- A real player named like `fake-name` puts every other player in that player's team for the client.
 - **Item and armor types are not hidden**: the client renders the same equipment packet a cheat reads, so a
   diamond chestplate must be sent as one.
 - Damage values of non-damageable items are kept: a held potion still shows its type (needed for rendering).

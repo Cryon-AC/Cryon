@@ -664,7 +664,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   tick, an attack counts as on 1.8.9; where only the packets' timing does ("When a span is proven one tick"), an eighth
   of that, failed or passed, and a failure is reported only once ten confirm. In a longer span the order counts for
   nothing, either way.
-- **KillAuraI** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
+- **TriggerBotA** (triggerbot): the mouse-over with the release's pick (no border, its look formula and pick yaw, standing,
   sneaking and swimming eyes, the eye grown by the move threshold), judged only on proven one-tick spans; for 1.21.11+
   also the item pick (from 2026-12-22, "The 1.21.11+ item pick").
 - **AutoClicker**: the clicks of a span that may hold skipped ticks are spread over them for the rates (A, C). An
@@ -701,7 +701,7 @@ swing), here behind ViaVersion on a 1.8 server. Grim has no autoclicker or trigg
 
 Measured:
 
-- Real 1.21.9+ trace (`ViaTraceTest`): 0 attacks without a swing, KillAuraA/I 0 failures. Its two swings per attack
+- Real 1.21.9+ trace (`ViaTraceTest`): 0 attacks without a swing, KillAuraA and TriggerBotA 0 failures. Its two swings per attack
   double its click rate: AutoClickerA 18 failures (a cheat trace; no vanilla client swings twice).
 - `ModernAuraTest` (26 cases: order, idle packets, spectators, item-use swings, one-tick proof, skipped spans,
   a bounded clicker on a 1.12.2 client standing still a tick every 10 s fails AutoClickerH, a clicker in every tick
@@ -715,7 +715,7 @@ Measured:
 - `ViaKillAuraSimulationTest`, legit: the 23 `KillAuraChecksTest` profiles (ping, jitter, fps, stutters, cinematic,
   zoom, sensitivity, teleports, respawn, long fights) as 1.12.2 and 1.21.1, 3 seeds each: 0 failures of KillAuraA and
   AutoClickerA-J; over 20 seeds 0 failures of KillAuraA and AutoClickerA-H, J (920 runs). The simulated hand
-  (random click times) fails KillAuraI and AutoClickerI about as often as it does as a 1.8.9 client (3 of 460 runs
+  (random click times) fails TriggerBotA and AutoClickerI about as often as it does as a 1.8.9 client (3 of 460 runs
   each).
 - Without the version branches (1.9+ judged as 1.8.9) nearly every 1.9+ attack fails KillAuraA (its swing comes after
   it).
@@ -729,7 +729,7 @@ Measured:
 ## When a span is proven one tick (from 2026-12-22, #243)
 
 A 1.9-1.21.1 client sends nothing for a tick in which it neither moved nor turned, so what lies between two of its
-flying packets may come from several ticks. KillAuraI, KillAuraA's order, AutoBlock, Interact, the exact eye of
+flying packets may come from several ticks. TriggerBotA, KillAuraA's order, AutoBlock, Interact, the exact eye of
 Reach and Hitbox and others judge only a span that held one (`TickSpans.tickGap() == 0`). Two things prove that:
 
 - **The move** (`TickSpans.tickCertain`, `IdleSkips`): the tick moved the player further than one after a skipped
@@ -845,7 +845,7 @@ the previous tick-ending one after a teleport answer, and the previous rotation 
 ticks) with the client's own hit point (`itemHitDistance`) less 0.1F against the reach, every ray length from 3 up
 (the motion is not known well enough to bound it, and the 3.1F limit on the hit point binds anyway). The hand is not
 known, so both picks are always allowed. The nearest point of an attack may be 0.1F farther (ReachB, the
-impossible-hit gate), a right click's not. KillAuraI's crosshair counts the item pick as on. A server that turns the
+impossible-hit gate), a right click's not. TriggerBotA's crosshair counts the item pick as on. A server that turns the
 option off gets the lenient side of this.
 
 - **MisplaceA**: a hit point that came through the margin does not lie on the look ray. The line it was moved along
@@ -1497,7 +1497,7 @@ Measured: `docs/checks/antifireball.md`.
   before its answer.
 - 1.17-1.20.6: an unmoved position-and-look followed by its rotation again is the shape of a use ViaVersion cancelled;
   BadPacketsL and D excuse it at most every other tick-ending packet.
-- KillAuraI and AutoClickerE, H, I and J need proven ticks. D and G judge with the window's
+- TriggerBotA and AutoClickerE, H, I and J need proven ticks. D and G judge with the window's
   tick budget, A/C and KillAuraA's swing rule judge everything.
 - KeepSprint for 1.9+ judges only charged hits: with ViaVersion's speed nearly all; without it (or before the own
   `S20` is answered) only hits 5 ticks after the last one.

@@ -8,11 +8,14 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** CombatProfile counting and ProfileStore persistence and ranking. */
 class ProfileStoreTest {
@@ -92,6 +95,90 @@ class ProfileStoreTest {
         assertEquals(20, again.purge(1500L));
         assertNull(again.find("p3"));
         assertEquals(-1, again.rankFarShare(closet, 0.5).percentile());
+    }
+
+    @Test
+    void dropsTheLongestUnseenPastTheCap(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        ProfileStore store = new ProfileStore(f);
+        ProfileTotals s = session(300, 3, 300, 300);
+        // The longest-unseen profile, added first; every later one is seen more recently.
+        store.add(new UUID(0L, 1L), "oldest", 1_000L, s);
+        for (int i = 0; i < ProfileStore.MAX_RECORDS; i++) {
+            store.add(new UUID(1L, i), "p" + i, 2_000L + i, s);
+        }
+        store.save();
+        ProfileStore again = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, again.load(), "the store never grows past the cap");
+        assertNull(again.find("oldest"), "the longest-unseen profile was dropped to stay within the cap");
+        assertNotNull(again.find("p" + (ProfileStore.MAX_RECORDS - 1)), "the most recent profiles are kept");
+    }
+
+    @Test
+    void trimsAnOversizedFileOnLoadAndShrinksIt(@TempDir File dir) throws Exception {
+        File f = new File(dir, "profiles.dat");
+        // A file left by an older build with no cap: more records than the cap allows. Written straight into the
+        // store's maps so add()'s cap does not get in the way, then saved through the real writer.
+        ProfileStore writer = new ProfileStore(f);
+        @SuppressWarnings("unchecked")
+        Map<UUID, ProfileTotals> players = (Map<UUID, ProfileTotals>) fieldValue(writer, "players");
+        @SuppressWarnings("unchecked")
+        Map<String, UUID> byName = (Map<String, UUID>) fieldValue(writer, "byName");
+        int over = ProfileStore.MAX_RECORDS + 3;
+        for (int i = 0; i < over; i++) {
+            ProfileTotals t = new ProfileTotals();
+            t.name = "p" + i;
+            t.lastMillis = 1_000L + i; // p0 is the longest-unseen, p(over-1) the most recent
+            players.put(new UUID(7L, i), t);
+            byName.put(t.name.toLowerCase(), new UUID(7L, i));
+        }
+        setField(writer, "dirty", true);
+        writer.save();
+
+        ProfileStore again = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, again.load(), "an oversized file is trimmed to the cap on load");
+        assertNull(again.find("p0"), "the longest-unseen profiles are dropped");
+        assertNull(again.find("p2"), "the excess beyond the cap is dropped, not just one record");
+        assertNotNull(again.find("p" + (over - 1)), "the most recent profiles are kept");
+
+        // The trim marked the store dirty, so saving again shrinks the file on disk.
+        again.save();
+        ProfileStore reloaded = new ProfileStore(f);
+        assertEquals(ProfileStore.MAX_RECORDS, reloaded.load(), "the shrunk store is persisted to disk");
+    }
+
+    @Test
+    void addTerminatesWhenEveryRecordSharesTheMaxTimestamp(@TempDir File dir) throws Exception {
+        // A corrupt or crafted file at the cap whose records all carry lastMillis = Long.MAX_VALUE. Eviction must still
+        // drop one, so a new profile does not spin the insert loop forever.
+        ProfileStore store = new ProfileStore(new File(dir, "profiles.dat"));
+        @SuppressWarnings("unchecked")
+        Map<UUID, ProfileTotals> players = (Map<UUID, ProfileTotals>) fieldValue(store, "players");
+        @SuppressWarnings("unchecked")
+        Map<String, UUID> byName = (Map<String, UUID>) fieldValue(store, "byName");
+        for (int i = 0; i < ProfileStore.MAX_RECORDS; i++) {
+            ProfileTotals t = new ProfileTotals();
+            t.name = "p" + i;
+            t.lastMillis = Long.MAX_VALUE;
+            players.put(new UUID(9L, i), t);
+            byName.put(t.name.toLowerCase(), new UUID(9L, i));
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                store.add(new UUID(3L, 1L), "fresh", 5_000L, session(100, 1, 100, 100)));
+        assertEquals(ProfileStore.MAX_RECORDS, players.size(), "the store stays within the cap");
+        assertNotNull(store.find("fresh"), "the new profile was added");
+    }
+
+    private static Object fieldValue(Object target, String name) throws Exception {
+        java.lang.reflect.Field field = ProfileStore.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(target);
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        java.lang.reflect.Field field = ProfileStore.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     @Test

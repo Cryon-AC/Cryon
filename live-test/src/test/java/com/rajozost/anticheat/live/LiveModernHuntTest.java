@@ -55,7 +55,7 @@ class LiveModernHuntTest {
         plan.group = 1;
         plan.cows = 3;
         // They move as their script has it; how a player moves among cows is LiveModernMoveTest's.
-        plan.judged = Arrays.asList("Reach", "Hitbox", "Misplace", "KillAura", "Backtrack", "FakeLag");
+        plan.judged = Arrays.asList("Reach", "Hitbox", "Misplace", "KillAura", "TriggerBot", "Backtrack", "FakeLag");
         long seed = Long.getLong("live.hunt.seed", 1L);
         ModernDuels duels = new ModernDuels(plan);
         duels.add("LegitNear", legit(seed, null));

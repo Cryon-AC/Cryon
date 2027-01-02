@@ -6,7 +6,10 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.netty.buffer.UnpooledByteBufAllocationHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.HitValidator;
+import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.perf.Perf;
 
 import java.util.function.BooleanSupplier;
@@ -18,13 +21,14 @@ import java.util.function.BooleanSupplier;
  * reached the checks uncancelled is therefore held, with every packet after it (keeping the server's order: a sprint
  * stop after a hit must not reach the server before it), until the flying packet that ends its tick; by then
  * {@link HitValidator} has its verdict and only hits that connect go on to the server, right before that flying packet.
- * The delay is the time between a click and the end of the same client tick, normally under a millisecond on the wire.
+ * The delay is the time between a click and the end of the same client tick, normally under a millisecond on the wire, but
+ * a lost packet's if that is the flying packet. So an attack that connects as the client last aimed, which is most of an
+ * honest player's, does not wait at all ({@link #goesOnAtOnce}).
  *
  * <p>On a modern server a 1.21.2+ client's attacks are held too: it says when each of its ticks ends ({@link
  * #tickDone}), also one without a movement packet. Other 1.9+ clients skip the flying packets of idle ticks: they answer
- * the ping of every tick between two of their own, so an attack waits for that at most, and only if it does not connect
- * as they last aimed. A packet another plugin rewrote is not copied: what is held goes on first, unjudged attacks
- * included, and the packet passes as it is.
+ * the ping of every tick between two of their own, so an attack that waits does so for that at most. A packet another
+ * plugin rewrote is not copied: what is held goes on first, unjudged attacks included, and the packet passes as it is.
  */
 final class HitHoldBridge implements PacketListener {
 
@@ -67,7 +71,7 @@ final class HitHoldBridge implements PacketListener {
             }
             return;
         }
-        if (session.context().skipsTicks() && passes(event, session, hold, serial, validator)) {
+        if (goesOnAtOnce(event, session, hold, validator)) {
             return;
         }
         if (watch.on()) {
@@ -106,14 +110,29 @@ final class HitHoldBridge implements PacketListener {
     }
 
     /**
-     * Whether the packet of a client that skips idle ticks goes on at once. A hit that connects as the client last
-     * aimed does, so one that stands still never waits for its answer; and so does a keep-alive, which its network
-     * thread answers, whatever the game waits for.
+     * Whether the packet does not wait for the end of its tick. A hit that connects as the client last aimed does not, and
+     * neither does a keep-alive, which the client's network thread answers, whatever the game waits for. A client that ends
+     * every tick waits on a modern server: that applies a hit the moment it comes, before {@link WallChecks} knows how it was
+     * aimed. A 1.8 server applies it with its next tick.
      */
-    private static boolean passes(PacketReceiveEvent event, Session session, HitHold hold, long serial,
-                                  HitValidator validator) {
-        return hold.holding() ? event.getPacketType() == PacketType.Play.Client.KEEP_ALIVE
-                : validator.passes(session.context().attackIfIdle());
+    private static boolean goesOnAtOnce(PacketReceiveEvent event, Session session, HitHold hold, HitValidator validator) {
+        PlayerContext player = session.context();
+        if (event.isCancelled() || !player.skipsTicks() && player.modernSelf() != null) {
+            return false;
+        }
+        if (hold.holding()) {
+            return event.getPacketType() == PacketType.Play.Client.KEEP_ALIVE;
+        }
+        AttackResult hit = player.attackIfIdle();
+        if (!validator.passes(hit)) {
+            return false;
+        }
+        WallChecks walls = player.skipsTicks() ? null : session.check(WallChecks.class);
+        if (walls != null) {
+            walls.onEarlyAttack(player, hit);
+        }
+        hold.passedAtOnce++;
+        return true;
     }
 
     /** Network thread: a 1.21.2+ client ended its tick ({@link ClientTicks}). */

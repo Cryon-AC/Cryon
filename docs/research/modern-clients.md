@@ -89,7 +89,7 @@ detected by class.
 
 | Option | Default | Effect with a 1.8 backend | Checks it touches |
 |---|---|---|---|
-| `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 (below) | ReachA-D, HitboxA-D, KillAuraI (G1) |
+| `use-1_8-hitbox-margin` | true (5.7.0+) | 1.21.11+: every item gets `attack_range` with a 0.1 hitbox margin, survival range 3, creative 4 (below) | ReachA-D, HitboxA-D, TriggerBotA (G1) |
 | `simulate-pt`, `nms-player-ticking` | true, true | Idle filler packets (dropped, `PlayerContext.idlePacket`) or a direct player tick | Timer, Velocity, combat (handled) |
 | `shield-blocking`, `no-delay-shield-blocking`, `show-shield-when-sword-in-hand` | true, false, false | Up to 1.21.3: sword block = off-hand shield; the main-hand use is cancelled unless no-delay | AutoBlock, BlockHit, NoSlow 1.9+ (G8) |
 | `cancel-swing-in-inventory` | true | 1.16+: swings with a container open never arrive | BadPacketsH, KillAura with a window (G8) |
@@ -151,7 +151,7 @@ from a screen.
 | CrystalAura: reach, look, several crystals in a tick | Reach 3.0 and the look on the 2 x 2 box, one target per tick | ReachA/B, HitboxA/B | Crystals in the End (2026-12-22) |
 | CrystalAura: places through a crystal it did not hit | The crosshair is on the crystal, not on the block behind it | InteractB | Crystals in the End (2026-12-22) |
 | CrystalAura: hits from the packet handler, outside the tick | Clicks come only from a tick | BadPacketsK | Yes (#306) |
-| CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | KillAuraI | Needs a modern server (2026-12-22) |
+| CrystalAura: hits every crystal at the same delay | None; a hand's timing spreads | TriggerBotA | Needs a modern server (2026-12-22) |
 | CrystalAura: hits and places when it sees the crystal come or go, random delay or not | None; a hand cannot answer within 2 ticks | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura: aims at the exact middle of every crystal, whatever its delays | None; a hand's look spreads by degrees | CrystalAuraA | Needs a modern server (#335) |
 | CrystalAura, AnchorAura, Surround, AutoTrap, packet mining: block clicks with a made-up point, hand or number | The point is on the look's ray to a float's last digit, the off hand follows the main hand, predictions count up by one | InteractF | Needs a modern server (#335) |
