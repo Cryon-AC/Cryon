@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.sim.ChargedFightSimulation.Config;
 import com.rajozost.anticheat.core.sim.ChargedFightSimulation.Module;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.sim.PointAim;
+import com.rajozost.anticheat.core.sim.ShieldDuel;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.replay.SimScenarios.Scenario;
 
@@ -41,6 +42,17 @@ final class ChargedFightScenarios {
         }));
         s.add(fight("sim19-triggerbot-charged", "cheat", "KillAuraO", "1.21.11, aimed by hand, a triggerbot that hits in the"
                 + " first tick with a full charge", 463, c -> c.module = new Module()));
+        s.add(fight("sim19-legit-shield-duel", "legit", "-", "1.21.11, 15 minutes against a shield, the axe by hand", 469,
+                c -> {
+                    c.seconds = 900D;
+                    c.shields = true;
+                }));
+        s.add(fight("sim19-shield-breaker", "cheat", "KillAuraR", "1.21.11, 15 minutes against a shield, aimed by hand, a"
+                + " program takes the axe out when it stops hits", 468, c -> {
+                    c.seconds = 900D;
+                    c.shields = true;
+                    c.breaker = new ShieldDuel.Breaker();
+                }));
         s.add(aura("sim19-aura-eyes", "AimQ,AimP", "1.21.11, an aura on the eyes, 0.3 degrees of noise", 464, 1.62D,
                 a -> a.wobble = 0.3D));
         s.add(aura("sim19-aura-middle-smooth", "AimQ,AimP", "1.21.11, an aura on the middle, 60 to 100 % of the way"

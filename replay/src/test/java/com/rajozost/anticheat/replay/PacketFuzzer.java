@@ -3182,6 +3182,7 @@ final class PacketFuzzer {
                 break;
             case 4:
                 sink.serverEntityPose(t, id, n.nextInt(20) - 1);
+                sink.serverEntityShield(t, id, n.nextBoolean());
                 break;
             case 5:
                 sink.serverEntityAttribute(t, id, n.nextInt(4) - 1, n.nextInt(4) == 0 ? chaosFloat()

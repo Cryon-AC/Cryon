@@ -28,6 +28,9 @@ final class OwnPlayerRecords {
                 sink.serverSpawnFireball(nanos, in.readInt(), in.readByte(), in.readDouble(), in.readDouble(),
                         in.readDouble(), in.readDouble(), in.readDouble(), in.readDouble());
                 break;
+            case TraceFormat.SERVER_ENTITY_SHIELD:
+                sink.serverEntityShield(nanos, in.readInt(), in.readBoolean());
+                break;
             case TraceFormat.SERVER_FIREBALL_MOTION:
                 sink.serverFireballMotion(nanos, in.readInt(), in.readBoolean(), in.readDouble(), in.readDouble(),
                         in.readDouble());

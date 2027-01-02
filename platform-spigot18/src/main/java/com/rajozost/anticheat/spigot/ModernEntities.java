@@ -5,6 +5,7 @@ import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.pose.EntityPose;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
 import com.github.retrooper.packetevents.protocol.vector.positionpath.SteppedPositionPath;
@@ -49,12 +50,14 @@ final class ModernEntities {
     private static final int RELATIVE_Z = 4;
 
     private final int serverProtocol;
+    private final int shield;
     /** 26.3+: an entity's moves and position syncs are paths of steps with their ticks. */
     private final boolean steps;
     private final ModernSpawns spawns;
 
     ModernEntities(int serverProtocol, ServerEngine engine) {
         this.serverProtocol = serverProtocol;
+        this.shield = ItemTypes.SHIELD.getId(ClientVersion.getById(serverProtocol));
         this.steps = Protocols.statesSteps(serverProtocol);
         this.spawns = new ModernSpawns(serverProtocol, engine);
     }
@@ -94,6 +97,7 @@ final class ModernEntities {
                 int[] ids = new WrapperPlayServerDestroyEntities(event).getEntityIds();
                 session.riders.removed(sink, now, ids);
                 session.bodySizes.removed(ids);
+                session.shields.removed(ids);
                 session.vehicles.removed(session.context(), sink, now, ids);
                 sink.serverDestroyEntities(now, ids);
                 OutboundBridge.schedulePostTransaction(event, session);
@@ -127,6 +131,8 @@ final class ModernEntities {
             case ENTITY_EQUIPMENT:
                 if (session.vehicles.mount(EspShield.peekEntityId(event))) {
                     session.vehicles.sent(event, type, session.context(), sink, now);
+                } else if (follows(event, session)) {
+                    session.shields.equipment(event, session, now, serverProtocol, shield);
                 }
                 break;
             case VEHICLE_MOVE:
@@ -408,6 +414,8 @@ final class ModernEntities {
                 OutboundBridge.schedulePostTransaction(event, session);
             } else if (self) {
                 ModernOwnPlayer.metadata(event, session, data, now);
+            } else if (data.getIndex() == RaisedShields.FLAGS_INDEX && data.getValue() instanceof Byte) {
+                session.shields.flags(event, session, now, metadata.getEntityId(), (Byte) data.getValue());
             }
         }
     }

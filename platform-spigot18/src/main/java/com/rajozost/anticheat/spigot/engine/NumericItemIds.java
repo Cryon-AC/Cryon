@@ -22,6 +22,8 @@ public final class NumericItemIds {
         switch (name) {
             case "respawn_anchor":
                 return ConnectionEvents.ITEM_RESPAWN_ANCHOR;
+            case "wind_charge":
+                return ConnectionEvents.ITEM_WIND_CHARGE;
             case "enchanted_golden_apple": // data values of one 1.12 item
                 return 322;
             case "player_head":

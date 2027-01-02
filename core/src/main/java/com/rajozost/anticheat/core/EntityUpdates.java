@@ -272,7 +272,7 @@ final class EntityUpdates {
         TrackedPlayer gone = entities.get(entityId);
         if (gone != null) {
             removed.add(entityId, seq);
-            gone.onDestroy(seq);
+            entities.onDestroy(entityId, seq);
         }
         if (!listeners.crystal.isEmpty()) {
             crystalDestroyed(entityId, seq);

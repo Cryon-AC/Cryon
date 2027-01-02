@@ -163,6 +163,10 @@ client's screens and ticks.
   limits in milliseconds and degrees; ours weigh how often a hand could do the same.
 - KillAuraQ (spear stabbed before it is charged): the idea is from GrimAC's `FastStab` (GPL-3.0; no code taken). Own rule
   from the 1.21.11 client: counted ticks and the attack speed the client may know.
+- KillAuraR (shield breaker): PrismaAnticheat's `AutoWeaponCheck` with `ShieldWatch` (Apache-2.0) and MainframeAC's
+  `macroShieldAttack` (GPL-3.0) judge how soon the axe comes after the client saw the shield, Prisma with a ping right behind
+  the packet (ideas only, no code taken). Theirs use fixed limits in ticks; ours weighs how evenly a hand could do it, from the
+  tick the crosshair is on the shield.
 - KillAuraM (switch aura): common idea ("multi/switch aura" over a short time). Own design and own window; no code
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,

@@ -956,6 +956,11 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     }
 
     @Override
+    public void serverEntityShield(long nanos, int entityId, boolean up) {
+        entities().onShield(entityId, up, latency.sentSequence());
+    }
+
+    @Override
     public void serverEntityAttribute(long nanos, int entityId, int attribute, double value) {
         if (entityId == selfEntityId) {
             if (modernSelf != null && Protocols.hasAttribute(protocol, attribute)) {

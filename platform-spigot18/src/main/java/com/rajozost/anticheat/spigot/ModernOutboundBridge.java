@@ -283,6 +283,7 @@ final class ModernOutboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         session.riders.clear();
         session.bodySizes.clear();
+        session.shields.clear();
         session.vehicles.clear(session.context(), sink, now);
         session.used.cooldowns.respawned(session.context().latency().sentSequence());
         if (session.blocks() != null) {

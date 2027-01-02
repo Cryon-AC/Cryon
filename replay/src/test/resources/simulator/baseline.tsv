@@ -556,6 +556,8 @@ sim19-legit-charged-fight	legit	-
 sim19-legit-charged-fight-1.20.4	legit	-
 sim19-legit-mace-dives	legit	-
 sim19-triggerbot-charged	cheat	KillAuraO=12
+sim19-legit-shield-duel	legit	-
+sim19-shield-breaker	cheat	KillAuraR=9
 sim19-aura-eyes	cheat	AimM=1 AimP=18 AimQ=215 KillAuraO=14
 sim19-aura-middle-smooth	cheat	AimM=1 AimP=24 AimQ=108 KillAuraO=14
 sim19-aura-silent	cheat	AimQ=100 KillAuraG=3 KillAuraO=12

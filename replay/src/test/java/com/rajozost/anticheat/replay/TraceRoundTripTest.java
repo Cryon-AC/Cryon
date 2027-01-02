@@ -676,6 +676,8 @@ class TraceRoundTripTest {
             writer.serverOpenWindow(6L, 7);
             writer.serverCloseWindow(7L, 7);
             writer.serverHeldItemChange(8L, 2);
+            writer.serverEntityShield(9L, 70_000, true);
+            writer.serverEntityShield(9L, 70_000, false);
         }
         List<String> seen = new ArrayList<>();
         new TraceReader(new ByteArrayInputStream(bytes.toByteArray())).replay(new NoOpConnectionEvents() {
@@ -723,9 +725,15 @@ class TraceRoundTripTest {
             public void serverHeldItemChange(long nanos, int slot) {
                 seen.add("server slot " + slot);
             }
+
+            @Override
+            public void serverEntityShield(long nanos, int entityId, boolean up) {
+                seen.add("shield " + entityId + " " + up);
+            }
         });
         assertEquals(java.util.Arrays.asList("status 2", "click 0 36 1 1", "click 0 -999 0 4", "close 0", "slot 8",
-                "menu true", "chest 54", "open 7", "server close 7", "server slot 2"), seen);
+                "menu true", "chest 54", "open 7", "server close 7", "server slot 2", "shield 70000 true",
+                "shield 70000 false"), seen);
     }
 
     @Test

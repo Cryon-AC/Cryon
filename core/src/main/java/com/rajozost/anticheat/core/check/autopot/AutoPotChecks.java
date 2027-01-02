@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.autopot;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckFamily;
@@ -322,7 +323,8 @@ public final class AutoPotChecks extends CheckFamily implements PlayerContext.Fl
     /** Items a module looks away for: thrown at the ground, or a bucket emptied on it. */
     static boolean thrown(int itemId, int data) {
         return itemId == POTION && (data & SPLASH) != 0 || itemId == LINGERING_POTION || itemId == SPLASH_POTION
-                || itemId == PEARL || itemId == WATER_BUCKET || itemId == EXPERIENCE_BOTTLE;
+                || itemId == PEARL || itemId == WATER_BUCKET || itemId == EXPERIENCE_BOTTLE
+                || itemId == ConnectionEvents.ITEM_WIND_CHARGE;
     }
 
     private void judgeLook(PlayerContext player, boolean skip, long nanos) {
