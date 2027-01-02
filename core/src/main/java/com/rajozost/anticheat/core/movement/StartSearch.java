@@ -230,6 +230,7 @@ final class StartSearch {
         if (search.leftOut.open() && search.start.box.slips() != 0) {
             search.leftOut.fail();
         }
+        search.trial.around.ties = 0;
         for (int f = 0; f < (t.eitherFlight() ? 2 : 1); f++) {
             search.start.flying = search.flyFirst == (f == 0);
             search.trigFrom = 0;
@@ -289,6 +290,7 @@ final class StartSearch {
         }
         if (search.bestScore > Margins.LANDED) {
             pastFaces(w, t);
+            otherSides(w, t);
         }
         if (dig.shared != 0) {
             mixedShared |= shared.search(w, t);
@@ -369,8 +371,17 @@ final class StartSearch {
             search.start.box.pastZ = (past & 2) != 0;
             searchFlights(w, t);
         }
-        search.start.box.pastX = false;
-        search.start.box.pastZ = false;
+        search.start.box.asOurs();
+    }
+
+    /** A block that pushes the client out to one of two sides as near may have pushed it to the other. */
+    private void otherSides(BlockStates w, ClientTick t) {
+        int ties = search.trial.around.ties;
+        for (int other = 1; other < 1 << ties; other++) {
+            search.start.box.otherSides = other;
+            searchFlights(w, t);
+        }
+        search.start.box.asOurs();
     }
 
     /** The tick after idle ticks the client may have run since its last packet ({@link ClientTick#ghosts}). */

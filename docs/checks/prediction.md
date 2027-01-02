@@ -1657,3 +1657,6 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
 - **A full tick queue** (the server hung for 13 s). The network thread let go of the oldest tick, also while the main
   thread judged the one before it, whose knockback and setback were then booked on another tick. Now the newest is lost,
   and the prediction starts over at the next with room (`QueueOverflowTest`). `/ac info` counts them.
+- **Pushed out of a block to one of two sides** (2027-01-02, a false flag): on the diagonal of a block, two open sides are as
+  near, and the last bit of the position decides which one the client is pushed to. A client that left its position out
+  does not share that bit with the one it sent. Both sides are tried (`StartScan.pushOut`, `PushTieTest`).

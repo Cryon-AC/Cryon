@@ -26,6 +26,8 @@ final class StartScan {
     /** The motion {@link #pushOut} set, NaN: none. */
     private double outX = Double.NaN;
     private double outZ = Double.NaN;
+    /** The points that {@link #pushOut} could push to two sides, since this was last set to 0. */
+    int ties;
     /** NaN and -1: not looked up yet. */
     private float slip = Float.NaN;
     private boolean slipUnsure;
@@ -34,6 +36,9 @@ final class StartScan {
 
     /** {@code (double) this.width * 0.35D}. */
     private static final double PUSH_OFFSET = (double) 0.6F * 0.35D;
+    /** The distance to a neighbour that is not open. */
+    private static final double CLOSED = 9999.0D;
+    private int tied;
 
     StartScan(PlayerPhysics p, BoxClip clip, Footing footing, PlayerBox box, WaterFlow flowing) {
         this.p = p;
@@ -58,11 +63,14 @@ final class StartScan {
             // 1.9+ push out with their own rules (1.14: moveTowardsClosestSpace): not played, a push is uncertain.
             pushOutModern(w);
         } else {
+            tied = 0;
             // EntityPlayerSP.onLivingUpdate pushes the player out of normal cubes at four points.
             pushOut(w, p.x - PUSH_OFFSET, p.z + PUSH_OFFSET);
             pushOut(w, p.x - PUSH_OFFSET, p.z - PUSH_OFFSET);
             pushOut(w, p.x + PUSH_OFFSET, p.z - PUSH_OFFSET);
             pushOut(w, p.x + PUSH_OFFSET, p.z + PUSH_OFFSET);
+            ties = Math.max(ties, tied);
+            box.otherSides = 0;
         }
         if (recalls) {
             water = p.inWater;
@@ -152,6 +160,8 @@ final class StartScan {
     /**
      * {@code EntityPlayerSP.pushOutOfBlocks} at one point (feet + 0.5): if the cell or the one above holds a normal
      * cube, the motion towards the nearest open neighbour (west, east, north, south) becomes 0.1.
+     * Where one along x and one along z are as near ({@link #ties}), an ulp of the position decides, which a client
+     * that left positions out does not share with ours: {@link PlayerBox#otherSides}.
      */
     private void pushOut(BlockStates w, double px, double pz) {
         int bx = PlayerPhysics.floor(px);
@@ -161,40 +171,26 @@ final class StartScan {
         if (open != 0) {
             return; // open, or not known (uncertain is set)
         }
-        double d0 = px - (double) bx;
-        double d1 = pz - (double) bz;
-        int side = -1;
-        double d2 = 9999.0D;
-        // Each neighbour is looked at only if the earlier tests did not already rule it out by distance; vanilla
-        // evaluates isOpenBlockSpace first, so a neighbour that is not known makes the push unknown.
-        int o = openSpace(w, bx - 1, by, bz);
-        if (o == 1 && d0 < d2) {
-            d2 = d0;
-            side = 0;
+        // Vanilla asks for all four, so a neighbour that is not known makes the push unknown.
+        double west = openSpace(w, bx - 1, by, bz) == 1 ? px - (double) bx : CLOSED;
+        double east = openSpace(w, bx + 1, by, bz) == 1 ? 1.0D - (px - (double) bx) : CLOSED;
+        double north = openSpace(w, bx, by, bz - 1) == 1 ? pz - (double) bz : CLOSED;
+        double south = openSpace(w, bx, by, bz + 1) == 1 ? 1.0D - (pz - (double) bz) : CLOSED;
+        double near = Math.min(Math.min(west, east), Math.min(north, south));
+        if (near == CLOSED) {
+            return;
         }
-        o = openSpace(w, bx + 1, by, bz);
-        if (o == 1 && 1.0D - d0 < d2) {
-            d2 = 1.0D - d0;
-            side = 1;
+        double alongX = Math.min(west, east);
+        boolean x = alongX == near;
+        if (Math.abs(alongX - Math.min(north, south)) <= Margins.LANDED) {
+            x ^= (box.otherSides >> tied & 1) != 0;
+            tied++;
         }
-        o = openSpace(w, bx, by, bz - 1);
-        if (o == 1 && d1 < d2) {
-            d2 = d1;
-            side = 4;
-        }
-        o = openSpace(w, bx, by, bz + 1);
-        if (o == 1 && 1.0D - d1 < d2) {
-            side = 5;
-        }
-        float f = 0.1F;
-        if (side == 0) {
-            p.motionX = outX = (double) (-f);
-        } else if (side == 1) {
-            p.motionX = outX = (double) f;
-        } else if (side == 4) {
-            p.motionZ = outZ = (double) (-f);
-        } else if (side == 5) {
-            p.motionZ = outZ = (double) f;
+        double f = (double) 0.1F;
+        if (x) {
+            p.motionX = outX = west <= east ? -f : f;
+        } else {
+            p.motionZ = outZ = north <= south ? -f : f;
         }
     }
 
