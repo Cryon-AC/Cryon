@@ -15,7 +15,7 @@ Læs kun dette kort og filen om det, du arbejder på. Find resten med `rg`, og l
 | 1.9+-klienter | `docs/CLIENT-1.9.md` (også hvor det står i koden) |
 | moderne servere | `docs/design/multi-server-version.md` |
 | tests, simulator, red team, fuzzer, orakler, JMH, live-test | `docs/TESTING.md` |
-| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
+| traces | `docs/TRACING.md`, `docs/TRACE-SUMMARY.md`; alle spillere hele tiden: `docs/RECORDING.md`; pluginnet, der kun optager: `docs/RECORDER.md`; replays set igen i spillet: `docs/PLAYBACK.md` |
 | config, kommandoer | `docs/CONFIG.md`, `docs/COMMANDS.md` |
 | API til andre plugins | `docs/API.md` |
 | ydelse | `docs/PERFORMANCE.md` |
@@ -32,6 +32,7 @@ Gradle Kotlin DSL, `./gradlew build`; Java 8-bytecode, CI på JDK 17. PacketEven
 | `core/` | Platform-uafhængig model + alle checks. Ingen Bukkit. |
 | `replay/` | Trace-format, optager, corpus, simulator, red team, benchmarks. |
 | `platform-spigot18/` | Bukkit-plugin: PacketEvents-bro, `CheckService`, kommandoer, menu, `config.yml`, viewer. |
+| `recorder/` | Et selvstændigt plugin, der kun optager kampe (`docs/RECORDER.md`): egen lille pakkelæser, ingen PacketEvents, ingen checks. |
 | `live-test/` | Rigtig server med scriptede bots, og fysik-oraklerne. |
 
 Stier: `C = core/src/main/java/com/rajozost/anticheat/core`, `P = platform-spigot18/src/main/java/com/rajozost/anticheat/spigot`.
@@ -56,6 +57,9 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
   laver til en 1.21+-klient på 1.20.5/6. `P/ViaPacketLimit` (1.17+): svar på vores egne pings tæller ikke med i ViaVersions
   pakkegrænse. Alle tre sættes ind af `P/ViaTaps`.
   Slutningen på hvert tick (`CLIENT_TICK_END`) læser den også → `P/ClientTicks` (et tick uden bevægelse får sin flying) → `clientTickDone`.
+- 1.8-klient på en moderne server: `P/ClientWire` læser og skriver på klientens egen side af Via, så 1.8.8's bro, drains og
+  checks dømmer den uændret (`P/OldClients`, `P/WireUser`; motoren `OldClientEngine`, `P/engine/NumericBlocks`):
+  `docs/design/multi-server-version.md` 3.12.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
   klientens maskine har kvitteret for (BlinkG, PingSpoofC og D), og hvilke der måtte vente i serverens egen socket (`serverTransactionWaits`, BacktrackF).

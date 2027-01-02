@@ -62,6 +62,12 @@ public final class TestServer implements Closeable {
     public static final String REWIND_URL =
             "https://github.com/ViaVersion/ViaRewind/releases/download/4.2.1/ViaRewind-4.2.1.jar";
     public static final String REWIND_SHA256 = "6a3e948325025d521c881fc1be55aca4069ad58e1e8eca00aea90f0c2d4f74a6";
+    /** The newest release of Grim that runs on 1.8.8; it needs Java 17. */
+    private static final String GRIM_URL =
+            "https://cdn.modrinth.com/data/LJNGWSvH/versions/G9nzusTV/grimac-bukkit-2.3.75.jar";
+    private static final String GRIM_SHA256 = "d5d0a8e9377273a14d8c42c43429265cdee729d912207c97640e0f7d6a764567";
+    /** A modern server colors its console. */
+    private static final Pattern COLOR = Pattern.compile("\u001b\\[[0-9;]*m");
     public final Path dir;
     public final int port;
     private final Path java;
@@ -129,13 +135,13 @@ public final class TestServer implements Closeable {
         return this;
     }
 
-    /** One more JVM option for the server. */
     /** What its flat world is made of ({@code generator-settings}). */
     TestServer layers(String json) {
         layers = json;
         return this;
     }
 
+    /** One more JVM option for the server. */
     public TestServer jvmArg(String arg) {
         jvmArgs.add(arg);
         return this;
@@ -216,6 +222,17 @@ public final class TestServer implements Closeable {
         return this;
     }
 
+    /** Also installs {@code jar}. */
+    TestServer also(Path jar) {
+        others.add(jar);
+        return this;
+    }
+
+    /** Also installs Grim, another anticheat. The server must run on Java 17+. */
+    TestServer grim(Path cache) throws IOException {
+        return also(download(GRIM_URL, GRIM_SHA256, cache.resolve("grimac-bukkit-2.3.75.jar")));
+    }
+
     /** Lets commands summon mobs: the 1.8 server refuses those of a kind that server.properties switches off. */
     public void mobs() {
         mobs = true;
@@ -264,7 +281,9 @@ public final class TestServer implements Closeable {
     private String address = "127.0.0.1";
     private List<String> launcher = new ArrayList<>();
     private final List<Path> via = new ArrayList<>();
+    private final List<Path> others = new ArrayList<>();
     private boolean mobs;
+    private boolean visited;
     private VelocityProxy proxy;
 
     /** Also loads the LiveHelper plugin (a spawn plugin and slow join handlers, as on a real server). */
@@ -303,6 +322,9 @@ public final class TestServer implements Closeable {
         for (Path jar : proxy == null ? via : Collections.<Path>emptyList()) {
             Files.copy(jar, plugins.resolve(jar.getFileName()));
         }
+        for (Path jar : others) {
+            Files.copy(jar, plugins.resolve(jar.getFileName()));
+        }
         write("eula.txt", "eula=true\n");
         write("server.properties", String.join("\n",
                 "online-mode=false",
@@ -327,7 +349,7 @@ public final class TestServer implements Closeable {
                 "allow-flight=true",
                 "motd=Cryon live test",
                 // The 1.8 server's Netty 4.0 epoll transport cannot read buffers on Java 17+ (ViaVersion needs it).
-                "use-native-transport=" + via.isEmpty(), ""));
+                "use-native-transport=" + (via.isEmpty() && others.isEmpty()), ""));
         write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
                 + "ticks-per:\n  autosave: 0\n");
         write("plugins/bStats/config.yml", "enabled: false\n");
@@ -357,7 +379,7 @@ public final class TestServer implements Closeable {
                 String line;
                 while ((line = r.readLine()) != null) {
                     synchronized (output) {
-                        output.add(line);
+                        output.add(COLOR.matcher(line).replaceAll(""));
                     }
                     outputFile.println(line);
                 }
@@ -374,12 +396,42 @@ public final class TestServer implements Closeable {
             // ViaVersion reads the server's version in the first tick after that; until then it refuses newer clients.
             waitFor(Pattern.compile("ViaVersion detected server version"), 60);
         }
+        if (visited) {
+            visit();
+        }
     }
 
     private void write(String file, String text) throws IOException {
         Path f = dir.resolve(file);
         Files.createDirectories(f.getParent());
         Files.write(f, text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * A 1.8 player joins and leaves right after the start. The first one on a modern server waits seconds for it in the
+     * configuration phase, whose keep-alives ViaVersion does not answer for a 1.8 client, and the server then ends its
+     * connection (without Cryon too). Later ones are let in at once.
+     */
+    TestServer visited() {
+        visited = true;
+        return this;
+    }
+
+    private void visit() throws IOException, InterruptedException {
+        Bot first = new Bot("First", 1, bot -> { });
+        try {
+            first.connect("127.0.0.1", port);
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException(e);
+        }
+        for (int i = 0; i < 200 && !first.spawned && first.connected(); i++) {
+            Thread.sleep(100);
+        }
+        Thread.sleep(1500);
+        first.disconnect();
+        Thread.sleep(500);
     }
 
     /** Runs a console command. */

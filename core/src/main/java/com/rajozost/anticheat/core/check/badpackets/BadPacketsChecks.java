@@ -30,7 +30,8 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
      */
     private static final int USE_DELAY_TICKS = 2;
     private static final String[] ORDER_NAMES = {"arm swing (C0A)", "dig/release/drop (C07)", "block/item click (C08)",
-        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)"};
+        "sprint/sneak action (C0B)", "slot change (C09)", "window click (C0E)", "entity right click (C02 interact)",
+        "spear stab"};
     private static final CheckType[] TYPES = {CheckType.BADPACKETS_A, CheckType.BADPACKETS_B,
         CheckType.BADPACKETS_C, CheckType.BADPACKETS_D, CheckType.BADPACKETS_E, CheckType.BADPACKETS_F,
         CheckType.BADPACKETS_G, CheckType.BADPACKETS_H, CheckType.BADPACKETS_I, CheckType.BADPACKETS_J,
@@ -318,11 +319,31 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
             return;
         }
         windowArmed = false;
-        int kind = player.window().worldAction();
-        String what = kind == PlayerContext.WORLD_ATTACK ? "attacked" : kind == PlayerContext.WORLD_SWING
-                ? "swung its arm" : kind == PlayerContext.WORLD_DIG ? "started digging" : "clicked a block or item";
-        windowActions.fail(player, what + " with window " + player.window().openWindow() + " open"
+        windowActions.fail(player, worldAction(player.window().worldAction()) + " with window " + player.window().openWindow() + " open"
                 + (actions > 1 ? " (" + actions + " actions this tick)" : ""));
+    }
+
+    private static String worldAction(int kind) {
+        switch (kind) {
+            case PlayerContext.WORLD_ATTACK:
+                return "attacked";
+            case PlayerContext.WORLD_SWING:
+                return "swung its arm";
+            case PlayerContext.WORLD_DIG:
+                return "started digging";
+            case PlayerContext.WORLD_INTERACT:
+                return "right-clicked an entity";
+            case PlayerContext.WORLD_DROP:
+                return "dropped an item with the drop key";
+            case PlayerContext.WORLD_SLOT:
+                return "took another hotbar slot";
+            case PlayerContext.WORLD_GLIDE:
+                return "started to glide";
+            case PlayerContext.WORLD_HORSE:
+                return "asked for its horse's inventory";
+            default:
+                return "clicked a block or item";
+        }
     }
 
     /**

@@ -36,6 +36,10 @@ public final class Hangings {
         private long destroySeq = -1L;
         /** The client may not show it, or elsewhere: its chunk was sent again, a plugin moved it, no known picture. */
         private boolean unsure;
+        /** Something moved it: the client has it in another place. */
+        private boolean moved;
+        /** The client was told once that this painting is where it hangs ({@link #onTeleport}). */
+        private boolean told;
         /** An item frame's position as the client adds up its moves (1/32). */
         private int fixedX;
         private int fixedY;
@@ -74,6 +78,14 @@ public final class Hangings {
             return Math.max(Math.abs(px - x), Math.max(Math.abs(py - y), Math.abs(pz - z)));
         }
 
+        /** The position of a painting that nothing has moved. */
+        private boolean hangsAt(int fixedX, int fixedY, int fixedZ) {
+            return !itemFrame() && !unsure
+                    && fixedX == centre(x, normalX(facing), sideX(facing), width, false) * 32.0D
+                    && fixedY == (y + 0.5D + shift(height)) * 32.0D
+                    && fixedZ == centre(z, normalZ(facing), sideZ(facing), width, false) * 32.0D;
+        }
+
         /** The column whose entity list the client keeps it in: its centre's. */
         private boolean inChunk(int chunkX, int chunkZ) {
             return (int) Math.floor(centre(x, normalX(facing), sideX(facing), width, false)) >> 4 == chunkX
@@ -85,6 +97,10 @@ public final class Hangings {
     private int destroyed;
     private int protocol = Protocols.V1_8;
     private volatile boolean modernServer;
+    /** There were more than are kept. */
+    private boolean full;
+    /** How many were {@link Hanging#moved}. */
+    private int moved;
     private volatile boolean partial;
 
     public void onSpawn(int id, int width, int height, int x, int y, int z, int facing, long seq, long acked) {
@@ -93,11 +109,12 @@ public final class Hangings {
         }
         Hanging old = hangings.get(id);
         if (old == null && hangings.size() >= MAX) {
+            full = true;
             partial = true;
             return;
         }
-        if (old != null && old.destroySeq >= 0L) {
-            destroyed--;
+        if (old != null) {
+            forget(old); // the client puts the new one in its place
         }
         hangings.put(id, new Hanging(id, width, height, x, y, z, Math.abs(facing % 4), seq));
     }
@@ -113,9 +130,18 @@ public final class Hangings {
             }
         }
         for (int i = 0; i < n; i++) {
-            hangings.remove(gone[i]);
+            forget(hangings.remove(gone[i]));
         }
-        destroyed -= n;
+    }
+
+    /** The client no longer has it. */
+    private void forget(Hanging h) {
+        if (h.destroySeq >= 0L) {
+            destroyed--;
+        }
+        if (h.moved && --moved == 0) {
+            partial = full;
+        }
     }
 
     /**
@@ -130,10 +156,19 @@ public final class Hangings {
         }
     }
 
-    /** {@code S18}. */
+    /**
+     * {@code S18}. A modern server sends one for a painting it has just hung: 1.8.9 leaves its box, but takes the corner
+     * of its block for its position from then on, so that a second one throws it.
+     */
     public void onTeleport(int id, int fixedX, int fixedY, int fixedZ) {
         Hanging h = hangings.size() == 0 ? null : hangings.get(id);
-        if (h != null) {
+        if (h == null) {
+            return;
+        }
+        if (!h.told && !Protocols.legacy(protocol) && !Protocols.newerThan18(protocol)
+                && h.hangsAt(fixedX, fixedY, fixedZ)) {
+            h.told = true;
+        } else {
             moved(h, fixedX, fixedY, fixedZ);
         }
     }
@@ -145,6 +180,10 @@ public final class Hangings {
         if (!h.itemFrame() || Protocols.legacy(protocol) || fixedX >> 5 != h.x || fixedY >> 5 != h.y || fixedZ >> 5 != h.z) {
             h.unsure = true;
             partial = true;
+            if (!h.moved) {
+                h.moved = true;
+                moved++;
+            }
         }
     }
 
@@ -173,6 +212,8 @@ public final class Hangings {
     public void clear() {
         hangings.clear();
         destroyed = 0;
+        moved = 0;
+        full = false;
         partial = false;
     }
 

@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core;
 
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.tracking.Fireballs;
+import com.rajozost.anticheat.core.tracking.ObjectTypes;
 import com.rajozost.anticheat.core.version.TickSpans;
 import com.rajozost.anticheat.core.version.Translation;
 
@@ -29,7 +30,7 @@ final class FireballPackets {
     /** {@code S0E} of any type; {@code floor}: {@link TickSpans#skipClockFloor}. */
     void spawnObject(int entityId, int type, int fixedX, int fixedY, int fixedZ, int speedX, int speedY, int speedZ,
                      double floor) {
-        if (Fireballs.isFireball(type)) {
+        if (ObjectTypes.isFireball(type)) {
             flies(entityId, type, fixedX / 32.0D, fixedY / 32.0D, fixedZ / 32.0D, speedX / 8000.0D, speedY / 8000.0D,
                     speedZ / 8000.0D, floor);
         }

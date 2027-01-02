@@ -34,12 +34,7 @@ class LiveRecordingTest {
         if (!"recording".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        try (TestServer server = new TestServer(dir.resolve("server-recording"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-recording")) {
             server.helper(Paths.get(System.getProperty("live.helper")));
             server.start(null);
             Path folder = server.dataFolder().resolve("recordings");

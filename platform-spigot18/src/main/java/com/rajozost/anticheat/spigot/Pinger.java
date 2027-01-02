@@ -20,7 +20,6 @@ final class Pinger implements Runnable {
 
     private final SessionRegistry sessions;
     private final CheckService checks;
-    private final ServerEngine engine;
     // Main thread scratch: this tick's writes, grouped by event loop.
     private Executor[] loops = new Executor[8];
     private Session[][] users = new Session[8][];
@@ -37,7 +36,6 @@ final class Pinger implements Runnable {
         this.copies = copies;
         this.sessions = sessions;
         this.checks = checks;
-        this.engine = sessions.engine();
     }
 
     @Override
@@ -100,6 +98,7 @@ final class Pinger implements Runnable {
             return;
         }
         try {
+            ServerEngine engine = session.engine();
             if (!engine.plays(session.user())) {
                 return; // its session ends with the client's answer
             }

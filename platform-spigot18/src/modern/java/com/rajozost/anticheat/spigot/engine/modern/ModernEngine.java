@@ -42,6 +42,8 @@ public final class ModernEngine implements ServerEngine {
     private boolean digs;
     private Map<String, double[]> entitySizes = Collections.emptyMap();
     private BaitBlocks baits;
+    /** For 1.8 clients; null without ViaVersion for them here. */
+    private OldClientEngine old;
 
     public ModernEngine(int protocol, String release) {
         this.protocol = protocol;
@@ -61,6 +63,11 @@ public final class ModernEngine implements ServerEngine {
     @Override
     public boolean fullPlatform() {
         return false;
+    }
+
+    @Override
+    public ServerEngine forClient(int client) {
+        return client == Protocols.V1_8 && old != null ? old : this;
     }
 
     @Override
@@ -90,6 +97,15 @@ public final class ModernEngine implements ServerEngine {
             baits = blocks == null ? null : new BaitBlocks();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities or blocks are.", e);
+        }
+        try {
+            ViaClient via = releases ? ViaClient.of(Protocols.V1_8, protocol) : null;
+            if (via != null) {
+                old = new OldClientEngine(this, OldBlocks.read(via, protocol, ServerBlocks.STATES.length),
+                        OldItems.read(via, protocol));
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read what a 1.8 client sees of this server.", e);
         }
         ServerNames.forget();
     }
@@ -189,6 +205,11 @@ public final class ModernEngine implements ServerEngine {
             Bukkit.getScheduler().runTask(plugin,
                     MainTick.timed(Perf.Part.OTHER, ((Player) bukkitPlayer)::updateInventory));
         }
+    }
+
+    @Override
+    public boolean fullCharge(Object bukkitPlayer, int heldSlot) {
+        return ModernItems.fullCharge(bukkitPlayer, heldSlot);
     }
 
     @Override

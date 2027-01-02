@@ -3,8 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.tracking.Boats;
-import com.rajozost.anticheat.core.tracking.Fireballs;
-import com.rajozost.anticheat.core.tracking.OtherTargets;
+import com.rajozost.anticheat.core.tracking.ObjectTypes;
 import io.netty.buffer.ByteBuf;
 
 /** The spawns of objects, read from the raw 1.8 packet. */
@@ -52,13 +51,13 @@ final class ObjectSpawns {
             HangingSpawns.itemFrame(buf, at, entityId, sink, now);
             return true;
         }
-        if (!OtherTargets.isObject(type)) {
+        if (!ObjectTypes.isPicked(type)) {
             return false;
         }
         boolean speed = buf.getInt(at + 14) > 0;
         sink.serverSpawnObject(now, entityId, type, buf.getInt(at), buf.getInt(at + 4), buf.getInt(at + 8),
                 speed ? buf.getShort(at + 18) : 0, speed ? buf.getShort(at + 20) : 0,
                 speed ? buf.getShort(at + 22) : 0);
-        return Fireballs.isFireball(type) || type == (crystals ? ConnectionEvents.OBJECT_ENDER_CRYSTAL : Boats.TYPE);
+        return ObjectTypes.isFireball(type) || type == (crystals ? ConnectionEvents.OBJECT_ENDER_CRYSTAL : Boats.TYPE);
     }
 }

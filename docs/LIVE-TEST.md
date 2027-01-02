@@ -16,11 +16,13 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=packetevents -Dlive.java=.
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=api -Dlive.java=...           # the API for other plugins
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=watch -Dlive.java=...         # watch-only does nothing to a player
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recording -Dlive.java=...     # the constant recording (RECORDING.md)
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=recorder -Dlive.java=... -Dlive.java17=...  # the plugin that only records (RECORDER.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...          # long crowded fights, recording, logins, reloads
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=velocityprobe -Dlive.java=... # `/cryon probe <player> velocity`
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=crash -Dlive.java=...         # crash clients beside bystanders (CrasherH)
@@ -31,6 +33,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=viapvp -Dlive.java17=...  
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=versions -Dlive.java17=...    # 1.7.10-1.21.4: mobs, digging, chests, teleports
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arena -Dlive.humans.seconds=40 -Dlive.java=...  # blocks set by commands
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=via -Dlive.java17=...         # 1.12.2/1.16.5/1.20.1/1.21.4 bots via ViaVersion
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.modern=true -Dlive.modernJava=...      # the 1.8.9 bots on Paper 1.21.11
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modern -Dlive.modernJava=...  # Paper 1.21.11 (Java 21)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=modernperf -Dlive.modernJava=... -Dlive.perf.bots=40  # its CPU
 ```
@@ -43,6 +46,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.java` / env `LIVE_JAVA` | the test JVM | Java that runs the server (1.8.8 needs Java 8) |
 | `live.modernJava` / env `LIVE_MODERN_JAVA` | the test JVM | Java that runs the modern server (Java 21; 25 for 26.x) |
 | `live.server` | 1.21.11 | the modern server, 1.20.1 to 26.4.1 (`ModernServer`; commands of newer releases are said in the older ones' words, `before1205`): on another than 1.21.11 the bots, 1.21.11 clients, play through ViaVersion and ViaBackwards (`LiveModernBlocksTest`, `LiveModernPhaseTest`, `LiveModernWallTest`, `LiveModernMoveTest`) |
+| `live.modern` | false | a scenario of 1.8.9 bots on the server of `live.server`, through ViaVersion, ViaBackwards and ViaRewind: the main one, `shield`, `lasthit`, `trigger`, `automine`, `blinkin`, `watch`, `api`, `velocityprobe` and `recording` |
 | `live.client` | 1.21.11 | 1.21.3, 1.21.1, 1.20.6, 1.20.4, 1.19.4 or 1.19.2: the bots speak and move as that release's client (`Dialect`, `LiveModernMoveTest`) |
 | `live.velocity` | false | with one of those two: ViaVersion and ViaBackwards run on a Velocity in front of the server (Java 25, `VelocityProxy`) |
 | `live.cache` | `live-test/build/live/cache` | Paper jar, its patched jar, PacketEvents (sha256 checked) |
@@ -58,6 +62,7 @@ The physics oracle (`./gradlew :live-test:oracleTest`, `docs/PHYSICS-ORACLE.md`)
 | `live.soak.reloads` | 3 | soak scenario: how many `/reload`s |
 | `live.soak.everyAddress` | false | soak scenario: an empty `server-ip` instead of 127.0.0.1 |
 | `live.soak.dump` | false | soak scenario: a heap dump after each phase (`live-test/build/live/soak-<phase>.hprof`) |
+| `live.recorder.phases` | cryon,grim | recorder scenario: `cryon` (record for record as Cryon's own recording), `grim` (beside Grim and ViaVersion, on `live.java17`), `perf` (its cost; bots and seconds as for soak) |
 | `live.lag.seconds` | 60 | lag scenario: play time |
 | `live.trigger.client`, `live.trigger.seconds` | 47, 90 | trigger scenario: the players' protocol (763 and 769 join through ViaVersion on `live.java17`), play time |
 | `live.lasthit.client` | 47 | lasthit scenario: the players' protocol; 340, 754, 763, 769 join through ViaVersion on `live.java17` |
@@ -407,6 +412,11 @@ without a password). Report `live-rough-report.md`, traces in `rough/corpus/`.
   after it), freezes of up to 1.5 s and stutter. A freeze comes anywhere, also in the middle of a tick, and two in five
   stop the network thread as well.
 - **Styles**: the fights of `pvp`, a player who eats and fights, and lone bots that walk, build, bridge and empty chests.
+- **The server** stands still itself every 5 to 15 s, for 0.3 to 1.4 s (`ServerStops`, SIGSTOP), as in a long garbage
+  collection or on a busy machine.
+
+A hit that is refused as Backtrack is explained in the report: its trace is played again, and what the client, the server
+and the server's kernel said in the 2.5 s before it is printed (`RefusedWindow`).
 
 The bot follows the client in two more things since: `Minecraft.Timer` loses what is over ten ticks in a frame, and the
 network thread waits while a frame empties its queue (`Minecraft.scheduledTasks` is locked), so keep-alives wait as well.

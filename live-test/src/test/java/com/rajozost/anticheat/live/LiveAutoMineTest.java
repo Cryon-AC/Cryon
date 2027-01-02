@@ -5,8 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.rajozost.anticheat.live.script.WallMiner;
 import com.rajozost.anticheat.live.script.MiningBot;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -40,17 +38,12 @@ class LiveAutoMineTest {
         if (!"automine".equals(System.getProperty("live.scenario"))) {
             return;
         }
-        Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
         WallMiner miner = new WallMiner();
         MiningBot miningBot = new MiningBot();
         Bot hand = new Bot("Hand", 1L, miner);
         Bot nuker = new Bot("Nuker", 2L, miningBot);
         List<Bot> bots = Arrays.asList(hand, nuker);
-        try (TestServer server = new TestServer(dir.resolve("server-automine"), cache, java,
-                Paths.get(System.getProperty("live.plugin")))) {
+        try (TestServer server = ModernServer.forOldClients("server-automine")) {
             server.start("watch-only: true\n");
             server.command("gamerule doTileDrops false");
             for (int i = 0; i < bots.size(); i++) {

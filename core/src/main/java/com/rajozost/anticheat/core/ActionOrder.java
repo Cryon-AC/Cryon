@@ -17,6 +17,8 @@ public final class ActionOrder {
     public static final int ORDER_HELD_ITEM = 4;
     public static final int ORDER_WINDOW_CLICK = 5;
     public static final int ORDER_INTERACT = 6;
+    /** A click with a spear (1.21.11+); from 26.4 without a swing. */
+    public static final int ORDER_STAB = 7;
 
     private final PlayerContext player;
     private final LatencyTracker latency;
@@ -40,6 +42,11 @@ public final class ActionOrder {
     private int deadActionThisTick = -1;
     /** A sneak/sprint C0B arrived in the current client tick. */
     private boolean entityActionThisTick;
+    /** {@link PlayerContext#clientPackets} of the last arm swing, and what the first swing of its row found here. */
+    private long swingPacket = -1L;
+    private int actionsBefore;
+    private int orderKindBefore;
+    private int afterMovementBefore;
 
     ActionOrder(PlayerContext player, LatencyTracker latency, WindowState window) {
         this.player = player;
@@ -67,6 +74,29 @@ public final class ActionOrder {
             orderKind = kind;
             orderAcked = latency.ackedSequence();
             orderAnswers = player.packetAnswers();
+        }
+    }
+
+    /** An arm swing. */
+    void swing() {
+        if (swingPacket != player.clientPackets() - 1L) {
+            actionsBefore = actionsThisTick;
+            orderKindBefore = orderKind;
+            afterMovementBefore = afterMovement;
+            window.beforeSwing();
+        }
+        swingPacket = player.clientPackets();
+        action(ORDER_SWING);
+        worldAction(PlayerContext.WORLD_SWING);
+    }
+
+    /** A window click: the swings right before it were its items' ({@link Protocols#menuDropsSwing}). */
+    void windowClick() {
+        if (swingPacket == player.clientPackets() - 1L && Protocols.menuDropsSwing(player.protocol())) {
+            actionsThisTick = actionsBefore;
+            orderKind = orderKindBefore;
+            afterMovement = afterMovementBefore;
+            window.dropSwings();
         }
     }
 

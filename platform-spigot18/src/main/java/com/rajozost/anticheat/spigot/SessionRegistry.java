@@ -2,6 +2,7 @@ package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.player.User;
+import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
 
 import java.util.Collection;
@@ -19,6 +20,8 @@ import java.util.function.Consumer;
 public final class SessionRegistry {
 
     private final ConcurrentHashMap<User, Session> byUser = new ConcurrentHashMap<>();
+    /** {@link WireUser#joined} of every 1.8 client of a modern server, whose session has the {@link WireUser}. */
+    private final ConcurrentHashMap<User, WireUser> wires = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Session> byUuid = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Session> byName = new ConcurrentHashMap<>();
     private final CheckService checks;
@@ -72,9 +75,42 @@ public final class SessionRegistry {
         online.add(player);
     }
 
+    /** Whether this player's session is of a {@link WireUser}: a 1.8 client on a modern server. */
+    boolean wired(User joined) {
+        return own(joined) != engine;
+    }
+
+    WireUser wire(User joined) {
+        return wires.computeIfAbsent(joined, WireUser::new);
+    }
+
+    /** Event loop: a client was told on a modern server that it is logged in. */
+    void loggedIn(User joined) {
+        Consumer<WireUser> l = loginListener;
+        if (l != null && wired(joined)) {
+            l.accept(wire(joined));
+        }
+    }
+
+    private volatile Consumer<WireUser> loginListener;
+
+    /** {@code listener}: called on the event loop for each 1.8 client that a modern server has logged in. */
+    void onLogin(Consumer<WireUser> listener) {
+        loginListener = listener;
+    }
+
+    private ServerEngine own(User joined) {
+        return engine.forClient(Protocols.rules(ClientVersions.protocol(joined)));
+    }
+
     /** {@code entityId}: the player's own, -1 if it is not known. */
-    Session create(User user, int entityId) {
-        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, clientBlocks, engine);
+    Session create(User joined, int entityId) {
+        ServerEngine own = own(joined);
+        User user = joined;
+        if (own != engine) {
+            user = wire(joined);
+        }
+        Session session = new Session(user, viaTickEnd, viaSettings, viaAttackSpeed, clientBlocks || own != engine, own);
         session.entityId = entityId;
         session.startedLate(user.getUUID() != null && online.remove(user.getUUID()));
         checks.registry().attach(session);
@@ -96,6 +132,9 @@ public final class SessionRegistry {
         }
         if (!ChannelHelper.isOpen(user.getChannel())) {
             unregister(user);
+            if (user instanceof WireUser) {
+                wires.remove(((WireUser) user).joined);
+            }
         }
     }
 
@@ -118,6 +157,9 @@ public final class SessionRegistry {
      * not followed ({@link UnseenJoin#follow}).
      */
     void chunkUnseen(User user) {
+        if (wires.containsKey(user)) {
+            return; // seen on its own side of ViaVersion
+        }
         chunksUnseen.add(user);
     }
 
@@ -126,7 +168,9 @@ public final class SessionRegistry {
         return !chunksUnseen.isEmpty() && chunksUnseen.remove(user);
     }
 
-    void remove(User user) {
+    void remove(User joined) {
+        User wire = wires.remove(joined);
+        User user = wire == null ? joined : wire;
         takeChunkUnseen(user);
         checks.forget(user.getUUID());
         unregister(user);

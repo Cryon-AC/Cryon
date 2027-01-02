@@ -1,6 +1,7 @@
 package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.perf.Perf;
+import com.rajozost.anticheat.replay.RecordingStore;
 
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;

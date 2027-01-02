@@ -45,6 +45,10 @@ jobs:
           name: ${{ steps.name.outputs.artifact }}
           path: |
             platform-spigot18/build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CryonRecorder-build${{ env.BUILD_NUMBER }}
+          path: recorder/build/libs/*.jar
 
   # In two halves (core/build.gradle.kts): the slowest core packages, and every other test.
   unit:
@@ -300,6 +304,11 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=packetevents -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
+      - name: Live-test af pluginnet, der kun optager (ved siden af Cryon, og af Grim og ViaVersion)
+        if: ${{ !cancelled() && matrix.part == 'orakler' }}
+        env:
+          LIVE_TEST: '1'
+        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=recorder -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af API'et til andre plugins
         if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:
