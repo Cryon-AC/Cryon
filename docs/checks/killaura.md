@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP
+# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraI, KillAuraJ, KillAuraL, KillAuraM, KillAuraO, KillAuraP, KillAuraQ
 
 Some checks named in the measurements below are gone: [removed.md](removed.md).
 
@@ -19,6 +19,7 @@ only).
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 | KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
 | KillAuraP | clicks fall on invisible players, which only this client is shown at moments drawn by lot, more often than those lots allow (triggerbot trap) | click that follows a quiet time | the evidence, ln of the odds |
+| KillAuraQ | a spear's stab before the spear was charged (modern servers, 1.21.11+) | stab | 1 |
 
 KillAuraC (aim geometry) is not built: it overlaps HitboxA and does not separate the KillAura traces from the Hitboxes
 2x trace. That trace misses by up to 1.48 blocks of expansion and up to 135 degrees at 1.5-2 blocks, so aim geometry
@@ -686,6 +687,20 @@ checks count it as the hit it was to the client (sprint, charge). In watch-only 
 Code: `TriggerTrapChecks`, `TrapMoment`, `TrapDraws`; in the plugin `TriggerBait` (the lots, the blocks ahead) and
 `UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same. Tests:
 `TriggerTrapTest`. Requires more testing with real players and real modules.
+
+## KillAuraQ: a stab before the spear is charged (2026-12-31, #956)
+
+A 1.21.11+ client does not click at all while the spear in hand is not charged (`Minecraft.startAttack` asks
+`Player.cannotAttackWithItem(stack, 0)`; the item's `minimum_attack_charge` is 1). The server lets a stab through up to five
+ticks early. A program that stabs by packet, or as fast as the server takes it, uses those ticks.
+
+**Rule.** Every attack and every stab sets the client's ticker to 0 and every tick adds 1. The ticks since the last one are the
+most it can have; the highest attack speed the client may know gives the least it needs. Fewer ticks than that is a stab no
+client makes. Such a client ends every tick with a packet, so its ticks are counted, not guessed. A change of the
+item sets the ticker back as well, which only makes a real client wait longer.
+
+A spear from a plugin or data pack that needs less than a full charge is not judged (`ModernItems.fullCharge`). Exact; threshold
+2.5, so the second is confirmed. Alerts and log only. Code: `SpearChecks`; tests: `SpearChecksTest`, `ModernSpearTest`.
 
 ## Alerts, buffer and confirmation
 

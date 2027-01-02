@@ -104,12 +104,6 @@ public final class ReplayRecorder extends KeyframeRecords {
     /** Takes the events once the recorder is closed; null until then. */
     private TraceRecord closed;
 
-    /** Records a segment's keyframe needs from outside the context (the platform's chunk columns). */
-    public interface KeyframeExtra {
-        /** Netty thread; allocates nothing. */
-        void write(ConnectionEvents w, long nanos);
-    }
-
     /**
      * @param segmentNanos   length of one segment (the window before a trigger is 2-3 of them)
      * @param afterNanos     how long recording goes on after a trigger
@@ -124,7 +118,7 @@ public final class ReplayRecorder extends KeyframeRecords {
     /** As above, with {@code kind} as the first word of the trace's header comment. */
     public ReplayRecorder(PlayerContext context, Output output, String kind, long segmentNanos, long afterNanos,
                           long cooldownNanos, int maxSegmentBytes) {
-        super(context);
+        super(new ContextKeyframe(context));
         this.context = context;
         this.kind = kind;
         this.output = output;

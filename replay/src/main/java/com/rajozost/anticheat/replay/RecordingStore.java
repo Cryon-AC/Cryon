@@ -1,6 +1,5 @@
-package com.rajozost.anticheat.spigot;
+package com.rajozost.anticheat.replay;
 
-import com.rajozost.anticheat.replay.ContinuousRecorder;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,9 +26,9 @@ import java.util.function.LongSupplier;
  * At most {@link #MAX_WAITING} chunks wait for a slow disk; beyond that, and while the folder or the disk is full, there
  * is no room and the recorders pause.
  */
-final class RecordingStore {
+public final class RecordingStore {
 
-    static final String SUFFIX = ".actrace.gz";
+    public static final String SUFFIX = ".actrace.gz";
     /** Added to a file that is still being written. */
     static final String OPEN = ".part";
     static final int CHUNK = 32 * 1024;
@@ -72,7 +71,7 @@ final class RecordingStore {
         }
     }
 
-    RecordingStore(File dir, Consumer<String> warn) {
+    public RecordingStore(File dir, Consumer<String> warn) {
         this(dir, warn, dir::getUsableSpace);
     }
 
@@ -83,11 +82,17 @@ final class RecordingStore {
         this.warn = warn;
         // Unbounded, but it never holds more than MAX_WAITING chunks and the ends of the open files.
         this.worker = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
-                Background.daemon("Cryon-recordings"), (task, e) -> { });
+                RecordingStore::thread, (task, e) -> { });
         worker.allowCoreThreadTimeOut(true);
     }
 
-    void limits(long maxBytes, long maxAgeMillis) {
+    private static Thread thread(Runnable work) {
+        Thread t = new Thread(work, "Cryon-recordings");
+        t.setDaemon(true);
+        return t;
+    }
+
+    public void limits(long maxBytes, long maxAgeMillis) {
         this.maxBytes = maxBytes;
         this.maxAgeMillis = maxAgeMillis;
         // Off and never used: not even the thread is started.
@@ -96,34 +101,50 @@ final class RecordingStore {
         }
     }
 
-    File dir() {
+    public File dir() {
         return dir;
     }
 
     /** Any thread: what the folder holds now. */
-    long bytes() {
+    public long bytes() {
         return bytes;
     }
 
     /** Any thread: finished files. */
-    int count() {
+    public int count() {
         return count;
     }
 
     /** Any thread: nothing is written now, the folder or the disk is full. */
-    boolean full() {
+    public boolean full() {
         return full;
     }
 
     /** Network thread: a new recording of {@code pseudonym}, or null while there is no room. */
-    ContinuousRecorder.Trace open(String pseudonym) {
+    public Traces.Trace open(String pseudonym) {
         // Also deletes what has become too old, and finds out whether there is room again.
         worker.execute(this::trim);
         return full ? null : new Recording(pseudonym, System.currentTimeMillis());
     }
 
+    /** Any thread: deletes what has become too old. */
+    public void tidy() {
+        if (dir.isDirectory()) {
+            worker.execute(this::trim);
+        }
+    }
+
+    /** Any thread: deletes every file of {@code pseudonym} that has ended before this call. */
+    public void delete(String pseudonym) {
+        worker.execute(() -> {
+            trim();
+            finished.removeIf(f -> f.file.getName().contains("_" + pseudonym + ".") && deleted(f));
+            count = finished.size();
+        });
+    }
+
     /** Writes what is waiting, for at most {@code seconds}. */
-    void close(int seconds) {
+    public void close(int seconds) {
         worker.shutdown();
         try {
             if (worker.awaitTermination(seconds, TimeUnit.SECONDS)) {
@@ -169,15 +190,9 @@ final class RecordingStore {
         long oldest = maxAgeMillis <= 0L ? Long.MIN_VALUE : System.currentTimeMillis() - maxAgeMillis;
         boolean stuck = false;
         while (!stuck && !finished.isEmpty() && (noRoom() || finished.peekFirst().ended < oldest)) {
-            Finished f = finished.peekFirst();
-            try {
-                Files.deleteIfExists(f.file.toPath());
+            stuck = !deleted(finished.peekFirst());
+            if (!stuck) {
                 finished.removeFirst();
-                bytes -= f.size;
-            } catch (IOException e) {
-                // Open in another program (Windows): tried again at the next trim.
-                stuck = true;
-                warn("cannot delete " + f.file.getName() + " (" + e + ")");
             }
         }
         count = finished.size();
@@ -188,6 +203,18 @@ final class RecordingStore {
             warn("less than 1 GB free on the disk; recording pauses until there is more");
         }
         full = low || noRoom();
+    }
+
+    /** False if it is open in another program (Windows): tried again at the next trim. */
+    private boolean deleted(Finished f) {
+        try {
+            Files.deleteIfExists(f.file.toPath());
+            bytes -= f.size;
+            return true;
+        } catch (IOException e) {
+            warn("cannot delete " + f.file.getName() + " (" + e + ")");
+            return false;
+        }
     }
 
     /** Another chunk (one that does not compress grows by a few bytes) could pass the limit. */
@@ -204,7 +231,7 @@ final class RecordingStore {
     }
 
     /** One file. The network thread fills its chunks, the background thread has the rest. */
-    private final class Recording implements ContinuousRecorder.Trace {
+    private final class Recording implements Traces.Trace {
 
         private final String pseudonym;
         private final long started;

@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.replay;
 
+import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -75,6 +76,17 @@ final class ChunkBytes extends OutputStream {
             System.arraycopy(chunks.get(from / CHUNK), in, dst, at, n);
             from += n;
             at += n;
+        }
+    }
+
+    /** The bytes from {@code from} on, into {@code out}. */
+    void copyTo(int from, OutputStream out) throws IOException {
+        int size = size();
+        while (from < size) {
+            int in = from % CHUNK;
+            int n = Math.min(CHUNK - in, size - from);
+            out.write(chunks.get(from / CHUNK), in, n);
+            from += n;
         }
     }
 }

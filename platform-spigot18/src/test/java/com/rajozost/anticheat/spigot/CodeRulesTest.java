@@ -52,7 +52,7 @@ class CodeRulesTest {
     private static final int STEP = 25;
     private static final Path LIST = Paths.get("src/test/resources/code-rules.tsv");
     private static final String[] SOURCES = {"geometry/src/main/java", "core/src/main/java", "replay/src/main/java",
-        "platform-spigot18/src/main/java", "platform-spigot18/src/modern/java"};
+        "platform-spigot18/src/main/java", "platform-spigot18/src/modern/java", "recorder/src/main/java"};
     private static final Set<String> TABLES = new HashSet<>(Arrays.asList("CheckType", "Protocols", "BlockShapes",
             "RayShapes", "TraceRecords", "ConnectionEvents", "ConnectionEventsTee", "ContextListeners",
             "PlayerContext"));

@@ -67,8 +67,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     private final SubCheck settingsCheck = sub(CheckType.CLIENT_G);
     private final SubCheck borrowedCheck = sub(CheckType.CLIENT_H);
     private final SubCheck textCheck = sub(CheckType.CLIENT_J);
-    private final ModQuestions questions = new ModQuestions();
-    private boolean questionDue;
+    private final ClientQuestions questions = new ClientQuestions();
     /** The client must send a brand and its settings: a 1.8 one, or a 1.20.2+ one that joined under this instance. */
     private boolean expectBrand;
     /** On a modern server: another version is no news, Forge has no mod list here, and the options have other values. */
@@ -349,27 +348,26 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
     }
 
     /**
-     * The questions for forbidden mods (ClientJ) the platform sends now, together and in this order; empty: none. After
-     * each tick, on the network thread. Not for a client that takes no such name (before 1.19.4), nor a Bedrock one, which
-     * would show the window.
+     * The questions the platform sends now, together and in this order, for forbidden mods (ClientJ) or the debug modifier
+     * key; empty: none. After each tick, on the network thread. Not for a client that takes no such name (before 1.19.4),
+     * nor a Bedrock one, which would show the window.
      */
-    public List<ModQuestion> takeModQuestions() {
-        if (!questionDue) {
-            return Collections.emptyList();
+    public List<ModQuestion> takeModQuestions(PlayerContext player) {
+        List<ModQuestion> now = questions.take(player, rules.get());
+        if (!now.isEmpty() && questions.mods.asked() && !questions.mods.done()) {
+            client.asked("not answered");
         }
-        questionDue = false;
-        client.asked("not answered");
-        return questions.ask(rules.get().modTexts);
+        return now;
     }
 
     /** The client names an item on an anvil: true if that answers our question, which the server never asked. */
     public boolean onItemName(PlayerContext player, String name) {
-        if (!questions.answer(name)) {
+        if (!questions.answer(player, name)) {
             return false;
         }
-        if (questions.done()) {
-            client.asked(questions.names());
-            for (String[] text : questions.found()) {
+        if (questions.modsTold()) {
+            client.asked(questions.mods.names());
+            for (String[] text : questions.mods.found()) {
                 report(player, textCheck, "has " + text[0] + " (" + ModQuestions.describe(text) + ")");
             }
         }
@@ -384,7 +382,7 @@ public final class ClientChecks extends CheckFamily implements PlayerContext.Tic
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        questionDue = questions.moment(player) && mayBeAsked();
+        questions.after(player, mayBeAsked());
         if (!versionReported) {
             versionReported = true;
             if (protocol == Protocols.UNKNOWN) {
