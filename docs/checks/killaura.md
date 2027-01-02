@@ -17,7 +17,7 @@ only).
 | KillAuraL | a hit on a copy of a guard that is hidden straight behind the guard, when the guard is about to die (last-hit trap; only players staff chose) | hit on the copy | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
 | KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
-| KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
+| KillAuraO | with a weapon that charges (modern servers): the hits come the same number of ticks after the first one in which the player can hit, or never sooner, more often than a hand manages (triggerbot, auto-mace) | hit that could come at once | the evidence, ln of the odds |
 | KillAuraP | clicks fall on invisible players, which only this client is shown at moments drawn by lot, more often than those lots allow (triggerbot trap) | click that follows a quiet time | the evidence, ln of the odds |
 | KillAuraQ | a spear's stab before the spear was charged (modern servers, 1.21.11+) | stab | 1 |
 
@@ -609,7 +609,14 @@ the module would hit says nothing. The same is counted a second time for hits on
 what comes last: critical hits and the mace. A chance to hit the way a mace falls is over in two or three ticks, so
 there two ticks in a row are not counted.
 
-The first report needs odds of a million to one with all 22 kinds paid for, the second ten times more; the second confirms.
+**Never sooner (2026-12-31).** A module that waits for a random time spreads its hits over so many ticks that no one or two
+hold them all. But it never hits sooner than its least delay, and a hand that hits a tick or two after it could does now and
+then: it foresaw the chance, or clicked at nothing just before it. Too soon to have seen it, 1 and 2 ticks are asked: of the
+hits in that tick and the sooner ones (a miss in the five ticks before counts as sooner), a module has 1.5 % sooner, a hand
+25 % and more. Real players' first hits after a rest of six ticks (1.8.9, no charge, 187 chances): 74 % sooner than one tick,
+54 % without their clicks at nothing. A module that sometimes hits at once is KillAuraP's.
+
+The first report needs odds of a million to one with all 26 kinds paid for, the second ten times more; the second confirms.
 
 **Not judged.** A charge of less than 8 ticks (servers without the cooldown: KillAuraI), a player on its way up, one that
 uses an item, whose eye height is changing or that may have skipped a tick, and a target with more than one possible
@@ -627,9 +634,12 @@ to the rhythm of the charge.
 | Hands of any skill, 40 hours | at most 42 % | at most 66 % | 0 reports |
 | Hands off by 10 ms and 0.05 block that never hesitate, 24 hours | at most 64 % | at most 96 % | 0 reports |
 | Either with a mace, 16 hours | at most 37 % | - | 0 reports |
+| Hands of five styles (any, exact, careful, by reaction only, calm) with a sword, an axe or a mace, 530 hours | - | - | 0 reports, at most 4.9 of 13.8 |
 | Triggerbot, hits at once | 99 % | 100 % | confirmed in 24 of 24 after 2 minutes (median) |
 | 3 ticks late | 99 % | 100 % | 24 of 24, 3 minutes |
 | 0 or 1 tick late, at random | 50 % | 100 % | 24 of 24, 9 minutes |
+| 1 to 4 ticks late, at random | 34 % | 61 % | 32 of 32, 8 minutes |
+| 2 to 5 ticks late, at random | 34 % | 61 % | 32 of 32, 10 minutes |
 | A timer of its own (540-550 ms) and the crosshair of the last frame | 95 % | 100 % | 24 of 24, 3 minutes |
 | Critical hits only | 99 % | 100 % | 24 of 24, 4.5 minutes |
 | Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
@@ -648,35 +658,48 @@ show one, and a hand's click cannot depend on a lot it does not know: whatever i
 than the lots say. Every click that follows a quiet time is weighed with that known chance `p`: `0.8 / p` if it hit what was
 shown up to 4 ticks (200 ms) before, `0.2 / (1 - p)` if not (`TrapDraws`, one kind of `Evidence` per tick and one for any of
 the four, so a random delay up to 200 ms does not help). That is an e-value for every hand there is, not a measured one: a
-report costs a person a million such clicks. The second needs ten times more, and confirms. A client mod that colours the
-crosshair on a player does show it, but most answers of an eye and a finger come after those 200 ms, and speak for the hand. A click made while somebody else is
-near the look says nothing either way, nor does a second click on the same one: its lot is used up.
+report costs a person a million such clicks. The second needs ten times more, and confirms. From 1.9 on the attack indicator
+comes up at what is shown, and a quick hand may answer it within 200 ms: there (from 2026-12-31) a hit in the fourth tick says
+nothing, and the first three are weighed with their chances among the clicks that are left. A click that may have been on a
+real player (KillAuraI's crosshair, with every place that player may have) says nothing either, whether a trap stood before
+them or not, nor does a second click on the same one: its lot is used up. A client mod that colours the crosshair on a
+player does show it, but most answers of an eye and a finger come after those 200 ms, and speak for the hand.
 
-**The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm, level and
-40 degrees past every player and mob within 5 blocks, an even walk, nothing in the way for 4.5 blocks, no screen, no ride. It
-stands 2.2-3.1 blocks ahead, where the player will be looking when the client reads it, and goes at once if the player walks
-towards it. Above about 300 ms of ping it would come too late: no trap. None either for a player that moves more than 0.45
-blocks a tick (a glide with a rocket): it could reach the one it is shown before a slow line tells it that it is gone, and a
-1.9+ client pushes its player away from it. The movement check knows of that push anyway (`Pushers`).
+**The moment** (`TrapMoment`). No click for 5 ticks (with a weapon that charges: until it is ready), the look calm and
+level, an even walk, nothing in the way for 4.5 blocks, no screen, no ride, and nobody to hit: no player within 3.8 blocks
+whose body is less than 10 degrees from the crosshair, no mob within 5 blocks and 40 degrees. It stands 2.6-3.1 blocks ahead,
+where the player will be looking when the client reads it, and goes at once if the player walks towards it, is knocked back,
+or somebody else comes that close to the crosshair. While a knock is on its way to the client none is shown. Above about 300
+ms of ping it would come too late: no trap. None either for a player that moves more than 0.45 blocks a tick (a glide with a
+rocket): it could reach the one it is shown before a slow line tells it that it is gone, and a 1.9+ client pushes its player
+away from it. The movement check knows of that push anyway (`Pushers`).
 
-**How often.** One tick in 200 that fits, one in 40 for 30 s after a hit, one in 15 when something speaks against the
-player: its own clicks on it, or the evidence of KillAuraI or KillAuraO. 1.9+ clients get 0.4 times as many until then: with the
-attack indicator under the crosshair, it may blink.
+Until 2026-12-31 the look had to be 40 degrees past every player within 5 blocks as well. In a sword fight on a modern server
+that left 8 % of the ticks, and few triggerbots met five traps in ten minutes. Now it is 27 %.
+
+**How often.** One tick in 200 that fits, one in 40 for 30 s after a hit, one in 20 after six hits without a click at nothing
+(a triggerbot makes none), one in 10 when something speaks against the player: its own clicks on it, or the evidence of
+KillAuraI or KillAuraO. 1.9+ clients that click at nothing like a hand get 0.4 times as many: the attack indicator may blink.
 
 **What it costs.** A tick without a lot costs a comparison. A click on it is dropped before the server hears of it, and the
 checks count it as the hit it was to the client (sprint, charge). In watch-only mode nobody is shown one. To leave it out: `checks.KillAura.rules.P.enabled: false`.
 
 | Measured | |
 |---|---|
-| 28 recorded 1.8.9 fights (232 minutes, three draws each), the people's own clicks | 195 shown, 0 reports, strongest evidence 1.9 of 13.8 |
-| The same fights, 2.8 minutes on average, with a triggerbot added | confirmed in 10 of 84 runs, after 65 s (median); with a random delay of 0-150 ms in 9, after 72 s |
+| Simulated sword fights at 1.21.11, 64 of ten minutes, 10-90 ms one way (`TriggerTrapFightTest`), triggerbot that hits at once | 64 confirmed, after 69 s (median); before 2026-12-31: 29 of 32, after 290 s |
+| The same, 0-3 ticks at random before each hit | 64 confirmed, after 146 s; before: 13 of 32 |
+| The same, 0-5 ticks at random | 59 confirmed, after 212 s; before: 5 of 32 |
+| The same, 1-4 / 2-5 ticks at random | 50, after 317 s / 22, after 431 s |
+| The same, hands of every skill, 1,600 fights | 0 reports, strongest evidence 4.7 of 13.8; 4 shown a minute, seven hits in four hours lost to one, pushed by one for a tick every other hour |
+| 13 recorded 1.8.9 fights of 2 minutes on average, three draws each, the people's own clicks | 0 reports, strongest evidence 0.4 of 13.8 (62 fights with those of other cheats: 0, 1.9) |
+| The same fights with a triggerbot added | confirmed in 23 of 39 runs, after 59 s (median), before in 12; with a random delay of 0-150 ms in 18, before in 8 |
 | Real 1.8.8 server, 1.8.9 bot with a triggerbot (`LiveTriggerTest`) | 49 of 49 hit, confirmed after 17 s; a clicking hand 0 reports |
 | The same with 1.20.1 and 1.21.4 clients through ViaVersion | confirmed; hands 0 reports |
 | Real 1.21.11 server, triggerbot that waits for the charge and 0-150 ms more (`LiveModernPvpTest`) | 31 of 31 hit, confirmed; hands 0 reports |
 
 Code: `TriggerTrapChecks`, `TrapMoment`, `TrapDraws`; in the plugin `TriggerBait` (the lots, the blocks ahead) and
-`UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same.
-Tests: `TriggerTrapTest`.
+`UnseenPlayer` (its packets). Each lot and each trap is in the trace (`SERVER_DECOY`), so a replay judges the same. Tests:
+`TriggerTrapTest`, `TriggerTrapFightTest`.
 
 ## KillAuraQ: a stab before the spear is charged (2026-12-31, #956)
 

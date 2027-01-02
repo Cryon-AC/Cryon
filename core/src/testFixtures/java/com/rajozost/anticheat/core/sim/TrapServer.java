@@ -38,6 +38,7 @@ public final class TrapServer implements InvocationHandler {
     private boolean attacked;
     private int bites;
     private int touches;
+    private int stolen;
 
     public TrapServer(PlayerContext player, TriggerTrapChecks trap, long seed) {
         this.player = player;
@@ -89,7 +90,7 @@ public final class TrapServer implements InvocationHandler {
     }
 
     private void tick(long nanos) {
-        if (left > 0 && (--left == 0 || trap.nearing(player))) {
+        if (left > 0 && (--left == 0 || trap.inTheWay(player))) {
             left = 0;
             player.serverDecoy(nanos, ConnectionEvents.DECOY_GONE, id, -1, 0);
         }
@@ -110,7 +111,11 @@ public final class TrapServer implements InvocationHandler {
         if (there && touches(decoy)) {
             touches++;
         }
-        if (there && meets(decoy, yaw, pitch)) {
+        boolean meets = there && meets(decoy, yaw, pitch);
+        if (meets && attacked) {
+            stolen++;
+        }
+        if (meets) {
             boolean bites = fewest >= 0 && on++ >= wait;
             if (bites && !swung) {
                 player.clientSwing(nanos);
@@ -158,6 +163,11 @@ public final class TrapServer implements InvocationHandler {
     /** Clicks at the trap. */
     public int bites() {
         return bites;
+    }
+
+    /** The player's own hits on somebody else that it may have stood before. */
+    public int stolen() {
+        return stolen;
     }
 
     /** Client ticks in which it pushed the player: there should be none. */
