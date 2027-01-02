@@ -568,7 +568,7 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
 | PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
-| Trigger | hits whoever is under the crosshair as soon as its sword is charged | TriggerBotB |
+| Trigger | hits whoever is under the crosshair as soon as its sword is charged; its player looks to the side and back | TriggerBotB |
 
 After the fight, with nobody hurt, `/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
 HeldCrystal, HeldAnchor, SlowTotem and three of the hands get items of a kit (a name, lore, an enchantment, data).

@@ -8,8 +8,8 @@ import java.util.Map;
 
 /**
  * Follows another player that stands beside it with the mouse for a while, then looks about on the far side, and so on. A
- * hand clicks once its sword is charged, at the player or at nothing; a triggerbot clicks as soon as it is charged and
- * anybody is under the crosshair. A sword in the first hotbar slot.
+ * hand clicks once its sword is charged, at the player or at nothing. A triggerbot clicks as soon as it is charged and
+ * anybody is under the crosshair, and its player looks to the side and back while it charges. A sword in the first hotbar slot.
  */
 public final class TriggerFighter extends PvpPlayer {
 
@@ -21,6 +21,11 @@ public final class TriggerFighter extends PvpPlayer {
     private static final double ENTITY_REACH = 3.0D;
     private static final int ROUND = 160;
     private static final int ON_IT = 60;
+    /** The same for a triggerbot's player: gone until its sword is charged. */
+    private static final int SHORT_ROUND = 20;
+    private static final int SHORT_ON_IT = 8;
+    /** How far to the side, in radians. */
+    private static final double ASIDE = 0.6D;
     /** Ticks until a sword is charged. */
     private static final int CHARGED = 13;
 
@@ -69,7 +74,7 @@ public final class TriggerFighter extends PvpPlayer {
     }
 
     private boolean onIt() {
-        return ticks % ROUND < ON_IT;
+        return module ? ticks % SHORT_ROUND < SHORT_ON_IT : ticks % ROUND < ON_IT;
     }
 
     @Override
@@ -83,7 +88,8 @@ public final class TriggerFighter extends PvpPlayer {
             follow(rival[0], rival[1] + 1.2D, rival[2]);
         } else {
             camera = Math.max(-1.0D, Math.min(1.0D, camera + 0.05D * random.nextGaussian()));
-            double away = Math.atan2(z - rival[2], x - rival[0]) + camera;
+            double away = module ? Math.atan2(rival[2] - z, rival[0] - x) + ASIDE + 0.2D * camera
+                    : Math.atan2(z - rival[2], x - rival[0]) + camera;
             follow(x + 5.0D * Math.cos(away), y + 1.4D, z + 5.0D * Math.sin(away));
         }
     }

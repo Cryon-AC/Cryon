@@ -206,6 +206,7 @@ to the rhythm of the charge.
 | A timer of its own (540-550 ms) and the crosshair of the last frame | 95 % | 100 % | 24 of 24, 3 minutes |
 | Critical hits only | 99 % | 100 % | 24 of 24, 4.5 minutes |
 | Auto-mace, held or taken out for the hit | 99 % | 100 % | 48 of 48, 9 minutes |
+| Real 1.21.11 server (`LiveModernPvpTest`), hits at once | 100 % | 100 % | confirmed after 64 hits; hands 0 reports |
 
 Tests: `FirstChanceTest`.
 
