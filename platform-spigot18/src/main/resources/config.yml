@@ -3,7 +3,7 @@
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
-# file only holds what you change. There are 22 checks (/cryon checks lists them), each made of rules (/cryon checks Reach);
+# file only holds what you change. There are 23 checks (/cryon checks lists them), each made of rules (/cryon checks Reach);
 # an alert such as "Reach (A)" names the rule in brackets. Set a value for a whole check, or for one rule, e.g.
 #   checks:
 #     Reach:
@@ -530,4 +530,5 @@ migrations:
   cancel-hits-on: true
   anti-esp-names-on: true
   merged-checks: true
+  triggerbot-split: true
   retired-defaults: 101

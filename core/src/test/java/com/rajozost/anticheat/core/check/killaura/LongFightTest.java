@@ -24,7 +24,7 @@ class LongFightTest {
 
     /** Not even one report of these: they are exact, or weigh evidence against a hand over the whole session. */
     private static final Set<CheckType> NEVER =
-            EnumSet.of(CheckType.KILLAURA_A, CheckType.AIM_P, CheckType.KILLAURA_I, CheckType.KILLAURA_O,
+            EnumSet.of(CheckType.KILLAURA_A, CheckType.AIM_P, CheckType.TRIGGERBOT_A, CheckType.TRIGGERBOT_B,
                     CheckType.KILLAURA_R);
 
     private static String flags(Config c) {
@@ -50,7 +50,7 @@ class LongFightTest {
         pass(110, 118, seed -> FirstChanceTest.player(seed, 3_600D));
     }
 
-    /** The few waits that a click ended were taken for the whole rhythm: KillAuraI on seeds 137 and 140. */
+    /** The few waits that a click ended were taken for the whole rhythm: TriggerBotA on seeds 137 and 140. */
     @Test
     void quickWeaponsPass() {
         pass(136, 142, seed -> {
@@ -60,7 +60,7 @@ class LongFightTest {
         });
     }
 
-    /** An axe between the sword's hits breaks their rhythm: KillAuraI on seed 115. */
+    /** An axe between the sword's hits breaks their rhythm: TriggerBotA on seed 115. */
     @Test
     void shieldsPassForAnHour() {
         pass(112, 118, seed -> ShieldBreakTest.player(seed, 3_600D));

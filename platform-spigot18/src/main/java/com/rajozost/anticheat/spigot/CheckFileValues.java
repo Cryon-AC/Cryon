@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RenamedRules;
 import com.rajozost.anticheat.core.punish.BanRules;
 import java.io.File;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.bukkit.configuration.ConfigurationSection;
 
@@ -63,6 +65,9 @@ final class CheckFileValues {
 
     /** Set once the values of a config.yml with one section per old check ID were gathered under the checks. */
     static final String MERGE_MIGRATION = "migrations.merged-checks";
+
+    /** Set once what the owner had set for the whole of KillAura was copied to TriggerBot, which came out of it. */
+    static final String TRIGGERBOT_MIGRATION = "migrations.triggerbot-split";
 
     private CheckFileValues() {
     }
@@ -264,22 +269,47 @@ final class CheckFileValues {
     static boolean moveOldIds(ConfigurationSection file, Consumer<String> log) {
         boolean moved = false;
         for (CheckType type : CheckType.values()) {
-            String old = "checks." + type.id();
-            ConfigurationSection s = file.getConfigurationSection(old);
-            if (s == null) {
-                continue;
-            }
-            for (String key : s.getKeys(false)) {
-                if (!file.isSet(path(type, key))) {
-                    file.set(path(type, key), s.get(key));
-                }
-            }
-            file.set(old, null);
-            prune(file, Check.of(type));
-            log.accept("config.yml: " + old + " is now " + rulePath(type));
-            moved = true;
+            moved |= move(file, "checks." + type.id(), type, log);
+        }
+        for (Map.Entry<String, CheckType> e : RenamedRules.FORMER.entrySet()) {
+            String id = e.getKey();
+            int letter = id.length() - 1;
+            String check = "checks." + id.substring(0, letter);
+            moved |= move(file, "checks." + id, e.getValue(), log);
+            moved |= move(file, check + ".rules." + id.charAt(letter), e.getValue(), log);
+            pruneSection(file, check + ".rules");
+            pruneSection(file, check);
         }
         return moved;
+    }
+
+    private static boolean move(ConfigurationSection file, String old, CheckType type, Consumer<String> log) {
+        ConfigurationSection s = file.getConfigurationSection(old);
+        if (s == null) {
+            return false;
+        }
+        for (String key : s.getKeys(false)) {
+            if (!file.isSet(path(type, key))) {
+                file.set(path(type, key), s.get(key));
+            }
+        }
+        file.set(old, null);
+        prune(file, Check.of(type));
+        log.accept("config.yml: " + old + " is now " + rulePath(type));
+        return true;
+    }
+
+    /** What the owner set for the whole of KillAura held for its triggerbot rules too, and goes on doing so. */
+    private static void splitTriggerBot(ConfigurationSection file, Consumer<String> log) {
+        for (String key : COMMON_KEYS) {
+            String from = path(Check.KILLAURA, key);
+            String to = path(Check.TRIGGERBOT, key);
+            if (file.isSet(from) && !file.isSet(to)) {
+                file.set(to, file.get(from));
+                log.accept("config.yml: " + to + " is " + file.get(from) + " like " + from
+                        + " (TriggerBot is a check of its own now)");
+            }
+        }
     }
 
     /** What under {@code checks:} does nothing (a typo such as {@code reach:}), one message each. */
@@ -366,11 +396,17 @@ final class CheckFileValues {
      * old default}) is removed, so the new default applies; an owner who sets the old value again afterwards keeps it.
      * Once ({@link #SHORT_CONFIG_MIGRATION}): every value equal to its current default is removed, so a config.yml
      * from before the short file keeps only the owner's own changes and follows later default changes. Values under an
-     * old check ID move to the rule it is now ({@link #moveOldIds}); once ({@link #MERGE_MIGRATION}) a check whose rules
+     * old check ID move to the rule it is now ({@link #moveOldIds}); once ({@link #TRIGGERBOT_MIGRATION}) KillAura's own
+     * values are copied to TriggerBot; once ({@link #MERGE_MIGRATION}) a check whose rules
      * were all off gets one switch.
      */
     static boolean migrate(ConfigurationSection file, Object[][] retired, Consumer<String> log) {
         boolean changed = moveOldIds(file, log);
+        if (!file.getBoolean(TRIGGERBOT_MIGRATION, false)) {
+            splitTriggerBot(file, log);
+            file.set(TRIGGERBOT_MIGRATION, true);
+            changed = true;
+        }
         for (String id : REMOVED_CHECKS) {
             if (file.isSet("checks." + id)) {
                 file.set("checks." + id, null);

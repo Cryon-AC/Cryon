@@ -429,7 +429,7 @@ with a confirmed Aim/KillAura violation (`AimSmoothingShapesTest`):
 |---|---|---|
 | linear, 5.5 degrees a tick, smooth noise | 5 | 18 (AimM) |
 | eased, 4-tick path, smooth noise 2.4 degrees | 0 | 4 |
-| momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, KillAuraI) |
+| momentum, share 1, momentum 0.24, smooth noise | 4 | 17 (AimM, TriggerBotA) |
 | share 0.88, smooth noise, 4 counts | 2 | 19 (AimM) |
 
 A smoothed aura towards a wandering aim point is AimH's second rule since 2026-12-22 (sessions of ten minutes; two

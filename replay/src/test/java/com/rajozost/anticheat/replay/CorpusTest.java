@@ -145,9 +145,9 @@ class CorpusTest {
     /** A recorded cheat client did these by the way: one refills 50 ms after opening. */
     private static final Set<CheckType> NEVER_WITHOUT_CHEAT = EnumSet.of(CheckType.ANTIFIREBALL_A,
             CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
-    /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
+    /** Pending traces hold cheats too (an AimAssist, which TriggerBotA fails). */
     private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_I,
-            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.KILLAURA_I);
+            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.TRIGGERBOT_A);
 
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
             : StrictnessSettings.DEFAULTS;
@@ -329,7 +329,8 @@ class CorpusTest {
                 return true;
             default:
                 return WTapChecks.judges(t) || JumpResetChecks.judges(t) || VelocityHitChecks.judges(t)
-                        || t.family().equals("KillAura") || t.family().equals("Aim") || PredictionChecks.judges(t);
+                        || t.family().equals("KillAura") || t.family().equals("TriggerBot")
+                        || t.family().equals("Aim") || PredictionChecks.judges(t);
         }
     }
 
