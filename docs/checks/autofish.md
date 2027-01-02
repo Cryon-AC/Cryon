@@ -27,9 +27,9 @@ within 2 s is dropped.
 **Freezes.** A client that freezes
 right after the bite runs several ticks at once; the time requirement (≤ 110 ms) keeps it out.
 
-**False positives.** None known. No traces with fishing yet, so the check is only simulated (`AutoFishChecksTest`):
+**False positives.** None known. The check is measured in simulation (`AutoFishChecksTest`):
 human reactions 3-8 ticks, freezes, slot switches and clicks before the bite pass. 0 failures on all corpus and project
-traces (none of them have bites). Alerts only (ban-vl 0) until legit and cheat traces with fishing exist.
+traces (none of them have bites). Alerts only (ban-vl 0).
 
 **Trace tip.** `/ac trace <player>` while fishing with and without AutoFish gives the traces that can tighten or
 validate the limit.
@@ -67,7 +67,7 @@ bound as for AutoFishA; a reel-in that may have come later says nothing.
 splash packet and shows a bite itself also bites, and the player clicks on it: that is a helper mod, not vanilla.
 
 **False positives.** None known; only simulated (`AutoFishChecksTest`, and `sim-legit-fish-baits` at 40 and 150 ms:
-0 of the baits taken by hand; `sim-autofish-baits`: every bait taken). No real trace contains a bait yet; a replay
+0 of the baits taken by hand; `sim-autofish-baits`: every bait taken). A replay
 judges a recorded bait (`FISH_BAIT` record) as the plugin did. On by default (the owner, 2026-12-20), alerts and ban-vl 0.
 
 **Live test.** Fish with and without AutoFish. `/ac info <player> verbose` shows the failures.
