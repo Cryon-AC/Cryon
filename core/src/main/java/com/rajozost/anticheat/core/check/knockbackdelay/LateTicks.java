@@ -16,6 +16,10 @@ import com.rajozost.anticheat.core.version.TickGaps;
  * knockback late as often as those right after it, a timer only the latter. So of the knockbacks with one of the two late
  * clearly more must have the later one ({@link #MOSTLY_AFTER}).
  *
+ * <p>A PC that freezes, or a line that stops, at any moment: a knockback often comes in the frozen frame, a reference
+ * rarely begins in it, and a fight has only a few of them. So windows in which the client fell silent are counted apart
+ * ({@link #stood}), by how long they are ({@link #span}), and with what so few freezes leave unknown.
+ *
  * <p>A client that skips idle ticks ({@link PlayerContext#skipsTicks}): a late tick may have followed skipped ones, so a
  * window counts only when each tick after its first is proven by its own move to come one tick after the one before, and
  * the lateness is measured from that first one.
@@ -26,6 +30,8 @@ final class LateTicks {
     static final long LATE_MS = 20L;
     /** A gap this long voids a window. */
     static final long GAP_MS = 500L;
+    /** So long without a tick or an answer: the client stood still, or its line did. A slow timer's goes on answering. */
+    static final long SILENT_MS = 110L;
     /** References start only this many ticks after a knockback at most: in the fight, at the fight's frame rate. */
     static final int COMBAT_TICKS = 60;
     /** Reference windows needed before a knockback is judged. */
@@ -43,6 +49,7 @@ final class LateTicks {
     private static final byte KNOCKBACK = 2;
 
     private final KnockbackShare share;
+    private final KnockbackShare stood;
     private long tick;
     // By tick modulo RING: its offset, whether it is proven to follow the one before by one tick, the window that began
     // with it, and the player's respawns then.
@@ -52,6 +59,9 @@ final class LateTicks {
     private final int[] respawns = new int[RING];
     /** An answer came between the tick and the next one. */
     private final boolean[] answered = new boolean[RING];
+    /** Between the tick and the next one, neither a tick nor an answer came for {@value #SILENT_MS} ms. */
+    private final boolean[] silent = new boolean[RING];
+    private long lastPacket = -1;
     /** Of a knockback after the tick: how many ticks before it were measured (0: too few), and how late they were. */
     private final int[] beforeTicks = new int[RING];
     private final long[] beforeLate = new long[RING];
@@ -66,8 +76,10 @@ final class LateTicks {
     private long lastKnockback = -1;
     private long judged;
 
-    LateTicks(KnockbackShare share) {
+    /** {@code stood}: the windows late because the client fell silent in them. */
+    LateTicks(KnockbackShare share, KnockbackShare stood) {
         this.share = share;
+        this.stood = stood;
     }
 
     private static int slot(long tick) {
@@ -75,7 +87,9 @@ final class LateTicks {
     }
 
     void onTick(PlayerContext player, long nanos) {
+        packet(nanos);
         tick++;
+        silent[slot(tick)] = false;
         offsets[slot(tick)] = nanos - tick * KnockbackDelayChecks.TICK_NANOS;
         answered[slot(tick)] = false;
         proven[slot(tick)] = !player.skipsTicks() || movedOneTick(player);
@@ -91,6 +105,11 @@ final class LateTicks {
         }
     }
 
+    private void packet(long nanos) {
+        silent[slot(tick)] |= lastPacket >= 0L && nanos - lastPacket > SILENT_MS * MS;
+        lastPacket = nanos;
+    }
+
     /** True if this tick's move alone proves that it came one tick after the last flying packet. */
     private boolean movedOneTick(PlayerContext player) {
         boolean reset = player.teleportAnswers() != gapAnswers || player.respawns() != gapRespawns;
@@ -101,7 +120,8 @@ final class LateTicks {
     }
 
     /** An answer: a window starts at the last tick before it. */
-    void onAnswer(PlayerContext player, boolean knockback) {
+    void onAnswer(PlayerContext player, boolean knockback, long nanos) {
+        packet(nanos);
         if (tick == 0) {
             return;
         }
@@ -135,7 +155,7 @@ final class LateTicks {
         }
         boolean enough = lastKnockback >= 0L && tick - from >= MIN_BEFORE;
         beforeTicks[slot(tick)] = enough ? (int) (tick - from) : 0;
-        beforeLate[slot(tick)] = enough ? lateness(player, from, tick, false) : VOID;
+        beforeLate[slot(tick)] = enough && !silent(from, tick) ? lateness(player, from, tick, false) : VOID;
     }
 
     /**
@@ -165,14 +185,43 @@ final class LateTicks {
             return;
         }
         boolean isLate = late > LATE_MS * MS;
+        boolean isSilent = silent(base, tick);
         if (!knockback) {
-            share.addReference(isLate);
-        } else if (share.references() >= MIN_REFERENCES) {
+            stood.addReference(isLate && isSilent, span(player, base));
+            if (!isSilent) {
+                share.addReference(isLate);
+            }
+            return;
+        }
+        if (stood.references() >= MIN_REFERENCES) {
+            stood.judge(player, isLate && isSilent, late, "nothing came after the knockback, its ticks %.0fms behind",
+                    "like that");
+        }
+        if (!isSilent && share.references() >= MIN_REFERENCES) {
             judged++;
             compare(player, base);
             share.judge(player, isLate, mostlyAfter(), late, "ticks %.0fms behind their schedule after the knockback",
                     "this late");
         }
+    }
+
+    /** True if the client fell silent between two ticks from {@code base} to {@code end}. */
+    private boolean silent(long base, long end) {
+        for (long t = base; t < end; t++) {
+            if (silent[slot(t)]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * How many moments a reference stands for: the 50 ms steps between its first two ticks, one at least. A knockback comes
+     * in a frozen frame as often as that is long, but only one tick begins a window there. Skipped ticks are no freeze.
+     */
+    private double span(PlayerContext player, long base) {
+        double steps = (double) (arrival(base + 1) - arrival(base)) / KnockbackDelayChecks.TICK_NANOS;
+        return player.skipsTicks() ? 1.0D : Math.max(1.0D, steps);
     }
 
     private long arrival(long tick) {

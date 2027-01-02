@@ -118,6 +118,27 @@ but leaves the rate higher than needed. `KnockbackDelayChecksTest.aFewHitchesInK
 this late, 10^-6.5") and now stays above 10^-4.5. Detection: the three timer settings still fail on 5 of 5 seeds, the 20
 legit duels stay above 10^-4.
 
+**Freezes (2027-01-02).** A knockback comes at any moment, so it comes in a frozen frame as often as the frame is long, while
+only one tick begins a reference there. And the two or three freezes of a fight's references say little about how often a PC
+freezes, which the binomial takes as known. Both made D flag honest players who freeze often. So a window in which neither a
+tick nor an answer came for 110 ms is now counted apart: its references weigh as much as they are long, and the chance is
+beta-binomial, one evidence in 20 references. A timer goes on answering between its slow ticks, so its windows are judged as
+before; the limits are the same.
+
+Simulated honest fights of five minutes, flagged (before: 400 fights per row, after: 2,000):
+
+| Freezes | Before | After |
+|---|---|---|
+| 250 ms, 6 a minute | 4 | 0 |
+| 400 ms, 6 a minute | 24 | 0 |
+| 250 ms, 21 a minute | 44 | 0 |
+| 400 ms, 21 a minute | 201 | 0 |
+| 250 ms, 30 a minute | 80 | 0 |
+
+20 settings of a timer after the knockback, 24 duels each: 418 of 480 confirmed before and after. Everything held for 150 ms
+after three knockbacks in four: confirmed on 10 of 10. Left: hitches of 80 ms, 21 to 30 a minute, flag up to 1 fight in 180
+(alert only).
+
 **The ticks before the knockback (2026-12-30).** A frame rate that drops for ten seconds of a combo is in none of the
 references: they are windows without a knockback, so from calmer seconds. That flagged 90 of 4,000 simulated honest kit
 fights of two minutes, 64 confirmed (packet fuzzer, `kits`; mostly 5-30 fps). Frames that long make the ticks right before a
