@@ -50,8 +50,10 @@ class BlockFeedTest {
             for (int n = 0; n <= around; n++) {
                 wire.send(new WrapperPlayServerBlockChange(new Vector3i(n % 16, n == 0 ? 64 : 80, n / 16 % 16), 1), 1L);
             }
+            wire.session.packets.pings.make((short) (-1));
             wire.send(new WrapperPlayServerPing(-1), 1L);
             wire.receive(PacketType.Play.Client.PONG, 2L, b -> b.writeInt(-1));
+            wire.session.packets.pings.make((short) (-2));
             wire.send(new WrapperPlayServerPing(-2), 2L);
             wire.receive(PacketType.Play.Client.PONG, 2L, b -> b.writeInt(-2));
             assertFalse(feed.dug(null, new Vector3i(0, 64, 0), false, 1, 3L), around + " changes since");
@@ -88,16 +90,19 @@ class BlockFeedTest {
         ModernWire wire = new ModernWire(Protocols.V1_21_11, Protocols.V1_21_11, 7, violation -> { }, null, blocks());
         answered(wire, -1);
         long later = 11_000_000_000L; // any packet may be work in the first ten seconds
+        wire.session.packets.pings.make((short) (-2));
         wire.send(new WrapperPlayServerPing(-2), later);
         long before = wire.session.context().latency().sentSequence();
         assertFalse(wire.session.context().hadToLoad(before));
         wire.send(PacketType.Play.Server.CHUNK_DATA, later + 1L, buf -> buf.writeInt(3).writeInt(-4), event -> { });
         assertTrue(wire.session.context().hadToLoad(before));
+        wire.session.packets.pings.make((short) (-3));
         wire.send(new WrapperPlayServerPing(-3), later + 2L);
         assertFalse(wire.session.context().hadToLoad(before + 1));
     }
 
     private static void answered(ModernWire wire, int id) {
+        wire.session.packets.pings.make((short) id);
         wire.send(new WrapperPlayServerPing(id), 1L);
         wire.receive(PacketType.Play.Client.PONG, 1L, b -> b.writeInt(id));
     }

@@ -69,6 +69,30 @@ class ViolationLogTest {
         assertEquals(2, reach, "both the line before the re-enable and the one after it are in the file");
     }
 
+    /** A full file moves on, the oldest goes, and a restart goes on in the last one. */
+    @Test
+    void fullFilesMoveOnAndTheOldestGoes(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("violations.log").toFile();
+        for (int start = 0; start < 2; start++) {
+            ViolationLog log = new ViolationLog(file, Logger.getLogger("test"), 1_000L);
+            for (int i = 0; i < 100; i++) {
+                log.writeLine(0L, null, "line " + (start * 100 + i));
+            }
+            assertTrue(log.stop());
+            log.close();
+        }
+        int next = 200;
+        for (int n = 0; n <= ViolationLog.KEPT; n++) {
+            Path path = dir.resolve(n == 0 ? "violations.log" : "violations." + n + ".log");
+            assertTrue(Files.size(path) < 1_100L, path + " " + Files.size(path));
+            List<String> lines = Files.readAllLines(path);
+            for (int i = lines.size() - 1; i >= 0; i--) {
+                assertTrue(lines.get(i).endsWith("line " + --next), lines.get(i) + ", not " + next);
+            }
+        }
+        assertEquals(ViolationLog.KEPT + 1, dir.toFile().list().length);
+    }
+
     private static Violation violation(CheckType type, int count) {
         return new Violation(type, PLAYER, "alfa", count, true, 3.0D, 0.1D, "detail", 40_000_000L);
     }

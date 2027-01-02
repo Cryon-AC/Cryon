@@ -10,6 +10,8 @@ enum NetRoute {
     NOT_ASSESSED("not assessed yet (happens every 5 seconds)", ConnectionEvents.PEER_UNKNOWN),
     /** The player's own machine is at the other end of the socket. */
     DIRECT(PeerGuard.Verdict.OWN.text, ConnectionEvents.PEER_PLAYER),
+    /** The same, from an address that a few accounts share. */
+    SHOWN("direct (a few accounts share this IP)", ConnectionEvents.PEER_PLAYER),
     /** A proxy that ends TCP and tells the player's address: the socket is the way to it, and all of that. */
     FORWARDED("behind TCPShield, HAProxy or another proxy with IP forwarding", ConnectionEvents.PEER_PROXY),
     /** The kernel has no connection from the player's address: PROXY protocol that changes the channel's address. */
@@ -22,6 +24,8 @@ enum NetRoute {
      */
     RESERVED(PeerGuard.Verdict.RESERVED.text, ConnectionEvents.PEER_PROXY),
     SHARED(PeerGuard.Verdict.SHARED.text, ConnectionEvents.PEER_PROXY),
+    /** As {@link #SHARED}, until the connection shows otherwise. */
+    HOUSEHOLD(PeerGuard.Verdict.HOUSEHOLD.text, ConnectionEvents.PEER_PROXY),
     UNCONFIRMED(PeerGuard.Verdict.UNCONFIRMED.text, ConnectionEvents.PEER_UNKNOWN);
 
     /** {@code /cryon net} shows it. */
@@ -45,9 +49,10 @@ enum NetRoute {
      * @param game    the address the game has for the player, which a proxy may have told it, or null before the join
      * @param verdict {@link PeerGuard}'s about {@code socket}, or null if it is not asked
      * @param missing the kernel has no connection with {@code socket} at its other end
+     * @param shown   {@link OwnMachine#shown}
      */
     static NetRoute of(boolean bungee, InetAddress socket, InetAddress game, PeerGuard.Verdict verdict,
-                       boolean missing) {
+                       boolean missing, boolean shown) {
         if (bungee) {
             return BUNGEE;
         }
@@ -68,6 +73,8 @@ enum NetRoute {
                 return DIRECT;
             case RESERVED:
                 return RESERVED;
+            case HOUSEHOLD:
+                return shown ? SHOWN : HOUSEHOLD;
             case SHARED:
                 return SHARED;
             default:

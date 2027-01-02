@@ -12,6 +12,8 @@ else.
 | `BlockLog` | The notes, in the client's order: packets, digs, clicks. |
 | `CellHistory` | One cell: what it may have been, and the packets and own actions since, played up to a tick. |
 | `OwnClicks` | What a dig, a click or a placed item leaves of a block. |
+| `ShapedItems` | The exact block the 1.8.9 client sets for an item whose block has a shape (stairs, gates, anvils, fences), and for items that are no block themselves (redstone, seeds, flint and steel). An item it leaves to the server (a sign, a minecart) sets nothing. |
+| `OwnBody` | The cells the player stands in itself: no block goes there. |
 | `SentSections`, `LostSections` | Whole sections sent, noted once each and not per block (a cell gets its own history only from its own packet or action); and those the server changed so much after that it no longer knows what it sent. |
 | `SentColumns` | Which chunk columns the client has: a column it has yet to be sent, or that was taken from it, is air to it. |
 | `Unanswered` | Blocks a click may have changed that the server's answer leaves out: sent once it has handled the click. |
@@ -24,6 +26,12 @@ else.
   is (both states). An own action comes after the packets that had been handled when it was sent.
 - An own action may not have happened (a block refused by the client itself, a dig cancelled), so the state before it
   stays possible until the server answers. A finished dig has.
+- A click changes only what its item can change there: no click on air, no block where the player's own body is (its box,
+  less what it may have moved untold; not while it may ride or a piston may push it), a slab on its own kind becomes the
+  double one, TNT lit with flint and steel or a fire charge is gone at once. The packet has the height of the hit in
+  sixteenths, cut off, and the client goes by the height itself: told as half is above half.
+- Two states whose data gives one shape (a fence gate's two sides, a chest's four) are one.
+- More than 16 events at one block: what the oldest may have left becomes the state before the others.
 - Up to two states go to the movement engine, the older first. `decidedBy` says which cells change together: the same
   packet, the same action. More than two states: not known, and the tick is not judged.
 - A block changed on the server but not sent yet is not in the copy. If 64 or more are waiting in a chunk, the server

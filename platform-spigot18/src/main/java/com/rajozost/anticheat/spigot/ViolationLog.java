@@ -11,6 +11,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -25,7 +28,7 @@ import java.util.logging.Logger;
 
 /**
  * {@code violations.log}, written by one thread of its own: network threads only queue a line, and a flood is dropped and
- * counted, never waited for.
+ * counted, never waited for. A full file becomes {@code violations.1.log}, and the oldest of {@value #KEPT} goes.
  */
 final class ViolationLog {
 
@@ -42,6 +45,9 @@ final class ViolationLog {
             return this;
         }
     };
+    /** Characters a file holds before the next one begins, and how many full ones are kept. */
+    static final long FILE_MAX = 20_000_000L;
+    static final int KEPT = 5;
     /** Lines of one player and rule: this many at once, then one a second. */
     static final int BURST = 100;
     private static final long REPEAT_NANOS = TimeUnit.SECONDS.toNanos(1L);
@@ -62,11 +68,18 @@ final class ViolationLog {
     private volatile ThreadPoolExecutor logWriter = newWriter();
     // Writer thread only.
     private BufferedWriter log;
+    private long written;
+    private final long fileMax;
     private final SimpleDateFormat logTime = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
 
     ViolationLog(File file, Logger logger) {
+        this(file, logger, FILE_MAX);
+    }
+
+    ViolationLog(File file, Logger logger, long fileMax) {
         this.file = file;
         this.logger = logger;
+        this.fileMax = fileMax;
     }
 
     private static ThreadPoolExecutor newWriter() {
@@ -151,9 +164,13 @@ final class ViolationLog {
     private void queueLine(long millis, Violation v, String text) {
         logWriter.execute(() -> {
             try {
+                if (log != null && written >= fileMax) {
+                    nextFile();
+                }
                 if (log == null) {
                     log = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, true),
                             StandardCharsets.UTF_8), 1 << 14);
+                    written = file.length();
                 }
                 String time = logTime.format(new Date(millis));
                 long dropped = droppedLines.getAndSet(0L);
@@ -163,8 +180,10 @@ final class ViolationLog {
                 }
                 log.write(time);
                 log.write(' ');
-                log.write(v != null ? (text == null ? format(v) : format(v) + " [" + text + "]") : text);
+                String line = v != null ? (text == null ? format(v) : format(v) + " [" + text + "]") : text;
+                log.write(line);
                 log.newLine();
+                written += time.length() + line.length() + 2;
                 if (logWriter.getQueue().isEmpty()) {
                     log.flush();
                 }
@@ -173,6 +192,25 @@ final class ViolationLog {
             }
         });
     }
+
+    /** Writer thread: the full file moves one on. One that cannot (open elsewhere on Windows) is written on. */
+    private void nextFile() throws IOException {
+        BufferedWriter full = log;
+        log = null;
+        full.close();
+        written = 0L;
+        for (int n = KEPT; n > 0; n--) {
+            Path from = n == 1 ? file.toPath() : numbered(n - 1);
+            if (Files.exists(from)) {
+                Files.move(from, numbered(n), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
+    private Path numbered(int n) {
+        return file.toPath().resolveSibling(file.getName().replace(".log", "." + n + ".log"));
+    }
+
     /** Every queued line runs first; past 2 s the rest is dropped. False if the writer is still busy. */
     boolean stop() {
         logWriter.shutdown();

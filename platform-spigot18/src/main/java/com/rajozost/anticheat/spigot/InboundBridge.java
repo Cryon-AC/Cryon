@@ -380,10 +380,14 @@ final class InboundBridge implements PacketListener {
             sink.clientSteerVehicle(now, steer.getSideways(), steer.getForward(), steer.isJump(), steer.isUnmount());
         } else if (type == PacketType.Play.Client.WINDOW_CONFIRMATION) {
             WrapperPlayClientWindowConfirmation tx = new WrapperPlayClientWindowConfirmation(event);
+            int whose = tx.getWindowId() == 0 && tx.getActionId() < 0 ? session.packets.pings.answered(tx.getActionId())
+                    : PingLog.NONE;
+            if (whose == PingLog.OTHER) {
+                return; // another plugin waits for it
+            }
             sink.clientTransaction(now, tx.getWindowId(), tx.getActionId(), tx.isAccepted());
-            if (tx.getWindowId() == 0 && tx.getActionId() < 0) {
-                // Our own ping; the server has no use for it.
-                event.setCancelled(true);
+            if (whose == PingLog.OWN) {
+                event.setCancelled(true); // the server has no use for it
             }
         } else if (type == PacketType.Play.Client.KEEP_ALIVE) {
             long id = new WrapperPlayClientKeepAlive(event).getId();

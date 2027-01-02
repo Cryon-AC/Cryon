@@ -20,6 +20,7 @@ import java.util.function.Supplier;
  *   <li>B (NoStop): the same sprint action twice in a row; the client alternates them. Exact</li>
  *   <li>D: {@code margin} of the last {@value #LOCK_WINDOW} resets stop in the tick of the hit itself</li>
  *   <li>E: {@code margin} resets in a row stop the same number of ticks after the hit</li>
+ *   <li>F: {@code margin} resets in a row stay inside narrow bounds ({@link BoundedResets})</li>
  * </ul>
  */
 public final class WTapChecks extends CheckFamily implements PlayerContext.FlagListener, PlayerContext.TickListener,
@@ -45,6 +46,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     private final SubCheck noStop = sub(CheckType.WTAP_B);
     private final SubCheck locked = sub(CheckType.WTAP_D);
     private final SubCheck fixedDelay = sub(CheckType.WTAP_E);
+    private final BoundedResets bounded = new BoundedResets(sub(CheckType.WTAP_F));
     /** WTapB: the last sprint action of this player entity, as a {@link PlayerContext.FlagCause}, or null. */
     private PlayerContext.FlagCause lastSprintAction;
     private long judgedActions;
@@ -81,6 +83,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** Ticks from the hit on a player to the stop (WTapD/E), or -1: not judged. */
     private long startLock;
     private long startLockGaps;
+    private long startUp;
     /** Ticks from the hit to the stop and from the stop to the start (WTapA), or -1: not judged. */
     private long startReset = -1L;
     private long startAfterStop;
@@ -126,7 +129,8 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     private int bestDelayRun;
 
     public WTapChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E);
+        super(config, sink, CheckType.WTAP_A, CheckType.WTAP_B, CheckType.WTAP_D, CheckType.WTAP_E,
+                CheckType.WTAP_F);
     }
 
     @Override
@@ -183,6 +187,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
                 startLock = playerStopTick >= 0 && !stopItem && playerHitJudged && !player.selfPossiblyRiding()
                         ? playerStopTick - playerHitTick : -1L;
                 startLockGaps = playerHitGaps;
+                startUp = tick - playerStopTick;
                 if (!player.selfFlagsReported()) {
                     // The server's sprint goes on with this start: its echo follows within a few transactions.
                     startEchoes.add(player.latency().sentSequence());
@@ -242,8 +247,13 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** The start of this tick; {@code open}: {@link #gaps} up to it, 0 more than at the hit when every span was a tick. */
     private void judgeStart(PlayerContext player, long open) {
         startPending = false;
+        bounded.seen(startLock, startUp);
         if (startLock >= 0L && open == startLockGaps) {
             judgeLock(player, startLock, startDoubleTap, startEcho);
+            // Without the sprint key every hit stops the sprint in its tick, which says nothing: left out (WTapD's).
+            if (keyHeld()) {
+                bounded.judge(player, settings(CheckType.WTAP_F), sink, startLock, startUp);
+            }
         }
         if (startReset >= 0L) {
             judge(player, startReset, startAfterStop, startEcho, !startCrouched && open == startGaps);
@@ -475,7 +485,7 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
 
     public static boolean judges(CheckType type) {
         return type == CheckType.WTAP_A || type == CheckType.WTAP_B || type == CheckType.WTAP_D
-                || type == CheckType.WTAP_E;
+                || type == CheckType.WTAP_E || type == CheckType.WTAP_F;
     }
 
     /** WTapD/E: resets after a sprinting hit on a player, without an item use. */
@@ -491,6 +501,11 @@ public final class WTapChecks extends CheckFamily implements PlayerContext.FlagL
     /** WTapE: most judged resets in a row at one delay (1+). */
     public int bestDelayRun() {
         return bestDelayRun;
+    }
+
+    /** WTapF: most judged resets in a row inside the bounds. */
+    public int bestBounded() {
+        return bounded.best();
     }
 
     /** WTapD: judged starts a double tap explains. */

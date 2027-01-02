@@ -50,6 +50,36 @@ final class BanService {
         this.service = service;
     }
 
+    /** The config was read, at start or by {@code /cryon reload}. */
+    void configure(FileConfiguration values) {
+        configureWave(values);
+        ServerSettings settings = service.settings();
+        if (commandUnused(settings.banCommand(), settings.banMinutes(), settings.escalation())) {
+            plugin.getLogger().warning("punishment.ban-command is only for permanent bans and never runs with these"
+                    + " settings: set punishment.ban-minutes to 0, or end punishment.escalation with 0, to use it.");
+        }
+    }
+
+    private void configureWave(FileConfiguration values) {
+        banWave.configure(values.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
+                values.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
+                values.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
+                System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+    }
+
+    /** Whether the owner wrote a ban command and every auto-ban is for some minutes, in the server's own ban list. */
+    static boolean commandUnused(String command, long minutes, long[] escalation) {
+        if (command.equals(ServerSettings.DEFAULT_BAN_COMMAND)) {
+            return false;
+        }
+        for (long step : escalation) {
+            if (step == 0L) {
+                return false;
+            }
+        }
+        return escalation.length > 0 || minutes > 0L;
+    }
+
     BanWave banWave() {
         return banWave;
     }
@@ -208,11 +238,7 @@ final class BanService {
             }
         }
         // configure() ran before the file was read: re-apply so a saved next wave beyond the interval is pulled in.
-        FileConfiguration file2 = plugin.getConfig();
-        banWave.configure(file2.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
-                file2.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
-                file2.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
-                System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+        configureWave(plugin.getConfig());
         Bukkit.getPluginManager().registerEvents(new BanListener(plugin, this), plugin);
         clock = Bukkit.getScheduler().runTaskTimer(plugin, MainTick.timed(Perf.Part.OTHER, this::tick), 600L, 600L);
     }
