@@ -314,7 +314,7 @@ public final class InteractChecks extends ClickFamily
                 digsJudged++;
                 cell.set(blockX[i], blockY[i], blockZ[i], blockX[i] + 1, blockY[i] + 1, blockZ[i] + 1);
                 rotations = pick.rotations(prevYaw[i], prevPitch[i], curYaw, curPitch, tickYaw[i], tickPitch[i],
-                        player.spans().mayHideAction(), yaws, pitches);
+                        player.spans().tickGap() > 0, yaws, pitches);
                 judgeReach(player, i, sc, !forced);
                 if (!forced) {
                     judgeLook(player, i, sd, curYaw, curPitch);

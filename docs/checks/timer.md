@@ -423,6 +423,14 @@ sends itself before each use-item packet is not a tick either and never stands f
 a use every 4th tick, 0 failures; as flying packets, before 2026-12-22, they were extra ticks). Their extra ticks
 are dropped as those of 1.8.9 (`timer-drop`, from 2026-12-26).
 
+**Put back again and again (2027-01-02).** The first tick after a teleport ends in the same place, and with the next
+teleport there under way its packet passes for that one's answer, so the tick gets a packet from its own end. The last of
+the answers then finds no teleport left, and it counted as one more tick: Mojang's 1.21.11 client, whose boat broke under
+it in the ground of a 1.8.8 server, was put back about 8 times a second for 200 s and failed TimerA 9 times (TimerDrop
+took the packet, 7 were confirmed). Where the tick ends are read, a packet that may be such an answer is no tick for
+TimerA, and TimerB gets one back. It is known by the last teleport's look, too, when that differs from the first one's in
+the same server tick (`TimerPutBackTest`; the recording has no failure after).
+
 ## 1.9+ clients that skip idle ticks (from 2026-12-21)
 
 1.9-1.21.1 send nothing in a tick without movement, rotation or an onGround

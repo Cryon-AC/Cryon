@@ -127,8 +127,8 @@ public final class TickSpans {
         int most = moved ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
         provenOneTick = moved || skipped == 0 && unprovenSpans == 0 && skippedTicks.room(nanos, answered) == 0
                 && !skippedTicks.longFrames(nanos);
+        double allowance = moved ? 0.0D : allowance(nanos);
         skippedTicks.arrive(nanos, answered);
-        double allowance = skippedTicks.allowed();
         coverSkippedTicks(skipped, allowance);
         if (!hasLook || yaw != self.yaw() || pitch != self.pitch() || player.protocol() < Protocols.V1_17) {
             skippedTicks.record(nanos, answered);
@@ -184,9 +184,10 @@ public final class TickSpans {
         return answersAtTickEnd;
     }
 
-    /** The skip clock's bound for a packet arriving now that ends no tick. */
+    /** The skip clock's bound for a packet arriving now: a tick more where {@link #frameRanTwo}. */
     double allowance(long nanos) {
-        return skippedTicks.allowance(nanos, latency.answeredNanos(nanos));
+        return skippedTicks.allowance(nanos, latency.answeredNanos(nanos))
+                + (frameRanTwo(nanos) ? SkippedTicks.TICK_NANOS : 0.0D);
     }
 
     /**
@@ -208,7 +209,7 @@ public final class TickSpans {
      * again.
      */
     void coverSkippedTicksUntil(long nanos) {
-        coverSkippedTicks(mostTicksSince(nanos, 0L), skippedTicks.allowance(nanos, latency.answeredNanos(nanos)));
+        coverSkippedTicks(mostTicksSince(nanos, 0L), allowance(nanos));
     }
 
     /**
@@ -305,16 +306,6 @@ public final class TickSpans {
     }
 
     /**
-     * Valid during {@link PlayerEvents.TickListener} callbacks: an action of the span may be from a tick without a
-     * flying packet, by {@link #tickGap} or because one of the client's frames may have run two
-     * ({@link SkippedTicks#longFrames}) and the action came right behind the last tick's packet, as in no other case.
-     */
-    public boolean mayHideAction() {
-        return skippedBeforeTick > 0 || player.skipsTicks() && !movedEveryTick
-                && player.order().postActionThisTick() >= 0 && skippedTicks.longFrames();
-    }
-
-    /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: the span since the previous tick-ending flying packet
      * was certainly one tick: {@link #tickGap} is 0 and measured against a full second of packets
      * ({@link SkippedTicks#anchored}).
@@ -357,8 +348,20 @@ public final class TickSpans {
 
     /** {@link #tickGapAt}, with room for {@code more} nanoseconds of ticks since the packet's own. */
     int mostTicksSince(long nanos, long more) {
-        return player.skipsTicks()
-                ? skippedTicks.most(skippedTicks.bound(nanos + more), nanos, latency.answeredNanos(nanos)) : 0;
+        if (!player.skipsTicks()) {
+            return 0;
+        }
+        int most = skippedTicks.most(skippedTicks.bound(nanos + more), nanos, latency.answeredNanos(nanos));
+        return most == 0 && frameRanTwo(nanos) ? 1 : most;
+    }
+
+    /**
+     * One of the client's frames ran two ticks, the second an idle one, before a packet arriving at {@code nanos}: they
+     * may be that long ({@link SkippedTicks#longFrames}), and an action came right behind the last tick's packet, as in
+     * no other case. No packet came late enough to tell.
+     */
+    private boolean frameRanTwo(long nanos) {
+        return player.order().behindLastTick() >= 0 && skippedTicks.longFrames(nanos);
     }
 
     /**
