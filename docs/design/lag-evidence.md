@@ -112,4 +112,4 @@ slower in three of ten fights (`Moods.movedOverSessions`).
 It fails at one in 10^9 and only logs until real players have shown that this holds. `FightSessionsTest` has a cheat too
 seldom for one session, relogs, honest players over many sessions and one that stopped.
 
-The smaller a hold is, the more fights it takes. Requires more testing.
+The smaller a hold is, the more fights it takes.

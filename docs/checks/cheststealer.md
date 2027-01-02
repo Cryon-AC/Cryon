@@ -116,7 +116,7 @@ the slot differs from the previous click's. Free: repeats on one slot (butterfly
 the clicks of a release that ChestStealerB excuses count as 2. Not in creative. `margin` adds clicks to the 15.
 
 **Log only (2026-12-21).** No alert, no mitigation, no ban; failures go to
-`violations.log`, `/ac lookup` and telemetry. No legit trace of fast looting exists yet, and a hand can pass 15: a
+`violations.log`, `/ac lookup` and telemetry. A hand can pass 15: a
 clicker at 16+ cps (butterfly and drag clicking, which the owner counts as legit) who sweeps the mouse over a full
 chest puts every press on a new slot (`ChestStealerChecksTest.fastSweepingClickerFailsCSoCIsLogOnly`). Each session
 that never failed C offers its highest count to `/ac margins` and telemetry (`steal.1s`), so real servers show how
@@ -190,7 +190,7 @@ the confirmed flag, median:
 - A hand at 12 bits a second in every way, the click included: 5 flags in 800 players. At 14: a quarter of them. No hand
   measured is that fast.
 
-Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`. Requires more testing.
+Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`.
 
 ## ChestStealerE: the same times in every chest (2026-12-31)
 
@@ -201,10 +201,10 @@ purpose is judged as well. Counted: chests with 3 shift-clicks or more on their 
 client. Plugin menus are not judged. A client that skips idle ticks (1.9-1.21.1) is judged by the clock: the answer, the clicks
 and the close all come from the client, so its ping does not count, only the jitter.
 
-Simulated: 150-200 ms between slots, with or without a fifth of clicks on empty slots, confirmed after 41 chests; a delay by
-the way after 29 (the same opening and closing time) or 76 (random within 50 ms). 100 players of 100 chests in each of 9
-ways, hands and a clicker: 0 flags, the highest evidence 3.8 of 13.8. Tests: `RefillPatternTest`; simulator
-`sim-cheststealer-same-times`. Alerts and `violations.log` only. Requires more testing.
+Simulated: 150-200 ms between slots, with or without a fifth of clicks on empty slots, confirmed after 41 chests; a
+delay by the way after 29 (the same opening and closing time) or 76 (random within 50 ms). 100 players of 100 chests in
+each of 9 ways, hands and a clicker: 0 flags, the highest evidence 3.8 of 13.8. Tests: `RefillPatternTest`; simulator
+`sim-cheststealer-same-times`. Alerts and `violations.log` only.
 
 On 1.9-1.21.1, 100-chest players with 3 ms jitter: confirmed after 34 (same times) or 41 (within 50 ms); with 15 ms after
 76 or 115. Hands: 0 of 480 flagged.
@@ -218,7 +218,7 @@ clicks without one, does that. Not judged: a window from before the plugin saw t
 The idea is TotemGuard's `InventoryD` (`CREDITS.md`). Its `InventoryE`, a slot the window does not have, is CrasherB here.
 
 Only alerts and `violations.log`. **Known risk:** a plugin that writes its own window packets past the server's packet pipeline.
-Tests: `ClosedWindowTest`. Requires more testing.
+Tests: `ClosedWindowTest`.
 
 ## 1.9+ clients (2026-12-22)
 

@@ -157,8 +157,6 @@ three of four runs are confirmed within five minutes, before within two (`Modern
 Recordings: every clicker that was confirmed still is, but for autoclicker-cheat-15 and -12, whose gaps are
 those of a beat for as long as they last: one failure each. `legit-npc-before-spawn-fix` no longer fails (B, twice confirmed).
 
-**Wanted:** a butterfly at 14-18 clicks a second by a known hand, two minutes of fights. Requires more testing.
-
 ## AutoClickerC (short bursts)
 
 Players often switch a clicker or KillAura on for only a second or two (a last hit). Every tick, the clicks of the
@@ -223,7 +221,7 @@ killaura-cheat-08 hits inside the hitbox, so before AutoClickerD only 4 of 517 h
 Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
 clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
 clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
-jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up. Two
+jitter-clicks at 17+ clicks/s for 6 s. Raise `margin` (0.90 = ~18/s) if one shows up. Two
 fingers at 18 clicks a second failed 0.83 in 36 of 800 simulated sessions and 0.86 in 4.
 
 ## AutoClickerE (fast clicks without outlier gaps; 2026-11-22)

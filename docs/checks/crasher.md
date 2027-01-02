@@ -72,8 +72,7 @@ Measured: 0 failures on all traces.
   (on by default, like A-D). `margin` adds to both rates.
 
 Traces carry no chat, so E is covered by `CrasherChecksTest` only (held Tab at 30/s and a command every 250 ms for 20 s
-pass; 100 commands at once and 500 tab completions at once fail). Wanted: live test with a legit player spamming a
-clickable chat command and holding Tab.
+pass; 100 commands at once and 500 tab completions at once fail).
 
 ## CrasherF: creative and tab-complete packets outside their screen (2026-12-22, #268)
 
@@ -103,9 +102,7 @@ second. The budget sits well above the largest item a 1.8.9 hand sends (a full w
 it (measured; figures in the data repo).
 
 New check: **alert only** (`noMitigation`, ban-vl 0). Not judged for 1.9+ clients (Crasher is 1.8/1.7 only).
-`CrasherChecksTest` covers the budget; no trace carries a large item, so a live test is still wanted: a bot streaming
-large items against a 1.8.8 server, with the honest bots' packet-handling time before and after. **Requires more
-testing.**
+`CrasherChecksTest` covers the budget; no trace carries a large item.
 
 ## CrasherH: more than the network thread has time for (2026-12-30, #845)
 

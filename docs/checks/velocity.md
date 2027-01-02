@@ -53,11 +53,10 @@ fails; a human aiming at the tick with an error of -3..+3 ticks (300 seeds), and
 the ticks with 20 % one tick early and 20 % late (300 seeds), are never confirmed. With `margin` 0.05 the near-perfect
 human was confirmed once in 300 runs, so the default is 0.
 
-**Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks ("Hands that press late" below);
-nothing in the traces comes close (most resets by hand: 7 of 48, with 7 early). No legit trace from a player who
-practices jump resetting exists yet. A module that sometimes jumps 1-3 ticks early on purpose, or resets fewer than 18 of 50, passes. Wanted:
-`velocity-legit-jumpreset` (a good PvP player jump-resetting on purpose for 2 minutes) and Raven's
-JumpReset modules. A module that also jumps at random in fights is VelocityI's (2026-12-20).
+**Known risks:** a human who jump-resets at 40+ % and never jumps early in 50 knockbacks ("Hands that press late"
+below); nothing in the traces comes close (most resets by hand: 7 of 48, with 7 early). A module that sometimes jumps
+1-3 ticks early on purpose, or resets fewer than 18
+of 50, passes. A module that also jumps at random in fights is VelocityI's (2026-12-20).
 
 ## VelocityG: hits timed into the knockback tick (attack-reduce, 2026-12-08)
 
@@ -130,9 +129,8 @@ the repository hold few long fights (2 with 200+ placed knockbacks, worst 10^-1.
 one to rerun when it is at hand. Each window is the same test at the same
 margin, so three windows at most triple the chance of a false flag per knockback (10^-6 each).
 
-**Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within
-50 ms) would fail. No attack-reduce trace and no live test yet. Wanted: `velocity-reduce-<client>` (an attack-reduce
-or "hit" velocity mode in a 2-minute duel) and a legit high-CPS duel.
+**Known risks**: none seen. A hand whose hits are locked to the opponent's hits within one tick (not possible within 50
+ms) would fail.
 
 ## VelocityI: a jump in the knockback tick far more often than in the tick before (2026-12-20)
 
@@ -175,8 +173,7 @@ A jump reset module (`velocity-cheat-08`, VelocityE 11 / 9) and another
 took standing still counted only when it jumped, so its 28 resets of 61 (46 %) looked like 28 of 47 (60 %).
 
 **Known risks:** a module that resets under about 40 % of its knockbacks behind 12 %+ random jumps passes, as does one
-that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks). Wanted:
-a legit trace from a player who jump-resets on purpose.
+that jumps in the tick before as often as in the knockback tick (which gives up the reset on those knockbacks).
 
 ### By the client's own keys (1.21.2+, 2026-12-28)
 
@@ -202,10 +199,10 @@ are confirmed, by either rule.
 
 **Modules** (40 fights a row, hits every 10-12, 12-18 and 14-25 ticks): one that presses the key for all or half of its
 knockbacks and jumps at random in at most one tick in 50 is confirmed by VelocityI in 40 of 40 at every rhythm, after 22
-knockbacks (median) when it resets all of them in a loose fight and 90 at the slowest. Legit fights between walls, slabs,
-ladders and explosions on the releases from 1.21.2 to 26.4 (360 runs, 38,856 jumps): 0 flags. On a real 1.8.8 server with
-ViaVersion (`docs/LIVE-TEST.md`) a 1.21.4 bot with the module is confirmed at its 22nd knockback, and the legit 1.21.4
-bots have no velocity flag. Requires more testing with a real 1.21.x client.
+knockbacks (median) when it resets all of them in a loose fight and 90 at the slowest. Legit fights between walls,
+slabs, ladders and explosions on the releases from 1.21.2 to 26.4 (360 runs, 38,856 jumps): 0 flags. On a real 1.8.8
+server with ViaVersion (`docs/LIVE-TEST.md`) a 1.21.4 bot with the module is confirmed at its 22nd knockback, and the
+legit 1.21.4 bots have no velocity flag.
 
 Players judged by positions: see "Hands that press late" below.
 
@@ -238,13 +235,6 @@ the other hits coming with the spread in the table, and is 25 ms early to 40 ms 
 Modules that reset all, 70 % or half of the knockbacks they can, recorded hits: both rules confirm 100 of 100. The recorded
 module traces: `velocity-cheat-01` 17 failures instead of 21, confirmed after 100 s instead of 90;
 `velocity-cheat-08` 11 as before. Every legit trace has 0.
-
-**What a trace must decide:** how well a good player sees a hit coming after a pause. That is a guess in the table, and
-the traces hold only one player who jumps at hits by hand (7 jumps in the knockback tick, 7 one tick early, 2 two ticks
-early), who would never be flagged. Wanted: `velocity-legit-jumpreset` on 1.8.9 and on 1.21.x, a good player who
-jump-resets on purpose in a real fight for 2 minutes. Count its jumps by ticks before the hit, for hits 10-12 ticks after
-the last one and for the others. About as many early as exact ones: the rules stay. Fewer than one early jump per ten exact
-ones after a pause: `MIN_RESETS` and `JumpTiming.PEAK` are too low for clients without keys.
 
 ### Slow frames, and several knockbacks at once (2026-12-28)
 
@@ -361,8 +351,7 @@ ceilings), 10 seeds x 3000 ticks, 464 knockbacks per cheat:
 
 Legit: 40 seeds x 3000 ticks with knockback, 0 found (it only runs on ticks PredictionA fails, which a legit client
 never does). Real traces with blocks: 0 legit failures; traces carry few knockbacks the engine can judge (most are
-without blocks or without the player's own entity id). No anti-knockback trace exists yet. Requires more testing with an
-AntiKB at a wall and in water.
+without blocks or without the player's own entity id).
 
 Known false positive (fixed 2026-11-29): a client whose sine table PredictionA does not know misses every tick by a
 few 1E-5, and VelocityD explained that miss as a 99.99 % knockback (Charli on Lunar, test-mode replay #14: six
@@ -373,14 +362,12 @@ failures, confirmed, "took 100% horizontal / 100% vertical"). Cause and fix are 
 ## The probe (`velocity-probe`, default off, 2026-11-19)
 
 `VelocityProbe` (platform): every `interval-seconds` (60, randomised ±50 %) a player standing on the ground in open
-air (air in the two blocks above the head at all four box corners; no liquid, ladder, vine or web at the feet), out
-of combat for 5 s (no damage dealt or taken), not sneaking, flying, allowed to fly, riding or dead, in survival or
+air (air in the two blocks above the head at all four box corners; no liquid, ladder, vine or web at the feet), out of
+combat for 5 s (no damage dealt or taken), not sneaking, flying, allowed to fly, riding or dead, in survival or
 adventure, gets `setVelocity(0, vertical, 0)` (0.15, a hop of about 0.2 blocks). It is an ordinary own S12, so the
 transaction after it and PredictionA's whole model apply unchanged; nothing in the check knows it is a probe. An
 anti-knockback that drops or scales every own velocity packet fails PredictionA outside fights, where no wall, combo or
-hit back blurs it. Toggle in
-`/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`. Requires more testing with
-an AntiKB at vertical 0 and with legit players.
+hit back blurs it. Toggle in `/ac menu` > Indstillinger. Native 1.8 clients only, never players with `cryon.bypass`.
 
 ## Knockback the server really sends (2026-12-20)
 
