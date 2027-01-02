@@ -202,6 +202,11 @@ Kit PvP (`KNOWN_KITS`), over 4,000 seeds (133 hours; half of them on slow comput
 | BlinkF | 15 (2 confirmed) | only with eight times as many lost segments: several of 0.55-0.8 s within half a minute |
 | KnockbackDelayB, TickBaseB | 1 each (0 confirmed) | hitches at 20 fps; 6 fps on a jittery line |
 
+## Known false positives at a steady 20 fps (`PacketFuzzTest.KNOWN_FRAMES`)
+
+PredictionA on clients that skip idle ticks, 4 of 3,000 seeds, none confirmed: an idle tick in one frame with the next,
+before the line's votes tell how long its frames are (`SkippedTicks.longFrames`).
+
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
 
 None (2026-12-22, CI's 300 version seeds).
@@ -212,6 +217,7 @@ None (2026-12-22, CI's 300 version seeds).
 |---|---|---|
 | BadPacketsK and L, PredictionA, FastBreakA and ScaffoldB at a steady 20 fps on clients that skip idle ticks (`-Dfuzz.fps=20`, 1,800 seeds: 100, 12, 36, 20 and 2): jitter on the line made a frame look like two, so the idle tick that shared a frame with the next one was overlooked | `SkippedTicks.longFrames`, `SkipClock` | `SkippedTicksSimulationTest.aFrameAsLongAsATickHidesNone`, `framesOfATick`; 0, 0, 3, 0 and 0 of 1,800 such seeds after |
 | InteractD at a steady 20 fps on clients that skip idle ticks (`framesOfATick`, 3 of 900 seeds, not confirmed): the dig of an idle tick in the last tick's frame was held against the next look | `TickSpans.mayHideAction` | `ModernInteractTest.aTickThatSharedItsFrameDigsWithTheLastLook`; 0 of 900 seeds after |
+| InteractD and ScaffoldI on 1.17.1 and 1.8.9 (`filled` seed 6000062, `kits` seed 12000048, not confirmed): a mouse with fine steps came back to the exact look by chance, once | `MouseStepLimit.returnWeight`: the first return of any mouse waits for another, as a coarse one's did | `MouseStepLimitTest.aReturnCountsOnlyWithAnother`; both seeds after |
 | HitboxA, and the hit refused, on a 1.21.1 client that is put back all the time (`teleports`, 1 of 3,300 seeds, not confirmed): it turned, hit and jumped on the spot in one tick, to just where the next S08 put it, so the tick's packet passed for the answer and the hit was aimed with the look before it | `PlayerContext.teleportAnswered`: the hit may also have the answer's look | `TeleportHandlingTest.aHitBeforeATickThatLooksLikeAnAnswerHasItsLook` (fails before) |
 | InteractA on 1.7.10 (`versions`, 1 of 60 hour-long seeds, not confirmed): a click in the ticks after the sneak key is let go has an eye between the two heights that were tried | `BlockPick.risingEye` | `LegacyEyeTest` (fails before) |
 | Generator: a frame's later ticks changed the movement keys, so a hitch hid up to four idle ticks with four sets of keys (PredictionA by 0.001-0.004, 2 seeds); a game reads the keyboard once a frame | `PacketFuzzer.move` | 0 after |

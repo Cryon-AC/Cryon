@@ -322,13 +322,19 @@ class PacketFuzzTest {
 
     static {
         KNOWN_KITS.put("AutoPotB", new Known(0, "the fuzzer's mouse turns back within one tick at full speed, a hand slows down first"));
-        KNOWN_KITS.put("BlinkF", new Known(1, "eight times as many lost segments as a line that is played on"));
+        KNOWN_KITS.put("BlinkF", new Known(3, "eight times as many lost segments as a line that is played on; "
+                + "9 of 2,400 seeds"));
     }
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
     /** Open false positives of {@link #framesOfATick}. */
     static final Map<String, Known> KNOWN_FRAMES = new TreeMap<>();
+
+    static {
+        KNOWN_FRAMES.put("PredictionA", new Known(1, "an idle tick in one frame with the next, before the line's votes tell "
+                + "how long its frames are; 4 of 3,000 seeds"));
+    }
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
