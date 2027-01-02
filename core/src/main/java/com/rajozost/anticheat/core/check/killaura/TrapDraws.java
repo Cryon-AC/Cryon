@@ -5,7 +5,7 @@ import com.rajozost.anticheat.core.check.Evidence;
 import java.util.Arrays;
 
 /**
- * KillAuraP's lots and what the clicks say about them. Every tick in which the player could be shown something that no
+ * TriggerBotC's lots and what the clicks say about them. Every tick in which the player could be shown something that no
  * hand can see, a lot decides whether it is. A hand's click falls into the first ticks after one that was shown no more
  * often than the lots say, whatever the hand does, because it cannot depend on a lot it does not know. What clicks at what
  * it was shown does.

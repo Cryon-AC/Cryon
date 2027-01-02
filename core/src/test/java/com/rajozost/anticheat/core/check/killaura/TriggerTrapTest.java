@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraP over ten-minute sessions of fitted hands and clicks, with a client that hits what the trap shows it. */
+/** TriggerBotC over ten-minute sessions of fitted hands and clicks, with a client that hits what the trap shows it. */
 class TriggerTrapTest {
 
     private static final int SESSIONS = 16;
@@ -57,7 +57,7 @@ class TriggerTrapTest {
         }
 
         boolean confirmed() {
-            return trap.violations(CheckType.KILLAURA_P) > 0;
+            return trap.violations(CheckType.TRIGGERBOT_C) > 0;
         }
     }
 
@@ -78,7 +78,7 @@ class TriggerTrapTest {
     @Test
     void handsPass() {
         Session[] hands = sessions(p -> { }, c -> { });
-        assertEquals(0, count(hands, s -> s.trap.failures(CheckType.KILLAURA_P) > 0));
+        assertEquals(0, count(hands, s -> s.trap.failures(CheckType.TRIGGERBOT_C) > 0));
         assertEquals(SESSIONS, count(hands, s -> s.trap.shown() > 0), "each was shown one");
         assertTrue(count(hands, s -> s.server.bites() > 0) > 0, "some hit one");
     }
@@ -106,7 +106,7 @@ class TriggerTrapTest {
         long caught = count(sessions(modern.andThen(TriggerTrapTest::triggerbot), c -> c.triggerbot(0, 1)),
                 Session::confirmed);
         assertTrue(caught >= SESSIONS * 3 / 4, caught + " of " + SESSIONS);
-        assertEquals(0, count(sessions(modern, c -> { }), s -> s.trap.failures(CheckType.KILLAURA_P) > 0));
+        assertEquals(0, count(sessions(modern, c -> { }), s -> s.trap.failures(CheckType.TRIGGERBOT_C) > 0));
     }
 
     /** It goes before the player can walk into it. */

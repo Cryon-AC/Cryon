@@ -475,7 +475,7 @@ public final class Session {
     private volatile LastHitCopy lastHitCopy;
     private volatile LastHitDummy lastHitDummy;
 
-    /** KillAuraP's trap on this client. */
+    /** TriggerBotC's trap on this client. */
     final TriggerBait triggerBait = new TriggerBait(this);
     final ArrowPathBlocker arrowPath = new ArrowPathBlocker(this);
 
@@ -636,7 +636,7 @@ public final class Session {
     }
 
     /**
-     * Whether this client gets other players under the shared fake name. Fixed when the connection logs in, so one
+     * Whether this client gets other players under made-up names. Fixed when the connection logs in, so one
      * client never mixes real and fake profile names.
      */
     boolean spoofNames() {

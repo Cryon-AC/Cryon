@@ -110,6 +110,7 @@ final class ModernWire {
         this.serverProtocol = serverProtocol;
         this.serverVersion = ClientVersion.getById(serverProtocol).toServerVersion();
         Api.install(serverVersion);
+        PacketEvents.DECODER_NAME = "pe-decoder"; // the session's HitHold reads it
         this.engine = new Engine(serverProtocol);
         engine.blocks = blocks;
         UUID uuid = new UUID(1L, 2L);
@@ -153,7 +154,6 @@ final class ModernWire {
                 new ModernShield(serverProtocol, () -> shield, failures), failures);
         this.holds = new HitHoldBridge(sessions, () -> validates, new WatchOnly(() -> watching));
         session.clientTicks.afterEach(holds::tickDone);
-        PacketEvents.DECODER_NAME = "pe-decoder";
         channel.pipeline().addLast(PacketEvents.DECODER_NAME, new ChannelInboundHandlerAdapter());
         channel.pipeline().addLast("server", new ChannelInboundHandlerAdapter() {
             @Override

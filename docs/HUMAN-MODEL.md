@@ -99,7 +99,7 @@ tick than any hand the model makes while keeping its distributions).
 Result (2026-12-22, `SimulatorTest`): no confirmed flag in scope in any of the 21 scenarios. Two single, unconfirmed
 failures are registered as `known` (the baseline keeps them from growing; `SimScenarios.humanKnown`): AimM once each
 (windows at 0.18 and 0.21 against the margin 0.15; with the target's motion missing, the fit sees more of the error).
-KillAuraI's is gone since 2026-12-28: it took the break between two fights for a triggerbot (`docs/checks/killaura.md`).
+TriggerBotA's is gone since 2026-12-28: it took the break between two fights for a triggerbot (`docs/checks/triggerbot.md`).
 
 A 10-minute session (fights of 10-25 s) with `velocity-LEGITCPS029`'s clicks, the steadiest in the corpus, failed
 AutoClickerG 37 times (variance 0.14 over the whole-tick minimum at 8.5 CPS over 170-200 intervals) and AimF 4 times.

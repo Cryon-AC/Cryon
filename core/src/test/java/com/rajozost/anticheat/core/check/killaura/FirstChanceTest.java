@@ -23,7 +23,7 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraO: triggerbots and auto-maces that wait for the weapon to charge, on a modern server, against hands. */
+/** TriggerBotB: triggerbots and auto-maces that wait for the weapon to charge, on a modern server, against hands. */
 class FirstChanceTest {
 
     private static final CheckConfig CONFIG = CheckConfig.defaults();
@@ -51,7 +51,7 @@ class FirstChanceTest {
     }
 
     private static final class Fight {
-        /** Every one of KillAuraO, and what the other rules of the family confirmed. */
+        /** Every one of TriggerBotB, and what the other rules of the family confirmed. */
         private final List<Violation> raised = new ArrayList<>();
         private final KillAuraChecks checks = new KillAuraChecks(() -> CONFIG, this::raise);
         private final ChargedFightSimulation sim;
@@ -65,10 +65,10 @@ class FirstChanceTest {
         }
 
         private void raise(Violation v) {
-            if (v.check == CheckType.KILLAURA_O || v.confirmed) {
+            if (v.check == CheckType.TRIGGERBOT_B || v.confirmed) {
                 raised.add(v);
             }
-            confirmed |= v.check == CheckType.KILLAURA_O && v.confirmed;
+            confirmed |= v.check == CheckType.TRIGGERBOT_B && v.confirmed;
         }
 
         @Override
@@ -87,7 +87,7 @@ class FirstChanceTest {
 
     private static void hands(int count, Consumer<Config> setup) {
         for (Fight f : fights(count, 600D, setup)) {
-            assertTrue(f.checks.judged(CheckType.KILLAURA_O) > 100L, "judged " + f.checks.judged(CheckType.KILLAURA_O));
+            assertTrue(f.checks.judged(CheckType.TRIGGERBOT_B) > 100L, "judged " + f.checks.judged(CheckType.TRIGGERBOT_B));
             assertEquals("", f.toString());
         }
     }

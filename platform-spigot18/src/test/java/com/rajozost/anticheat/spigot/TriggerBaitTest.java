@@ -15,7 +15,7 @@ import java.util.function.IntSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-/** KillAuraP's trap on the wire. */
+/** TriggerBotC's trap on the wire. */
 class TriggerBaitTest {
 
     @AfterEach

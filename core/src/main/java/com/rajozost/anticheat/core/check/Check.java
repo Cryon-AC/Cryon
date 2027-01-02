@@ -19,6 +19,7 @@ public enum Check {
             + " AutoBlock, KnockbackDisplace).",
             "KillAura", "AutoBlock", "KnockbackDisplace", "CrystalAura", "AnchorAura", "BadPacketsG", "AutoToolB",
             "AutoToolC"),
+    TRIGGERBOT("TriggerBot", "Clicks by itself when a player comes under the crosshair.", "TriggerBot"),
     AIM("Aim", "Rotations made by an aimbot or aim assist instead of a mouse.",
             "Aim", "KillAuraD"),
     WALL("Wall", "Hits through blocks, another player, a painting or an item frame.", "Wall"),
@@ -155,7 +156,7 @@ public enum Check {
                 return type;
             }
         }
-        return null;
+        return RenamedRules.byFormerId(wanted);
     }
 
     private static String squash(String s) {

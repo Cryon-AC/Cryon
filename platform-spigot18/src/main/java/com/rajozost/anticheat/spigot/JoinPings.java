@@ -110,4 +110,9 @@ final class JoinPings<K> {
     void expire(long now) {
         joins.values().removeIf(join -> now - join.since > KEEP_NANOS);
     }
+
+    /** A connection closed: drop its join at once, rather than holding it (and the channel) until {@link #expire}. */
+    void gone(K connection) {
+        joins.remove(connection);
+    }
 }
