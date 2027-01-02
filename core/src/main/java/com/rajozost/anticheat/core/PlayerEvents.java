@@ -266,7 +266,6 @@ public interface PlayerEvents {
         default void onBlockBait(PlayerContext player, int action, int x, int y, int z, long nanos) {
         }
 
-        /** {@link ConnectionEvents#serverOreBait}. */
         default void onOreBait(PlayerContext player, int action, int place, int x, int y, int z, long nanos) {
         }
     }
