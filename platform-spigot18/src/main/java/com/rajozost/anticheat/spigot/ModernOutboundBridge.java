@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.User;
 import com.github.retrooper.packetevents.util.Vector3d;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerCamera;
@@ -82,6 +83,10 @@ final class ModernOutboundBridge implements PacketListener {
 
     private void handleSend(PacketSendEvent event, long now) {
         PacketTypeCommon common = event.getPacketType();
+        if (common == PacketType.Login.Server.LOGIN_SUCCESS) {
+            User user = event.getUser();
+            event.getTasksAfterSend().add(() -> sessions.loggedIn(user));
+        }
         if (!(common instanceof PacketType.Play.Server) || event.isCancelled()) {
             return;
         }
@@ -91,6 +96,9 @@ final class ModernOutboundBridge implements PacketListener {
         }
         Session session = sessions.get(event.getUser());
         if (session == null) {
+            if (type == PacketType.Play.Server.CHUNK_DATA) {
+                sessions.chunkUnseen(event.getUser());
+            }
             return;
         }
         read(event, type, session, now);
@@ -322,18 +330,23 @@ final class ModernOutboundBridge implements PacketListener {
             if (bait != null) {
                 bait.sent(event, ModernWindows.plain(buf, inventory, totem) == 1, now);
             }
-        } else if (slot >= HotbarBait.HOTBAR_SLOT && slot < HotbarBait.HOTBAR_SLOT + HotbarBait.HOTBAR) {
-            // Both counts first: whoever rewrites the packet reads it to the end.
-            int crystals = ModernWindows.plain(buf, inventory, crystal);
-            int glowstones = crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
-            HotbarBait bait = session.check(CrystalBait.class);
-            if (bait != null) {
-                bait.sent(event, crystals);
+        } else if (slot >= SpareTotems.MAIN_INVENTORY && slot < TotemBait.OFFHAND) {
+            // All counts first: whoever rewrites the packet reads it to the end.
+            int totems = ModernWindows.plain(buf, inventory, totem);
+            int own = slot % HotbarBait.HOTBAR_SLOT;
+            if (slot >= HotbarBait.HOTBAR_SLOT) {
+                int crystals = totems > 0 ? 0 : ModernWindows.plain(buf, inventory, crystal);
+                int glowstones = totems + crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
+                sent(session.check(CrystalBait.class), event, own, crystals);
+                sent(session.check(AnchorBait.class), event, own, glowstones);
             }
-            bait = session.check(AnchorBait.class);
-            if (bait != null) {
-                bait.sent(event, glowstones);
-            }
+            sent(session.check(SpareTotems.class), event, own, totems);
+        }
+    }
+
+    private static void sent(ItemBait bait, PacketSendEvent event, int slot, int amount) {
+        if (bait != null) {
+            bait.sent(event, slot, amount);
         }
     }
 
@@ -343,13 +356,14 @@ final class ModernOutboundBridge implements PacketListener {
         if (totem != null) {
             totem.allSent(now);
         }
-        HotbarBait crystals = session.check(CrystalBait.class);
-        if (crystals != null) {
-            crystals.allSent(now);
-        }
-        HotbarBait anchors = session.check(AnchorBait.class);
-        if (anchors != null) {
-            anchors.allSent(now);
+        allSent(session.check(CrystalBait.class), now);
+        allSent(session.check(AnchorBait.class), now);
+        allSent(session.check(SpareTotems.class), now);
+    }
+
+    private static void allSent(ItemBait bait, long now) {
+        if (bait != null) {
+            bait.allSent(now);
         }
     }
 

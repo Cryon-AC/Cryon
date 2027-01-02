@@ -198,12 +198,27 @@ Tests: `ChestPaceTest`; simulator `sim-legit-loot*`, `sim-cheststealer-slow*`.
 after the `S2D` to the first click, from click to click and to the close. The time to the first click and to the close count
 without the clicks between too, so a stealer that waits longer for a far slot, as a hand does, or clicks on empty slots on
 purpose is judged as well. Counted: chests with 3 shift-clicks or more on their own slots and nothing else, closed by the
-client. Plugin menus are not judged, nor clients that skip idle ticks.
+client. Plugin menus are not judged. A client that skips idle ticks (1.9-1.21.1) is judged by the clock: the answer, the clicks
+and the close all come from the client, so its ping does not count, only the jitter.
 
 Simulated: 150-200 ms between slots, with or without a fifth of clicks on empty slots, confirmed after 41 chests; a
 delay by the way after 29 (the same opening and closing time) or 76 (random within 50 ms). 100 players of 100 chests in
 each of 9 ways, hands and a clicker: 0 flags, the highest evidence 3.8 of 13.8. Tests: `RefillPatternTest`; simulator
 `sim-cheststealer-same-times`. Alerts and `violations.log` only.
+
+On 1.9-1.21.1, 100-chest players with 3 ms jitter: confirmed after 34 (same times) or 41 (within 50 ms); with 15 ms after
+76 or 115. Hands: 0 of 480 flagged.
+
+## ChestStealerF: a click in a window that is not open (2026-12-31)
+
+A client clicks only in the window on its screen. `ClosedWindowChecks` keeps the last 8 windows the server opened, each until the
+client has answered the transaction after what ended it (another `S2D`, an `S2E`), or closed it itself. A click in any other
+window but its own inventory fails, once per window; the second is confirmed. A stealer that goes on after the chest closed, or
+clicks without one, does that. Not judged: a window from before the plugin saw the player, and more than 8 on their way.
+The idea is TotemGuard's `InventoryD` (`CREDITS.md`). Its `InventoryE`, a slot the window does not have, is CrasherB here.
+
+Only alerts and `violations.log`. **Known risk:** a plugin that writes its own window packets past the server's packet pipeline.
+Tests: `ClosedWindowTest`.
 
 ## 1.9+ clients (2026-12-22)
 
@@ -218,7 +233,7 @@ Details and sources: `docs/CLIENT-1.9.md`, "Inventory checks".
 
 ## On a modern server (2026-12-30)
 
-A to E judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
+A to F judge every client. A 1.17+ click names the slots it changed and what they hold now. A shift-click moves one item,
 so whatever those slots hold is what it moved, and one that changed no slot was on an empty slot (`ModernWindows.click`).
 That is what 1.8 says in the click itself: B and C tell a double-click release by it, D an empty slot. ViaVersion says
 of a client up to 1.16.5 that its click changed nothing: there B falls back to the double click itself and D does not judge. The size of a

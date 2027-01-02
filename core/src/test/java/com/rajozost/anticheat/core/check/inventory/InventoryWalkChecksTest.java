@@ -122,7 +122,7 @@ class InventoryWalkChecksTest {
 
     @Test
     void jumpingInTheInventoryIsFlaggedFromTheSecondTick() {
-        start(774);
+        start(776);
         click(0);
         ticks(20, InputKeys.JUMP);
         assertEquals(19L, walk.keyTicks());
@@ -137,10 +137,51 @@ class InventoryWalkChecksTest {
         ticks(20, InputKeys.SHIFT | InputKeys.SPRINT);
         assertEquals(0L, walk.keyTicks());
         assertTrue(flags.isEmpty(), flags.toString());
-        start(773);
+        start(776);
         click(0);
         ticks(20, InputKeys.SHIFT);
         assertEquals(20L, walk.keyTicks());
+    }
+
+    /** 1.21.9-26.1: the debug modifier key may be a movement key's, which then works behind a screen. */
+    @Test
+    void oneKeyMayBeTheDebugModifiers() {
+        for (int protocol : new int[] {773, 774, 775}) {
+            flags.clear();
+            start(protocol);
+            click(0);
+            for (int i = 0; i < 5; i++) {
+                ticks(4, InputKeys.FORWARD);
+                ticks(4, 0);
+            }
+            assertTrue(flags.isEmpty(), flags.toString());
+            ctx.keys().behindScreen().shared(InputKeys.FORWARD);
+            ticks(20, InputKeys.FORWARD);
+            assertEquals(1, flags.size(), "staff is told once");
+            assertEquals(CheckType.INVENTORY_WALK_E, flags.get(0).check);
+            ticks(5, InputKeys.LEFT);
+            assertTrue(confirmed() > 0L, "not on that key");
+        }
+    }
+
+    @Test
+    void aSecondKeyIsNot() {
+        start(774);
+        click(0);
+        ticks(4, InputKeys.FORWARD);
+        assertTrue(flags.isEmpty(), flags.toString());
+        ticks(5, InputKeys.LEFT);
+        assertTrue(confirmed() > 0L, flags.toString());
+    }
+
+    @Test
+    void oneKeyIsFlaggedOnceTheClientSaidItIsNot() {
+        start(774);
+        click(0);
+        ticks(4, InputKeys.FORWARD);
+        ctx.keys().behindScreen().shared(0);
+        ticks(5, InputKeys.FORWARD);
+        assertTrue(confirmed() > 0L, flags.toString());
     }
 
     /** Not proven (no click since the server opened it) or closed by the server: keys are not judged. */

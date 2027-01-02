@@ -1144,6 +1144,30 @@ final class SimScenarios {
                     c.potions = 1.0;
                     c.order = LootSimulation.Order.SNAKE;
                 }));
+        s.add(refill("sim-inventory-cleaner", "cheat", "RefillC", "InventoryCleaner that throws a stack out every 50-100 ms, in any"
+                + " order", 761, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.5;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.order = LootSimulation.Order.ANY;
+                    c.minDelayMs = 50;
+                    c.maxDelayMs = 100;
+                }));
+        s.add(refill("sim-inventory-same-times", "cheat", "RefillD", "opens its inventory for a stack or two, each time as fast", 762,
+                c -> {
+                    c.throwsOut = true;
+                    c.potions = 0.93;
+                    c.style = LootSimulation.Style.STEALER;
+                    c.firstMaxMs = 300;
+                }));
+        s.add(refill("sim-legit-throws-sweep", "legit", "-", "12 presses of the drop key a second while the mouse sweeps over the"
+                + " rows", 763, c -> {
+                    c.throwsOut = true;
+                    c.potions = 0;
+                    c.style = LootSimulation.Style.SPAM;
+                    c.cps = 12;
+                    c.sweepSpeed = 25;
+                }));
         s.add(refill("sim-refill-clicker-unlimited", "cheat", "RefillE", "a clicker of 80 a second over the potions", 760, c -> {
                     c.style = LootSimulation.Style.SPAM;
                     c.cps = 80;
@@ -1175,6 +1199,10 @@ final class SimScenarios {
                 Activity.IDLE, Module.AUTOBLOCK_TICK, c -> c.durationMs = 60_000));
         s.add(automation("sim-dig-no-swing", "cheat", "PacketOrderB", "digs START and FINISH in one tick without a swing", 371,
                 Activity.IDLE, Module.DIG_NO_SWING, c -> c.durationMs = 60_000));
+        s.add(automation("sim-legit-old-animations", "legit", "", "places and blocks while breaking, as old animations mods allow", 391,
+                Activity.IDLE, Module.OLD_ANIMATIONS, c -> c.durationMs = 60_000));
+        s.add(automation("sim-breaker-and-block", "cheat", "PacketOrderH", "a block breaker digs during a sword block", 392,
+                Activity.IDLE, Module.BREAKER_AND_BLOCK, c -> c.durationMs = 60_000));
         s.add(automation("sim-aura-and-scaffold", "cheat", "PacketOrderA", "attacks a player and clicks a block in one tick", 372,
                 Activity.IDLE, Module.AURA_AND_PLACE, c -> c.durationMs = 60_000));
         s.add(automation("sim-cleaner-mixed-clicks", "cheat", "PacketOrderE", "pickup and shift-click in the same tick", 373,
@@ -1532,6 +1560,8 @@ final class SimScenarios {
                 }));
 
         s.addAll(SwapScenarios.all());
+        s.addAll(ChargedFightScenarios.all());
+        s.addAll(GlideScenarios.all());
         s.addAll(CoverageScenarios.all());
 
         // 1.7.10 clients through ViaRewind (protocol 5, no INTERACT_AT): every check judges them.

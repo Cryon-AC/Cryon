@@ -2,18 +2,18 @@ package com.rajozost.anticheat.spigot;
 
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.wall.BlockSync;
-import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.movement.BlockHardness;
 import com.rajozost.anticheat.core.movement.BlockShapes;
 import com.rajozost.anticheat.core.movement.BlockStates;
+import com.rajozost.anticheat.core.movement.PistonMove;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.self.ClientBorder;
 import com.rajozost.anticheat.core.util.BoxSet;
 import com.rajozost.anticheat.core.version.Protocols;
+import com.rajozost.anticheat.spigot.engine.NumericBlocks;
 import org.bukkit.Location;
-import org.bukkit.enchantments.Enchantment;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.World;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.EnderDragon;
@@ -24,8 +24,11 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Slime;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+
+import static com.rajozost.anticheat.core.movement.PlayerPhysics.floor;
 
 /**
  * The server's blocks for PredictionA, read while the main thread waits for the drains (one instance per drain lane): {@code id << 4 | data}, or {@link #UNKNOWN} where the chunk is
@@ -41,6 +44,10 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     private static final int SIDE = WINDOW * 2 + 1;
     private static final int HEIGHT = 10;
 
+    /** {@code HASTE} on a newer server, which still knows it by this name. */
+    private static final PotionEffectType HASTE = PotionEffectType.getByName("FAST_DIGGING");
+
+    private final NumericBlocks numbers;
     private final RecentChanges recent;
     private Player player;
     private World world;
@@ -151,8 +158,9 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     /** Listed moves for the tick, or {@code MAX_MOVES + 1} for more than can be followed. */
     private int listed;
 
-    BukkitPredictionWorld(RecentChanges recent, PistonCells pistons,
+    BukkitPredictionWorld(NumericBlocks numbers, RecentChanges recent, PistonCells pistons,
                           java.util.Map<java.util.UUID, Long> outsideBorder) {
+        this.numbers = numbers;
         this.recent = recent;
         this.pistons = pistons;
         this.outsideBorder = outsideBorder;
@@ -641,7 +649,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     @Override
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     public int serverState(int x, int y, int z) {
         if (y < 0 || y > 255) {
             return 0;
@@ -649,8 +656,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return UNKNOWN;
         }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        return BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+        int id = numbers.id(world, x, y, z);
+        return BlockShapes.dataMatters(id) ? id << 4 | numbers.data(world, x, y, z) : id << 4;
     }
 
     private int read(int x, int y, int z, boolean untouched) {
@@ -679,7 +686,6 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
     }
 
     /** The world's block, or what {@link BlockSync} says the client has instead; air where no column is {@code loaded}. */
-    @SuppressWarnings("deprecation") // 1.8 sends id << 4 | data; Bukkit 1.8 still names blocks by both
     private int readWorld(int x, int y, int z, boolean untouched, boolean loaded) {
         if (!loaded) {
             return 0;
@@ -687,8 +693,8 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (!world.isChunkLoaded(x >> 4, z >> 4)) {
             return UNKNOWN;
         }
-        int id = world.getBlockTypeIdAt(x, y, z);
-        int state = BlockShapes.dataMatters(id) ? id << 4 | (world.getBlockAt(x, y, z).getData() & 0xF) : id << 4;
+        int id = numbers.id(world, x, y, z);
+        int state = BlockShapes.dataMatters(id) ? id << 4 | numbers.data(world, x, y, z) : id << 4;
         if (recent.changedByOther(world, x, y, z, now, self) && recent.pistonOnly(world, x, y, z)) {
             long piston = pistons.piston(world, x, y, z);
             if (piston != Long.MIN_VALUE) {
@@ -758,17 +764,12 @@ final class BukkitPredictionWorld implements PredictionWorld, BlockSync.StartBre
         if (haste == Integer.MIN_VALUE) {
             haste = -1;
             for (PotionEffect e : player.getActivePotionEffects()) {
-                if (PotionEffectType.FAST_DIGGING.equals(e.getType())) {
+                if (HASTE.equals(e.getType())) {
                     haste = Math.max(haste, e.getAmplifier());
                 }
             }
         }
         // Haste removed (or lowered) on the server stays on the client until it processes the packet.
         return BlockHardness.mayBreakAtStart(id, Math.max(haste, clientHaste));
-    }
-
-    private static int floor(double v) {
-        int i = (int) v;
-        return v < i ? i - 1 : i;
     }
 }

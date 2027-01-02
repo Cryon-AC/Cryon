@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /**
  * ChestStealerE: chests that are all emptied with the same times ({@link SameTimes}), from the client's answer to the
- * transaction after the {@code S2D} on. Clients that send a packet every tick. See {@code docs/checks/cheststealer.md}.
+ * transaction after the {@code S2D} on. See {@code docs/checks/cheststealer.md}.
  */
 public final class ChestPatternChecks extends CheckFamily implements PlayerContext.WindowListener,
         PlayerContext.TransactionListener, PlayerContext.TickListener {
@@ -21,7 +21,7 @@ public final class ChestPatternChecks extends CheckFamily implements PlayerConte
     private static final int MODE_SHIFT = 1;
 
     private final SubCheck check = sub(CheckType.CHESTSTEALER_E);
-    private final SameTimes times = new SameTimes();
+    private final SameTimes times = new SameTimes(3);
     /** The chest that is open or on its way, -1 for none, and its slots. */
     private int window = -1;
     private int slots;
@@ -36,7 +36,7 @@ public final class ChestPatternChecks extends CheckFamily implements PlayerConte
     public void onServerOpenWindow(PlayerContext player, int windowId, long nanos) {
         drop();
         slots = player.window().chestSlots();
-        if (slots > 0 && !player.window().menu() && !player.skipsTicks()) {
+        if (slots > 0 && !player.window().menu()) {
             window = windowId;
             openSeq = player.latency().sentSequence();
         }
@@ -52,7 +52,7 @@ public final class ChestPatternChecks extends CheckFamily implements PlayerConte
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         if (openSeq >= 0L && sequence > openSeq) {
             openSeq = -1L;
-            times.open();
+            times.open(player, nanos);
         }
     }
 
@@ -66,13 +66,20 @@ public final class ChestPatternChecks extends CheckFamily implements PlayerConte
             drop();
             return;
         }
-        times.click();
+        times.click(player, nanos);
     }
 
     @Override
     public void onWindowClose(PlayerContext player, boolean fromServer) {
-        if (!fromServer && window >= 0 && times.judging()) {
-            int result = times.close();
+        if (fromServer) {
+            drop();
+        }
+    }
+
+    @Override
+    public void onClientClose(PlayerContext player, long nanos) {
+        if (window >= 0 && times.judging()) {
+            int result = times.close(player, nanos);
             CheckSettings s = check.settings();
             if (result < 0) {
                 check.pass(s);

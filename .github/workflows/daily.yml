@@ -140,6 +140,16 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=modern -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java
+      - name: 1.8.9-bots på en moderne server gennem ViaVersion, ViaBackwards og ViaRewind (Paper 1.21.11, 60 s)
+        if: ${{ !cancelled() }}
+        env:
+          LIVE_TEST: '1'
+        run: |
+          failed=0
+          for scenario in all shield lasthit velocityprobe; do
+            ./gradlew :live-test:test --no-daemon -Dlive.modern=true -Dlive.scenario=$scenario -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.modernJava=$JAVA_HOME_21_X64/bin/java || failed=1
+          done
+          exit $failed
       - name: Ærlige 1.8.9-bots på dårlige linjer og langsomme computere (rigtig TCP med tab, Wi-Fi, upload; 70 bots, 120 s)
         if: ${{ !cancelled() }}
         env:
@@ -148,7 +158,7 @@ jobs:
       - name: Live-rapport
         if: always()
         run: |
-          for r in rough via viapvp versions modern modern-pvp modern-blocks modern-phase modern-move modern-wall modern-line; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
+          for r in rough via viapvp versions old-client modern modern-pvp modern-blocks modern-phase modern-move modern-wall modern-line; do cat "live-test/build/live/live-$r-report.md" || true; done >> "$GITHUB_STEP_SUMMARY"
       # Its own step: a step's summary holds at most 1 MiB.
       - name: Live-rapport under lag
         if: always()

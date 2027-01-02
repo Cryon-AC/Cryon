@@ -848,12 +848,15 @@ public interface ConnectionEvents {
     int HOTBAR_LOOKALIKE = 2;
     /** ... glowstone, not end crystals. */
     int HOTBAR_GLOWSTONE = 4;
+    /** ... totems of undying, those of the main inventory too. */
+    int HOTBAR_TOTEMS = 8;
 
     /**
      * Not a packet: what the client was just given to see where its hotbar holds end crystals (CrystalAuraB, 1.21.2+
-     * clients and servers, from 2026-12-29) or glowstone (AnchorAuraB, from 2026-12-30), written right after the slots and
-     * before the transaction that follows them. {@code flags} is {@link #HOTBAR_SHOWN}, with {@link #HOTBAR_LOOKALIKE} or
-     * not, or neither once the server or we have written something else there; with {@link #HOTBAR_GLOWSTONE} for that.
+     * clients and servers, from 2026-12-29), glowstone (AnchorAuraB, from 2026-12-30) or spare totems (AutoTotemC, from
+     * 2026-12-31), written right after the slots and before the transaction that follows them. {@code flags} is {@link
+     * #HOTBAR_SHOWN}, with {@link #HOTBAR_LOOKALIKE} or not, or neither once the server or we have written something else
+     * there; with {@link #HOTBAR_GLOWSTONE} or {@link #HOTBAR_TOTEMS} for those.
      */
     default void serverHotbarItems(long nanos, int flags) {
     }
@@ -943,13 +946,15 @@ public interface ConnectionEvents {
      * ({@code attackTargetEntityWithCurrentItem}), so the movement engine counts it (from 2026-11-29). The packet-order
      * facts count it too: {@code PlayerContext.clientPackets()}, the swing before it, the slot sync before it. Target
      * {@link #STAB} (from 2026-12-23) is a 1.21.11+ client's click with a spear, whatever it aimed at ({@code
-     * MultiPlayerGameMode.piercingAttack}): only the slot sync and the attack charge.
+     * MultiPlayerGameMode.piercingAttack}): only the slot sync and the attack charge. {@link #STAB_AT_ONCE} (from
+     * 2026-12-31) is one with a spear of a plugin or data pack that needs less than a full charge.
      */
     default void clientHiddenAttack(long nanos, int entityId) {
     }
 
     /** No entity's id. */
     int STAB = Integer.MIN_VALUE;
+    int STAB_AT_ONCE = STAB + 1;
 
     /** {@link #serverDecoy}: spawned out of sight below the guard, where it waits. */
     int DECOY_WAITS = 0;

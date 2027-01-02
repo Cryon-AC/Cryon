@@ -272,7 +272,10 @@ packet as the decompiled `NetHandlerPlayClient` does, in order, before its next 
 direction and new keys on the same tick at random, which by chance looks like a movement fix.
 
 `ITEMS` adds what the client does with its hand and what the server does to it (use, drop, switch, `S2F`, `S30`, `S09`,
-`S06`; 17 sets of events in all), `noSlowIsFlagged` plays the same client without the slowdown, and
+`S06`; 17 sets of events in all). Every shot wears the bow, so its `S2F` ends draws that go on under a held key, and
+AutoBlockA/B, KillAuraE and BadPacketsG judge these runs too (`docs/checks/autoblock.md`, 2026-12-31).
+`noSlowIsFlagged` plays the same client without the slowdown, `clicksDuringAUseAreFlagged` one that clicks on while it
+uses an item, and
 `ignoredSetbacksFail` one that answers a setback and goes on from its old place ("Round 3c").
 
 `BLIND` takes every block away from the engine for 1-8 ticks now and then, half the times with a setback meanwhile, so that
@@ -378,7 +381,7 @@ a model without the wall and one with the wall's stone to every query are caught
 - `ReleaseBlocks`: every block state of each release as the plugin's table has it and how it breaks, and what every tool
   digs, against the same of the next release, both ways round. They may differ only where `ServerBlockReader.release` and
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
-- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's look-alike totem,
+- `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's and C's look-alike totem,
   CrystalAuraB's crystals and AnchorAuraB's glowstone out of the plugin's packets (`lookalike-items.txt`, which
   `LookalikesTest` holds the plugin to) and has to find nothing a player could tell them from the real ones by.
   `CrystalClicks` uses both kinds of crystals on obsidian and bedrock, `GlowstoneClicks` both kinds of glowstone on every

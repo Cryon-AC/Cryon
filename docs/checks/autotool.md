@@ -1,6 +1,14 @@
-# AutoToolA (switching to the tool in the tick digging starts), AutoToolB (switching in the tick of the hit) and AutoToolC (putting the weapon away the same ticks after every hit)
+# AutoToolA to AutoToolD: the item in hand changed by a program
 
-Code: `core/.../check/autotool/AutoToolChecks.java`; AutoToolC: `WeaponSwapChecks.java`. Ported from PR #138 (2026-11-19, never merged) on 2026-12-16.
+| Check | Fails when |
+|---|---|
+| AutoToolA | the tool is taken in the tick digging starts, dig after dig |
+| AutoToolB | the slot is changed in the tick of the hit, hit after hit |
+| AutoToolC | a weapon is put away the same number of ticks after every hit |
+| AutoToolD | an item (rocket, wind charge, pearl) is put away the same number of ticks after every use |
+
+Code: `core/.../check/autotool/AutoToolChecks.java` (A, B; ported from PR #138, 2026-11-19, never merged, on 2026-12-16),
+`WeaponSwapChecks.java` and `SwapBack.java` (C, D).
 
 ## Rule
 
@@ -106,3 +114,36 @@ of its own.
 | Stun slam macro, 2-4 ticks from hit to hit | confirmed after about 190 slams |
 | Macro in the tick of the hit | PacketOrderC, second hit |
 | The same fights as packets through the bridges, with world changes (`PvpBridgeFuzzTest`) | 0 reports; macros caught |
+
+**Spears (2026-12-31, #956).** A stab (1.21.11+) counts as a hit with the item in hand, so a macro that takes a spear out
+for one stab is judged as one with a mace is.
+
+## AutoToolD (2026-12-31, #956)
+
+The same rule for right clicks: a rocket while gliding, a wind charge, a pearl, armour put on from the hotbar. Taking one
+out for a click and going back to the weapon is what every good player does, as fast as the hand likes. Putting it away the
+same number of ticks after its use, use after use, is what a macro does. `SwapBack` holds the rule for both; AutoToolD
+has its own evidence, so uses and hits do not mix. An item that is held in use (food, a bow, a shield) is not one click and
+says nothing.
+
+There is no limit in milliseconds: 100 ms from the rocket to the sword is a normal hand.
+
+| Measured (`SwapSimulation`, `WeaponSwapChecksTest`) | Result |
+|---|---|
+| Hands by keys and wheel, as for AutoToolC, with uses in the air and on blocks | 0 reports |
+| Macro, in the next tick, several slots away | confirmed after about 40 uses |
+| Macro, 3-5 ticks after every use | confirmed after about 160 uses |
+
+Alerts and log only. No allocation, O(1) per packet.
+
+## Macros that click when a tick has ended (2026-12-31, #956)
+
+Cart, spear and totem macros often run in a mod's hook for the end of a tick. The game itself clicks within a tick only, right
+before the movement packet, so whatever delays such a macro draws, each of its clicks comes after its tick's movement:
+BadPacketsK, and KillAuraA for a hit ([badpackets.md](badpackets.md)). Both are exact and need no rule here. From 2026-12-31 a stab
+counts for K by itself too: a 26.4 client sends no swing with it.
+
+| Measured (`ModernPacketsTest`, `SwapSimulation`) | Result |
+|---|---|
+| Hands, 25-275 fps, up to 40 ms jitter | 0 reports |
+| Macro at the tick's end, random delays between its clicks, or 1 click in 20 the macro's | all confirmed, after about 2 s of play |

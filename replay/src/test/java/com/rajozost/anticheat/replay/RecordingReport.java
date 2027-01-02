@@ -3,6 +3,8 @@ package com.rajozost.anticheat.replay;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -77,8 +79,25 @@ final class RecordingReport {
                 .collect(Collectors.toList());
     }
 
+    /** What staff marked beside the recordings: {@code labels.csv} of the recorder (docs/RECORDER.md). */
+    private void readMarks() throws IOException {
+        File marks = new File(root, "labels.csv");
+        if (!marks.isFile()) {
+            return;
+        }
+        for (String line : Files.readAllLines(marks.toPath(), StandardCharsets.UTF_8)) {
+            String[] f = line.split(",");
+            if (f.length >= 2 && f[1].equals("cheat")) {
+                cheat.add(f[0]);
+            } else if (f.length >= 2 && f[1].equals("legit")) {
+                legit.add(f[0]);
+            }
+        }
+    }
+
     /** Reads and replays every recording, on all cores. */
     void replay() throws IOException {
+        readMarks();
         Set<Long> seen = new HashSet<>();
         for (Object result : TraceFile.list(root).parallelStream().map(RecordingReport::replay)
                 .collect(Collectors.toList())) {

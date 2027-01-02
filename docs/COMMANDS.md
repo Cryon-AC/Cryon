@@ -7,8 +7,8 @@ works. `/cryon report [reason]` is the testers' command
 `/cryon` opens the menu in game and shows help in the console. `/cryon help` lists commands, and `/cryon help <command>`
 shows usage for one command. Tab completion recognizes command names, check IDs, supported subcommands and applicable
 player or replay arguments. `/cryon` commands require `cryon.admin` (default: operators); receiving alerts also requires
-`cryon.alerts`. The menu, personal alerts and live debug output are in-game only. On a server newer than 1.8.8 `play`,
-`lasthit` and the `lasthit` and `velocity` probes are not there yet.
+`cryon.alerts`. The menu, personal alerts and live debug output are in-game only. On a server newer than 1.8.8 `play`
+is not there yet, and `lasthit` and the `lasthit` and `velocity` probes are for 1.8 clients only.
 
 Permissions: `cryon.admin`, `cryon.alerts` (default: operators), `cryon.bypass`
 and `cryon.report` (default: operators), and `cryon.lasthit` for the guards of the last-hit trap (default: nobody). The names from before the rename (`anticheat.admin`, `anticheat.alerts`,

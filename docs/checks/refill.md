@@ -73,6 +73,26 @@ Hands (16,800 players of 150 refills): 8, 10 and 12 bits a second in four orders
 sweeps with 7-25 clicks a second, drags: 0 flags, the highest evidence 5.8 of the 13.8 a report needs. Tests:
 `RefillPaceTest`; simulator `sim-refill-slow`, `sim-legit-refill-fast`. Alerts and `violations.log` only.
 
+## RefillC: stacks thrown out (2026-12-31)
+
+An InventoryCleaner mostly throws out (`C0E` mode 4). `RefillPaceChecks` lets `SlotPace` judge those ways too, with one
+difference: the drop key sends nothing over an empty slot, so a player who presses it quickly while the mouse sweeps over the
+rows wastes no click that would show the sweep. Only two kinds of evidence count: two far slots in one tick, and speed on a
+way that goes back a row (down and then one up, or the other way), which a sweep does not. The rhythm says nothing here.
+
+Simulated (24 players of 60 inventories, half of the stacks junk), inventories until confirmed, median:
+
+| Delay | any order | closest next | in order |
+|---|---|---|---|
+| 0-50 ms | 22 | 36 | 19 |
+| 50-100 ms | 24 | 55 | not caught |
+| 100-150 ms | 53 | not caught | not caught |
+| 150-200 ms | 59 | not caught | not caught |
+
+What is not caught here falls to RefillD when its times are the same. Quick presses (8, 12 and 20 a second) over 12-55 slots a
+second in two orders and hands at 12 bits a second in four: 0 flags in 3,200 players. Simulator `sim-inventory-cleaner`,
+`sim-inventory-same-times`, `sim-legit-throws-sweep`.
+
 ## RefillD: the same times in every refill (2026-12-31)
 
 A hand's refills differ from each other. A module with a set delay takes the same time for every step, refill after refill,
@@ -91,14 +111,20 @@ with a rhythm, or one that holds a clicker, is as even as a module, so gaps of u
 and the way out are the hand's own. The order of the slots does not count: players have habits too. Nor do clicks on empty
 slots speak for a hand: a module can make them on purpose.
 
-Counted: shift-clicks and number keys on the three rows, 3 or more, closed by the client. Not judged: a first click within 3
-ticks (two fingers right after each other are that even), creative, an inventory used for anything else too, clients that send
-no `C16` or no packet in idle ticks (all of 1.9+ on a 1.8 server).
+Counted: every visit to the own inventory that the client closes, from one click on: to refill, to put armour on, to throw things
+out (a set delay of an AutoArmor or InventoryCleaner is as even as a refill's). The gaps need 3 clicks. Not judged: a first
+click within 200 ms (two fingers right after each other are that even); one or two clicks that begin where the cursor starts
+(key, click, key are three taps, as even as a drummer's); creative; crafting, drags and double clicks; clients that send no
+`C16` (1.12+). A client that sends no packet in idle ticks (1.9-1.11.2) is judged by the clock.
 
 Simulated (`LootSimulation`): a set delay is confirmed after about 24 refills (33 when it is 100 ms or less), a random one of
 50 ms or less after about 47 (85 when below 100 ms); more random than that is not caught. 100 players of 150 refills in each
 of 30 ways, hands with 8-14 bits a second in four orders, with and without a beat, and clickers of 8-25 clicks a second: 0
 flags, the highest evidence 9.1.
+
+With one or two clicks a visit (24 players of 120): the same times every time are confirmed after 29 visits, random within 50 ms
+after 76. By hand, the first click within 80 ms and the close within 50 of the same time in every visit: 0 of 200. A hand
+within 60 and 30 ms every time would be flagged; one that has to move the mouse differs by more.
 
 ## RefillE: potions taken as the mouse passes (2026-12-31)
 
@@ -142,7 +168,8 @@ Decompiled 1.21.11: only `Minecraft.handleKeybinds` opens an `InventoryScreen`, 
 own tick, and window 0 is clicked only from a screen's mouse and key callbacks, between ticks. So the last tick before
 a click ran with the screen open.
 
-- **RefillA**: `setScreen` lets go of every key (`KeyMapping.releaseAll`), and that tick sent them up. A click in
+- **RefillA**: `setScreen` lets go of every key (`KeyMapping.releaseAll`; one may be the debug modifier's,
+  `inventory.md`), and that tick sent them up. A click in
   window 0 with movement keys still down, closed again (`C0D`) before the next tick ends, had no screen. From 1.21.9
   the sneak and sprint keys count too (a toggled one stays down before that). A window left open with keys down is
   InventoryWalkC's, not reported twice. Not judged when the last tick sent no position (riding, or a chunk not loaded

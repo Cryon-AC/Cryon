@@ -86,7 +86,8 @@ Scoreboard teams are read, never rewritten.
 ## Modern servers (1.20 and newer, 2026-12-30)
 
 `ModernShield` does the same there with `health`, `effects` and `equipment`, by the same rules (`MetadataSpoof`,
-`ShownPlayer`); every other player's name and score stays as the server sends it.
+`ShownPlayer`); every other player's name and score stays as the server sends it. A 1.8 client there is shown the
+others as on a 1.8 server, names and scores too.
 
 | Option | What differs from a 1.8 server |
 |---|---|

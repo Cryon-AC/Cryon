@@ -105,6 +105,8 @@ client:
     - "XRay=key.xray-orevision.toggle"
     - "Freecam=key.freecam.toggle"
     - "Freecam=key.easy-freecam.toggle_freecam"
+    - "Spear Helper=key.spearhelper.swap_click"
+    - "Auto TNT Cart=key.autotntcart.trigger"
     - "UI Utils=bind:Restore Screen"
     - "AutoClicker=bind:key.autoclick.toggle"
     - "AutoClicker=bind:key.blokmacro.toggle"

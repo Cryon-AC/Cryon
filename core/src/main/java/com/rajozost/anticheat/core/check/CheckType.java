@@ -703,7 +703,7 @@ public enum CheckType {
             Rule.of(Rule.EXACT_TICK).mitigates().statistical()),
     /** Attacked, swung, dug or clicked the world while a window was proven open (inventory KillAura). */
     BADPACKETS_H("BadPackets", "H", "attacked or clicked the world with a window open",
-            "Hit, swung, dug or clicked with a window open (inventory aura).",
+            "Hit, swung, dug, clicked, dropped an item, changed the slot or glided with a window open (inventory aura).",
             Rule.standard().mitigates().statistical()),
     /**
      * Jumped again within 3 ticks of the last jump (a 2-block ceiling) more often in a row than a hand tapping space
@@ -869,6 +869,10 @@ public enum CheckType {
     CHESTSTEALER_E("ChestStealer", "E", "emptied chests with the same times every time",
             "Took the same time for every step in its chests, chest after chest.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** A click in a window that is not open on the client: never opened, or closed before the click. */
+    CHESTSTEALER_F("ChestStealer", "F", "clicked in a window that is not open",
+            "Clicked in a chest or menu that was already closed.",
+            Rule.of(2.5D, 0.05D, 0D).noMitigation()),
     /** Refill after refill with the same times: inventory key to first click, click to click, last click to close. */
     REFILL_D("Refill", "D", "refilled with the same times every time",
             "Took the same time for every step of its refills, refill after refill.",
@@ -976,6 +980,14 @@ public enum CheckType {
     KILLAURA_P("KillAura", "P", "hit invisible players the moment they were under its crosshair (triggerbot trap)",
             "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
                     + "again (triggerbot).",
+            Rule.of(2.5D, 0.05D, 0.0D)),
+    /**
+     * A 1.21.11+ client stabbed with a spear in fewer ticks after its last attack than the spear takes to charge.
+     * {@code Minecraft.startAttack} sends nothing before ({@code Player.cannotAttackWithItem}).
+     */
+    KILLAURA_Q("KillAura", "Q", "stabbed with a spear before it was charged",
+            "Stabbed with a spear sooner after its last attack than the spear takes to charge. The game does not send "
+                    + "such a click. Catches auras and macros that click for the player.",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /** Item use released (C07) while no item was in use (fake unblock, NoSlow release spam). */
     BADPACKETS_I("BadPackets", "I", "released an item it was not using",
@@ -1129,6 +1141,25 @@ public enum CheckType {
                     + "move at all. Catches tracking auras and aim assists, also ones that only help the player's own "
                     + "hand.",
             Rule.of(3.5D, 0.05D, 5.0D).statistical()),
+    /**
+     * The look meets one point of the opponent's body, to within 3 cm, however far it has to turn up or down for it.
+     *
+     * <p>AimQ: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_Q("Aim", "Q", "aim stayed on one exact point of the opponent, however far it had to turn up or down",
+            "The aim came to the same point of the opponent's body (the eyes, the middle) to within 3 cm, again and again, "
+                    + "however far it had to turn up or down for it. Catches auras and aimbots that aim at a fixed point.",
+            Rule.of(Rule.EVIDENCE)),
+    /**
+     * In elytra flight the look is on another player again in the very next tick, whatever way the two flew.
+     *
+     * <p>AimR: a failure is already evidence of a million to one; the second confirms.
+     */
+    AIM_R("Aim", "R", "aim was on the other player again in the very next tick of an elytra fight, however it flew",
+            "In elytra flight the aim was on the other player again in the very next tick, however far the two had flown "
+                    + "apart in it. A hand sees that some ticks later. Catches modules that turn and steer for a gliding "
+                    + "player.",
+            Rule.of(Rule.EVIDENCE)),
     PACKETORDER_A("PacketOrder", "A", "clicked an entity and a block, or two different things, in one tick",
             "Hit/right-clicked an entity and a block, or two different things, in the same tick (vanilla: "
                     + "one crosshair target per tick). Aura + Scaffold/Nuker, multi-aura.",
@@ -1196,6 +1227,14 @@ public enum CheckType {
                     + "(modern servers).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
+     * Modern servers: an item (rocket, wind charge, pearl) taken out for one right click and put away the same number of
+     * ticks after it, use after use.
+     */
+    AUTOTOOL_D("AutoTool", "D", "put the item away exactly as many ticks after every use",
+            "Takes a rocket, wind charge or pearl out for one use and puts it away exactly as many ticks later every "
+                    + "time, as no hand can (modern servers).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
+    /**
      * A right click's hit point ({@code C02 INTERACT_AT}, relative to where the client showed the target) is on no
      * legitimate look ray from any position the client could have shown the target at: the client showed it
      * somewhere else (Misplace) or aimed along a ray it did not send.
@@ -1249,6 +1288,10 @@ public enum CheckType {
             "Clicked or closed a window while still sprinting: a GUI releases the keys in its first tick "
                     + "(InvMove).",
             Rule.standard().statistical()),
+    /** Moved behind a screen with the game's own debug modifier key ({@code ScreenKeys}): no cheat, and only told once. */
+    INVENTORY_WALK_E("InventoryWalk", "E", "walks with an inventory open by the debug modifier key (no cheat)",
+            "1.21.9-26.1 clients: the debug modifier key is bound to a movement key, which works with an inventory open.",
+            Rule.standard().noMitigation()),
     CRASHER_F("Crasher", "F", "creative action outside creative or a tab completion longer than the chat field",
             "A creative inventory packet outside creative, or a tab completion longer than the chat field holds.",
             Rule.standard().noMitigation()),
@@ -1317,6 +1360,11 @@ public enum CheckType {
             "Puts a new totem in an off hand that already shows one, whenever that one is a look-alike which only a "
                     + "program can tell from a real totem (bait).",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** 1.21.2+: the spare totems are look-alikes in half of the fights' pops, at random; a module then finds none. */
+    AUTOTOTEM_C("AutoTotem", "C", "refilled after a pop only with totems that a program can tell from look-alikes",
+            "Has a new totem in hand soon after a pop while its spare totems are real, and late or not at all whenever they "
+                    + "are look-alikes which only a program can tell from them (bait).",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /** Modern servers: a right click on a block whose point, hand or prediction number the game never sends. */
     INTERACT_F("Interact", "F", "clicked or dug a block as the game never does",
             "Clicked or dug a block as the game never does: past its look, out of reach, with the off hand "
@@ -1332,6 +1380,11 @@ public enum CheckType {
             "Sent its keys twice in a tick, unchanged, or before a click or after the movement of their tick, or "
                     + "sneaks without the sneak key.",
             Rule.standard().noMitigation()),
+    /** A dig while the client uses an item, and from 1.17 a right click while it breaks a block: each button waits. */
+    PACKETORDER_H("PacketOrder", "H", "dug and right-clicked at the same time",
+            "Dug while blocking, eating or drawing a bow, or (1.17+) right-clicked while breaking a block (vanilla ignores "
+                    + "one button while the other works). Nuker, BedNuker, MultiTask.",
+            Rule.of(Rule.PACKETORDER).noMitigation()),
     /**
      * Dug a block only it was shown, behind and above its player, that no eye saw (mining bots, Nuker).
      *

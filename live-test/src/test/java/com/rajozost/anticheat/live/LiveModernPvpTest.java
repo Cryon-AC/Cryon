@@ -73,8 +73,9 @@ class LiveModernPvpTest {
     private void crystals(String name, long seed, CrystalFighter.Way way, String... flags) {
         CrystalFighter f = new CrystalFighter(seed, way);
         boolean always = way == CrystalFighter.Way.HAND || way == CrystalFighter.Way.AURA; // the others hold a sword too
+        boolean stops = way == CrystalFighter.Way.MODULE_LOOKS; // as long as it is given look-alikes
         fighters.put(name, new Fighter(f, () -> f.on(true), () -> f.on(false), () -> f.hits,
-                (int) (always ? SECONDS : SECONDS / 2),
+                (int) (always ? SECONDS : stops ? SECONDS / 4 : SECONDS / 2),
                 "obsidian", "hotbar.0 with end_crystal 64,hotbar.1 with diamond_sword", flags));
     }
 
@@ -91,7 +92,7 @@ class LiveModernPvpTest {
         totemNames.add(name);
         StringBuilder items = new StringBuilder("weapon.offhand with totem_of_undying");
         for (int i = 0; i < 9; i++) {
-            items.append(",hotbar.").append(i).append(way == TotemFighter.Way.MODULE_LOOKS && i == 0
+            items.append(",hotbar.").append(i).append(i == 0 && (way == TotemFighter.Way.MODULE_LOOKS || way == TotemFighter.Way.MODULE_POPS)
                     ? " with diamond_sword" : " with totem_of_undying");
         }
         for (int i = 0; i < 27; i++) {
@@ -124,6 +125,7 @@ class LiveModernPvpTest {
         if (on.hasItemModels()) {
             crystals("HeldCrystal", 13L, CrystalFighter.Way.MODULE_LOOKS, "CrystalAuraB");
             totems("SlowTotem", 11L, TotemFighter.Way.MODULE_LOOKS, "AutoTotemB");
+            totems("PopTotem", 16L, TotemFighter.Way.MODULE_POPS, "AutoTotemC");
         }
         anchors("FastAnchor", new AnchorFighter(6L, 1, 1, false), "AnchorAuraA");
         anchors("SlowAnchor", new AnchorFighter(7L, 2, 5, false), "ScaffoldD");

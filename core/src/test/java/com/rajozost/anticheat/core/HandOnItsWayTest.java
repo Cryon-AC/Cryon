@@ -189,6 +189,19 @@ class HandOnItsWayTest {
         assertEquals(Arrays.asList("client-end"), events);
     }
 
+    /** So does its first report since the join. */
+    @Test
+    void theClientsFirstSwitchBesideTheServersSameSlot() {
+        ctx.serverHeldItemChange(++now, 0);
+        transaction();
+        answerAll();
+        transaction();
+        ctx.serverHeldItemChange(++now, 4);
+        events.clear();
+        ctx.clientHeldItemChange(++now, 4);
+        assertEquals(Arrays.asList("client-end"), events);
+    }
+
     @Test
     void aSwitchHeldForLongerDoesNot() {
         held(1);

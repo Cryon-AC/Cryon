@@ -15,10 +15,16 @@ public interface PlayerEvents {
     int WORLD_DIG = 3;
     int WORLD_USE = 4;
     /**
-     * A right click on an entity ({@code C02} INTERACT/INTERACT_AT); only reported by
+     * A right click on an entity ({@code C02} INTERACT/INTERACT_AT); up to 1.21.1 only reported by
      * {@link ActionOrder#deadActionThisTick()}.
      */
     int WORLD_INTERACT = 5;
+    /** 1.21.2+: an item dropped with the drop key, another hotbar slot; not told of the dead. */
+    int WORLD_DROP = 6;
+    int WORLD_SLOT = 7;
+    /** 1.9+: started to glide with an elytra; asked for its horse's inventory. */
+    int WORLD_GLIDE = 8;
+    int WORLD_HORSE = 9;
 
     interface TickListener {
         void onClientTick(PlayerContext player, long nanos);
@@ -320,6 +326,10 @@ public interface PlayerEvents {
         default void onWindowClose(PlayerContext player, boolean fromServer) {
         }
 
+        /** After {@link #onWindowClose} for a {@code C0D}: when it arrived. */
+        default void onClientClose(PlayerContext player, long nanos) {
+        }
+
         /** {@code C16} open inventory: the client opens its own inventory (window 0) in this tick. */
         default void onOpenInventory(PlayerContext player, long nanos) {
         }
@@ -372,6 +382,13 @@ public interface PlayerEvents {
     /** Receives the left clicks of a 1.9+ client on arrival, with their time: an attack, and a swing for one. */
     interface LeftClickListener {
         void onAttackClick(PlayerContext player, int entityId, long nanos);
+
+        /**
+         * A 1.21.11+ client's click with a spear, whatever it aims at; {@code full}: one that needs the full charge. The
+         * {@link PlayerContext#attackCharge()} is still the one before it.
+         */
+        default void onStab(PlayerContext player, boolean full, long nanos) {
+        }
 
         /** A swing no placed block, used item or dig explains: of an attack before it, or a click on nothing. */
         default void onSwingClick(PlayerContext player, long nanos) {

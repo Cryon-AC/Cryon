@@ -130,6 +130,8 @@ class LiveServerTest {
     }
 
     private static final int GROUND = 4;
+    /** The same bots on a modern server ({@code -Dlive.modern=true}). */
+    private static final boolean MODERN = ModernServer.OLD_CLIENTS;
 
     /**
      * Known false positives on legit bots, open in their own task: shown in the report, not failing the run. Remove an
@@ -445,12 +447,12 @@ class LiveServerTest {
             return;
         }
         Path dir = Paths.get(System.getProperty("live.dir"));
-        Path cache = Paths.get(System.getProperty("live.cache", dir.resolve("cache").toString()));
-        Path java = Paths.get(System.getProperty("live.java",
-                Paths.get(System.getProperty("java.home"), "bin", "java").toString()));
-        Path plugin = Paths.get(System.getProperty("live.plugin"));
         long seconds = Long.getLong("live.seconds", 60L);
         List<Role> roles = roles();
+        if (MODERN) {
+            // From 1.9 on the server ends a meal itself when the player changes slot.
+            roles.removeIf(ro -> ro.name.equals("CheatGhostEater") || ro.name.equals("GhostDummy"));
+        }
         String only = System.getProperty("live.only");
         if (only != null && !only.isEmpty()) {
             List<String> names = Arrays.asList(only.split(","));
@@ -460,9 +462,9 @@ class LiveServerTest {
         List<String> known = new ArrayList<>();
         List<String> sunk = new ArrayList<>();
         StringBuilder report = new StringBuilder();
-        try (TestServer server = new TestServer(dir.resolve("server"), cache, java, plugin)) {
+        try (TestServer server = ModernServer.forOldClients("server")) {
             String helper = System.getProperty("live.helper");
-            if (helper != null) {
+            if (helper != null && !MODERN) {
                 server.helper(Paths.get(helper));
             }
             // Bots join from this machine: without this their sockets are not taken for the players' own (BlinkG,
@@ -481,6 +483,10 @@ class LiveServerTest {
                 role.bot.transactionDelayNanos = role.transactionDelayMs * 1_000_000L;
                 role.bot.connect("127.0.0.1", server.port);
                 Thread.sleep(120);
+                if (MODERN) {
+                    // One at a time: a login that takes longer than a second loses a keep-alive, and the next one ends it.
+                    waitUntil(() -> role.bot.spawned || !role.bot.connected(), 10);
+                }
             }
             waitUntil(() -> roles.stream().allMatch(ro -> ro.bot.spawned || !ro.bot.connected()), 30);
             for (Role role : roles) {
@@ -551,7 +557,8 @@ class LiveServerTest {
                 problems.add("server log: " + e);
             }
             Violations v = Violations.read(server.dataFolder().resolve("violations.log"));
-            report.append("## Live-test (rigtig Paper 1.8.8-server, ").append(roles.size()).append(" bots, ")
+            report.append("## Live-test (" + (MODERN ? "1.8.9-klienter på Paper " + System.getProperty("live.server")
+                    : "rigtig Paper 1.8.8-server") + ", ").append(roles.size()).append(" bots, ")
                     .append(seconds).append(" s)\n\n");
             report.append("| Bot | Type | Flag | Forventet | Aktivitet | Resultat |\n|---|---|---|---|---|---|\n");
             for (Role role : roles) {
@@ -633,7 +640,8 @@ class LiveServerTest {
                 report.append(e.line).append('\n');
             }
             report.append("```\n</details>\n");
-            Files.write(dir.resolve("live-test-report.md"), report.toString().getBytes(StandardCharsets.UTF_8));
+            Files.write(dir.resolve(MODERN ? "live-old-client-report.md" : "live-test-report.md"),
+                    report.toString().getBytes(StandardCharsets.UTF_8));
             System.out.println(report);
             if (from < 0) {
                 fail("unreachable");
@@ -669,6 +677,9 @@ class LiveServerTest {
         Pattern severe = Pattern.compile("(ERROR|SEVERE)\\]:|FATAL\\]: Error executing task");
         for (int i = 0; i < log.size(); i++) {
             String line = log.get(i);
+            if (MODERN && (line.contains("yggdrasil") || line.contains("ViaVersion is already loaded"))) {
+                continue; // no internet on the test machine; what ViaVersion says after each /reload
+            }
             if (frame.matcher(line).find() || severe.matcher(line).find()) {
                 // The exception line above the first frame says what happened.
                 int start = i;

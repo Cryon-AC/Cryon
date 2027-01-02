@@ -10,10 +10,12 @@ import com.rajozost.anticheat.core.check.autopot.AutoPotChecks;
 import com.rajozost.anticheat.core.check.autotool.AutoToolChecks;
 import com.rajozost.anticheat.core.check.autotool.WeaponSwapChecks;
 import com.rajozost.anticheat.core.check.autototem.AutoTotemChecks;
+import com.rajozost.anticheat.core.check.autototem.SpareTotemChecks;
 import com.rajozost.anticheat.core.check.autototem.TotemBaitChecks;
 import com.rajozost.anticheat.core.check.badpackets.BadPacketsChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestPatternChecks;
 import com.rajozost.anticheat.core.check.cheststealer.ChestStealerChecks;
+import com.rajozost.anticheat.core.check.cheststealer.ClosedWindowChecks;
 import com.rajozost.anticheat.core.check.client.ClientChecks;
 import com.rajozost.anticheat.core.check.client.ClientRules;
 import com.rajozost.anticheat.core.check.criticals.CriticalsChecks;
@@ -31,6 +33,7 @@ import com.rajozost.anticheat.core.check.inventory.InventoryTurnChecks;
 import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
+import com.rajozost.anticheat.core.check.killaura.SpearChecks;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -80,7 +83,8 @@ public final class ModernCheckSet {
         ClientBlocks blocks();
 
         /** Whoever deals the items these judge adds them; nothing to judge without. */
-        default void addBaits(TotemBaitChecks totems, CrystalBaitChecks crystals, AnchorBaitChecks anchors) {
+        default void addBaits(TotemBaitChecks totems, SpareTotemChecks spares, CrystalBaitChecks crystals,
+                              AnchorBaitChecks anchors) {
         }
     }
 
@@ -136,6 +140,7 @@ public final class ModernCheckSet {
             KillAuraChecks aura = new KillAuraChecks(config, sink, host.camera());
             host.add(aura);
             host.add(new TriggerTrapChecks(config, sink, aura::triggerEvidence));
+            host.add(new SpearChecks(config, sink));
         }
     }
 
@@ -227,7 +232,8 @@ public final class ModernCheckSet {
             host.add(new AutoTotemChecks(config, sink));
         }
         if (gates.judges(TotemBaitChecks.class)) {
-            host.addBaits(new TotemBaitChecks(config, sink), new CrystalBaitChecks(config, sink),
+            TotemBaitChecks offhand = new TotemBaitChecks(config, sink);
+            host.addBaits(offhand, new SpareTotemChecks(config, sink, offhand), new CrystalBaitChecks(config, sink),
                     new AnchorBaitChecks(config, sink));
         }
         if (gates.judges(AnchorAuraChecks.class)) {
@@ -265,6 +271,7 @@ public final class ModernCheckSet {
         host.add(new InventoryTurnChecks(config, sink));
         host.add(new ChestStealerChecks(config, sink));
         host.add(new ChestPatternChecks(config, sink));
+        host.add(new ClosedWindowChecks(config, sink));
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
         // The rotation of a throw and a shot against the camera's, and heals timed to the damage.

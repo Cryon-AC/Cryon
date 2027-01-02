@@ -225,6 +225,9 @@ final class OwnPackets implements Unanswered.Answer {
 
     /** Network thread: true (and forgotten) if {@code id} answers one of our probes. */
     boolean takeProbe(long id) {
+        if (id >= 0) {
+            return false; // the server's own: ViaBackwards counts them from 0 for a 1.8 client
+        }
         synchronized (probes) {
             for (int i = 0; i < PROBE_CAPACITY; i++) {
                 if (probes[i] == id) {

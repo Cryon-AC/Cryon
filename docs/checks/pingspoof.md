@@ -337,6 +337,9 @@ client's configuration is done, which only makes it later.
 modules that only work in a world (`thePlayer != null`) therefore hold nothing. Write to answer is one round trip on the
 game connection's own path, also through TCPShield. Queues and TCP slow start can only make it bigger, and that only
 hides a cheat. The answer is removed before the server or PingSpoofB sees it.
+On a modern server a 1.8 client gets the first of them at its login already: ViaVersion goes through the
+configuration alone, so the client has no world yet. Behind `JoinGame` the event loop first translates the whole join, and the
+answer would wait 40 to 110 ms for it (measured on Paper 1.21.11).
 
 **Rule.** Same as PingSpoofE with the login ping as the reference: the fastest transaction answer after 60 s and 600
 answers, and again every 30 s until 180 s. It fails if the answer is more than `margin` (60 ms) above the login ping.

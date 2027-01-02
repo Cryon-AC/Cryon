@@ -76,11 +76,6 @@ public final class Fireballs {
         hearsPower = Protocols.hearsFireballPower(protocol, serverProtocol);
     }
 
-    /** One of the 1.8 fireball object types. */
-    public static boolean isFireball(int type) {
-        return type == LARGE || type == SMALL || type == WITHER_SKULL;
-    }
-
     /** The tracked fireball with this entity id, or null. */
     public Fireball get(int entityId) {
         if (size == 0) {

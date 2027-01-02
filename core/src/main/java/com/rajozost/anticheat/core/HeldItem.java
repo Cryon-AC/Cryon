@@ -48,19 +48,14 @@ public final class HeldItem {
     /** Hotbar slot the client holds as of the last C09/S09 in wire order, or -1 before the first one. */
     private int heldSlot = -1;
     private long dropSeq = -1;
-    /**
-     * The transactions written before the last packet that may have changed the stack in hand, and before the last S09.
-     */
+    /** The transactions written before the last packet that may have changed the stack in hand, and before the last S09. */
     private long handSeq = -1;
     private long serverSlotSeq = -1;
     /** Sequence written before the last S01 or S07: the client's new player starts in slot 0. */
     private long newPlayerSeq = -1;
     /** {@code FoodStats.needFood}: below it. */
     private static final int FULL_FOOD = 20;
-    /**
-     * The last food level written (S06), -1 for none, and the transaction before the one that made a full client
-     * hungry.
-     */
+    /** The last food level written (S06), -1 for none, and the transaction before the one that made a full client hungry. */
     private int foodSent = -1;
     private long hungrySeq = -1;
     /** The slot the client reported before the one an S09 gave it, and the tick of that report. */
@@ -116,8 +111,8 @@ public final class HeldItem {
     void clientSlot(long nanos, int slot) {
         // The same slot again keeps the stack in hand, and with it the server's item use.
         // An S09 that names it too changes nothing about that while the client cannot have it yet: the report is its own.
-        boolean changed = heldSlot < 0 || slot != heldSlot
-                || lastSlotPacket >= 0 && slot != lastSlotPacket && latency.ackedSequence() < serverSlotSeq;
+        boolean changed = heldSlot < 0 || slot != heldSlot || latency.ackedSequence() < serverSlotSeq
+                && slot != (lastSlotPacket >= 0 ? lastSlotPacket : slotBefore);
         boolean back = reported(slot, changed);
         // syncCurrentPlayItem sends C09 only when the slot differs from the last one it sent.
         slotRepeated = lastSlotPacket >= 0 && slot == lastSlotPacket;
@@ -164,6 +159,11 @@ public final class HeldItem {
             olderServerSlot = -1;
         }
         return back;
+    }
+
+    /** A {@code C09} for {@code slot} may only answer an {@code S09}; asked before {@link #clientSlot}. */
+    boolean mayAnswer(int slot) {
+        return slot == serverSlot || slot == olderServerSlot || serverMayHaveChangedSlotAfter(latency.ackedSequence());
     }
 
     /** {@code S09}. */

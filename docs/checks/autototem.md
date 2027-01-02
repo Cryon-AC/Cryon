@@ -1,9 +1,10 @@
-# AutoTotem: AutoTotemA, AutoTotemB
+# AutoTotem: AutoTotemA, AutoTotemB, AutoTotemC
 
 | Rule | Fails who | Catches |
 |---|---|---|
 | AutoTotemA | has a new totem in hand after a pop as no hand can | modules without a delay of their own, or with a fixed one |
-| AutoTotemB | keeps putting a new totem over one that only looks like a totem | modules that read the item, however they wait |
+| AutoTotemB | keeps putting a new totem over one that only looks like a totem | modules that read the off hand's item, however they wait |
+| AutoTotemC | brings a new totem soon after a pop only while the spare ones are real, not when they only look like it | modules that look for the next totem by the item, whatever wakes them and however they wait |
 
 # AutoTotemA
 
@@ -138,3 +139,68 @@ About 50 look-alikes are replaced before a report.
 - A player with a mod that warns and who heeds nearly every warning (90 % and more) within 0.6 s.
 - The item's id shows in the inventory with advanced tooltips (F3+H), and a resource pack that picks textures by the item
   instead of its model can show a compass for a moment. Neither makes a report.
+
+# AutoTotemC
+
+Code: `core/.../check/autototem/SpareTotemChecks`, when the items are dealt in `core/.../check/BaitWindows`, the statistics in
+`core/.../check/DelayDraws`, the items in `platform-spigot18/.../SpareTotems`, `ItemBait` and `Lookalikes`. New: alerts and
+`violations.log` only, nothing is punished (ban-vl 0).
+
+AutoTotemB only sees a module that looks at what the off hand holds. Many do not: they wake at the pop itself, at an off hand
+that is empty, or at low health. But every one of them has to find the next totem, and it looks for the item.
+
+1.21.2+ clients on servers from 1.21.2 to 26.4, in survival and adventure.
+
+## The bait
+
+After a pop the server's spare totems, in the hotbar and the main inventory, are written to the client anew before the next
+one, half of the time as **look-alikes** (the recovery compass of AutoTotemB). The off hand's totem is not touched. The
+server's inventory has the real ones all along, so the swap key brings a real totem in either case and it pops as always.
+
+A player sees totems either way and brings the next one. A module finds none and does nothing.
+
+- A **window** is one pop: from the moment the client surely saw it (the transaction behind it was answered) to the first
+  totem it reaches for, by the swap key with a totem in hand, a slot key onto one, or a click in a window; without any
+  after 3 s it did not. What was on its way before the client saw the pop does not count.
+- Nothing shows: the slots change while the hand holds something else, unless it holds a totem for 6 s, and without the
+  animation of a new item.
+- All of them are the same kind at any time. What the server writes there meanwhile (a totem picked up, one that a swap
+  brings back) is rewritten to match.
+- While AutoTotemB asks, the spare totems are real: its modules have to find them.
+- The rest is as with the other look-alikes (`docs/checks/crystalaura.md`): a sample of 8 pops, more only while something
+  speaks for a module, only plain totems, nothing written for 10 server ticks after a click, not with `watch-only`, not when
+  the rule is off (`checks.AutoItem.rules.AutoTotemC.enabled: false`).
+
+## The evidence
+
+Both have to reach ln 1,000,000, the next report ln 10 more; the second confirms (`DelayDraws`, shared with AnchorAuraB).
+
+- **It knows the draw.** At every delay from the pop to the totem a hand has real ones as often as not, whatever its habits
+  are. Each pop is a bet on the draw, placed by what the pops before it showed, for four limits between "soon" and "late"
+  (200, 400, 700 and 1,200 ms). For a hand the mean of what they win is 1.
+- **It goes by it.** A mod that counts totems by the item shows none while they are look-alikes. Its player may hesitate
+  then. But the totems are in the hotbar, so a hand still brings one as soon as ever at half of those pops or more; a module
+  at none. This one starts at ln 100, because few players would hesitate at half of their pops.
+
+## Results
+
+`TotemBaitSimulation`: 1.21.11, 20-minute fights with a pop every 2-20 s, one way 5-150 ms, jitter 0-6 ms.
+
+| Who | Reported | Pops until then (median) |
+|---|---|---|
+| Hands that refill 170, 260, 450 or 900 ms after the pop, often once more, or press the key several times around every pop | 0 of 2,400, highest evidence 6.8 of 13.8 | |
+| Hands with a counter that shows no totems, who wait a second longer at 10, 30 or 50 % of those pops | 0 of 600 | |
+| ... at 70 % | 7 of 200 | 65 |
+| Modules that wake at the pop or at the empty off hand, 0, 1-3, 3-6, 4-12 or 8-20 random ticks | 500 of 500 | 38-44 |
+| The same at 0, 1-3 or 3-6 ticks, whose player brings one by hand 0.6-1.2 s after each pop they let go by | 300 of 300 | 40-53 |
+| ... at half of those pops | 300 of 300 | 39-47 |
+
+- **Mojang's own clients**, 1.21.3 to 26.4.1, read the look-alike out of the plugin's packets (`ClientOracleTest`,
+  `docs/PHYSICS-ORACLE.md`): the same class, picture, name, tooltip, rarity and size.
+- A real Paper 1.21.11 server: `LiveModernPvpTest` (`docs/LIVE-TEST.md`).
+- Unit tests `SpareTotemChecksTest`, `DelayDrawsTest`, `SpareTotemsTest`.
+
+## Known false positives
+
+A player whose mod counts totems by the item, and who waits at nearly every pop at which it shows none. What a player can
+notice without a report: such a counter jumps, and the item's id shows with advanced tooltips (F3+H).
