@@ -66,6 +66,12 @@ public final class MobHunter extends Fighter {
         return now;
     }
 
+    /** It hits the mob in its way too, which knocks that one aside: else a crowd around the bot hides its target. */
+    @Override
+    protected boolean bystander(RemotePlayer r) {
+        return !inPen(r);
+    }
+
     @Override
     protected double aimHeight(RemotePlayer t, double onPlayer) {
         return onPlayer / 1.8D * t.height();
