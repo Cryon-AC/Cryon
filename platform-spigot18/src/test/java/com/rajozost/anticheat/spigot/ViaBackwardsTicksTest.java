@@ -46,6 +46,7 @@ class ViaBackwardsTicksTest {
         long timer = 7 * MS;
         int[] at = {0};
         for (int i = 0; i < 1200; i++) {
+            wire.session.packets.pings.make((short) (-1 - i));
             wire.send(new WrapperPlayServerPing(-1 - i), start + i * 50L * MS);
             long jitter = (r.nextInt(8) == 0 ? r.nextInt(160) : r.nextInt(10)) * MS;
             arrival = Math.max(arrival, i * 50L * MS + 40L * MS + jitter);

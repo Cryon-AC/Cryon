@@ -15,8 +15,10 @@ class LiveModernDuelTest {
     /** In so many of 100 ticks they hold the jump key: who jumps for each hit, and others. */
     private static final int ALWAYS = 60;
     private static final int NOW_AND_THEN = 5;
-    /** So often is who jumps for each push hit: the rule wants 20 on the ground. */
-    private static final int PUSHES = 45;
+    /** Who jumps for each push jumps seldom besides: a jump in the tick before a push may be a hand that aims. */
+    private static final int SELDOM = 2;
+    /** So often does it: the rule wants 20 on the ground, and some more for each jump that came a tick early. */
+    private static final int RESETS = 40;
 
     private static ModernDuels.Player player(long seed, ModernDuelist.Module module, int jumps, LineModule line,
                                              LagProxy.Profile profile, String... flags) {
@@ -41,9 +43,8 @@ class LiveModernDuelTest {
         plan.hits = (int) plan.seconds / 8;
         long seed = Long.getLong("live.duel.seed", 1L);
         LagProxy.Profile near = new LagProxy.Profile("near", 25, 8, 0.0D);
-        ModernDuels.Player resets = player(seed + 10, ModernDuelist.Module.JUMP_RESET, NOW_AND_THEN, null, near,
-                "Velocity");
-        plan.enough = () -> ((ModernDuelist) resets.fighter).knocked() >= PUSHES;
+        ModernDuels.Player resets = player(seed + 10, ModernDuelist.Module.JUMP_RESET, SELDOM, null, near, "Velocity");
+        plan.enough = () -> ((ModernDuelist) resets.fighter).resets() >= RESETS;
         ModernDuels duels = new ModernDuels(plan);
         duels.add("WTap", player(seed, ModernDuelist.Module.WTAP, NOW_AND_THEN, null, near, "WTap"));
         duels.add("LegitNear", legit(seed + 1, NOW_AND_THEN, near));

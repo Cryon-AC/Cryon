@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
+import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -140,6 +141,49 @@ class CrasherChecksTest {
     void unreadableBookFails() {
         assertTrue(checks.onUnreadableBook(player));
         assertEquals(1, checks.failures(CheckType.CRASHER_C));
+    }
+
+    /** 1.16+ swap the slot under the cursor with the off hand, and ViaVersion passes that click on as it is. */
+    @Test
+    void offHandKeyInAWindowIsDroppedWithoutAFlag() {
+        player.clientVersion(0, Protocols.V1_16);
+        assertTrue(checks.onWindowClick(player, 5, 40, 2, false));
+        assertEquals(0, checks.failures(CheckType.CRASHER_B));
+        assertTrue(checks.onWindowClick(player, -999, 40, 2, false));
+        assertTrue(checks.onWindowClick(player, 5, 41, 2, false));
+        assertEquals(2, checks.failures(CheckType.CRASHER_B));
+        player.clientVersion(0, Protocols.V1_15);
+        assertTrue(checks.onWindowClick(player, 5, 40, 2, false));
+        assertEquals(3, checks.failures(CheckType.CRASHER_B));
+    }
+
+    /** A signed page is JSON: only what the player wrote counts. */
+    @Test
+    void signedPagesCountTheirText() {
+        String text = repeat("it's \"ok\"\n", 25);
+        String json = text.replace("\"", "\\\"").replace("\n", "\\n").replace("'", "\\u0027");
+        assertEquals(250, CrasherChecks.pageLength(text));
+        assertEquals(250, CrasherChecks.pageLength("\"" + json + "\""));
+        assertEquals(250, CrasherChecks.pageLength("{\"text\":\"" + json + "\"}"));
+        assertEquals(0, CrasherChecks.pageLength("\"\""));
+        assertEquals(1, CrasherChecks.pageLength("\""));
+        assertEquals(300, CrasherChecks.pageLength("{\"text\":\"" + repeat("a", 300) + "\"}"));
+    }
+
+    @Test
+    void newerClientsWriteLargerBooks() {
+        player.clientVersion(0, Protocols.V1_14);
+        assertFalse(checks.onBook(player, 100, 1023, 16));
+        assertTrue(checks.onBook(player, 101, 10, 0));
+        assertTrue(checks.onBook(player, 1, 1024, 0));
+    }
+
+    private static String repeat(String s, int times) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < times; i++) {
+            out.append(s);
+        }
+        return out.toString();
     }
 
     @Test

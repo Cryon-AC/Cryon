@@ -51,21 +51,26 @@ final class WaitingClicks {
                         BlockKeys.y(key) + BlockLog.part(value, 1), BlockKeys.z(key) + BlockLog.part(value, 2), yaw, pitch,
                         acked, nanos);
             } else {
-                click(head, key, Float.intBitsToFloat((int) value), yaw);
+                click(head, key, Float.intBitsToFloat((int) value), (int) (value >>> 32), yaw);
             }
         }
         waiting = 0;
     }
 
-    private void click(long head, long key, float hitY, float yaw) {
+    /** {@code body}: {@link OwnBody#at}. */
+    private void click(long head, long key, float hitY, int body, float yaw) {
         int x = BlockKeys.x(key);
         int y = BlockKeys.y(key);
         int z = BlockKeys.z(key);
+        if (blocks.state(x, y, z, acked, nanos) == 0) {
+            // Minecraft.rightClickMouse: there is no click on air.
+            return;
+        }
         int face = BlockLog.face(head);
         int item = (short) BlockLog.item(head);
         int data = BlockLog.item(head) >>> 16;
         if (!BlockLog.sneaking(head) || item <= 0) {
-            blocks.own(key, OwnClicks.TOGGLE, face, 0, acked, nanos);
+            blocks.own(key, OwnClicks.TOGGLE, face, item, acked, nanos);
             blocks.own(BlockKeys.key(x, y - 1, z), OwnClicks.ABOVE, face, 0, acked, nanos);
         }
         if (item == 0) {
@@ -74,9 +79,11 @@ final class WaitingClicks {
         // A snow layer on a full block goes on to the cell behind.
         int reach = item == OwnClicks.SNOW ? 3 : 2;
         for (int i = 0; i < reach; i++) {
-            int placed = OwnClicks.placed(item, data, face, hitY, yaw, x, y, z, around);
-            if (placed != OwnClicks.NOTHING) {
-                int kind = i == 0 ? OwnClicks.PLACE : i == 1 ? OwnClicks.NEXT : OwnClicks.BEHIND;
+            int placed = i == 0 && ShapedItems.intoAir(item) ? OwnClicks.NOTHING
+                    : OwnClicks.placed(item, data, face, hitY, yaw, x, y, z, around);
+            if (placed != OwnClicks.NOTHING && (body >> i & 1) == 0) {
+                int kind = ShapedItems.intoAir(item) ? OwnClicks.INTO_AIR
+                        : i == 0 ? OwnClicks.PLACE : i == 1 ? OwnClicks.NEXT : OwnClicks.BEHIND;
                 blocks.own(BlockKeys.key(x, y, z), kind, face, placed, acked, nanos);
                 if (i == 2) {
                     blocks.unanswered.add(BlockKeys.key(x, y, z));

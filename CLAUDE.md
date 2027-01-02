@@ -89,7 +89,7 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - `P/SightService`: hvem en klient ikke får at vide står bag vægge (`anti-esp.behind-walls`): `C/sight/SightLine`, `EyeReach`
   dømmer i lanes sidst i ticket, `P/HiddenPackets` holder pakkerne tilbage, før kernen læser dem; serverens tracker: `P/engine/PlayerTracker`.
 - `P/Session` = én forbindelse. Dele: `setback` (`SetbackState`), `penalties` (`SessionPenalties`: bekræftede fejl,
-  droppede slag), `packets` (`OwnPackets`: transaktioner, probes), `recorders` (`SessionRecorders`: trace, replay).
+  droppede slag), `packets` (`OwnPackets`: transaktioner, probes; `PingLog`: hvilke pings er vores, og hvilke et andet anticheats), `recorders` (`SessionRecorders`: trace, replay).
 - `/cryon`: `Diagnostics` finder kommandoen, én `P/<Navn>Command` svarer; navne og hjælp i `StaffCommands`, tab i `StaffTabs`.
 - Menuen (`P/menu/`): `CheckMenu` (åbner sider, fordeler klik), én klasse pr. side (`CheckPages`, `BulkPage`,
   `SettingsPages`, `ShieldPage`), `MenuItems` (udseende), `MenuTexts`, `Category` (fliser).

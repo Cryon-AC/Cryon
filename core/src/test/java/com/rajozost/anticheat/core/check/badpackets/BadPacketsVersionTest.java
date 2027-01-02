@@ -451,6 +451,17 @@ class BadPacketsVersionTest {
     }
 
     @Test
+    void translatorAnswerAfterADroppedClickIsNotJudgedQ() {
+        version(766);
+        ownPing();
+        player.clientClickAction(0, 0); // CrasherB dropped the click itself
+        player.clientTransaction(MS, 3, (short) 0, true);
+        assertEquals(0, failures(CheckType.BADPACKETS_Q));
+        player.clientTransaction(2 * MS, 3, (short) 0, true);
+        assertEquals(1, failures(CheckType.BADPACKETS_Q));
+    }
+
+    @Test
     void sameAnswerFromLaterReleasesFailsQ() {
         version(770); // 1.21.5+: ViaVersion writes no answer of its own
         ownPing();

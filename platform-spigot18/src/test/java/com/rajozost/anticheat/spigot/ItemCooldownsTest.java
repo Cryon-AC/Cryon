@@ -62,6 +62,7 @@ class ItemCooldownsTest {
     }
 
     private void answered(int id) {
+        wire.session.packets.pings.make((short) (-id));
         wire.send(new WrapperPlayServerPing(-id), 1L);
         wire.receive(PacketType.Play.Client.PONG, 1L, b -> b.writeInt(-id));
     }

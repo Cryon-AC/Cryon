@@ -195,9 +195,10 @@ final class ModernInboundBridge implements PacketListener {
             sink.clientAbilities(now, new WrapperPlayClientPlayerAbilities(event).isFlying() ? 2 : 0);
         } else if (type == PacketType.Play.Client.PONG) {
             int id = new WrapperPlayClientPong(event).getId();
-            if (OwnPackets.transactionId(id)) {
+            int whose = session.packets.pings.answered(id);
+            if (whose != PingLog.OTHER) {
                 sink.clientTransaction(now, 0, (short) id, true);
-                event.setCancelled(true);
+                event.setCancelled(whose == PingLog.OWN || event.isCancelled());
             }
         } else if (type == PacketType.Play.Client.TELEPORT_CONFIRM) {
             if (session.inputTap != null && Protocols.answersApart(session.protocol(), session.engine().protocol())) {

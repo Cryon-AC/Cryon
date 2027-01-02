@@ -39,9 +39,14 @@ public final class CrasherChecks extends CheckFamily {
     static final double TAB_BURST = 60.0D;
     /** Slot of a click inside the window on no slot ({@code GuiContainer.mouseReleased}). */
     static final int NO_SLOT = -1;
+    /** The off-hand key over a slot (1.16+), which ViaVersion passes on as it is. */
+    static final int OFFHAND_BUTTON = 40;
     static final int MAX_PAGES = 50;
     static final int MAX_PAGE_LENGTH = 256;
     static final int MAX_TITLE_LENGTH = 16;
+    /** The book editor of 1.14+ clients. */
+    static final int MAX_PAGES_1_14 = 100;
+    static final int MAX_PAGE_LENGTH_1_14 = 1023;
     static final double MAX_XZ = 3.0E7D;
     static final double MAX_Y = 1.0E6D;
     static final int MAX_SLOT = 89;
@@ -57,6 +62,7 @@ public final class CrasherChecks extends CheckFamily {
     static final double BYTE_RATE = 131_072.0D;
     static final double BYTE_BURST = 524_288.0D;
     private static final double OVERLOAD_WEIGHT = 3.0D;
+    private static final String JSON_PAGE = "{\"text\":\"";
     /**
      * Packets a connection may send before its session exists (before {@code PlayerJoinEvent}). A 1.8.9 client sends a
      * handful there (settings, brand, a Forge handshake of a few dozen, a keep-alive a second in the terrain screen).
@@ -155,6 +161,10 @@ public final class CrasherChecks extends CheckFamily {
             return false;
         }
         droppedOther++;
+        if (mode == 2 && button == OFFHAND_BUTTON && player.protocol() >= Protocols.V1_16
+                && validClick(slot, 0, mode, windowSlots)) {
+            return true; // its own key: no evidence, but the 1.8.8 server has no such slot and throws
+        }
         click.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, "window click mode " + mode + ", button " + button
                 + ", slot " + slot + (windowSlots < ANY_WINDOW ? " of " + windowSlots : "")
                 + " (the 1.8.9 client never sends it)");
@@ -243,19 +253,41 @@ public final class CrasherChecks extends CheckFamily {
         return true;
     }
 
-    /** CrasherC: the content of a book edit. */
+    /** CrasherC: the content of a book edit; {@code longestPage} as {@link #pageLength} counts it. */
     public boolean onBook(PlayerContext player, int pages, int longestPage, int titleLength) {
         CheckSettings s = settings(CheckType.CRASHER_C);
         if (!s.enabled) {
             return false;
         }
-        if (pages <= MAX_PAGES && longestPage <= MAX_PAGE_LENGTH && titleLength <= MAX_TITLE_LENGTH) {
+        boolean large = player.protocol() >= Protocols.V1_14;
+        int mostPages = large ? MAX_PAGES_1_14 : MAX_PAGES;
+        int mostText = large ? MAX_PAGE_LENGTH_1_14 : MAX_PAGE_LENGTH;
+        if (pages <= mostPages && longestPage <= mostText && titleLength <= MAX_TITLE_LENGTH) {
             return false;
         }
         droppedOther++;
         payload.fail(player, s, sink, SubCheck.FULL_WEIGHT_AT, String.format("book with %d pages, longest %d"
-                + " characters, title %d (the book editor allows 50, 256, 16)", pages, longestPage, titleLength));
+                + " characters, title %d (the book editor allows %d, %d, %d)", pages, longestPage, titleLength,
+                mostPages, mostText, MAX_TITLE_LENGTH));
         return true;
+    }
+
+    /**
+     * The characters the player wrote on a page. A 1.8 client signs a book with every page as JSON ({@code "..."} or
+     * {@code {"text":"..."}}), where a quote or a line break takes two characters and an apostrophe six.
+     */
+    public static int pageLength(String page) {
+        String open = page.startsWith(JSON_PAGE) ? JSON_PAGE : "\"";
+        String close = open.length() > 1 ? "\"}" : "\"";
+        if (!page.startsWith(open) || !page.endsWith(close) || page.length() < open.length() + close.length()) {
+            return page.length();
+        }
+        int length = 0;
+        int end = page.length() - close.length();
+        for (int i = open.length(); i < end; length++) {
+            i += page.charAt(i) != '\\' ? 1 : i + 1 < end && page.charAt(i + 1) == 'u' ? 6 : 2;
+        }
+        return length;
     }
 
     /**

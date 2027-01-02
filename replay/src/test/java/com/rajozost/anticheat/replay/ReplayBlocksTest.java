@@ -34,6 +34,8 @@ class ReplayBlocksTest {
         final PredictionChecks prediction;
         final PhaseChecks phase;
         final List<String> details = new ArrayList<>();
+        int placements;
+        int intoItself;
 
         Run() {
             CheckConfig cfg = CheckConfig.defaults();
@@ -53,6 +55,8 @@ class ReplayBlocksTest {
         int traces = 0;
         long judged = 0;
         long judgedPlain = 0;
+        int placements = 0;
+        int intoItself = 0;
         for (String dir : new String[] {"corpus", "archive"}) {
             for (String line : new String(resource("/" + dir + "/" + dir + ".tsv"), StandardCharsets.UTF_8).split("\n")) {
                 if (line.isEmpty() || line.startsWith("#")) {
@@ -69,6 +73,8 @@ class ReplayBlocksTest {
                 traces++;
                 judged += own.prediction.judged();
                 judgedPlain += plain.prediction.judged();
+                placements += own.placements;
+                intoItself += own.intoItself;
                 System.out.printf("OWNB %-52.52s %-7s changed %4d judged %5d of %5d failed %3d (plain %3d) phase %d%n", f[0],
                         f[1], script.changes(), own.prediction.judged(), plain.prediction.judged(),
                         own.prediction.failures(), plain.prediction.failures(), own.phaseFailures());
@@ -79,6 +85,8 @@ class ReplayBlocksTest {
             }
         }
         assertEquals(new ArrayList<>(), wrong);
+        assertEquals(0, intoItself, "blocks the server placed where the player's own body is in the way");
+        assertTrue(placements >= 90, "blocks placed: " + placements);
         assertTrue(traces >= 40, "traces with blocks: " + traces);
         assertTrue(judged >= 0.9D * judgedPlain, "ticks judged: " + judged + " of " + judgedPlain);
     }
@@ -200,6 +208,10 @@ class ReplayBlocksTest {
         ConnectionEventsTee feed = new ConnectionEventsTee(ctx, new ConnectionEventsTee(blocks, own == null ? drains
                 : new ConnectionEventsTee(own.after, drains)));
         reader.replay(own == null ? feed : new ConnectionEventsTee(own.before, feed));
+        if (own != null) {
+            run.placements = own.placements;
+            run.intoItself = own.intoItself;
+        }
         return run;
     }
 }
