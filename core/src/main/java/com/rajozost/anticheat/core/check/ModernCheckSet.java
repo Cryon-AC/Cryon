@@ -35,6 +35,7 @@ import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.SpearChecks;
 import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
+import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
 import com.rajozost.anticheat.core.check.lag.FlushChecks;
@@ -53,6 +54,8 @@ import com.rajozost.anticheat.core.check.scaffold.SilentClickChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
 import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
+import com.rajozost.anticheat.core.check.velocity.JumpResetChecks;
+import com.rajozost.anticheat.core.check.velocity.VelocityHitChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
 import com.rajozost.anticheat.core.check.wtap.WTapChecks;
@@ -161,6 +164,11 @@ public final class ModernCheckSet {
             host.add(new WTapChecks(config, sink));
             host.add(new HitSelectChecks(config, sink));
             host.add(new KnockbackDisplaceChecks(config, sink));
+            // The jumps and hits timed by the own knockback, and knockbacks held back: the server's own push comes between
+            // two pings, as from 1.8.8. How much of it was taken is PredictionA's.
+            host.add(new JumpResetChecks(config, sink));
+            host.add(new VelocityHitChecks(config, sink));
+            host.add(new KnockbackDelayChecks(config, sink));
         }
         host.add(new PingSpoofChecks(config, sink));
         host.add(new KnockbackOrderChecks(config, sink));

@@ -255,7 +255,11 @@ class KnockbackDelayChecksTest {
     }
 
     private static KnockbackDelayChecks duel(long seed, int ticks, int protocol, Consumer<MovementSimulation> tweak) {
-        PlayerContext ctx = new PlayerContext(new UUID(0, seed), "sim");
+        return duel(new PlayerContext(new UUID(0, seed), "sim"), seed, ticks, protocol, tweak);
+    }
+
+    private static KnockbackDelayChecks duel(PlayerContext ctx, long seed, int ticks, int protocol,
+                                             Consumer<MovementSimulation> tweak) {
         if (protocol != Protocols.V1_8) {
             ctx.clientVersion(0L, protocol);
         }
@@ -612,6 +616,26 @@ class KnockbackDelayChecksTest {
             judged += checks.lateJudged() > 0 ? 1 : 0;
         }
         assertTrue(judged >= 5, judged + " of 10 seeds judged");
+    }
+
+    /** A server that slows the game itself ({@code /tick rate}, 1.20.3+) says so: its slow ticks are nobody's. */
+    @Test
+    void ticksSlowedByTheServerAreNotJudged() {
+        long[] judged = new long[2];
+        for (int slowed = 0; slowed < 2; slowed++) {
+            float rate = slowed == 0 ? 20.0F : 16.0F;
+            PlayerContext ctx = new PlayerContext(new UUID(0, 1), "sim");
+            KnockbackDelayChecks checks = duel(ctx, 1, ONE_NINE_DUEL_TICKS, Protocols.V1_20_3, sim -> {
+                ctx.serverTickRate(0L, rate, false);
+                sim.jumpNoise = 0.3D;
+                sim.kbTimerSpeed = 0.8D;
+                sim.kbTimerTicks = 2;
+                sim.kbTimerCatchUp = 1.3D;
+            });
+            judged[slowed] = checks.lateJudged();
+            assertEquals(slowed == 0, checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, "rate " + rate);
+        }
+        assertTrue(judged[0] > 0 && judged[1] == 0, judged[0] + " and " + judged[1] + " judged");
     }
 
     /** Twenty minutes of fighting: enough jumps for the reference windows of a 1.9+ client. */
