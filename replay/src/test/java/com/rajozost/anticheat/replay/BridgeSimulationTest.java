@@ -163,10 +163,9 @@ class BridgeSimulationTest {
         cheat.accept(replay);
         replay.run();
         System.out.printf("BRIDGE %-8s seed %2d placed %4d (air %3d) falls %2d clicks %4d sneak %4d | judged %d, "
-                        + "D2 %d/%d run %d, I %d/%d, prediction judged %d strict %d failed %d | flags %s %s%n",
+                        + "D2 %s of %d, I %d/%d, prediction judged %d strict %d failed %d | flags %s %s%n",
                 technique, seed, replay.placed, replay.airPlacements, replay.falls, replay.clicks, replay.sneakTicks,
                 scaffold.judged(), scaffold.bridgeBlocksTurned(), scaffold.bridgeBlocksJudged(),
-                scaffold.longestBridgeRun(),
                 scaffold.failures(com.rajozost.anticheat.core.check.CheckType.SCAFFOLD_I), scaffold.returnsJudged(),
                 prediction.judged(), prediction.strict(), prediction.failures(), flags, details);
         return flags;

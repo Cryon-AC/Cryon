@@ -148,10 +148,7 @@ public final class ScaffoldChecks extends ClickFamily
                     looked && gap == 0 && pickGap == 0);
         }
         if (skipping) {
-            if (pickedIdle) {
-                pickSkips.take(1);
-            }
-            pickSkips.settle(player);
+            pickSkips.settle(player, pickedIdle);
         }
     }
 
@@ -438,8 +435,6 @@ public final class ScaffoldChecks extends ClickFamily
         checks[i].failWeighted(player, s, sink, weight, magnitude, detail);
     }
 
-    // ---- ScaffoldF and H (main thread) -------------------------------------------------------------------------------
-
     /**
      * Main thread: the client clicked ({@code C08} with a face) the block at {@code x, y, z}, which held {@code state}
      * ({@code id << 4 | data}) on its screen at the click for certain (the platform's {@code BlockSync} decides that).
@@ -468,13 +463,9 @@ public final class ScaffoldChecks extends ClickFamily
         return blocks.clicksJudged;
     }
 
-    // ---- results ---------------------------------------------------------------------------------------------------
-
     /** True for the checks this class judges. */
     public static boolean judges(CheckType type) {
-        return type == CheckType.SCAFFOLD_A || type == CheckType.SCAFFOLD_B || type == CheckType.SCAFFOLD_C
-                || type == CheckType.SCAFFOLD_D || type == CheckType.SCAFFOLD_E || type == CheckType.SCAFFOLD_F
-                || type == CheckType.SCAFFOLD_H || type == CheckType.SCAFFOLD_I;
+        return type.compareTo(CheckType.SCAFFOLD_A) >= 0 && type.compareTo(CheckType.SCAFFOLD_I) <= 0;
     }
 
     /** Block clicks judged. */
@@ -492,14 +483,9 @@ public final class ScaffoldChecks extends ClickFamily
         return turns.judged;
     }
 
-    /** ScaffoldD's second rule: judged bridge blocks hit only with their click tick's pitch. */
-    public long bridgeBlocksTurned() {
-        return turns.turnedBlocks;
-    }
-
-    /** ScaffoldD's second rule: the longest run of turned bridge blocks. */
-    public int longestBridgeRun() {
-        return turns.longest;
+    /** ScaffoldD's second rule: judged bridge blocks hit only with their click tick's pitch, and their longest run. */
+    public String bridgeBlocksTurned() {
+        return turns.turnedBlocks + " (run " + turns.longest + ")";
     }
 
     /** ScaffoldD: click ticks whose looks around them were judged. */
