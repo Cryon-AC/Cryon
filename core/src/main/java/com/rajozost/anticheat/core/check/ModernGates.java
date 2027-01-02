@@ -31,6 +31,7 @@ import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.vehicle.VehicleChecks;
 import com.rajozost.anticheat.core.check.wall.EntityWallChecks;
 import com.rajozost.anticheat.core.check.wall.WallChecks;
+import com.rajozost.anticheat.core.check.xray.XrayChecks;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.core.version.Translation;
 
@@ -85,7 +86,7 @@ public final class ModernGates {
         if (check == WallChecks.class || check == EntityWallChecks.class || check == ClickCoverChecks.class) {
             return blocks && entities && followed;
         }
-        if (check == BlockClickChecks.class) {
+        if (check == BlockClickChecks.class || check == XrayChecks.class) {
             return blocks && followed;
         }
         if (check == NukerChecks.class || check == AutoMineChecks.class || check == AutoFishChecks.class

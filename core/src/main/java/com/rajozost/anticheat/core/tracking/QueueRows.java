@@ -45,6 +45,8 @@ abstract class QueueRows {
     /** Updates that may or may not have added a step, followed both ways while there are few rows. */
     private static final int DEPTH = 8;
     private static final int FEW = 24;
+    /** In one tick. More come only when a client handles the updates of a second or more at once. */
+    private static final int SPLITS = 1_024;
     private static final int WORK_ROWS = DEPTH + 2;
 
     double[] rows;
@@ -213,6 +215,7 @@ abstract class QueueRows {
                       long count, double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
+        next.work += (int) (count - from) + 1;
         for (long u = from; u < count; u++) {
             if (p.queue.turnsOnly(u)) {
                 turn(s, depth);
@@ -228,7 +231,7 @@ abstract class QueueRows {
                 u = last;
                 continue;
             }
-            boolean follow = depth + 1 < DEPTH && next.count < FEW;
+            boolean follow = depth + 1 < DEPTH && follows(next);
             boolean atOnce = p.queue.startsAtOnce(u);
             if (last > u && strays(w, o)) {
                 if (!follow) {
@@ -236,17 +239,17 @@ abstract class QueueRows {
                     u = last;
                     continue;
                 }
-                split(s, depth);
+                split(next, s, depth);
                 appendAll(p, s, depth + 1, u, last);
                 emit(p, next, s, coarse, depth + 1, last + 1, count, clock, optional);
-                follow = next.count < FEW;
+                follow = follows(next);
             }
             float ticks = last > u ? n : ticks(p, u);
             if (idle(w, o)) {
                 // No interpolation runs: the step is added whatever the rotation.
                 appendRestated(s, depth, x, y, z, ticks, atOnce);
             } else if (follow) {
-                split(s, depth);
+                split(next, s, depth);
                 emit(p, next, s, coarse, depth + 1, last + 1, count, clock, optional);
                 appendRestated(s, depth, x, y, z, ticks, atOnce);
             } else if (atOnce) {
@@ -273,8 +276,14 @@ abstract class QueueRows {
         }
     }
 
+    /** Whether both successors of an update are still followed in this tick: otherwise one stands for both. */
+    private static boolean follows(Generation next) {
+        return next.count < FEW && next.splits < SPLITS && !next.spent();
+    }
+
     /** Work row {@code depth + 1} becomes one with row {@code depth}. */
-    private static void split(Scratch s, int depth) {
+    private static void split(Generation next, Scratch s, int depth) {
+        next.splits++;
         copy(s.work, depth * ROW, s.work, depth * ROW + ROW);
         System.arraycopy(s.shown, depth * 4, s.shown, depth * 4 + 4, 4);
     }
@@ -358,12 +367,13 @@ abstract class QueueRows {
             next.include(best, s.shown, depth * 4, clock);
             return;
         }
-        if (next.count == TrackedPlayer.MAX_BRANCHES) {
+        if (next.count == TrackedPlayer.MAX_BRANCHES && !next.packed) {
             thin(next);
         }
-        if (next.count == TrackedPlayer.MAX_BRANCHES) {
+        if (next.count == TrackedPlayer.MAX_BRANCHES && !next.packed) {
             // Little on one path: rows that have applied the same updates become one with fog where they differ.
             thinInFog(next);
+            next.packed = next.count == TrackedPlayer.MAX_BRANCHES;
         }
         if (next.count == TrackedPlayer.MAX_BRANCHES) {
             p.lose();

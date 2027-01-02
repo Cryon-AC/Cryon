@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.movement.PlayerPhysics;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 
+import java.util.function.Consumer;
+
 /**
  * On a modern server: how far other players and mobs may have pushed the client's own since its last move ({@code
  * Entity.push}). Each does so once in a tick of its own ({@code LivingEntity.pushEntities}, whose client only pushes its
@@ -24,7 +26,7 @@ final class Pushers {
     private static final double BESIDE = 2.0D;
 
     /** Who was shown near the client's player after a tick, and where. */
-    private static final class Near {
+    private static final class Near implements Consumer<TrackedPlayer> {
         int[] ids;
         /** Min x, y, z, max x, y, z of the places each may be shown at. */
         double[] box;
@@ -58,6 +60,7 @@ final class Pushers {
             }
             for (int k = 0; k < count; k++) {
                 TrackedPlayer other = player.entities().get(ids[k]);
+                other = other != null ? other : player.decoys().get(ids[k]);
                 if (player.riding().unplaced(ids[k]) || other == null && !player.bodies().feet(ids[k], place)) {
                     count = -1;
                     return;
@@ -73,8 +76,31 @@ final class Pushers {
         }
 
         private int walkers(PlayerContext player) {
-            return player.bodies().walkers(around[0], around[1], around[2], around[3], around[4], around[5],
+            count = player.bodies().walkers(around[0], around[1], around[2], around[3], around[4], around[5],
                     player.latency().sentSequence(), ids);
+            if (player.decoys().size() > 0) {
+                player.decoys().forEach(this);
+            }
+            return count;
+        }
+
+        /** One that only this client is shown pushes it, too. */
+        @Override
+        public void accept(TrackedPlayer decoy) {
+            if (count < 0 || decoy.branchCount() == 0) {
+                return;
+            }
+            decoy.positionBox(false, place);
+            for (int i = 0; i < 3; i++) {
+                if (place[i] > around[i + 3] || place[i + 3] < around[i]) {
+                    return;
+                }
+            }
+            if (count == ids.length) {
+                count = -1;
+            } else {
+                ids[count++] = decoy.entityId();
+            }
         }
 
         /** Whether somebody may have been shown in {@code way}. */

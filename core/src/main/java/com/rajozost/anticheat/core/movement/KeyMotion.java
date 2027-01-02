@@ -31,7 +31,7 @@ final class KeyMotion {
 
     /**
      * {@code MovementInputFromOptions} and {@code EntityPlayerSP.onLivingUpdate}: sneaking x0.3, an item in use x0.2.
-     * {@code slow}: the sneak key, from 1.14 the last tick's pose.
+     * {@code slow}: the sneak key, from 1.14 the last tick's pose; up to 1.14.4 the key it just read, too.
      */
     void press(int strafe, int forward, boolean usingItem, boolean slow) {
         p.uncertain |= slow && p.own.unsure(Worn.SNEAK);
@@ -44,7 +44,7 @@ final class KeyMotion {
         if (slow && p.protocol >= Protocols.V1_19) {
             this.strafe *= p.own.sneakSpeed;
             this.forward *= p.own.sneakSpeed;
-        } else if (slow) {
+        } else if (slow || p.sneaking && p.protocol < Protocols.V1_15) {
             this.strafe = (float) ((double) this.strafe * 0.3D);
             this.forward = (float) ((double) this.forward * 0.3D);
         }

@@ -43,6 +43,14 @@ public final class Bodies {
     private int ticks;
     private long settledPlayer = ShownBody.NOT;
     private long settledOther = ShownBody.NOT;
+    /** Where the client last steered what it rides, if it {@code steers}. */
+    private boolean steers;
+    private double steeredX;
+    private double steeredY;
+    private double steeredZ;
+    /** What it got off after transaction {@code leftAt}, until it has surely read that; or null. */
+    private ShownBody left;
+    private long leftAt;
 
     public Bodies() {
         Arrays.fill(answered, ShownBody.NOT);
@@ -125,12 +133,34 @@ public final class Bodies {
         return list[index];
     }
 
-    /** The client's own player got off it (-1: off none): until it is sent somewhere it is where the client steered it. */
-    public void left(int id) {
+    /**
+     * The client's own player got off {@code id} (-1: off none) after transaction {@code sent}, or on another: until it is
+     * sent somewhere it is where the client steered it.
+     */
+    public void left(int id, long sent) {
         ShownBody b = bodies.get(id);
+        left = b;
+        leftAt = sent;
         if (b != null) {
             b.changed = ShownBody.UNKNOWN_PLACE;
+            if (steers) {
+                b.onlyAt(steeredX, steeredY, steeredZ); // the client that steers it heeds no place it is sent
+            }
         }
+        steers = false;
+    }
+
+    /** The client, which has answered {@code acked}, steered its vehicle there: also the one it does not know it has left. */
+    public void steered(double x, double y, double z, long acked) {
+        if (left != null && acked <= leftAt) {
+            left.shown(x, y, z);
+            return;
+        }
+        left = null;
+        steers = true;
+        steeredX = x;
+        steeredY = y;
+        steeredZ = z;
     }
 
     /** A piston moved there: the client pushes the boats beside it itself, before the server tells where they went. */

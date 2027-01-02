@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.DugBlock;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.movement.BreakSpeed;
+import com.rajozost.anticheat.core.movement.ClientJumpBoost;
 import com.rajozost.anticheat.core.self.ModernSelf;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -276,7 +277,10 @@ final class DigDamage {
         PotionLevel level = effectId == HASTE ? haste : effectId == MINING_FATIGUE ? fatigue
                 : effectId == CONDUIT_POWER ? conduit : null;
         if (level != null) {
-            level.set(amplifier + 1, player.latency().sentSequence(), player.latency().ackedSequence());
+            // Of a weaker Mining Fatigue than the one it has, it may count either: a 1.15 client goes on to the weaker.
+            int given = level == fatigue ? amplifier + 1
+                    : ClientJumpBoost.held(level.latest(), amplifier + 1, player.protocol());
+            level.set(given, player.latency().sentSequence(), player.latency().ackedSequence());
         }
     }
 
@@ -315,6 +319,10 @@ final class DigDamage {
         /** The highest and lowest since {@link #mark}. */
         private int most;
         private int least;
+
+        int latest() {
+            return level;
+        }
 
         void set(int newLevel, long sentSeq, long acked) {
             settle(acked);

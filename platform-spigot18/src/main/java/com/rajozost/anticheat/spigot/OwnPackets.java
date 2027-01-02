@@ -159,6 +159,13 @@ final class OwnPackets implements Unanswered.Answer {
         }
     }
 
+    /** Network thread: as {@link #send}, without a flush: the next packet's carries it. */
+    void write(int x, int y, int z, int state) {
+        if (inWorld) {
+            user.writePacket(new WrapperPlayServerBlockChange(new Vector3i(x, y, z), state));
+        }
+    }
+
     /** Network thread: a flying packet arrived. */
     void markFlying(long nanos) {
         lastFlyingNanos = nanos;
