@@ -44,6 +44,7 @@ to them).
 | How far has it fallen? | `FallCount` |
 | What do its attributes, effects and boots change (modern servers)? | `OwnTraits` |
 | Water and lava | `WaterFlow` (1.8), `FluidTravel` and `ModernFluid` (1.14+) |
+| Does a geyser throw it up (26.2+)? | `Geysers` with `Thrown`; `GeyserStarts`: where it may or may not have |
 | What do pistons move, and whom do they push? | `PistonMotion` with `MovingBlocks` and `MovedCells` |
 | Is there a wall, a ceiling, open space? Plays no tick. | `WallProbe`, `Surroundings` |
 

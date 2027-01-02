@@ -92,6 +92,7 @@ final class RealClient {
     private int soulSpeed;
     /** What it wears to glide, its rockets and its trident. */
     final Gear gear = new Gear(this);
+    final Geysers geysers = new Geysers(this);
     /** What was asked that has no answer here (so null, 0 or false), once each. */
     final Set<String> unanswered = new HashSet<>();
     private final Object off;
@@ -421,7 +422,7 @@ final class RealClient {
         return box(call("getBoundingBox"));
     }
 
-    private static double[] box(Object box) throws ReflectiveOperationException {
+    static double[] box(Object box) throws ReflectiveOperationException {
         return new double[] {(Double) Reach.get(box, "minX"), (Double) Reach.get(box, "minY"), (Double) Reach.get(box, "minZ"),
             (Double) Reach.get(box, "maxX"), (Double) Reach.get(box, "maxY"), (Double) Reach.get(box, "maxZ")};
     }
@@ -499,6 +500,7 @@ final class RealClient {
         call("setOldPosAndRot");
         Reach.field(player.getClass(), "tickCount").set(player, (Integer) field("tickCount") + 1);
         call("tick");
+        geysers.tick(player);
         if (reach.method(player.getClass(), "sendChanges", 0) != null) {
             call("sendChanges");
         }
@@ -514,6 +516,9 @@ final class RealClient {
 
     /** This release has every attribute and effect of the scene. */
     boolean canWear(Scene scene) throws ReflectiveOperationException {
+        if (protocol < scene.since) {
+            return false;
+        }
         for (String attribute : scene.attributes.keySet()) {
             if (!knows(attribute)) {
                 return false;

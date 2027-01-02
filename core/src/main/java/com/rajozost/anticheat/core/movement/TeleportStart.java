@@ -179,6 +179,7 @@ final class TeleportStart {
                 passer.dry = false;
                 passer.tick(w, 0, 0, jump == 1, false);
                 passer.poses.endPose(w);
+                passer.thrown.push(w);
                 search.runs.simulations++;
                 if (!passer.uncertain && Math.abs(passer.y - t.resetY) <= Margins.LANDED
                         && Math.abs(passer.x - t.resetX) <= Margins.LANDED

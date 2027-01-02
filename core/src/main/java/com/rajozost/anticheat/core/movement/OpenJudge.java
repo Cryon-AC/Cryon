@@ -9,6 +9,7 @@ final class OpenJudge {
     private final DigView dig;
     private final Choice chosen;
     private final ClientState client;
+    private final GeyserStarts geysers;
     private final Verdict verdict;
     private final OpenHeight height = new OpenHeight();
     private final OpenHang hang = new OpenHang();
@@ -16,10 +17,11 @@ final class OpenJudge {
     /** The client may have glided or spun in this tick. */
     private boolean flew;
 
-    OpenJudge(DigView dig, Choice chosen, ClientState client, Verdict verdict) {
+    OpenJudge(DigView dig, Choice chosen, ClientState client, GeyserStarts geysers, Verdict verdict) {
         this.dig = dig;
         this.chosen = chosen;
         this.client = client;
+        this.geysers = geysers;
         this.verdict = verdict;
     }
 
@@ -34,6 +36,8 @@ final class OpenJudge {
         if (t.unknown || t.reset || t.maybeAnswer) {
             height.forget();
             hang.forget();
+        } else if (geysers.pushed()) {
+            height.calm(1);
         }
         way.remember(client);
         flew = client.flies();

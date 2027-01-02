@@ -169,6 +169,7 @@ final class Ride {
         call("tick");
         begin(client.player);
         client.call("rideTick");
+        client.geysers.tick(vehicle);
         if (reach.method(client.player.getClass(), "sendChanges", 0) != null) {
             client.call("sendChanges");
         }

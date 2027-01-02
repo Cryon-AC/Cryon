@@ -31,7 +31,7 @@ final class Gliding {
 
     /** {@code Player.tryToStartFallFlying}: the client said in this tick that it began to glide. */
     void begin(BlockStates w) {
-        boolean liquid = p.inWater || p.inLava && p.protocol >= Protocols.V26_1;
+        boolean liquid = p.inWater || p.inLava && p.protocol >= Protocols.V26_3;
         if (!p.onGround && !liquid && p.own.levitation == 0 && !p.flying && !around.onLadder(w)) {
             p.body |= Body.GLIDES;
         }

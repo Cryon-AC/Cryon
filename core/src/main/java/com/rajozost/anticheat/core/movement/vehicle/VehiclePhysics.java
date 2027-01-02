@@ -26,7 +26,7 @@ public final class VehiclePhysics {
      */
     private static final double CLIENT_DRAG = 0.98D;
     private static final double AIR_DRAG = 0.91F;
-    private static final double FALL_DRAG = 0.98F;
+    public static final double FALL_DRAG = 0.98F;
     /** {@code LivingEntity.getFrictionInfluencedSpeed}: the ground's share of the speed is this over friction³. */
     private static final double GROUND_SPEED = 0.21600002F;
     /** {@code getFlyingSpeed} with a player steering. */

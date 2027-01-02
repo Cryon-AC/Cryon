@@ -354,6 +354,15 @@ An explosion that breaks no block (a wind charge's, or without `mobGriefing`) st
 clients on newer servers, with 1.21.3 clients on 26.3, with 1.20.6 and 1.20.4 clients on Paper 1.20.6 and newer ones,
 and with 1.19.4 and 1.19.2 clients on Paper 1.20.4 to 26.4.1, in boots and leggings of all three enchantments.
 
+### Geysers (2027-01-02)
+
+A geyser (26.2+) throws up the players in its column, and only their own clients do it ("Geysers" in
+[CLIENT-1.9.md](../CLIENT-1.9.md)). The push is played after every tick, exactly as the client's. Where the server cannot
+know whether it came (an eruption that starts or ends with the block change on its way, two geysers over each other's
+edge), both motions are starts of the next tick, not a wider limit. Caught by it: one that stays down in a geyser
+(`GeysersTest`), and one that goes up as in two. Mojang's own client of 26.2, 26.3 and 26.4.1 on foot, gliding and riding
+in and out of them (`PHYSICS-ORACLE.md`): the same position after every tick, no rule failed.
+
 ### Elytra, rockets, Riptide and wind charges (2026-12-29)
 
 A flight is judged like a walk: to the same 1E-5, by the client's own rules (`Gliding`, `SpecialMotion`). Several facts

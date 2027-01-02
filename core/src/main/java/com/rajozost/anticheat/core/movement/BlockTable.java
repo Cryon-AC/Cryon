@@ -89,6 +89,8 @@ public final class BlockTable {
      */
     public static final int PISTON = 12;
     public static final int PISTON_HEAD = 13;
+    /** Potent sulfur that erupts ({@link Geysers}), to all else a whole cube. */
+    public static final int GEYSER = 14;
 
     /** {@link #fluid}: none; otherwise the amount 1-8 with {@link #FALLING} and {@link #LAVA}. */
     public static final int DRY = 0;

@@ -31,6 +31,14 @@ interface VehicleWorld {
     /** The bits of everything in the box, 0 when it holds air alone. */
     int look(double minX, double minY, double minZ, double maxX, double maxY, double maxZ);
 
+    /**
+     * Below which upward speed a geyser (26.2+) pushes what stands there, {@code half} to each side and {@code height}
+     * high: 0 with none, NaN if that is not known.
+     */
+    default double geyser(double x, double y, double z, double half, double height) {
+        return 0.0D;
+    }
+
     /** The highest slipperiness of the solid blocks {@link #look} last found (0.6 for most). */
     double slip();
 }

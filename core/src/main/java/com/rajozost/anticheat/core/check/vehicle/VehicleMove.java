@@ -119,4 +119,13 @@ final class VehicleMove {
         }
         return most;
     }
+
+    /** The least of them, which takes it down the farthest. */
+    double downward() {
+        double least = motions[1];
+        for (int i = 1; i < count; i++) {
+            least = Math.min(least, motions[i * 3 + 1]);
+        }
+        return least;
+    }
 }

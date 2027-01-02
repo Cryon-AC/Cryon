@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.live.client;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -48,6 +50,14 @@ final class Scenes {
         "kelp_plant", "seagrass"};
     static final String[] LAVA = {"lava[level={0|0|0|1|2|4|6|7|8}]"};
     static final String[] SLOWING = {"cobweb", "sweet_berry_bush[age={0|1|2|3}]", "powder_snow"};
+
+    /** What a geyser's water may be: some of it lets the gas through, some does not. */
+    private static final String[] IN_WATER = {"kelp_plant", "seagrass", "bubble_column[drag=true]",
+        "bubble_column[drag=false]", "oak_sign[waterlogged=true]", "oak_fence[waterlogged=true]",
+        "stone_slab[type=bottom,waterlogged=true]", "ladder[facing={north|south},waterlogged=true]", "water[level=3]"};
+    private static final String[] LIDS = {"water[level=2]", "water[level=8]", "stone_slab[type=top]", "white_carpet",
+        "cobweb", "powder_snow", "lava", "oak_fence_gate[open=true]", "oak_trapdoor[open=true]", "stone", "torch",
+        "scaffolding[bottom=false,distance=0]", "scaffolding[bottom=true,distance=3]", "honey_block", "ladder"};
 
     private Scenes() {
     }
@@ -179,6 +189,30 @@ final class Scenes {
         }
     }
 
+    /** Geysers 1 to 3 blocks up, each under water of its own or too much of it, some with a lid or something in the way. */
+    private static void geysers(Scene.Blocks b, Random r) {
+        for (int x = -SIZE; x <= SIZE; x++) {
+            for (int z = -SIZE; z <= SIZE; z++) {
+                int y = 60 + r.nextInt(3);
+                if (r.nextInt(7) > 0) {
+                    b.put(x, y, z, "stone");
+                    continue;
+                }
+                b.put(x, y, z, "potent_sulfur[potent_sulfur_state={erupting|continuous|dormant}]");
+                int water = r.nextInt(6);
+                for (int k = 1; k <= water; k++) {
+                    b.put(x, y + k, z, r.nextInt(5) > 0 ? "water" : IN_WATER[r.nextInt(IN_WATER.length)]);
+                }
+                if (r.nextInt(3) == 0) {
+                    b.put(x, y + water + 1, z, LIDS[r.nextInt(LIDS.length)]);
+                }
+                if (r.nextInt(3) == 0) {
+                    b.put(x, y + water + 2 + r.nextInt(8), z, LIDS[r.nextInt(LIDS.length)]);
+                }
+            }
+        }
+    }
+
     // ---- the scenes -------------------------------------------------------------------------------------------------
 
     static List<Scene> all() {
@@ -209,6 +243,8 @@ final class Scenes {
                 .keys(0.4D, 0.15D, 0.6D, 0.05D));
         s.add(new Scene("bubbles", 0.5D, 68.0D, 0.5D, all(floor(60, "stone"), Scenes::columns))
                 .keys(0.4D, 0.15D, 0.6D, 0.05D).pitch(60.0F));
+        s.add(new Scene("geysers", 0.5D, 66.0D, 0.5D, all(floor(59, "stone"), Scenes::geysers))
+                .keys(0.3D, 0.15D, 0.6D, 0.05D).since(Protocols.V26_2));
         s.add(new Scene("lava", 0.5D, 66.0D, 0.5D, all(floor(60, "stone"), scatter(61, 3, 0.9D, LAVA)))
                 .keys(0.5D, 0.1D, 0.5D, 0.05D));
         s.add(new Scene("mixed", 0.5D, 68.0D, 0.5D, all(floor(62, SOLIDS), scatter(63, 1, 0.5D,
@@ -263,6 +299,10 @@ final class Scenes {
                 .keys(0.4D, 0.2D, 0.5D, 0.0D).radius(15.0D).pitch(60.0F));
         s.add(new Scene("glide-water", 0.5D, 95.0D, 0.5D, sky(0.05D, WATER)).glider().rockets()
                 .keys(0.4D, 0.2D, 0.7D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("glide-lava", 0.5D, 95.0D, 0.5D, sky(0.05D, LAVA)).glider().rockets()
+                .keys(0.4D, 0.2D, 0.7D, 0.0D).radius(15.0D).pitch(80.0F));
+        s.add(new Scene("glide-geysers", 0.5D, 95.0D, 0.5D, all(floor(59, "stone"), Scenes::geysers)).glider()
+                .keys(0.4D, 0.1D, 0.5D, 0.0D).pitch(80.0F).since(Protocols.V26_2));
         s.add(new Scene("glide-low", 0.5D, 66.0D, 0.5D, all(sky(0.0D, "stone"), scatter(64, 2, 0.2D, STAIRS),
                 floor(67, "stone", "air", "air"))).glider().keys(0.5D, 0.3D, 0.5D, 0.0D));
         s.add(new Scene("glide-slow", 0.5D, 95.0D, 0.5D, open).glider().rockets().effect("SLOW_FALLING", 0)

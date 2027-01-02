@@ -59,6 +59,8 @@ final class Scene {
     int riptide;
     /** The server throws the player now and then, up to this fast. */
     double thrown;
+    /** The release its blocks came with: no older one plays it. */
+    int since;
     /** Wind charges burst beside the player, each adding this much to its motion at the most. */
     double blown;
 
@@ -137,6 +139,11 @@ final class Scene {
         placedHeight = 1;
         placedEvery = 2;
         return placed(palette);
+    }
+
+    Scene since(int protocol) {
+        since = protocol;
+        return this;
     }
 
     Scene blown(double blocks) {
