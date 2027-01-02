@@ -243,6 +243,9 @@ that machine only when the game answers it, and what a cheat holds has been ther
 | 2-8 % loss, jitter 1-4 ms, 20-200 fps, 1-4 transactions a tick, one packet a tick, a sender without RACK, drawn for each session | 4 / 1 | 0 / 0 |
 | The same with jitter up to 30 ms | 0 / 0 | 0 / 0 |
 | The same on weak PCs: 12-64 fps, ticks of up to 35 ms, hits that cost a frame, a stop of 60-300 ms every few seconds | 101 / 3 | 58 / 1 |
+| The same with another machine ending the connection 1-15 ms from the server, and all the loss behind it | 0 / 0 | 5 / 1 |
+
+The last one is a machine so near to the player that the kernel's times do not show it (`SocketAcks.direct`).
 
 Backtrack that holds for 100-200 ms from a hit, in a fight from the first second, on lines of 7-75 ms: 240 of 240 sessions
 confirmed, after 7-37 s; 80 ms at 20 and 40 ms: 40 of 40, after 9 and 10 s.
