@@ -273,11 +273,13 @@ Same idea as GrimAC's `Post` check (see `CREDITS.md`), restricted to the 1.8.9 c
 **Slow computers and bad lines (2027-01-01).** A 1.9+ client that skips idle ticks may act in one. Where a frame is about as
 long as a tick, one frame now and then runs two: the second turns nowhere, sends its swing alone, and the next frame answers
 before the next movement packet. K saw that as post: 19 failures in 51 s for a simulated player at 51 ms a frame that swings
-in those ticks. K, F, L and D now ask how late the frames may have run the ticks (`SkippedTicks.byFrames`, as PredictionA):
+in those ticks. K, F, L and D now ask how late the frames may have run the ticks (`SkippedTicks.longFrames`, as PredictionA):
 0 there, and as many one-tick spans judged on a steady line (11.2 instead of 11.8 % at 20 fps, no change from 30 fps on).
 On a line with jitter or loss about 1 skipped tick in 200 to 6,000 is still called one tick, so a K failure that only the
-timing tells has weight 1: the third within about 150 s confirms. Where the client's tick ends are read, where it sends
-a packet every tick or where the move proves the tick it stays 2.
+timing tells has weight 1: the first alone is not reported, the second within about 150 s is and the third confirms.
+Where the client's tick ends are read, where it sends a packet every tick or where the move proves the tick it stays 2.
+From 2027-01-02 jitter of up to 12 ms no longer makes a frame look like two: of 1,800 simulated players that stay at
+20 fps for two minutes K had reported 100 and L 12 (`PacketFuzzTest`, `-Dfuzz.fps=20`), now neither reports any.
 
 Measured: 0 failures on all corpus traces and all 146 project traces (every cheat trace too: the recorded clients send
 their actions in the pre event). Several ticks in one frame

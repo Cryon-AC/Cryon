@@ -198,7 +198,7 @@ final class GivenState {
         } else if (effectUnsure || speedUnsure) {
             flags |= TickQueue.EFFECT_ALT;
         }
-        if (self.keysUnsure()) {
+        if (self.keysUnsureLastTick()) {
             flags |= TickQueue.EFFECT_UNSURE;
         }
         // After an S20 or a new entity the client holds that sprint modifier until it sets its own sprint state.

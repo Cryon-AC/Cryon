@@ -240,15 +240,26 @@ public final class SelfState {
     private boolean sprintStarted;
     /** Tick until which {@link #keysUnsure} holds at most. */
     private long unsureUntil = Long.MIN_VALUE;
+    private long unsureEnded = Long.MIN_VALUE;
     private static final int UNSURE_TICKS = 100;
 
     /**
-     * A sneak or sprint start arrived between the S07 and the client's proof that it has the new entity: whether the
-     * entity it has now holds that state is known with its next change of it (for 5 s at most: a client cannot keep it
-     * open).
+     * A sneak or sprint start arrived between the S07 and the client's proof that it has the new entity: whether that
+     * one holds the state is known with its next change (for 5 s at most: a client cannot keep it open).
      */
     public boolean keysUnsure() {
         return tick < unsureUntil;
+    }
+
+    /** Whether the last tick or the one before it, whose {@code jumpMovementFactor} it has, was {@link #keysUnsure}. */
+    public boolean keysUnsureLastTick() {
+        return keysUnsure() || tick == unsureEnded;
+    }
+
+    /** A start or stop: the client tells what its entity holds from now on. */
+    private void keysTold() {
+        unsureEnded = keysUnsure() ? tick + 1 : unsureEnded;
+        unsureUntil = Long.MIN_VALUE;
     }
 
     /** {@code S07} written: from now on an action may come from the new player entity. */
@@ -264,7 +275,7 @@ public final class SelfState {
             boolean now = action == startSneaking;
             sneakAgain = now && (sneaking || sneakAgain);
             sneakStarted = now;
-            unsureUntil = Long.MIN_VALUE;
+            keysTold();
             if (now != sneaking) {
                 sneaking = now;
                 sneakChangedTick = tick;
@@ -274,7 +285,7 @@ public final class SelfState {
             boolean now = action == startSprinting;
             sprintAgain = now && (sprinting || sprintAgain);
             sprintStarted = now;
-            unsureUntil = Long.MIN_VALUE;
+            keysTold();
             if (now != sprinting) {
                 sprinting = now;
                 sprintChangedTick = tick;
@@ -328,7 +339,7 @@ public final class SelfState {
 
     /** The shift key of a client that sneaks by nothing else (1.21.6+ {@code PLAYER_INPUT}). */
     public void onShiftKey(boolean down) {
-        unsureUntil = Long.MIN_VALUE;
+        keysTold();
         if (down != sneaking) {
             sneaking = down;
             sneakChangedTick = tick;

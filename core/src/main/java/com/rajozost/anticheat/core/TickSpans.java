@@ -126,7 +126,7 @@ public final class TickSpans {
         boolean anchored = moved || skippedTicks.anchored();
         int most = moved ? 0 : skippedTicks.mostUnsteady(skipped, nanos, answered);
         provenOneTick = moved || skipped == 0 && unprovenSpans == 0 && skippedTicks.room(nanos, answered) == 0
-                && skippedTicks.byFrames(nanos) == 0;
+                && !skippedTicks.longFrames(nanos);
         skippedTicks.arrive(nanos, answered);
         double allowance = skippedTicks.allowed();
         coverSkippedTicks(skipped, allowance);
@@ -305,6 +305,16 @@ public final class TickSpans {
     }
 
     /**
+     * Valid during {@link PlayerEvents.TickListener} callbacks: an action of the span may be from a tick without a
+     * flying packet, by {@link #tickGap} or because one of the client's frames may have run two
+     * ({@link SkippedTicks#longFrames}) and the action came right behind the last tick's packet, as in no other case.
+     */
+    public boolean mayHideAction() {
+        return skippedBeforeTick > 0 || player.skipsTicks() && !movedEveryTick
+                && player.order().postActionThisTick() >= 0 && skippedTicks.longFrames();
+    }
+
+    /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: the span since the previous tick-ending flying packet
      * was certainly one tick: {@link #tickGap} is 0 and measured against a full second of packets
      * ({@link SkippedTicks#anchored}).
@@ -315,8 +325,8 @@ public final class TickSpans {
 
     /**
      * Valid during {@link PlayerEvents.TickListener} callbacks: {@link #skippedBeforeTick} is 0, and no packet of the last
-     * second leaves room for a skipped tick when all of them came late ({@link SkippedTicks#room}), nor do the frames
-     * of a client whose frames are about as long as a tick ({@link SkippedTicks#byFrames}).
+     * second leaves room for a skipped tick when all of them came late ({@link SkippedTicks#room}), nor are the client's
+     * frames about as long as a tick ({@link SkippedTicks#longFrames}).
      */
     public boolean provenOneTick() {
         return provenOneTick;

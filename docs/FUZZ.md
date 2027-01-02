@@ -14,6 +14,7 @@ same seed always writes the same bytes (`deterministic()` compares hashes) and e
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.vanilla' -Dfuzz.seed=51     # one seed (reproduces a failure)
 ./gradlew :replay:fuzz --tests '*PacketFuzzTest.versions' -Dfuzz.seed=3000036   # a version seed (the version is the seed's)
    [-Dfuzz.seeds=N] [-Dfuzz.offset=K] [-Dfuzz.ticks=2400] [-Dfuzz.memory.ticks=36000] [-Dfuzz.budget=60]
+   [-Dfuzz.fps=N]                                          # every vanilla client at a steady N frames a second
 ./gradlew :replay:traceSummary -Dsummary=$PWD/replay/build/fuzz/fuzz-vanilla-51.actrace -Dsummary.check=CriticalsD
 ```
 
@@ -40,6 +41,7 @@ CI's run. Output: `replay/build/fuzz-report.md` (CI step summary), the traces of
 | `versionsChaos` | 4000001, ... | As `chaos`, one version per seed. |
 | `worlds` | 9000001, ... | Vanilla with world events: death and respawn, a plugin's world change (S07, S08, the columns 0-40 ticks later), columns sent again, other players' blocks. Every fifth seed 1.8.9, every fifth with the filler, the others one version per seed (`KNOWN_WORLDS`). `-Dfuzz.world=<mask>`: 1 deaths, 2 world changes, 4 columns, 8 blocks. |
 | `worldsChaos`, `worldsMemory` | 10000001, ..., 11000001, ... | As `chaos` and `memory`, with the world events. |
+| `framesOfATick` | 13000001, ... | As `vanilla`, every kind of client above by turns at a steady 20 fps, where a tick is run later and later in its frame until one frame runs two. |
 | `timerOnSlowPcs` | 9700001, ... | Only Timer, on every kind of client above by turns with a slow PC and a bad line (`PacketFuzzer.rough`: 5-20 fps, eight times the hitches and lost segments): no tick fails, so lag never causes a Timer mitigation (#34). |
 | `versionsMemory` | 5000001-5000003 | As `memory`, for 1.7.10, 1.12.2 (skipping idle ticks) and 1.21.11 (tick end). |
 | `deterministic` | 42 | Both modes, 1.8.9, 1.7.10, 1.12.2 and 1.21.11: same seed, same bytes. |
@@ -207,6 +209,9 @@ None (2026-12-22, CI's 300 version seeds).
 
 | Finding | Where | Proof |
 |---|---|---|
+| BadPacketsK and L, PredictionA, FastBreakA and ScaffoldB at a steady 20 fps on clients that skip idle ticks (`-Dfuzz.fps=20`, 1,800 seeds: 100, 12, 36, 20 and 2): jitter on the line made a frame look like two, so the idle tick that shared a frame with the next one was overlooked | `SkippedTicks.longFrames`, `SkipClock` | `SkippedTicksSimulationTest.aFrameAsLongAsATickHidesNone`, `framesOfATick`; 0, 0, 2, 2 and 0 of 1,800 such seeds after |
+| InteractD at a steady 20 fps on clients that skip idle ticks (`framesOfATick`, 3 of 900 seeds, not confirmed): the dig of an idle tick in the last tick's frame was held against the next look | `TickSpans.mayHideAction` | `ModernInteractTest.aTickThatSharedItsFrameDigsWithTheLastLook`; 0 of 900 seeds after |
+| PredictionA by 0.0018-0.0059 blocks on 1.8.9 (`worlds`, 2 of 300 seeds at 20 fps, not confirmed): a player who began to sprint in the tick that put him in the new world and stopped later in the air | `SelfState.keysUnsureLastTick` | `RespawnKeysTest.theTickOfTheNextActionIsStillUnsure` |
 | KnockbackDelayD on fights at a low frame rate (`kits`, 90 of 4,000 seeds, 64 confirmed): the references are from calmer seconds than the combo | `LateTicks`: the ticks right before the same knockbacks must be late less often | `KnockbackDelayChecksTest.aLowFrameRateInACombo` (fails before) |
 | CriticalsC at 5-9 fps (`kits`, 7 of 3,800 seeds, 5 confirmed): frames over 110 ms were taken for held packets | `FallFrames`: even frames up to 210 ms explain a fall too | `CriticalsChecksTest.slowestComputersPassC` (fails before) |
 | ScaffoldD under 12 fps (`kits`, 21 of 3,800 seeds, not confirmed): a flick to a block and back takes two frames, which are two steps | `LookBack`: clicks at such frame rates are not judged, as for 1.11+ clients | `ScaffoldChecksTest.aFlickAtTenFramesASecondIsNotJudgedByScaffoldD` (fails before) |

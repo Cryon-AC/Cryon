@@ -785,7 +785,10 @@ from `NetHandlerPlayClient`, each with a unit test (`TeleportMotionTest`: all fi
    tick's own, so no idle tick lay within 0.03 of it.
 9. **1.14+: the first idle tick of a run** took its crouching pose from its own sneak key instead of the tick before
    (off 0.0037 when sneak was released in it; `IdleKeysTest`). **A new player entity** has its own sprint: its first
-   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed).
+   air speed was the old one's (off 0.0182 two ticks after a respawn with sprint pressed). A start that came between the
+   `S07` and its answer may be the old player's or the new one's, so the ticks until the next start or stop are followed,
+   not judged; from 2027-01-02 that stop's own tick too, which still has the air speed of the one before (off 0.0059 in
+   2 of 1,800 simulated players, both on 1.8.9; `RespawnKeysTest.theTickOfTheNextActionIsStillUnsure`).
 
 With all of it known, **the tick after any teleport is judged** when the state before it was: strictly after a settled
 one, where it was free before (`theFirstTickAfterATeleportIsJudged`). Ticks before the answer are followed, not judged.

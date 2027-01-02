@@ -128,6 +128,8 @@ class PacketFuzzTest {
         boolean rough;
         /** {@link PacketFuzzer#kit()}. */
         boolean kit;
+        /** {@link PacketFuzzer#fixedFps}. */
+        int fps = Integer.getInteger("fuzz.fps", 0);
         final int server;
         final String name;
         /** {@link PacketFuzzer#tickCommands}. */
@@ -205,12 +207,20 @@ class PacketFuzzTest {
             return c;
         }
 
+        /** The same player at a steady frame rate. */
+        Client at(int fps) {
+            Client c = copy();
+            c.fps = fps;
+            return c;
+        }
+
         private Client copy() {
             Client c = modernServer() ? new Client(protocol, server, tickCommands)
                     : new Client(protocol, tickEnd, fills, namedAfter, teleports);
             c.worldEvents = worldEvents;
             c.rough = rough;
             c.kit = kit;
+            c.fps = fps;
             return c;
         }
 
@@ -224,7 +234,7 @@ class PacketFuzzTest {
 
         @Override
         public String toString() {
-            return name + (kit ? "+kit" : "") + (rough ? "+slow" : "");
+            return name + (kit ? "+kit" : "") + (rough ? "+slow" : "") + (fps > 0 ? "+" + fps + "fps" : "");
         }
     }
 
@@ -317,6 +327,8 @@ class PacketFuzzTest {
 
     /** Those of {@link #teleports}. */
     static final Map<String, Known> KNOWN_TELEPORTS = new TreeMap<>();
+    /** Open false positives of {@link #framesOfATick}. */
+    static final Map<String, Known> KNOWN_FRAMES = new TreeMap<>();
 
     /**
      * True for a flag a version run expects by design: ClientE reports every 1.9+ client once at the join ("joined as
@@ -378,6 +390,7 @@ class PacketFuzzTest {
             f.worldEvents = client.worldEvents;
             f.tickCommands = client.tickCommands && client.server >= Protocols.V1_20_3;
             f.rough = client.rough;
+            f.fixedFps = client.fps;
             if (client.kit) {
                 f.kit();
             }
@@ -846,6 +859,16 @@ class PacketFuzzTest {
             c = new Client(c.protocol, c.server, true);
             return (seed / 5 & 1L) == 0L ? c : c.withWorldEvents();
         }, KNOWN_MODERN);
+    }
+
+    /**
+     * Every kind of client at 20 fps: frames as long as a tick, so that the ticks come later and later in them until
+     * one frame runs two, the first of which an idle 1.9-1.21.1 client does not report.
+     */
+    @Test
+    void framesOfATick() {
+        vanillaRuns("Frames as long as a tick", "framesOfATick", 13_000_001, seed -> anyClient(seed).at(20),
+                KNOWN_FRAMES);
     }
 
     /**

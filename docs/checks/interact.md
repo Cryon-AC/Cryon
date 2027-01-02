@@ -71,6 +71,9 @@ block. The same eye and rotation candidates as Scaffold are used.
 
 Slack (C, D): 0.03 when the last flying packet left the position out, plus 0.01 (float rounding). InteractD tries
 every rotation with the vanilla table, OptiFine Fast Math and accurate sine, each exactly. `margin` adds blocks. A/B use WallA's eye box (0.03 + 0.001).
+Where a client that skips idle ticks has frames about as long as a tick, a dig right behind the last tick's packet is an
+idle tick's of the same frame, and has that packet's look (`TickSpans.mayHideAction`; 3 of 900 simulated players at 20 fps
+failed InteractD until 2027-01-02).
 
 ## 1.9+ clients (2026-12-22, #303)
 

@@ -41,19 +41,27 @@ public final class SkipClock {
     /** In a tick listener: the most skipped ticks still left for the span the flying packet at {@code nanos} closed. */
     public int most(PlayerContext player, long nanos) {
         SkippedTicks ticks = player.spans().skippedTicks();
-        if (player.spans().tickGap() == 0 && ticks.anchored()) {
+        boolean frames = ticks.longFrames();
+        if (player.spans().tickGap() == 0 && ticks.anchored() && (!frames || player.spans().movedEveryTick())) {
             return 0;
         }
-        return left(ticks, ticks.allowed(), ticks.floorBefore(), nanos);
+        return left(ticks, ticks.allowed() + more(frames), ticks.floorBefore(), nanos);
     }
 
     /** Between flying packets: the most skipped ticks still left before a packet at {@code nanos}. */
     public int mostAt(PlayerContext player, long nanos) {
         SkippedTicks ticks = player.spans().skippedTicks();
-        if (player.spans().tickGapAt(nanos) == 0 && ticks.anchored()) {
+        boolean frames = ticks.longFrames(nanos);
+        if (player.spans().tickGapAt(nanos) == 0 && ticks.anchored() && !frames) {
             return 0;
         }
-        return left(ticks, ticks.allowance(nanos, player.latency().answeredNanos(nanos)), ticks.floor(), nanos);
+        return left(ticks, ticks.allowance(nanos, player.latency().answeredNanos(nanos)) + more(frames),
+                ticks.floor(), nanos);
+    }
+
+    /** In frames as long as a tick one may come that much later than the anchors' ({@link SkippedTicks#longFrames}). */
+    private static double more(boolean longFrames) {
+        return longFrames ? TICK : 0.0D;
     }
 
     private int left(SkippedTicks ticks, double allowance, double floor, long nanos) {
@@ -94,7 +102,7 @@ public final class SkipClock {
     public void settle(PlayerContext player) {
         SkippedTicks ticks = player.spans().skippedTicks();
         if (ticks.counted()) {
-            clock = Math.max(Math.min(clock, ticks.now()), ticks.floor());
+            clock = Math.max(Math.min(clock, ticks.now() + more(ticks.longFrames())), ticks.floor());
             time += OWN_TICK;
         }
         time = Math.max(time, player.clientClock());

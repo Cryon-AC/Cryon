@@ -272,6 +272,8 @@ final class PacketFuzzer {
      */
     boolean rough;
     private static final int ROUGH = 8;
+    /** A frame rate that never changes (frames still vary by 5 %), set before {@link #run}; 0: the seed's own. */
+    int fixedFps;
     /** Choices of the world events only, so the streams without them stay as they are. */
     private final Random w;
     private boolean serverDead;
@@ -555,7 +557,7 @@ final class PacketFuzzer {
         downJitter = r.nextInt(25) * MS;
         socket = mode == Mode.VANILLA ? new FuzzSocket(socketSeed, upBase, upJitter, downBase) : null;
         int fps = rough ? 5 + r.nextInt(16) : 30 + r.nextInt(211);
-        long baseFrame = 1_000_000_000L / fps;
+        long baseFrame = 1_000_000_000L / (fixedFps > 0 ? fixedFps : fps);
         long frame = baseFrame;
         // M5: sensitivity 20-180 % (0.0-1.0 on the slider is 0-200 %).
         float sens = 0.1F + r.nextFloat() * 0.8F;
@@ -573,6 +575,9 @@ final class PacketFuzzer {
         // The frame rate changes now and then: another scene, or the window in the background at a low cap (the
         // 1.8.9 slider goes down to 10 fps), for a few seconds, then back.
         long rateUntil = clientStart + (5 + r.nextInt(55)) * 1_000_000_000L;
+        if (fixedFps > 0) {
+            rateUntil = Long.MAX_VALUE;
+        }
         boolean rateChanged = false;
         long rateFrom = clientStart;
         int done = 0;
