@@ -276,8 +276,9 @@ final class TickReader {
     }
 
     /**
-     * A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. {@code met}: on a modern
-     * server.
+     * A move beside a vehicle, or (1.9+) through a player or a mob, is not judged: they push it. {@code met}: as the
+     * network thread saw it, on a modern server all of them ({@link Meetings}), on a 1.8 server the boats a 1.9+ client
+     * may show ({@link ShownBoats}).
      */
     private void meets(ClientTick t, PredictionWorld world, boolean met) {
         t.besideVehicle = met;
@@ -300,7 +301,7 @@ final class TickReader {
             double px = Double.isNaN(lastX) ? t.x : lastX;
             double py = Double.isNaN(lastX) ? t.y : lastY;
             double pz = Double.isNaN(lastX) ? t.z : lastZ;
-            t.besideVehicle = vehicle(t, world, Math.min(px, t.x) - h, Math.min(py, t.y) - down, Math.min(pz, t.z) - h,
+            t.besideVehicle |= vehicle(t, world, Math.min(px, t.x) - h, Math.min(py, t.y) - down, Math.min(pz, t.z) - h,
                     Math.max(px, t.x) + h, Math.max(py, t.y) + PlayerPhysics.HEIGHT + up, Math.max(pz, t.z) + h);
             t.noJudge |= t.besideVehicle;
             // 1.9+ pushes itself away from the players and mobs its box meets (LivingEntity.pushEntities), within
@@ -315,7 +316,7 @@ final class TickReader {
         if (!t.unknown && !t.exact && !Double.isNaN(lastX)) {
             double h = PlayerPhysics.HALF_WIDTH + reach(t);
             boolean legacy = !Protocols.newerThan18(t.protocol);
-            t.besideVehicle = vehicle(t, world, lastX - h, lastY - (legacy ? SNEAK_DOWN : VEHICLE_CONTACT), lastZ - h,
+            t.besideVehicle |= vehicle(t, world, lastX - h, lastY - (legacy ? SNEAK_DOWN : VEHICLE_CONTACT), lastZ - h,
                     lastX + h, lastY + PlayerPhysics.HEIGHT + (legacy ? STEP_UP : VEHICLE_CONTACT), lastZ + h);
             t.noJudge |= t.besideVehicle;
         }

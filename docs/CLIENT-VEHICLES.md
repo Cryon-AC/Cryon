@@ -7,12 +7,18 @@ Read in Mojang's own code: server 1.8.8, client 1.16.5, 1.20.1, 1.21.1, 1.21.4, 
 
 | Server | Client | Boat | Horse, donkey, mule, pig, strider, camel, happy ghast, nautilus | Minecart |
 |---|---|---|---|---|
-| 1.8.8 | any (1.9+ through ViaVersion) | server | server | server |
+| 1.8.8 | 1.7, 1.8 | server | server | server |
+| 1.8.8 | 1.9+ through ViaVersion | server; the client shows its own | server; the client shows its own | server |
 | 1.20.5+ | any | the client that steers it | the client that steers it | server |
 
 On a 1.8.8 server a riding client sends its look and its keys (`C05`, `C0C`), and the server moves the vehicle. A 1.9+
 client also sends `MOVE_VEHICLE` and `PADDLE_BOAT`, which ViaVersion drops. So no client can fly a boat or speed a horse
 there; what a rider does decide is judged by HorseJumpA, BadPacketsP and BadPacketsR ([horsejump.md](checks/horsejump.md)).
+
+A 1.9+ client does move the boat or mount it steers by itself (`Entity.isLocalInstanceAuthoritative`), and takes the
+server's moves of it only as the place later ones start from. So it shows it elsewhere than the server has it. When it
+gets off, the vehicle stays where the client had it until the server's next packet with a place for it, and is then on
+its way for 3 ticks (1.21.5+) or 10. The 1.8.8 tracker repeats the place of one that stands still every 60 ticks.
 
 On a modern server the client that steers a vehicle runs its physics and sends where it ended. The server checks only the
 length of the move and whether it ended in a block. VehicleA-C judge it ([vehicle.md](checks/vehicle.md)).

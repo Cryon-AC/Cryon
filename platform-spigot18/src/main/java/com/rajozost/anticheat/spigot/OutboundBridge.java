@@ -435,11 +435,7 @@ final class OutboundBridge implements PacketListener {
             // After the join: a trace starts with it.
             sink.traceChunk(now, followed, 0, 0);
         } else if (type == PacketType.Play.Server.ATTACH_ENTITY) {
-            WrapperPlayServerAttachEntity attach = new WrapperPlayServerAttachEntity(event);
-            if (!attach.isLeash()) {
-                sink.serverAttachEntity(now, attach.getAttachedId(), attach.getHoldingId());
-                schedulePostTransaction(event, session);
-            }
+            attached(event, session, sink, now);
         } else if (type == PacketType.Play.Server.CAMERA) {
             int camera = new WrapperPlayServerCamera(event).getCameraId();
             sink.serverCamera(now, camera);
@@ -616,6 +612,15 @@ final class OutboundBridge implements PacketListener {
             return ByteBufHelper.readVarInt(buf) == Combat.ENTITY_DEAD.getId() && ByteBufHelper.readVarInt(buf) == self;
         } finally {
             ByteBufHelper.readerIndex(buf, start);
+        }
+    }
+
+    private static void attached(PacketSendEvent event, Session session, ConnectionEvents sink, long now) {
+        WrapperPlayServerAttachEntity attach = new WrapperPlayServerAttachEntity(event);
+        if (!attach.isLeash()) {
+            session.packets.placeVehicle(event, attach.getAttachedId(), attach.getHoldingId());
+            sink.serverAttachEntity(now, attach.getAttachedId(), attach.getHoldingId());
+            schedulePostTransaction(event, session);
         }
     }
 
