@@ -374,6 +374,8 @@ anti-esp:
   # (an invisible armor stand that follows the player, with team prefix/suffix and nametag visibility) and in tab. Chat, kill messages
   # and tab-complete keep real names. Applies to players who join after the change; not for 1.7 clients, and not on a
   # modern server (1.20 and newer), where everyone keeps their name.
+  # What it costs: scores below the names (such as health) and the order of ranks or teams in the tab list are gone for
+  # the other players. If the server uses either, set this to false.
   names: true
   # The shared name: 1-16 letters, digits or _.
   fake-name: ANTICHEAT
