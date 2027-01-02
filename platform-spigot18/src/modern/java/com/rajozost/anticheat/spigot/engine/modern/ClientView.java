@@ -32,7 +32,7 @@ final class ClientView {
         return new ClientView(server, ServerBlocks.STATES, null, null);
     }
 
-    /** Null for a client whose blocks are not known: before 1.16.2, or before 1.17 through a proxy. */
+    /** Null for a client whose blocks are not known: before 1.14, or before 1.17 through a proxy. */
     static ClientView of(int client, int server) {
         if (!Protocols.followedOnModern(client)) {
             return null;

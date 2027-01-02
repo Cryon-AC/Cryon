@@ -11,7 +11,7 @@ Code taken from another project and kept (possibly modified) in this repository.
 | File | Source | License | What was taken |
 |---|---|---|---|
 | `geometry/.../FastMath.java` | GrimAC `utils/math/LegacyFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)), which reproduces OptiFine's 1.8 `MathHelper` "Fast Math" | GPL-3.0 | The 4096-entry sine table (half a step in, right angles exact) and its `sin`/`cos` lookups, as they are. Used by PredictionA for clients with OptiFine Fast Math on. |
-| `geometry/.../ModernFastMath.java` | GrimAC `utils/math/OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | The newer OptiFine table (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar ships. The predictor's choice between the two tables is our own. Also tried as a fourth exact look vector by Reach/Hitbox, walls, scaffold and interact (2026-12-06). |
+| `geometry/.../ModernFastMath.java` | GrimAC `utils/math/OptifineFastMath.java` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim)) | GPL-3.0 | The newer OptiFine table (no half step, entries rounded to 8 decimals, cosine a quarter table on), which Lunar ships. The predictor's choice between the two tables is our own. Also tried as a fourth exact look vector by Reach/Hitbox, walls, scaffold and interact (2026-12-06). Indexed in double from 1.21.11 on, as GrimAC's `V1_21_11OptifineFastMath.java` does (2027-01-02). |
 | `replay/src/test/.../replay/grim/GrimReach.java` (test code, benchmark only) | GrimAC `checks/impl/combat/Reach.java` and `Hitboxes` ([GrimAnticheat/Grim](https://github.com/GrimAnticheat/Grim) at `509db82`) | GPL-3.0 | The 1.7/1.8 branch of Grim's reach check, ported to the trace's events: the attack queue, the measurement on the next flying packet or transaction answer, the rays from both eye heights along the current and (last yaw, current pitch) look, `maxReach + 3` long, and the box margin (threshold 0.0005, `0.1f` border, 0.03 when the movement before last had no position). For 1.9+ clients (2026-12-21) the `canSkipTicks` branch: no border, the move threshold always (0.03, 0.0002 from 1.18.2), the third look (last yaw, last pitch) and `getPossibleEyeHeights`' three heights. Used only by `GrimBenchmarkTest` and `GrimViaComparisonTest` to compare Cryon with Grim. |
 | `replay/src/test/.../replay/grim/GrimEntity.java` (test code) | GrimAC `utils/data/interpolation/LegacyEntityInterpolation.java`, `utils/data/ReachInterpolationData.java`, `PacketEntityReplication` | GPL-3.0 | Grim's transaction-split entity positions for 1.7/1.8 clients: old and new interpolation box, 3 steps for living entities, low/high bounds, the union of both until the second transaction, the pre-1.16.2 non-relative teleport growth, and (1.9+) the high bound at the last step while ticks may be skipped (`isTickingReliablyFor`). |
 | `replay/src/test/.../replay/grim/GrimTimer.java` (test code) | GrimAC `checks/impl/timer/Timer.java`, `TimerLimit.java`, `NegativeTimer.java` | GPL-3.0 | The balance against the transaction-proven clock (drift 120 ms, TimerLimit's 1000 ms cap, NegativeTimer's 1200 ms), Timer cancelling the packets it flags. |
@@ -140,7 +140,14 @@ client's screens and ticks.
 | BadPacketsH, the drop key and another hotbar slot behind an open screen (1.21.2+) | `InventoryA` | Adapted: both rules, and its two exceptions for the slot (a screen that opened since the last tick end, a slot the server selected). Ours takes a screen for open only after a click the client made in it behind the server's last close, and needs a new proof after each failure. |
 | BadPacketsH, a glide, a horse's inventory and a right click on an entity behind an open screen | `InventoryA` | Adapted: the actions it judges that ours did not. |
 | BadPacketsH, BadPacketsK, arm swings of items thrown out of a window | `InventoryA` | Its note that menu drops swing the arm, which showed two false flags of ours. We leave out the swings that a window click follows at once. |
+| AutoTotemA, two clicks at once | `AutoTotemA` | The idea: a totem picked up and put into the off hand within 5 ms. Ours counts every such move, needs both clicks in one client tick with no answer of the client between them, since a held-back line delivers them together too, and weighs them as odds. |
 | PacketOrderD, the own inventory behind a close (1.21.2+) | `InventoryC` | Adapted: a click in the own inventory after a close, and a second close of it, in one tick. |
+| PacketOrderD, clicks in the tick a window closes | `InventoryF` | The idea. Theirs rests on the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod changes, and it covers window input after clicks too. |
+| ChestStealerF, clicks in a window that is not open | `InventoryD` | The idea. Ours also fails a click after the client's own close. |
+| `/cryon probe <player> totem [pop]`, a test staff asks for | `ManualTotemA` | The idea. Theirs hurts the player until its totem pops, times the next one and gives everything back; ours shows only that player's client five pops, or a look-alike item 16 times, at moments drawn by lot, and the real totem stays in the hand. |
+| InventoryWalkE, the debug modifier key on a movement key | `DebugModifierKeybinds` | The idea: the case, and asking the client for its bindings. |
+| BadPacketsZ, a teleport confirmed that was never sent | `TickC` | The idea. Ours goes by the teleports Cryon follows anyway, so ids from before a reload and those of a client that left too many unanswered are not judged. |
+| ClientJ, texts of forbidden mods | `AnvilNameEcho`, `ModSession` | The idea: an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits for a moment when the player cannot notice. The default texts are keys from the mods' own language files. |
 
 ### Other public sources
 
@@ -160,18 +167,6 @@ client's screens and ticks.
   taken.
 - Backtrack research: Grim issue #1080, LiquidBounce issues #5168 and #8115, Slinky's Backtrack documentation,
   AntiFakeLag's Modrinth page (descriptions only).
-- PacketOrderD, clicks in the tick a window closes: TotemGuard's `InventoryF`
-  ([Bram1903/TotemGuard](https://github.com/Bram1903/TotemGuard), GPL-3.0; idea only, no code copied). Theirs rests on
-  the 1.21 client's `missTime`; ours on the empty input queues of the 1.7.10-1.12.2 clients, which no click-delay mod
-  changes, and it covers window input after clicks too.
-- ChestStealerF, clicks in a window that is not open: TotemGuard's `InventoryD` (same project; idea only, no code copied).
-  Ours also fails a click after the client's own close.
-- InventoryWalkE (the debug modifier key on a movement key): the case and asking the client for its bindings are from
-  TotemGuard's `DebugModifierKeybinds` (same project; idea only, no code copied).
-- ClientJ (texts of forbidden mods): TotemGuard's mod detection (`AnvilNameEcho`, `ModSession`, same project; idea only, no
-  code copied): an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours
-  asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits
-  for a moment when the player cannot notice. The default texts are keys from the mods' own language files.
 - Kauri / Anticheat-base: statistics helpers (std-dev, kurtosis, skewness, GCD of rotations) as a list of features to
   test; tested and rejected for clicks, see `docs/research/other-anticheats.md`.
 

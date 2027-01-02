@@ -101,7 +101,7 @@ public final class ScaffoldChecks extends ClickFamily
         maxTicks += 1L + gap;
         boolean blind = player.rotationForcedThisTick() || player.camera().cameraAwayThisTick()
                 || player.selfPossiblyRiding();
-        looks.tick(player, nanos, maxTicks, blind);
+        looks.tick(player, nanos, maxTicks, blind, ShortFrames.NEVER);
         if (blind) {
             // Teleport, respawn, world change, camera or vehicle: E never chains a click across it, clicked or not.
             anchor.reset();

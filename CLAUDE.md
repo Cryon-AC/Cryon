@@ -129,7 +129,7 @@ til listeners. Checks spørger delen direkte (`player.spans().tickGap()`). Dele 
 | (pr. angreb) | `C/combat/AttackResult` | Dommen til `AttackListener`: geometri, swung, afterEntityAction, pakkeorden. |
 | `serverRotations`, `window`, `life`, `removed` | `ServerRotations`, `WindowState`, `LifeState`, `RemovedEntities` | S08-rotationer, åbne vinduer, død/respawn, fjernede spillere og crystals. |
 | `listeners` | `C/ContextListeners` | Én `CopyOnWriteArrayList` pr. listener-interface, i registreringsrækkefølge, og én metode pr. hændelse, der kalder dem. |
-- Listener-interfaces (i `C/PlayerEvents`, skrives `PlayerContext.TickListener`; + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
+- Listener-interfaces (i `C/PlayerEvents` og `C/ModernEvents`, skrives `PlayerContext.TickListener`; + `C/combat/AttackListener`): Attack, Tick (`onClientTick`),
   Transaction, KeepAlive, Flag, Motion, ItemUse, Dig, Place, Fish, Window, Health, Death, TeleportAnswer, Vehicle,
   Status, Interact, PacketField, EntityMove.
 - `legacyClient()` = 1.7-klient. Pakkeorden-fakta (C0A før C02, C0B senere i ticket, svar kun i starten af en

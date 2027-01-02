@@ -881,6 +881,10 @@ public enum CheckType {
     REFILL_E("Refill", "E", "took every potion the mouse passed without clicking them",
             "Took the potions as fast as the mouse passed them, with none of the clicks a clicker wastes.",
             Rule.of(Rule.EVIDENCE).noMitigation()),
+    /** Armour or an elytra changed with clicks on two slots at one moment (ElytraSwapper, AutoArmor). */
+    REFILL_F("Refill", "F", "changed armour with several clicks at once",
+            "Clicked an armour slot and another one at the same moment, with no time for the mouse to get there.",
+            Rule.of(Rule.EVIDENCE).noMitigation()),
     /**
      * Bow released aimed by a rotation the camera never had: jumped for one tick and straight back (silent aim).
      *
@@ -963,14 +967,14 @@ public enum CheckType {
                     + "turning from one to the next faster than a hand keeps up (switch aura).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /**
-     * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or after the last
-     * hit, more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
+     * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or never sooner,
+     * more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
      *
      * <p>KillAuraO: a failure is already evidence of a million to one; the second confirms.
      */
     KILLAURA_O("KillAura", "O", "hit the same number of ticks after it could, again and again (triggerbot)",
-            "Hits exactly as soon as it can, or always as many ticks later, more often than a hand does (triggerbot or "
-                    + "auto-mace with a weapon that charges, modern servers).",
+            "Hits exactly as soon as it can, always as many ticks later or never sooner, more often than a hand does "
+                    + "(triggerbot or auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /**
      * Hits invisible players that only its client is told of, in the moment they come under the crosshair (triggerbot).
@@ -1059,6 +1063,11 @@ public enum CheckType {
     BADPACKETS_Y("BadPackets", "Y", "kept answering the server without sending its movement packets",
             "Kept answering the server but sent no movement packets (Freecam, PotionSaver, Freeze). 1.8.9 "
                     + "sends one every tick, also when standing still.",
+            Rule.standard()),
+    /** Confirmed a teleport id the server never sent, or the same one twice (modern servers). */
+    BADPACKETS_Z("BadPackets", "Z", "confirmed a teleport it was never sent",
+            "Confirmed a teleport the server never sent, or the same one twice (disablers that answer in advance). The game "
+                    + "confirms each teleport once.",
             Rule.standard()),
     /**
      * Horse jump stronger than the held jump key charged, or sent without releasing it (HorseJump).

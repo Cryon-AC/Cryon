@@ -188,6 +188,17 @@ A and B. D judged about 250 knockback windows on 1.21.9+ with the tick end, none
 simulator (the walker's moves rarely prove every tick). Red team per release: `via-velocity-kbdelay-*`
 (`docs/REDTEAM.md`).
 
+## Modern servers (2026-12-31)
+
+B to E judge 1.17+ clients on servers from 1.20 on as above. `ModernOwnPlayer` writes the same transactions right before and
+right after the player's own velocity, and the client answers each at its point of the frame. One difference: `/tick rate`
+(1.20.3+) slows the client's ticks for a reason of the server's, so D judges no window with a tick that may have run at
+another rate than 20 a second (`TickRate.normal`).
+
+Measured: `ModernServerKnockbackTest`, ten pairs of a server and a client from 1.18.2 to 26.4: honest fights, also on a line
+that loses packets, 0 flags; 100 ms on every knockback and 300 ms on one in ten confirmed on each. A real Paper:
+`LiveModernDuelTest` in [LIVE-TEST.md](../LIVE-TEST.md).
+
 ## Buffer
 
 A failure adds `1 + min(1, onset / 200 ms)`, a knockback that was not held removes `decay`. Defaults: threshold 2.5,

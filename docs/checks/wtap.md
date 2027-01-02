@@ -210,7 +210,7 @@ this trace. Live, every echo is reported.
 
 ## Modern servers
 
-WTapA-E judge 1.16.2+ clients on servers from 1.20 on as above. The attack charge is real there: only a hit of a charged
+WTapA-E judge 1.14+ clients on servers from 1.20 on as above. The attack charge is real there: only a hit of a charged
 weapon stops the sprint, so a sword gives one reset to judge every 12.5 ticks at the most and the rules need longer fights.
 
 Measured: `ModernWTapTest` with 1.20.6, 1.21.1, 1.21.11 and 26.4 servers (`SimClient.modern`): hands 0 failures, every module

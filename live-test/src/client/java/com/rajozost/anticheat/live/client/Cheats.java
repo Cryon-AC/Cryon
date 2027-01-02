@@ -31,7 +31,7 @@ enum Cheats {
     }),
     FAST_CLIMB("climbs a fiftieth faster", "shaft", (c, t) -> {
         double[] motion = c.vector("getDeltaMovement");
-        if (c.is("onClimbable") && motion[1] > 0.1D && motion[1] < 0.2D) {
+        if (c.climbs() && motion[1] > 0.1D && motion[1] < 0.2D) {
             c.push(motion[0], motion[1] * 1.02D, motion[2]);
         }
     }),
@@ -72,6 +72,8 @@ enum Cheats {
 
     private static final int TICKS = 600;
     private static final int RUNS = 3;
+    /** Before 1.16 there is nothing to climb in two shafts of three. */
+    private static final int SHAFTS = 9;
     /** Seeds whose {@link Company} has a player; before 1.21.2 the server hears late of the sneaking in the first. */
     private static final int[] WITH_RIVAL = {2, 3, 6, 7};
     /** One whose {@link Flights} has none. */
@@ -89,7 +91,7 @@ enum Cheats {
 
     /**
      * Whether the release shows it: before 1.20.5 there is no such attribute to cheat with. Where the server hears late
-     * that it sneaks, one that walks may have stopped.
+     * that it sneaks, one that walks may have stopped. 1.14 only glides once the server says so.
      */
     boolean shows(RealClient client) {
         if (this == SNEAK) {
@@ -98,7 +100,7 @@ enum Cheats {
         if (this == GRAVITY || this == JUMP || this == STEP) {
             return client.protocol >= Protocols.V1_20_5;
         }
-        return true;
+        return this != GLIDE_BARE || client.protocol >= Protocols.V1_15;
     }
 
     /** Whether it is caught by any rule: one run may give it no occasion (no step in its way, no block to break). */
@@ -124,7 +126,7 @@ enum Cheats {
                         run.run(WITH_RIVAL[i], TICKS);
                     }
                 }
-                for (int seed = 0; seed < RUNS && run.flags.isEmpty(); seed++) {
+                for (int seed = 0; seed < (this == FAST_CLIMB ? SHAFTS : RUNS) && run.flags.isEmpty(); seed++) {
                     run.run(seed, TICKS);
                 }
                 return !run.flags.isEmpty();

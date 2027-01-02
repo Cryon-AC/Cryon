@@ -28,14 +28,7 @@ public final class SelfState {
     private boolean positionExact;
     /** Where the player stood one, two and three flying packets ago (x, y, z each); a teleport answer forgets them. */
     private final double[] trail = new double[9];
-    /**
-     * The client's {@code lastReportedPosX/Y/Z}: the last position a tick sent. A teleport answer leaves it alone, so
-     * after one an omitted position is within the radius of this, not of the teleport target.
-     */
-    private boolean hasOmitReference;
-    private double omitX;
-    private double omitY;
-    private double omitZ;
+    private final ReportedPlace reported = new ReportedPlace();
     private float yaw;
     private float pitch;
     private boolean hasLook;
@@ -49,6 +42,8 @@ public final class SelfState {
     private boolean answered;
     private float tickYaw;
     private float tickPitch;
+    /** One of the answers since the last tick may have been a tick's own packet ({@link #tickAmongAnswers}). */
+    private boolean eitherLook;
 
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
@@ -75,7 +70,7 @@ public final class SelfState {
             }
         }
         if (hasPos && !teleportAnswer) {
-            reported(x, y, z);
+            reported.set(x, y, z);
         }
         if (!teleportAnswer) {
             double dx = x - this.x;
@@ -94,7 +89,7 @@ public final class SelfState {
             this.yaw = yaw;
             this.pitch = pitch;
             this.hasLook = true;
-        } else if (tickReported && !teleportAnswer) {
+        } else if (tickReported && !teleportAnswer && !eitherLook) {
             // The tick left its look out: it is the one a tick reported last, also when a teleport since turned the view.
             this.yaw = tickYaw;
             this.pitch = tickPitch;
@@ -110,17 +105,7 @@ public final class SelfState {
      */
     public boolean stoodAtAnswer(double thresholdSquared) {
         double reach = Math.sqrt(thresholdSquared) + STEP;
-        double dx = x - omitX;
-        double dy = y - omitY;
-        double dz = z - omitZ;
-        return answered && hasOmitReference && dx * dx + dy * dy + dz * dz <= reach * reach;
-    }
-
-    private void reported(double x, double y, double z) {
-        hasOmitReference = true;
-        omitX = x;
-        omitY = y;
-        omitZ = z;
+        return answered && reported.known && reported.distanceSquared(x, y, z) <= reach * reach;
     }
 
     /**
@@ -129,10 +114,19 @@ public final class SelfState {
      */
     public void tickedAtAnswer(double x, double y, double z) {
         if (this.x == x && this.y == y && this.z == z) {
-            reported(x, y, z);
+            reported.set(x, y, z);
             tickYaw = yaw;
             tickPitch = pitch;
         }
+    }
+
+    /**
+     * The teleport answer that follows comes from the place of the last one, with no tick between: one of the two may be
+     * a tick that ended there. A next tick without a look then has theirs, which that one reported; a mouse that turned
+     * back to the bit onto the look before the teleport is the other way, and far rarer.
+     */
+    public void tickAmongAnswers() {
+        eitherLook = true;
     }
 
     /**
@@ -170,13 +164,7 @@ public final class SelfState {
      * one yet (the join's teleport).
      */
     public boolean owesPosition(double thresholdSquared) {
-        if (!hasOmitReference) {
-            return hasPosition;
-        }
-        double dx = x - omitX;
-        double dy = y - omitY;
-        double dz = z - omitZ;
-        return dx * dx + dy * dy + dz * dz > thresholdSquared;
+        return reported.known ? reported.distanceSquared(x, y, z) > thresholdSquared : hasPosition;
     }
 
     /**
@@ -186,6 +174,7 @@ public final class SelfState {
      */
     public void endTick() {
         tickReported = hasLook;
+        eitherLook = false;
         tickYaw = yaw;
         tickPitch = pitch;
     }
@@ -216,7 +205,7 @@ public final class SelfState {
         this.z = z;
         this.hasPosition = true;
         this.positionExact = false;
-        reported(x, y, z);
+        reported.set(x, y, z);
         this.yaw = yaw;
         this.pitch = pitch;
         this.tickYaw = yaw;
@@ -301,7 +290,7 @@ public final class SelfState {
      */
     public void resetKeepingKeys() {
         hasPosition = false;
-        hasOmitReference = false;
+        reported.known = false;
         hasLook = false;
     }
 
@@ -402,15 +391,15 @@ public final class SelfState {
      * {@link #x()} only after a teleport answer.
      */
     public double baseX() {
-        return positionExact || !hasOmitReference ? x : omitX;
+        return positionExact || !reported.known ? x : reported.x;
     }
 
     public double baseY() {
-        return positionExact || !hasOmitReference ? y : omitY;
+        return positionExact || !reported.known ? y : reported.y;
     }
 
     public double baseZ() {
-        return positionExact || !hasOmitReference ? z : omitZ;
+        return positionExact || !reported.known ? z : reported.z;
     }
 
     /** False when the last flying packet omitted the position; see {@link #OMITTED_POSITION_RADIUS}. */

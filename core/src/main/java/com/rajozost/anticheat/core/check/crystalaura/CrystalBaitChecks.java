@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  */
 public final class CrystalBaitChecks extends CheckFamily
         implements PlayerContext.TickListener, PlayerContext.TransactionListener, PlayerContext.PlaceListener,
-        PlayerContext.LeftClickListener, PlayerContext.HotbarItemsListener {
+        PlayerContext.OffhandListener, PlayerContext.LeftClickListener, PlayerContext.HotbarItemsListener {
 
     /** From the first crystal placed to the hit: longer than any module's delay with the ping on top. */
     static final long HIT_NANOS = 1_000_000_000L;
@@ -42,9 +42,10 @@ public final class CrystalBaitChecks extends CheckFamily
     private final CrystalDraws draws = new CrystalDraws();
     /** The window's first crystal, 0 before it. */
     private long first;
-    /** Ticks with the crystals in hand before it, and the slot of the last ones used. */
+    /** Ticks with the crystals in hand before it, and the slot of the last ones used ({@link #OFF_HAND}: always in hand). */
     private int held;
     private int crystalSlot = -1;
+    private static final int OFF_HAND = 40;
 
     public CrystalBaitChecks(Supplier<CheckConfig> config, ViolationSink sink) {
         super(config, sink, CheckType.CRYSTALAURA_B);
@@ -73,11 +74,21 @@ public final class CrystalBaitChecks extends CheckFamily
 
     @Override
     public void onBlockPlace(PlayerContext player, int face, long nanos) {
-        if (player.hand().usedItemId() != ConnectionEvents.ITEM_END_CRYSTAL) {
-            return;
+        if (player.hand().usedItemId() == ConnectionEvents.ITEM_END_CRYSTAL) {
+            placed(player, player.hand().heldSlot(), nanos);
         }
+    }
+
+    @Override
+    public void onOffhandUse(PlayerContext player, int item, int x, int y, int z, long nanos) {
+        if (item == ConnectionEvents.ITEM_END_CRYSTAL) {
+            placed(player, OFF_HAND, nanos);
+        }
+    }
+
+    private void placed(PlayerContext player, int slot, long nanos) {
         windows.used(nanos);
-        crystalSlot = player.hand().heldSlot();
+        crystalSlot = slot;
         if (windows.open() && first == 0L) {
             first = nanos;
             judge(player, draws.placed(windows.lookalike(), true));
@@ -101,7 +112,7 @@ public final class CrystalBaitChecks extends CheckFamily
 
     /** One tick of a window in which nothing was placed so far. */
     private void idle(PlayerContext player, long nanos) {
-        boolean holds = player.hand().heldSlot() == crystalSlot;
+        boolean holds = crystalSlot == OFF_HAND || player.hand().heldSlot() == crystalSlot;
         held += holds ? 1 : 0;
         if (nanos - windows.since() > IDLE_NANOS || !holds && held >= HELD_TICKS) {
             windows.over();

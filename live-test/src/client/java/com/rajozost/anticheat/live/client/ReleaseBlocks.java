@@ -51,8 +51,11 @@ final class ReleaseBlocks {
             {"shears_minor_breaking_speed", "vine vine glow_lichen glow_lichen"}};
     /** Up to 1.19.4 their material gave way to other blocks, though no click did that to them. */
     private static final Pattern FLOWERS = Pattern.compile(".*minecraft:(sunflower|lilac|rose_bush|peony)}.*");
-    /** New names of blocks that were there before. */
-    private static final Set<String> RENAMED = Set.of("dirt_path", "short_grass", "iron_chain");
+    /** Up to 1.15 kelp had classes of its own, which {@code ServerBlockReader} does not ask for. */
+    private static final Pattern KELP = Pattern.compile(".*minecraft:kelp(_plant)?}.*");
+    /** New names of blocks that were there before, and the old ones. */
+    private static final Map<String, String> RENAMED = Map.of("dirt_path", "grass_path", "short_grass", "grass",
+            "iron_chain", "chain");
 
     private ReleaseBlocks() {
     }
@@ -65,7 +68,8 @@ final class ReleaseBlocks {
         SharedBlocks blocks = client.blocks;
         String[] otherwise = new String[blocks.states.length];
         for (Object changed : blocks.changed) {
-            otherwise[(Integer) field(changed, "id")] = "\t" + field(changed, "release") + "\t"
+            int id = (Integer) field(changed, "id");
+            otherwise[id] = (otherwise[id] == null ? "" : otherwise[id]) + "\t" + field(changed, "release") + "\t"
                     + physics(blocks.table(), (Short) field(changed, "otherwise"), 0);
         }
         Object registry = client.reach.constant("world.level.block.Block", "BLOCK_STATE_REGISTRY");
@@ -74,7 +78,8 @@ final class ReleaseBlocks {
         lines.add(String.valueOf(blocks.protocol()));
         for (int id = 0; id < blocks.states.length; id++) {
             Object state = byId.invoke(registry, id);
-            int stays = FLOWERS.matcher(state.toString()).matches() ? BlockTable.REPLACEABLE : 0;
+            int stays = FLOWERS.matcher(state.toString()).matches() ? BlockTable.REPLACEABLE
+                    : KELP.matcher(state.toString()).matches() ? BlockTable.JOINS : 0;
             lines.add(state + "\t" + physics(blocks.table(), blocks.states[id], stays) + "\t" + digs(client.reach, state)
                     + (otherwise[id] == null ? "" : otherwise[id]));
         }
@@ -84,8 +89,9 @@ final class ReleaseBlocks {
 
     /** How long it takes to break: {@code ServerDigs} tells the server's. */
     private static String digs(Reach reach, Object state) throws ReflectiveOperationException {
-        return "hardness " + reach.call(state, "getDestroySpeed", null, null)
-                + ((Boolean) reach.call(state, "requiresCorrectToolForDrops") ? NEEDS_TOOL : "");
+        float hardness = (Float) reach.call(state, "getDestroySpeed", null, null);
+        return "hardness " + hardness
+                + (hardness >= 0.0F && (Boolean) reach.call(state, "requiresCorrectToolForDrops") ? NEEDS_TOOL : "");
     }
 
     /** The items that dig faster than a hand, and what: the server tells a client only what a plugin changed of it. */
@@ -209,7 +215,7 @@ final class ReleaseBlocks {
         Set<String> told = since(Integer.parseInt(older.get(0)));
         for (String name : brought) {
             boolean tool = name.startsWith(TOOL);
-            if (!told.contains(tool ? name.substring(TOOL.length()) : name) && !RENAMED.contains(name)
+            if (!told.contains(tool ? name.substring(TOOL.length()) : name) && !RENAMED.containsKey(name)
                     && (!tool || had.stream().anyMatch(n -> n.startsWith(TOOL)))) {
                 wrong.putIfAbsent(name, "is new in protocol " + newer.get(0) + ", and blocks-since.txt has it not");
             }
@@ -251,6 +257,11 @@ final class ReleaseBlocks {
         for (String line : server.subList(1, server.size())) {
             String[] state = line.split("\t");
             there.put(state[0], state);
+            RENAMED.forEach((name, before) -> {
+                if (state[0].startsWith("Block{minecraft:" + name + "}")) {
+                    there.put(state[0].replace(name, before), state);
+                }
+            });
         }
         for (String line : client.subList(1, client.size())) {
             String[] own = line.split("\t");
@@ -262,11 +273,14 @@ final class ReleaseBlocks {
                 continue;
             }
             // As ClientView has it, and ServerDigs.
-            boolean across = served.length > 3
-                    && clients >= Integer.parseInt(served[3]) != servers >= Integer.parseInt(served[3]);
+            String shown = served[1];
+            for (int i = 3; i < served.length; i += 2) {
+                int release = Integer.parseInt(served[i]);
+                shown = clients >= release != servers >= release ? served[i + 1] : shown;
+            }
             // Bamboo stands off the middle, up to 1.16.5 without saying so.
             boolean unsure = !block.startsWith(TOOL) && unsure(served[1]);
-            String is = (unsure ? own[1] : served[across ? 4 : 1])
+            String is = (unsure ? own[1] : shown)
                     + (own.length < 3 ? "" : " " + digs(served[2], block, clients));
             String has = own[1] + (own.length < 3 ? "" : " " + own[2]);
             if (!has.equals(is)) {
@@ -284,7 +298,7 @@ final class ReleaseBlocks {
     private static String digs(String served, String block, int client) {
         String name = block.substring(block.indexOf(':') + 1, block.length() - 1);
         if (client < ToolBlocks.hardSince(name)) {
-            return HARDNESS.matcher(served).replaceFirst("hardness 0.0");
+            return HARDNESS.matcher(served).replaceFirst("hardness " + ToolBlocks.hardnessBefore(name));
         }
         int since = ToolBlocks.freeSince(name);
         return since == 0 ? served : served.replace(NEEDS_TOOL, "") + (client < since ? NEEDS_TOOL : "");

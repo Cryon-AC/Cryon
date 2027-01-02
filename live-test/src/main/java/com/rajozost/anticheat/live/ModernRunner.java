@@ -64,7 +64,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private static final int S_POSITION = 0x46;
     private static final int S_REMOVE_MOB_EFFECT = 0x4C;
     private static final int S_SET_ENTITY_DATA = 0x61;
-    private static final int S_SET_ENTITY_MOTION = 0x63;
+    static final int S_SET_ENTITY_MOTION = 0x63;
     private static final int S_SET_HEALTH = 0x66;
     private static final int S_UPDATE_ATTRIBUTES = 0x81;
     private static final int S_UPDATE_MOB_EFFECT = 0x82;

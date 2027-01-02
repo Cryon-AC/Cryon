@@ -118,6 +118,17 @@ final class ModernFluid {
         return eye < surface || eye == surface && protocol >= Protocols.V26_1;
     }
 
+    /** The surface of lava in the block, or NaN if there is none. */
+    double lavaSurface(BlockStates w, int x, int y, int z) {
+        this.w = w;
+        this.lava = true;
+        uncertain = false;
+        int s = w.state(x, y, z);
+        double h = is(s) ? top(y, fluidHeight(s, x, y, z)) : Double.NaN;
+        this.w = null;
+        return h;
+    }
+
     /** The surface of the block's water alone, with none above it; NaN if there is none. */
     double ownSurface(BlockStates w, int x, int y, int z) {
         this.w = w;

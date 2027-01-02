@@ -148,6 +148,25 @@ a second and hands: 0 flags, the highest evidence 1.7 of 13.8. Tests of both: `R
 `sim-refill-same-times`, `sim-refill-fill`, `sim-refill-clicker-unlimited`, `sim-legit-refill-clicker`. Alerts and
 `violations.log` only.
 
+## RefillF: armour changed with clicks at one moment (2027-01-01)
+
+An ElytraSwapper or AutoArmor changes chestplate and elytra with two or three clicks at once: the new piece taken up (or
+swapped into the hotbar), the armour slot, the old piece put down. Without a screen RefillA, RefillB, InventoryWalkB and
+InventoryWalkC catch that while the player moves. RefillF also catches a player who stands still and a module that waits for
+an open inventory. Class `ArmourClickChecks`, modern servers, every client version, with the same weights as AutoTotemA's two clicks
+([autototem.md](autototem.md), `PutDown`):
+
+- Two clicks (left, right, or a slot key) on different slots, one of them an armour slot, within 5 ms, in one client tick and
+  with no answer to one of our transactions between them: +3.9. Any other such pair: -3.5.
+- Clicks that one long frame of a slow client sends together: nothing.
+- Creative is not judged.
+
+Simulated at 5-150 ms one way with up to 6 ms jitter, chestplate and elytra changed every 1-6 seconds: a module in an open
+inventory or standing still is confirmed after 3 changes (400 of 400, 1.20.4 100 of 100). Hands that change them with three
+clicks, at 4-10 frames a second with a hang every second: 0 failures in 2,000 rounds of 133 changes. Tests:
+`ArmourClickChecksTest`. A mod that equips armour with several clicks at once sends the same and is flagged; a server that
+allows it turns the rule off (`checks.AutoItem.rules.RefillF.enabled: false`). Alerts and `violations.log` only.
+
 ## 1.9+ clients (2026-12-22)
 
 1.9-1.11.2 send `C16` before the own inventory as 1.8.9 does and are judged by A and B alike. 1.12+ send none (1.12.2's
@@ -195,10 +214,13 @@ Silent swaps in a fight fail 11-19 times in 20 there and are confirmed on every 
 **Modern servers (2026-12-23).** 1.21.2+ clients on a 1.21.2+ server are judged the same way: their keys and tick ends
 arrive untranslated. `AutoTotemInventoryTest` (`TotemSimulation`): an AutoTotem that clicks the totem over without its
 inventory open is caught in 24 of 24 fights of 3 minutes, whether it waits 0, 1-3, 3-6 or 5-30 ticks after the pop, by
-RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that
-open the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is
-confirmed by RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong
-slot gave 1 flag. 1,000 fuzzed clients on modern servers: 0 flags.
+RefillA if it closes the window again, by InventoryWalkC if it does not, and by RefillB when it stands still; hands that open
+the inventory: 0 flags. One that opens it, swaps the first totem over in the next tick and closes it again is confirmed by
+RefillB within a full inventory of 27; 265,000 rolled E-F-E visits in which every twelfth ends on a wrong slot gave 1 flag.
+From 2026-12-31 RefillB also judges 1.12-1.21.1 clients there: an AutoTotem that presses the swap key on the totem 2-8 ticks
+after the pop, drawn anew each time, is confirmed after 5 pops while it walks and 12-14 while it stands and turns (before:
+never). 5,000 fights of the quickest hands (`docs/checks/autototem.md`): 0 flags.
+1,000 fuzzed clients on modern servers: 0 flags.
 
 ## Name in the alert (AutoArmor, Refill, InvManager)
 

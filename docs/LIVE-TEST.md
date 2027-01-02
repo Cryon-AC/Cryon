@@ -568,7 +568,8 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 | PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
 | Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
 
-Both with a sword must have been shown KillAuraP's invisible players, and keep none.
+Both with a sword must have been shown KillAuraP's invisible players, and keep none. After the fight, with nobody hurt,
+`/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
 
 `-Dlive.pvp.seconds` (90). Report: `live-modern-pvp-report.md`.
 
@@ -640,12 +641,14 @@ to the server, with `local-network-test: true`, so the rules that read the kerne
 
 ### Duels with swords (`LiveModernDuelTest`)
 
-Four fights in the same turns between clients that move as the game does (`ModernDuelist`, a `ModernRunner`): they run at each
+Six fights in the same turns between clients that move as the game does (`ModernDuelist`, a `ModernRunner`): they run at each
 other with the sprint key down, strafe, jump, back off, aim and click once the sword is charged, and are knocked back by the
-server. A hit during a sprint stops it, so their hands let go of W now and then. One of three pairs has a module: W up in the
-tick of each hit (WTap), a look aside in the tick before it (KnockbackDisplace), and movement held while falling
-(`LineModule`, Criticals). Each must be confirmed by its check. The other five, near, 180 ms away, on a line that loses 1 %
-or on the server's own machine, may not be confirmed by any rule at all.
+server. A hit during a sprint stops it, so their hands let go of W now and then. One of five pairs has a module: W up in the
+tick of each hit (WTap), a look aside in the tick before it (KnockbackDisplace), movement held while falling (`LineModule`,
+Criticals), everything held from each knockback on (`LineModule`, KnockbackDelay) and a jump in the tick of each knockback
+(Velocity). Each must be confirmed by its check. The other seven, near, 180 ms away, on a line that loses 1 % or on the
+server's own machine, may not be confirmed by any rule at all. The jump needs 45 knockbacks to judge, so the fights go on
+until it has had them, for twice the time at the most.
 `-Dlive.duel.seconds` (120) and `-Dlive.duel.seed` (1). Report: `live-modern-duel-report.md`.
 
 ### The real game (`LiveGameTest`)

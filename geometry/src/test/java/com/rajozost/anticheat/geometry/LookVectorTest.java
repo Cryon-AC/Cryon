@@ -151,6 +151,21 @@ class LookVectorTest {
         assertTrue(indexDiffers > 0, "float and double table index differ: " + indexDiffers);
     }
 
+    /** From 1.21.11 on the newer Fast Math table is indexed in double as well: now and then the entry beside it. */
+    @Test
+    void theNewerFastMathTableIsIndexedInDoubleToo() {
+        Random random = new Random(13);
+        int differs = 0;
+        for (int i = 0; i < 200_000; i++) {
+            float angle = random.nextFloat() * 300F - 150F;
+            float sin = LookVector.sin(LookVector.FORMULA_DOUBLE_INDEX, 3, angle);
+            assertEquals(ModernFastMath.sin(((int) (angle * 651.8986511230469D) + 0.5F) / 651.8986F), sin, 1.6e-3F);
+            assertEquals(LookVector.sin(LookVector.FORMULA_NEAREST_INDEX, 3, angle), sin);
+            differs += sin != LookVector.sin(LookVector.FORMULA_MODERN, 3, angle) ? 1 : 0;
+        }
+        assertTrue(differs > 50 && differs < 2_000, "float and double table index differ: " + differs);
+    }
+
     /** 26.4+: the nearest entry, twice as close to the exact look, and straight down has no sideways part. */
     @Test
     void nearestIndexIsCloserToTheExactLook() {

@@ -116,7 +116,7 @@ packet, so a flood of tiny packets runs it out too. `margin` adds kilobytes a se
 - Four times CrasherG's budget. The largest book of the 1.8.9 editor (39 KB) placed ten times a second for ten minutes
   passes, and so do 30 s of held packets at 150 a second that arrive at once (`UnpackBudgetTest`).
 - Alert only: `checks.Crasher.rules.H.mitigate: false`. In watch-only mode nothing is closed.
-- 1.8.8 servers, every client version. Modern servers are left to Paper's own packet limiter, on by default.
+- 1.8.8 and 1.7.10 servers, every client version. On modern servers the family is not registered; see below.
 
 `LiveCrashTest` (`-Dlive.scenario=crash`): one attacker at a time beside eight bystanders on a real server, the longest any
 of them waited for an answer from the main thread (without an attack about 95 ms, two server ticks):
@@ -129,8 +129,29 @@ of them waited for an answer from the main thread (without an attack about 95 ms
 | 60,000 tiny packets a second | 926 ms | 98 ms | 111 ms, closed |
 | nested items, books, 190 clicks a second, tab completions | 96 ms | 95 ms | 100 ms |
 
-Paper 1.21.11 with its default settings, with Cryon: large creative items, the largest plugin messages and command
-suggestions kept nobody waiting over 40 ms, and Paper kicked the flood itself (256 ms). Nothing to add there.
+### On modern servers
+
+The Crasher family is not registered on modern servers (`ModernCheckSet`). PaperSpigot from 1.20 on validates each of
+these packets itself, so A–H would repeat work the server already does, add per-packet cost on the connections a flood
+rides, and risk rejecting a packet an honest ViaVersion or creative client legitimately sends. Measured one attacker
+beside eight bystanders on Paper 1.20.1, 1.21.4, 1.21.11, 26.2 and 26.3, each both plain and with the modern engine
+(`-Dcryon.modernServer=true`):
+
+- Malformed single packets are kicked or safely discarded by the server: window clicks with any slot, button or mode;
+  negative action sequences; an invalid held or hotbar slot; a book edited too fast or too large; deeply nested NBT in a
+  command or tab completion; an out-of-range view distance; an invalid bundle, trade, recipe or beacon; a config
+  acknowledgement out of order; and the packets that exist only from 1.21.2 on (bundle selection, custom click action,
+  slot-state and debug-subscription). Bystanders waited at most about 110 ms.
+- A packet flood is cut off by Paper's own rate limiter (`exceeded_packet_rate`) within half a second; a single flooder
+  kept the others waiting under half a second before the kick.
+- A packet that declares a large unpacked size is rejected by the server's compression decoder before it is unpacked —
+  the check CrasherH does — and a packet that unpacks near the protocol maximum is closed on decode, so a connection
+  makes the server unpack one such packet, not a stream.
+
+Across all of these the engine raised no Crasher alert and threw nothing. The one piece it keeps is the finite-number
+filter (`CrasherChecks.invalidNumbers`), which the modern inbound bridge applies where it reads a position or rotation,
+so a NaN or out-of-world value never enters a rotation- or position-based check even though the server itself only
+rubber-bands it. `LiveCrashTest` with `-Dlive.crash.modern=true` runs the attacks against the modern engine.
 
 ## What Crasher does not do
 

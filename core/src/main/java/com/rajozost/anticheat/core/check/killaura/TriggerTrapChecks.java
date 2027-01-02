@@ -11,12 +11,11 @@ import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.combat.AttackResult;
 import com.rajozost.anticheat.core.version.Protocols;
 
-import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 
 /**
- * <b>KillAuraP</b>, the triggerbot trap: now and then, while the player clicks at nothing and looks past everybody, this
- * client alone is told of an invisible player right under its crosshair, for a quarter of a second
+ * <b>KillAuraP</b>, the triggerbot trap: now and then, while the player has nobody to hit under its crosshair, this
+ * client alone is told of an invisible player right there, for a quarter of a second
  * ({@link ConnectionEvents#serverDecoy}). Its own player sees nothing and hears nothing; a triggerbot asks the client what
  * the crosshair is on, and hits. {@link TrapDraws} weighs the hits against the lots that chose the moments. See
  * {@code docs/checks/killaura.md}.
@@ -28,11 +27,17 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
         PlayerContext.DecoyListener, PlayerContext.DigListener, PlayerContext.PlaceListener,
         PlayerContext.ItemUseListener {
 
-    /** How often a moment that fits is taken: with nobody hit lately, in a fight, and once something speaks. */
+    /**
+     * How often a moment that fits is taken: with nobody hit lately, in a fight, in one without a click at nothing, and
+     * once something speaks.
+     */
     private static final double PEACE = 1D / 200D;
     private static final double FIGHT = 1D / 40D;
-    private static final double SUSPECT = 1D / 15D;
-    /** A 1.9+ client may blink its attack indicator at one, so it sees fewer. */
+    private static final double CLEAN = 1D / 20D;
+    private static final double SUSPECT = 1D / 10D;
+    /** Ticks with a hit since the last click at nothing: a triggerbot makes none, a hand many. */
+    private static final int ALL_HIT = 6;
+    /** A 1.9+ client may blink its attack indicator at one, so whoever clicks like a hand sees fewer. */
     private static final double MODERN = 0.4D;
     /** A fight is over this many ticks after its last hit. */
     private static final int OVER = 600;
@@ -42,13 +47,15 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
     private final SubCheck check = sub(CheckType.KILLAURA_P);
     private final TrapDraws draws = new TrapDraws();
     private final TrapMoment moment = new TrapMoment();
-    /** What the other triggerbot rules have against this player. */
-    private final DoubleSupplier others;
+    /** The other triggerbot rules, which end the tick before this one: what they have against the player, and whom it may
+     * have hit. */
+    private final KillAuraChecks others;
 
     /** The chance of the lot for the next transaction: 0 while no moment fits. */
     private volatile double chance;
     private boolean pressed;
     private int sinceHit = OVER;
+    private int hitsInARow;
 
     /** The one shown last: its id, the transaction after it, the ticks the client has had it, and the last one before it went. */
     private int trapId = Integer.MIN_VALUE;
@@ -58,7 +65,7 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
     private boolean hit;
     private long shown;
 
-    public TriggerTrapChecks(Supplier<CheckConfig> config, ViolationSink sink, DoubleSupplier others) {
+    public TriggerTrapChecks(Supplier<CheckConfig> config, ViolationSink sink, KillAuraChecks others) {
         super(config, sink, CheckType.KILLAURA_P);
         this.others = others;
     }
@@ -76,12 +83,20 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
      */
     public boolean fits(PlayerContext player, double drawn) {
         return drawn > 0D && chance >= drawn && goneAfter != Long.MAX_VALUE
-                && player.latency().ackedSequence() > goneAfter;
+                && player.latency().ackedSequence() > goneAfter && !knocked(player);
     }
 
-    /** The player walks towards the one that is out: it must go now. */
-    public boolean nearing(PlayerContext player) {
-        return moment.near(player);
+    /** The client may not know yet where the server sends the player: a hit, a blast or a teleport is on its way. */
+    private static boolean knocked(PlayerContext player) {
+        return player.serverMotionSeq() >= player.latency().ackedSequence();
+    }
+
+    /**
+     * The one that is out must go now: the player walks towards it or was knocked, or it stands before somebody who may soon
+     * be hit.
+     */
+    public boolean inTheWay(PlayerContext player) {
+        return moment.next() || moment.near(player) || knocked(player);
     }
 
     /** Where the one shown last stands, 1/32 block: axis 0 to 2. */
@@ -96,21 +111,27 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
         age = acked >= with ? age + 1 : -1;
         Clicks clicks = player.clicks();
         sinceHit = clicks.attacksThisTick() > 0 ? 0 : Math.min(OVER, sinceHit + 1);
-        if (hit || pressed || clicks.clicksThisTick() > 0 || clicks.leftClicksThisTick() > 0
-                || clicks.attacksThisTick() > 0) {
+        boolean struck = hit || clicks.attacksThisTick() > 0;
+        if (struck || pressed || clicks.clicksThisTick() > 0 || clicks.leftClicksThisTick() > 0) {
+            hitsInARow = struck ? hitsInARow + 1 : 0;
             click(player, acked < with);
             moment.busy();
         }
         hit = false;
         pressed = false;
-        chance = moment.fits(player) ? share(player) : 0D;
+        chance = moment.fits(player, goneAfter == Long.MAX_VALUE) && !knocked(player) ? share(player) : 0D;
         moment.endTick(player);
     }
 
     private double share(PlayerContext player) {
-        double share = draws.speaks() || others.getAsDouble() >= SUSPICIOUS ? SUSPECT
-                : sinceHit < OVER ? FIGHT : PEACE;
-        return share == SUSPECT || !Protocols.newerThan18(player.protocol()) ? share : share * MODERN;
+        if (draws.speaks() || others.triggerEvidence() >= SUSPICIOUS) {
+            return SUSPECT;
+        }
+        if (sinceHit < OVER && hitsInARow >= ALL_HIT) {
+            return CLEAN;
+        }
+        double share = sinceHit < OVER ? FIGHT : PEACE;
+        return Protocols.newerThan18(player.protocol()) ? share * MODERN : share;
     }
 
     // ---- what it is shown, and what it does ------------------------------------------------------------------------------
@@ -144,12 +165,13 @@ public final class TriggerTrapChecks extends CheckFamily implements PlayerContex
     }
 
     private void click(PlayerContext player, boolean early) {
-        if (!moment.past()) {
-            // At somebody, shown or not: that says nothing about the lots.
+        if (!moment.past() || others.mayMeet()) {
+            // It may have been at somebody, whether one was shown before them or not: that says nothing about the lots.
             draws.skip();
             return;
         }
-        int says = draws.click(!hit ? -1 : early ? 0 : age, hit && early);
+        int says = draws.click(!hit ? -1 : early ? 0 : age, hit && early,
+                Protocols.newerThan18(player.protocol()));
         check.judged++;
         if (says > 0) {
             check.failWeighted(player, draws.evidence(), 2D, String.format("hit %d invisible players in the moment they"

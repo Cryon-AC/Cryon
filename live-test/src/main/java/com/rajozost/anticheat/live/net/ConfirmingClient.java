@@ -6,15 +6,17 @@ import java.io.IOException;
  * 1.16.5's: it knows no pings and answers the transactions of a window as 1.8 does, the world has 16 sections, and many
  * numbers are short or whole ones.
  */
-final class ConfirmingClient extends UncountedClient {
+class ConfirmingClient extends UncountedClient {
 
     static final int PROTOCOL = 754;
 
-    private static final int PING = 0x3B;
-    private static final int PONG = 0x2C;
+    static final int PING = 0x3B;
+    static final int PONG = 0x2C;
+
+    private static final int ADD_MOB = 0x02;
 
     /** What the server sends: the id there and here. */
-    private static final int[][] READS = {{0x00, ADD_ENTITY}, {ADD_MOB, ADD_ENTITY}, {ADD_PLAYER, ADD_ENTITY}, {0x0B, 0x08},
+    private static final int[][] READS = {{0x00, ADD_ENTITY}, {ADD_MOB, ADD_ENTITY}, {0x04, ADD_ENTITY}, {0x0B, 0x08},
             {0x11, PING}, {0x13, OldItems.CONTENT}, {0x15, OldItems.SLOT}, {0x19, 0x20}, {0x1A, 0x22}, {0x1B, EXPLODE},
             {0x1C, FORGET_CHUNK}, {0x1F, 0x2B}, {0x20, CHUNK}, {0x24, LOGIN}, {0x27, 0x33}, {0x28, 0x34}, {0x29, 0x36},
             {0x33, 0x45}, {0x34, POSITION}, {0x36, 0x4B}, {0x37, REMOVE_EFFECT}, {0x39, 0x50}, {0x3B, SECTION_BLOCKS},
@@ -34,7 +36,11 @@ final class ConfirmingClient extends UncountedClient {
     private static final int BELOW = 4;
 
     ConfirmingClient() {
-        super(READS, WRITES, PLAYER, ROCKET);
+        this(READS, WRITES, PLAYER, ROCKET, ADD_MOB);
+    }
+
+    ConfirmingClient(int[][] reads, int[][] writes, int playerType, int rocketType, int addMob) {
+        super(reads, writes, playerType, rocketType, addMob);
     }
 
     @Override
@@ -85,12 +91,21 @@ final class ConfirmingClient extends UncountedClient {
         if (!in.readBoolean()) {
             throw new IllegalStateException("a part of a chunk");
         }
-        long has = in.readVarInt();
+        long has = has(in);
         heightmaps(in);
+        biomes(in);
+        return sections(has << BELOW, in, out);
+    }
+
+    /** Which of its sections hold something. */
+    int has(Buf in) {
+        return in.readVarInt();
+    }
+
+    void biomes(Buf in) {
         for (int biomes = in.readVarInt(); biomes > 0; biomes--) {
             in.readVarInt();
         }
-        return sections(has << BELOW, in, out);
     }
 
     @Override

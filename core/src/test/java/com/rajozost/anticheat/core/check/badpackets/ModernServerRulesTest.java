@@ -89,6 +89,26 @@ class ModernServerRulesTest {
         assertEquals(1L, failures(CheckType.BADPACKETS_I));
     }
 
+    // ---- Z: a teleport that never was ----------------------------------------------------------------------------------
+
+    @Test
+    void aTeleportIsConfirmedOnceZ() {
+        join(Protocols.V1_21_11, Protocols.V1_21_11);
+        for (int id = 1; id <= 5; id++) {
+            player.serverTeleport(ms * MS, id, 5D, 70D, 5D, 0D, 0D, 0D, 0F, 0F, 0);
+            player.clientTeleportConfirm(ms * MS, id);
+            player.clientFlying(ms * MS, true, 5D, 70D, 5D, true, 0F, 0F, false);
+            tick(id);
+        }
+        assertEquals(0L, failures(CheckType.BADPACKETS_Z));
+        player.clientTeleportConfirm(ms * MS, 6);
+        tick(1F);
+        assertEquals(1L, failures(CheckType.BADPACKETS_Z), "in advance");
+        player.clientTeleportConfirm(ms * MS, 5);
+        tick(2F);
+        assertEquals(2L, failures(CheckType.BADPACKETS_Z), "twice");
+    }
+
     // ---- Y: ticks a /tick makes longer -------------------------------------------------------------------------------
 
     /** Answers every 50 ms for so long, and no movement packet. */
@@ -161,11 +181,11 @@ class ModernServerRulesTest {
         }
     }
 
-    // ---- a client before 1.16.2, whose packets ViaBackwards rewrites ---------------------------------------------------
+    // ---- a client before 1.14, whose packets ViaBackwards rewrites ---------------------------------------------------
 
     @Test
     void anOlderClientIsHeldToItsAnswersAndItsEntities() {
-        join(Protocols.V1_16_2 - 1, Protocols.V1_21_11);
+        join(Protocols.V1_14 - 1, Protocols.V1_21_11);
         release();
         release();
         player.clientHeldItemChange(ms * MS, 3);

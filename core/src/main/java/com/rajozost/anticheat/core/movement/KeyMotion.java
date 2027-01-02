@@ -1,9 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.FastMath;
 import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.ModernFastMath;
 
 /**
  * From the keys to the motion they give {@link PlayerPhysics}: slowed by sneaking and an item in use, turned along the
@@ -62,18 +60,17 @@ final class KeyMotion {
         }
     }
 
+    /** {@link PlayerPhysics#trig} by the numbers of {@link LookVector}, where an exact sine comes before the newer table. */
+    static int lookTrig(int trig) {
+        return trig == PlayerPhysics.TRIG_MODERN ? 3 : trig;
+    }
+
     float sin(float f) {
-        if (p.trig == PlayerPhysics.TRIG_VANILLA) {
-            return LookVector.tableSin(Protocols.lookFormula(p.protocol), f);
-        }
-        return p.trig == PlayerPhysics.TRIG_FAST ? FastMath.sin(f) : ModernFastMath.sin(f);
+        return LookVector.sin(Protocols.lookFormula(p.protocol), lookTrig(p.trig), f);
     }
 
     float cos(float f) {
-        if (p.trig == PlayerPhysics.TRIG_VANILLA) {
-            return LookVector.tableCos(Protocols.lookFormula(p.protocol), f);
-        }
-        return p.trig == PlayerPhysics.TRIG_FAST ? FastMath.cos(f) : ModernFastMath.cos(f);
+        return LookVector.cos(Protocols.lookFormula(p.protocol), lookTrig(p.trig), f);
     }
 
     /** {@code jumpMovementFactor}: how fast keys accelerate the player in the air. */

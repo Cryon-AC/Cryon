@@ -19,6 +19,8 @@ public final class ModernDuelist extends ModernRunner {
         WTAP,
         /** The tick before each hit looks aside, so that the server pushes the other player there. */
         HIT_FLICK,
+        /** It jumps in the tick of each push it takes. */
+        JUMP_RESET,
         /** It hits its opponent through whoever is in front. */
         THROUGH
     }
@@ -44,6 +46,8 @@ public final class ModernDuelist extends ModernRunner {
     private int lets = -1;
     private int again;
     private boolean hit;
+    /** The pushes it has taken until its last tick. */
+    private int pushes;
     /** The view beside the one that was sent, or NaN. */
     private float camera = Float.NaN;
     private boolean turned;
@@ -156,6 +160,8 @@ public final class ModernDuelist extends ModernRunner {
             keys |= random.nextInt(3) * PhysicsPlayer.LEFT;
         }
         boolean up = random.nextInt(100) < jumps;
+        up |= module == Module.JUMP_RESET && knocked() != pushes;
+        pushes = knocked();
         keys = up ? keys | PhysicsPlayer.JUMP : keys & ~PhysicsPlayer.JUMP;
         keys |= PhysicsPlayer.SPRINT;
         boolean runs = away() > NEAR || (keys & PhysicsPlayer.FORWARD) != 0 && away() > CLOSE && random.nextInt(4) > 0;

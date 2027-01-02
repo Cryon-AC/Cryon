@@ -234,7 +234,7 @@ abstract class Dialect {
         }
     }
 
-    static void container(Buf in, Buf out, int paletteBits) {
+    void container(Buf in, Buf out, int paletteBits) {
         int bits = in.readUnsignedByte();
         out.writeByte(bits);
         if (bits == 0) {

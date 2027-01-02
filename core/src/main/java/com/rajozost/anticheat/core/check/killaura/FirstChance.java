@@ -10,6 +10,9 @@ import com.rajozost.anticheat.core.check.Evidence;
  * a module that waits for a random part of a tick or more. A hit in another tick, none though it still could, or a miss
  * just before speaks against a kind. When the chance is gone before a kind's tick, the kind learns nothing.
  *
+ * <p>A module that waits for a random time never hits sooner than its least one, and a hand that hits as soon as that is
+ * now and then a tick sooner. Two more kinds are for that: they ask only hits in that tick, and sooner ones.
+ *
  * <p>O(1) per tick, no allocation.
  */
 final class FirstChance {
@@ -20,8 +23,9 @@ final class FirstChance {
     static final int YES = 2;
 
     private static final int LAST = 5;
-    /** The kinds of one tick, then those of two. */
-    static final int KINDS = 2 * LAST + 1;
+    private static final int PAIRS = 2 * LAST;
+    /** The kinds of one tick, then those of two, then never sooner than 1 tick and than 2. */
+    static final int KINDS = PAIRS + 3;
 
     /** Share of the hits in the same tick: a module's, and more than any hand's (docs/checks/killaura.md). */
     private static final double MODULE = 0.95D;
@@ -29,10 +33,15 @@ final class FirstChance {
     /** In the same two ticks. */
     private static final double MODULE_PAIR = 0.985D;
     private static final double HAND_PAIR = 0.92D;
+    /** Of the hits that many ticks after the first chance or sooner, those not sooner: a hand cannot see it that fast. */
+    private static final double MODULE_LEAST = 0.985D;
+    private static final double HAND_LEAST = 0.75D;
     private static final double SAME = Math.log(MODULE / HAND);
     private static final double OTHER = Math.log((1D - MODULE) / (1D - HAND));
     private static final double SAME_PAIR = Math.log(MODULE_PAIR / HAND_PAIR);
     private static final double OTHER_PAIR = Math.log((1D - MODULE_PAIR) / (1D - HAND_PAIR));
+    private static final double NOT_SOONER = Math.log(MODULE_LEAST / HAND_LEAST);
+    private static final double SOONER = Math.log((1D - MODULE_LEAST) / (1D - HAND_LEAST));
 
     private final Evidence evidence;
     private final int first;
@@ -70,7 +79,7 @@ final class FirstChance {
         }
         for (int kind = 0; kind < KINDS; kind++) {
             int to = to(kind);
-            if ((hit ? to >= since : to == since) && !(brief && kind > LAST)) {
+            if ((hit ? to >= since : to == since && kind <= PAIRS) && !(brief && kind > LAST)) {
                 say(kind, hit && from(kind) <= since);
             }
         }
@@ -90,15 +99,16 @@ final class FirstChance {
     }
 
     private static int from(int kind) {
-        return kind <= LAST ? kind : kind - LAST - 1;
+        return kind <= LAST ? kind : kind <= PAIRS ? kind - LAST - 1 : kind - PAIRS;
     }
 
     private static int to(int kind) {
-        return kind <= LAST ? kind : kind - LAST;
+        return kind <= LAST ? kind : kind <= PAIRS ? kind - LAST : kind - PAIRS;
     }
 
     private void say(int kind, boolean same) {
-        double value = kind <= LAST ? same ? SAME : OTHER : same ? SAME_PAIR : OTHER_PAIR;
+        double value = kind <= LAST ? same ? SAME : OTHER
+                : kind <= PAIRS ? same ? SAME_PAIR : OTHER_PAIR : same ? NOT_SOONER : SOONER;
         judged[kind]++;
         met[kind] += same ? 1 : 0;
         if (!evidence.add(first + kind, value)) {
@@ -110,6 +120,10 @@ final class FirstChance {
     /** "57 of 58 hits came 0-1 ticks after ...". */
     String text(int kind, String what) {
         int to = to(kind);
+        if (kind > PAIRS) {
+            return String.format("hits came %d tick%s after %s %d times and sooner %d times", to, to == 1 ? "" : "s", what,
+                    met[kind], judged[kind] - met[kind]);
+        }
         return String.format("%d of %d hits came %s%d tick%s after %s", met[kind], judged[kind],
                 to == from(kind) ? "" : from(kind) + "-", to, to == 1 ? "" : "s", what);
     }

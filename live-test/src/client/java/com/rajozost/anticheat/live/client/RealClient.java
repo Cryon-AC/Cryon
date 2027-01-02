@@ -40,7 +40,8 @@ final class RealClient {
         "client/resources/sounds/UnderwaterAmbientSoundHandler",
         "client/resources/sounds/BubbleColumnAmbientSoundHandler",
         "client/resources/sounds/BiomeAmbientSoundsHandler", "client/ClientRecipeBook", "stats/StatsCounter",
-        "world/level/Level", "world/level/EntityGetter.getEntityCollisions", "world/damagesource/DamageSources",
+        "world/level/Level", "world/level/EntityGetter.getEntityCollisions",
+        "world/level/chunk/LevelChunk.getBlockState", "world/damagesource/DamageSources",
         "world/attribute/EnvironmentAttributeSystem",
         // 26.x reads a block's sounds from data packs.
         "world/entity/player/Player.playStepSound", "world/entity/Entity.playMuffledStepSound",
@@ -117,7 +118,9 @@ final class RealClient {
         tags.bind("FLUID", "fluid");
         tags.bind("ENTITY_TYPE", "entity_type");
         tags.bind("ITEM", "item");
-        protocol = Protocols.rules((Integer) reach.callStatic(reach.type("SharedConstants"), "getProtocolVersion"));
+        protocol = Protocols.rules((Integer) (reach.method(shared, "getProtocolVersion", 0) != null
+                ? reach.callStatic(shared, "getProtocolVersion")
+                : reach.call(reach.callStatic(shared, "getCurrentVersion"), "getProtocolVersion"))); // up to 1.16.1
         blocks = new SharedBlocks(reach, loader, protocol);
         game = hollow("client.Minecraft");
         level = hollow("client.multiplayer.ClientLevel");
@@ -209,17 +212,26 @@ final class RealClient {
         answers.put("ClientLevel.getSharedSpawnPos", reach.constant("core.BlockPos", "ZERO"));
         answers.put("Level.dimensionType", Reach.record(reach.type("world.level.dimension.DimensionType"),
                 "minY", -64, "height", 384, "logicalHeight", 384));
+        if (protocol < Protocols.V1_15) {
+            answers.put("Level.getChunk", hollow("world.level.chunk.LevelChunk")); // of which a move asks the blocks
+        }
+        if (reach.has("world.level.dimension.NormalDimension")) { // up to 1.15.2
+            Object overworld = reach.constant("world.level.dimension.DimensionType", "OVERWORLD");
+            Reach.set(level, "dimension", reach.type("world.level.dimension.NormalDimension").getConstructors()[0]
+                    .newInstance(level, overworld));
+        }
         if (reach.has("world.attribute.EnvironmentAttributeSystem")) {
             answers.put("ClientLevel.environmentAttributes", hollow("world.attribute.EnvironmentAttributeSystem"));
         }
         if (reach.has("util.profiling.InactiveProfiler")) {
-            answers.put("Level.getProfiler", reach.constant("util.profiling.InactiveProfiler", "INSTANCE"));
+            answers.put("Level.getProfiler", reach.constant("util.profiling.InactiveProfiler", "INSTANCE", "INACTIVE"));
         }
     }
 
     private Object answer(String question, Object[] arguments) throws ReflectiveOperationException {
         switch (question) {
             case "Level.getBlockState":
+            case "LevelChunk.getBlockState":
                 return blocks.state(arguments[1]);
             case "Level.getFluidState":
                 return blocks.fluid(arguments[1]);
@@ -243,7 +255,8 @@ final class RealClient {
             case "OptionInstance.get":
                 return arguments[0] == window ? (Object) 7 : (Object) false;
             case "EnchantmentHelper.getEnchantmentLevel":
-                return arguments[0] == reach.constant("world.item.enchantment.Enchantments", "SOUL_SPEED") ? soulSpeed : 0;
+                return soulSpeed > 0
+                        && arguments[0] == reach.constant("world.item.enchantment.Enchantments", "SOUL_SPEED") ? soulSpeed : 0;
             case "PlayerInfo.getGameMode":
                 return survival;
             case "Minecraft.getCameraEntity":
@@ -349,7 +362,7 @@ final class RealClient {
         gear.wear(scene);
     }
 
-    private void look(float yaw, float pitch) throws ReflectiveOperationException {
+    void look(float yaw, float pitch) throws ReflectiveOperationException {
         call("setYRot", yaw);
         call("setXRot", pitch);
     }
@@ -384,7 +397,13 @@ final class RealClient {
 
     /** {@code Entity.push(Entity)}. */
     void pushedBy(Object stranger, double[] at) throws ReflectiveOperationException {
-        Reach.set(stranger, "position", vector(at));
+        if (Reach.field(stranger.getClass(), "position") != null) {
+            Reach.set(stranger, "position", vector(at));
+        } else { // up to 1.15.2
+            for (int axis = 0; axis < 3; axis++) {
+                Reach.field(stranger.getClass(), new String[] {"x", "y", "z"}[axis]).setDouble(stranger, at[axis]);
+            }
+        }
         call("push", stranger);
     }
 
@@ -443,10 +462,10 @@ final class RealClient {
         }
     }
 
-    /** The server ended its glide: the flag byte with all else as it is. */
-    void landed() throws ReflectiveOperationException {
+    /** The server ended its glide, or began it: the flag byte with all else as it is. */
+    void glides(boolean glides) throws ReflectiveOperationException {
         byte flags = (byte) reach.call(call("getEntityData"), "get", field("DATA_SHARED_FLAGS_ID"));
-        data("DATA_SHARED_FLAGS_ID", flags & 0x7F);
+        data("DATA_SHARED_FLAGS_ID", flags & 0x7F | (glides ? Gear.GLIDES : 0));
     }
 
     /** One byte of its {@code SynchedEntityData}. */
@@ -500,7 +519,8 @@ final class RealClient {
                 return false;
             }
         }
-        if (protocol < Protocols.V1_20_5 && scene.effects.containsKey("WEAVING")) {
+        if (protocol < Protocols.V1_20_5 && scene.effects.containsKey("WEAVING")
+                || protocol < Protocols.V1_16 && scene.enchanted != null && scene.enchanted[0] > 0) {
             return false;
         }
         return scene.enchanted == null && !scene.aquaAffinity || !knows("SNEAKING_SPEED");
@@ -565,7 +585,7 @@ final class RealClient {
 
     /** An item of that name, before 1.21 with that level of Efficiency; from 1.21 on an attribute has it. */
     Object item(String name, int efficiency) throws ReflectiveOperationException {
-        Object item = reach.constant("world.item.Items", name);
+        Object item = reach.constant("world.item.Items", name, name.replace("NETHERITE", "DIAMOND")); // up to 1.15.2
         bind(item);
         Object stack = reach.call(item, "getDefaultInstance");
         if (efficiency > 0) {
@@ -621,7 +641,8 @@ final class RealClient {
     }
 
     double attribute(String name) throws ReflectiveOperationException {
-        return (Double) call("getAttributeValue", reach.constant("world.entity.ai.attributes.Attributes", name));
+        Object of = call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", name));
+        return (Double) reach.call(of, "getValue");
     }
 
     double number(String getter) throws ReflectiveOperationException {
@@ -630,6 +651,10 @@ final class RealClient {
 
     boolean is(String getter) throws ReflectiveOperationException {
         return (Boolean) call(getter);
+    }
+
+    boolean climbs() throws ReflectiveOperationException {
+        return is(protocol < Protocols.V1_16 ? "onLadder" : "onClimbable");
     }
 
     /** {@code getDeltaMovement} and other vectors. */
