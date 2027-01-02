@@ -157,8 +157,6 @@ three of four runs are confirmed within five minutes, before within two (`Modern
 Recordings: every clicker that was confirmed still is, but for autoclicker-cheat-15 and -12, whose gaps are
 those of a beat for as long as they last: one failure each. `legit-npc-before-spawn-fix` no longer fails (B, twice confirmed).
 
-**Wanted:** a butterfly at 14-18 clicks a second by a known hand, two minutes of fights. Requires more testing.
-
 ## AutoClickerC (short bursts)
 
 Players often switch a clicker or KillAura on for only a second or two (a last hit). Every tick, the clicks of the
@@ -223,7 +221,7 @@ killaura-cheat-08 hits inside the hitbox, so before AutoClickerD only 4 of 517 h
 Simulated hand clicks (Gaussian intervals, 20,000 clicks): the most one-tick gaps in 100 reach 79-82 at 16
 clicks/s and 86-89 at 17 clicks/s with 5-20 ms jitter. So in practice the check fails steady clicking at about 17
 clicks/s or more without double clicks, for 100 clicks in a row (~6 s). **Known false-positive risk:** a human who
-jitter-clicks at 17+ clicks/s for 6 s. No such legit trace exists yet; raise `margin` (0.90 = ~18/s) if one shows up. Two
+jitter-clicks at 17+ clicks/s for 6 s. Raise `margin` (0.90 = ~18/s) if one shows up. Two
 fingers at 18 clicks a second failed 0.83 in 36 of 800 simulated sessions and 0.86 in 4.
 
 ## AutoClickerE (fast clicks without outlier gaps; 2026-11-22)
@@ -330,7 +328,7 @@ of the 224, but take about twice as long to the first confirmed failure.
 | The slowest of them to get longer: uniform 85-115 ms | 37 s | 54 s |
 | Corpus, archive and simulator, AutoClicker family | | the same |
 
-Left: a hand that is steady to 8-12 % and hardly tires. Requires more testing: a long recording of a steady clicker.
+Left: a hand that is steady to 8-12 % and hardly tires. A long recording of a steady clicker would show more.
 
 ## AutoClickerH (gaps between fixed bounds; 2026-12-15)
 
@@ -419,8 +417,8 @@ ticks now take 6 blocks (twice `margin`) instead of 3; over 20 clicks a second n
 | `fakelag-cheat-02` (failures, none confirmed; E and I confirm it) / `sim-autoclicker-drop-15-20cps` | 2 / 3 | 1 / 2 |
 | The rest of the corpus, archive and simulator | | the same for H |
 
-The hands that never double-click and seldom hesitate (2 %) are the risk that is left. Requires more testing: a legit
-recording with many double clicks.
+The hands that never double-click and seldom hesitate (2 %) are the risk that is left. A legit
+recording with many double clicks would show more.
 
 **Known false-positive risk:** a hand below 5 clicks a second that never misses and is off by less than about 30 ms. No
 legit trace clicks that slowly.

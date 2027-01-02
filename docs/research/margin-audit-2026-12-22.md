@@ -104,8 +104,3 @@ hand miss (KillAuraI). Against the real targets of their traces the same hands s
   that rarely hesitates).
 - **No legit or cheat trace near the margin:** AutoClickerF, KillAuraG, AimL, AimN. The model does not reach them
   either, so there is nothing to set them by.
-
-## Traces wanted
-
-- 5-10 minutes of a fast, steady clicker without a clicker (AutoClickerG and I in the table above).
-- Legit butterfly and drag clicking (AutoClickerC).

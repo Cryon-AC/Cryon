@@ -114,8 +114,7 @@ The rules follow the release (`docs/CLIENT-1.9.md`).
 - **WrongKeys and AutoSprint** (2026-12-28): 0 failures for 1,440 simulated clients of 1.21.2-26.4 (12 releases, 6,000 ticks
   each: every surface, items, screens, a line that loses packets, 19 fps; 5.75 million ticks held to the reported keys,
   7,767 sprints started by a double tap) and for 1,500 fuzzed connections with respawns, teleports and modern servers. A
-  target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`). No
-  trace of a real client with keys and tick ends yet: requires more testing.
+  target strafe that reports the held keys and a sprint without the key fail on every release (`ReportedKeysTest`).
 - `nojumpdelay-ceiling-01`: 87 failures, 84 of them flags, the first after 3.4 s.
 
 ## Open

@@ -593,12 +593,13 @@ class LiveHumansTest {
         StringBuilder starts = new StringBuilder();
         Path out = dir.resolve(outName);
         boolean rough = "rough".equals(outName);
+        long seed = Long.getLong("live.humans.seed", 0L);
         List<String> tcp = new ArrayList<>();
         for (Human x : humans) {
             tcp.add(x.link.tcp);
         }
         try (TcpLines lines = rough ? new TcpLines(out.resolve("lines"), Paths.get("tools", "lines.c"), tcp,
-                Long.getLong("live.humans.seed", 0L)) : null;
+                seed) : null;
              TestServer server = new TestServer(out.resolve("server"), cache, java, plugin)) {
             if (rough) {
                 server.at(TcpLines.SERVER, lines.onServer());
@@ -656,6 +657,7 @@ class LiveHumansTest {
             for (Human x : humans) {
                 x.bot.go = true;
             }
+            ServerStops stops = rough ? ServerStops.start(out.resolve("server"), seed) : null;
             boolean debug = Boolean.getBoolean("live.humans.debug");
             for (long s = 0; s < seconds; s++) {
                 // Not a whole number of server ticks: the commands come at every place in the drains' rhythm.
@@ -693,6 +695,9 @@ class LiveHumansTest {
                         }
                     }
                 }
+            }
+            if (stops != null) {
+                report.append(stops.end()).append("\n\n");
             }
             for (Human x : humans) {
                 x.bot.go = false;
@@ -780,6 +785,10 @@ class LiveHumansTest {
                         windows.append("\n").append(x.name).append(":\n")
                                 .append(String.join("\n", FlagWindow.of(trace, true))).append('\n');
                     }
+                    if (rough && problems.stream().anyMatch(p -> HonestCost.refusedHit(p, x))) {
+                        windows.append("\n").append(x.name).append(":\n")
+                                .append(String.join("\n", RefusedWindow.of(trace))).append('\n');
+                    }
                 } else {
                     problems.add(x.name + ": no trace written");
                     file = "-";
@@ -809,7 +818,7 @@ class LiveHumansTest {
                 }
             }
             if (windows.length() > 0) {
-                report.append("\n### Omkring flagene\n\n```").append(windows).append("```\n");
+                report.append("\n### Omkring flagene og de afviste slag\n\n```").append(windows).append("```\n");
             }
             report.append("\nTraces: artifact `live-test-build<run>`, `").append(outName).append("/corpus/` (manifest.tsv). Alle bots er")
                     .append(" syntetiske (scriptede klienter), ingen rigtige spillere.\n");

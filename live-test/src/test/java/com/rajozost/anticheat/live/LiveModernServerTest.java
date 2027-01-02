@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * The same jar on a modern server (Paper 1.21.11, Java 21) with the experimental engine turned on
+ * The same jar on a modern server (Paper 1.21.11, Java 21) with the modern engine turned on
  * ({@code docs/design/multi-server-version.md}, phase 2): it enables without an error, two 1.21.11 clients join and
  * walk near each other through teleports, a second configuration phase and the server's {@code /tick rate} and
  * {@code freeze}, each session gets exactly the pings and teleports its client answered, and nobody of them is flagged;
@@ -98,7 +98,7 @@ class LiveModernServerTest {
         Path plugin = Paths.get(System.getProperty("live.plugin"));
         String helper = System.getProperty("live.helper");
         List<String> problems = new ArrayList<>();
-        StringBuilder report = new StringBuilder("## Moderne server (Paper 1.21.11, eksperimentel motor)\n\n");
+        StringBuilder report = new StringBuilder("## Moderne server (Paper 1.21.11)\n\n");
 
         try (TestServer server = ModernServer.V1_21_11.plain(dir.resolve("server-modern-off"), cache, java, plugin)) {
             server.start(null);
