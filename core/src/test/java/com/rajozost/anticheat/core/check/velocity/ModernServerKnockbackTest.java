@@ -31,6 +31,7 @@ class ModernServerKnockbackTest {
 
     /** The server's release and the client's. */
     static final int[][] PAIRS = {
+        {Protocols.V1_20_5, Protocols.V1_14_4}, {Protocols.V1_21_11, Protocols.V1_16},
         {Protocols.V1_20_5, Protocols.V1_18_2}, {Protocols.V1_20_5, Protocols.V1_20_5},
         {Protocols.V1_21, Protocols.V1_20}, {Protocols.V1_21, Protocols.V1_21}, {Protocols.V1_21, Protocols.V1_21_11},
         {Protocols.V1_21_4, Protocols.V1_21_4}, {Protocols.V1_21_11, Protocols.V1_20_5},
@@ -124,6 +125,6 @@ class ModernServerKnockbackTest {
         }
         // Not where nobody follows what the client sees, nor for a release whose rules are unknown there.
         assertEquals(Collections.emptySet(), registered(Protocols.V1_21_11, Protocols.V1_21_11, false));
-        assertEquals(Collections.emptySet(), registered(Protocols.V1_21_11, Protocols.V1_16, true));
+        assertEquals(Collections.emptySet(), registered(Protocols.V1_21_11, Protocols.V1_13, true));
     }
 }
