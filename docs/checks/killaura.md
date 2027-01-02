@@ -810,7 +810,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
 ## Modern servers (from 2026-12-22)
 
 On a modern server (`docs/design/multi-server-version.md`; behind `-Dcryon.modernServer=true`) A, D, F, G, I,
-M and O and every Aim check judge 1.16.2+ clients by the same version branches, on what that server itself says:
+M and O and every Aim check judge 1.14+ clients by the same version branches, on what that server itself says:
 
 - **Turns by the server.** `ClientboundPlayerRotationPacket` (1.21.2+) turns the player without a teleport id and is
   answered at once with a look packet; `ServerTurns` matches the answer by the transactions around it, so neither the

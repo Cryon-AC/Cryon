@@ -226,8 +226,8 @@ final class StartScan {
         int x1 = PlayerPhysics.floor(p.x + PUSH_OFFSET);
         int z0 = PlayerPhysics.floor(p.z - PUSH_OFFSET);
         int z1 = PlayerPhysics.floor(p.z + PUSH_OFFSET);
-        // LocalPlayer.blocked took the box's own height up to 1.15.2: a hair into the floor (a lava's lift) counts.
-        double hair = p.protocol >= Protocols.V1_16 ? 1.0E-7D : 0.0D;
+        // LocalPlayer.blocked took the box's own height up to 1.16.1: a hair into the floor (a lava's lift) counts.
+        double hair = p.protocol >= Protocols.V1_16_2 ? 1.0E-7D : 0.0D;
         double minY = p.y + hair;
         double maxY = p.y + box.height() - hair;
         clip.blocks(w, x0 + 1.0E-7D, minY, z0 + 1.0E-7D, x1 + 1.0D - 1.0E-7D, maxY, z1 + 1.0D - 1.0E-7D);

@@ -86,7 +86,8 @@ final class Ride {
     /** Whether this release has it, and it can be made without the server's data packs. */
     static boolean exists(RealClient client, Mount mount) {
         return switch (mount) {
-            case BOAT, HORSE, STRIDER -> true;
+            case BOAT, HORSE -> true;
+            case STRIDER -> client.protocol >= Protocols.V1_16;
             case CAMEL -> client.protocol >= Protocols.V1_20;
             // From 1.21.5 on a pig asks the registries which one it is.
             case PIG -> client.protocol < Protocols.V1_21_5;
@@ -111,10 +112,8 @@ final class Ride {
     }
 
     private void attribute(String name, double value) throws ReflectiveOperationException {
-        Object attribute = client.protocol < Protocols.V1_20_5 && name.equals("JUMP_STRENGTH")
-                ? reach.constant("world.entity.ai.attributes.Attributes", "JUMP_STRENGTH")
-                : reach.constant("world.entity.ai.attributes.Attributes", name);
-        reach.call(call("getAttribute", attribute), "setBaseValue", value);
+        reach.call(call("getAttribute", reach.constant("world.entity.ai.attributes.Attributes", name)), "setBaseValue",
+                value);
     }
 
     /** The next jump is a full one, however long the key was held. */
@@ -188,7 +187,8 @@ final class Ride {
     /** Its rider used the stick in its hand: for how many ticks it is faster. */
     int boost() throws ReflectiveOperationException {
         call("boost");
-        Object steering = Reach.get(vehicle, "steering");
+        Object steering = Reach.field(vehicle.getClass(), "steering") == null ? vehicle // up to 1.15.2
+                : Reach.get(vehicle, "steering");
         return (Integer) (client.protocol < Protocols.V1_19_4 ? Reach.get(steering, "boostTimeTotal")
                 : reach.call(steering, "boostTimeTotal"));
     }

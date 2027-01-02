@@ -15,11 +15,11 @@ class ModernGatesTest {
     private static final int SERVER = Protocols.V1_21_11;
 
     @Test
-    void clientsFrom1162AreFollowed() {
-        for (int client : new int[] {Protocols.V1_16_2, Protocols.V1_16_4, Protocols.V1_17, SERVER}) {
+    void clientsFrom114AreFollowed() {
+        for (int client : new int[] {Protocols.V1_14, Protocols.V1_15, Protocols.V1_16_4, Protocols.V1_17, SERVER}) {
             moves(true, new ModernGates(client, SERVER, true, true, false));
         }
-        moves(false, new ModernGates(Protocols.V1_16_2 - 1, SERVER, true, true, false));
+        moves(false, new ModernGates(Protocols.V1_14 - 1, SERVER, true, true, false));
     }
 
     /** ViaBackwards on a proxy answers the transactions of a client before 1.17 itself. */

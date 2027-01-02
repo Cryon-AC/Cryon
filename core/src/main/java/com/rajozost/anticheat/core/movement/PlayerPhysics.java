@@ -312,7 +312,7 @@ public final class PlayerPhysics {
             jumpTicks--;
         }
         keys.cutSmall(modern);
-        keys.press(strafe, forward, usingItem, first != null ? first.slow : sneaking);
+        keys.press(strafe, forward, usingItem, first == null ? sneaking : first.slow);
         if (jump) {
             if (first != null) {
                 fluids.jump(w, first);

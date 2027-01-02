@@ -9,6 +9,7 @@ import com.rajozost.anticheat.geometry.Intersections;
 import com.rajozost.anticheat.geometry.Vec3;
 import com.rajozost.anticheat.live.net.Buf;
 import com.rajozost.anticheat.live.net.Connection;
+import com.rajozost.anticheat.live.net.WholeChunkClient;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -307,6 +308,13 @@ public final class ModernWorld {
                 long change = in.readVarLong();
                 sent(x + (int) (change >> 8 & 15), y + (int) (change & 15), z + (int) (change >> 4 & 15),
                         (int) (change >>> 12));
+            }
+        } else if (id == WholeChunkClient.CHUNK_BLOCKS) {
+            int x = in.readInt() << 4;
+            int z = in.readInt() << 4;
+            for (int n = in.readVarInt(); n > 0; n--) {
+                int at = in.readShort();
+                sent(x + (at >> 12 & 15), at & 255, z + (at >> 8 & 15), in.readVarInt());
             }
         } else if (id == S_BLOCK_CHANGED_ACK) {
             answered(in.readVarInt());

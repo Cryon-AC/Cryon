@@ -1,9 +1,7 @@
 package com.rajozost.anticheat.core.movement;
 
 import com.rajozost.anticheat.core.version.Protocols;
-import com.rajozost.anticheat.geometry.FastMath;
 import com.rajozost.anticheat.geometry.LookVector;
-import com.rajozost.anticheat.geometry.ModernFastMath;
 import com.rajozost.anticheat.geometry.Vec3;
 
 /**
@@ -247,32 +245,14 @@ public final class SpecialMotion {
 
     /** The player's look as {@code getLookAngle} of the release builds it. */
     private void lookAt(int protocol, int trig, float yaw, float pitch) {
-        LookVector.variant(Protocols.lookFormula(protocol), trig, yaw, pitch, look);
+        LookVector.variant(Protocols.lookFormula(protocol), KeyMotion.lookTrig(trig), yaw, pitch, look);
     }
 
-    static float sin(int protocol, int trig, float value) {
-        switch (trig) {
-            case 0:
-                return LookVector.tableSin(Protocols.lookFormula(protocol), value);
-            case 1:
-                return FastMath.sin(value);
-            case 2:
-                return (float) Math.sin(value);
-            default:
-                return ModernFastMath.sin(value);
-        }
+    private static float sin(int protocol, int trig, float value) {
+        return LookVector.sin(Protocols.lookFormula(protocol), KeyMotion.lookTrig(trig), value);
     }
 
-    static float cos(int protocol, int trig, float value) {
-        switch (trig) {
-            case 0:
-                return LookVector.tableCos(Protocols.lookFormula(protocol), value);
-            case 1:
-                return FastMath.cos(value);
-            case 2:
-                return (float) Math.cos(value);
-            default:
-                return ModernFastMath.cos(value);
-        }
+    private static float cos(int protocol, int trig, float value) {
+        return LookVector.cos(Protocols.lookFormula(protocol), KeyMotion.lookTrig(trig), value);
     }
 }

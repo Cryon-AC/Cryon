@@ -15,7 +15,7 @@ import java.util.List;
  * Which block and which item ViaVersion and ViaBackwards show a client that is older than the server, out of the
  * mapping data they rewrite its packets with. The answer is one of the server's own: what the older release has, this
  * one has too, and its client moves on that block and digs with that item as this server's does (what a release changed
- * is named in {@link ServerBlockReader#release} and {@code ToolBlocks}). By reflection, once per release at startup.
+ * is named in {@link ReleaseChanges} and {@code ToolBlocks}). By reflection, once per release at startup.
  */
 final class ShownByVia {
 

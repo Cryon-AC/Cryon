@@ -34,6 +34,8 @@ final class PhysicsRun {
 
     private final Deque<Object> rockets = new ArrayDeque<>();
     private boolean startsGlide;
+    /** It asked the server for a glide ({@code START_FALL_FLYING}) that has not begun yet. */
+    private boolean asked;
 
     int ticks;
     int different;
@@ -74,6 +76,11 @@ final class PhysicsRun {
             int rockets = client.gear.rockets();
             startsGlide = false;
             client.tick();
+            if (startsGlide && client.protocol < Protocols.V1_15) {
+                // It only asks, and glides when the server says so.
+                asked = true;
+                startsGlide = false;
+            }
             p.startsGlide = startsGlide;
             p.yaw = in.yaw;
             p.pitch = in.pitch;
@@ -88,6 +95,7 @@ final class PhysicsRun {
             p.rockets(rockets);
             p.endPose(client.blocks);
             ticks++;
+            lifted(p);
             String difference = difference(p);
             shut = p.uncertain ? shut + 1 : 0;
             if (p.uncertain) {
@@ -126,7 +134,10 @@ final class PhysicsRun {
      */
     private void fly(Random r, PlayerPhysics p, Scene.Input in) throws ReflectiveOperationException {
         if (client.is("isFallFlying") && r.nextInt(client.is("onGround") ? 4 : 200) == 0) {
-            client.landed();
+            client.glides(false);
+        } else if (asked && r.nextInt(2) == 0) {
+            client.glides(true);
+            asked = false;
         }
         if (scene.rockets && r.nextInt(15) == 0) {
             if (client.gear.rockets() < 3 && client.is("isFallFlying")) {
@@ -200,6 +211,14 @@ final class PhysicsRun {
         return own;
     }
 
+    /** Where an ulp of its box decided whether a liquid lifts it at a wall, the engine takes either. */
+    private void lifted(PlayerPhysics p) throws ReflectiveOperationException {
+        double up = client.vector("getDeltaMovement")[1];
+        if ((boolean) Reach.get(p, "liftEither") && Math.abs(up - (double) Reach.get(p, "otherMotionY")) < TOLERANCE) {
+            p.motionY = up;
+        }
+    }
+
     /** What is not the same after a tick, null if all of it is. */
     private String difference(PlayerPhysics p) throws ReflectiveOperationException {
         double[] at = client.vector("position");
@@ -218,7 +237,7 @@ final class PhysicsRun {
     }
 
     private static final int BODY = Body.POSE | Body.SWIMS | Body.EYES_WET | Body.GLIDES | Body.SPINS
-            | Body.SPUN;
+            | Body.SPUN | Body.TOUCHED_LAVA;
 
     private boolean stuck() throws ReflectiveOperationException {
         return RealClient.numbers(client.field("stuckSpeedMultiplier"))[0] != 0.0D;
@@ -227,7 +246,7 @@ final class PhysicsRun {
     /** The eyes are the ones the next tick asks for ({@code Player.updateIsUnderwater}). */
     private int body() throws ReflectiveOperationException {
         int pose = switch (client.call("getPose").toString()) {
-            case "CROUCHING" -> Body.CROUCHING;
+            case "SNEAKING", "CROUCHING" -> Body.CROUCHING;
             case "SWIMMING" -> Body.SWIMMING;
             case "FALL_FLYING" -> Body.LYING;
             case "SPIN_ATTACK" -> Body.LYING | Body.SPUN;
@@ -235,7 +254,14 @@ final class PhysicsRun {
         };
         return pose | (client.is("isFallFlying") ? Body.GLIDES : 0) | (client.gear.spinning() ? Body.SPINS : 0)
                 | (client.is("isSwimming") ? Body.SWIMS : 0)
-                | ((Boolean) client.call("isEyeInFluid", client.water) ? Body.EYES_WET : 0);
+                | (eyesWet() ? Body.EYES_WET : 0)
+                | (client.protocol < Protocols.V1_16_2 && client.is("isInLava") ? Body.TOUCHED_LAVA : 0);
+    }
+
+    /** As its last tick found it: up to 1.15.2 {@code isEyeInFluid} looks where the eyes are now. */
+    private boolean eyesWet() throws ReflectiveOperationException {
+        return client.protocol < Protocols.V1_16 ? client.is("isUnderWater")
+                : (Boolean) client.call("isEyeInFluid", client.water);
     }
 
     /** Puts the model on the client's state. */

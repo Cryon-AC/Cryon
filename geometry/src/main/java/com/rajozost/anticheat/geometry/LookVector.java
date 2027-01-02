@@ -92,7 +92,8 @@ public final class LookVector {
         return formula == FORMULA_DOUBLE_INDEX ? DoubleIndexMath.cos(value) : DoubleIndexMath.nearestCos(value);
     }
 
-    private static float sin(int formula, int trig, float value) {
+    /** The sine of the trig implementation ({@link #variant(int, float, float, Vec3)}), as the release reads its table. */
+    public static float sin(int formula, int trig, float value) {
         switch (trig) {
             case 0:
                 return tableSin(formula, value);
@@ -101,11 +102,12 @@ public final class LookVector {
             case 2:
                 return (float) Math.sin(value);
             default:
-                return ModernFastMath.sin(value);
+                return formula < FORMULA_DOUBLE_INDEX ? ModernFastMath.sin(value) : ModernFastMath.doubleSin(value);
         }
     }
 
-    private static float cos(int formula, int trig, float value) {
+    /** {@link #sin(int, int, float)} for the cosine. */
+    public static float cos(int formula, int trig, float value) {
         switch (trig) {
             case 0:
                 return tableCos(formula, value);
@@ -114,7 +116,7 @@ public final class LookVector {
             case 2:
                 return (float) Math.cos(value);
             default:
-                return ModernFastMath.cos(value);
+                return formula < FORMULA_DOUBLE_INDEX ? ModernFastMath.cos(value) : ModernFastMath.doubleCos(value);
         }
     }
 

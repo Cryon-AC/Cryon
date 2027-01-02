@@ -669,7 +669,7 @@ clients are judged by the same model, fed by the server's own packets instead of
 | Three honest players who chase cows on Paper 1.21.11, 3-180 ms ping, loss (`LiveModernHuntTest`) | 692 hits on mobs judged, 0 flags of Reach, Hitbox, Misplace, KillAura, Backtrack or FakeLag |
 | A client with boxes grown by 0.3 | 55 of 62 hits fail HitboxA, nothing but HitboxA |
 
-Not judged yet: hits on mobs, clients before 1.16.2 and sessions that began after their player joined
+Not judged yet: hits on mobs, clients before 1.14 and sessions that began after their player joined
 (`/reload`: the reach and scale the client was told are unknown). An item with a custom `attack_range` component would let
 a legit client hit farther than its attribute says: vanilla has it only on spears; a server that gives it to other weapons
 needs ReachA/B and HitboxA/B off.

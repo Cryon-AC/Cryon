@@ -146,7 +146,7 @@ final class InsideBlocks {
     void enter(BlockStates w, double x0, double y0, double z0) {
         int before = (p.body & Body.IN_SNOW) != 0 ? Body.WAS_IN_SNOW : 0;
         p.body = p.body & ~(Body.TOUCHED_LAVA | Body.IN_SNOW | Body.WAS_IN_SNOW) | before;
-        if (p.protocol < Protocols.V1_16) {
+        if (p.protocol < Protocols.V1_16_2) {
             touch(w);
         }
         if (p.lift != 0.0D && p.protocol >= Protocols.V1_21_5) {
@@ -192,7 +192,10 @@ final class InsideBlocks {
         p.z = z1;
     }
 
-    /** What 1.14 and 1.15 did to a player in it beside {@link InsideWalk}: soul sand slows (1.14), lava sets the flag. */
+    /**
+     * What the blocks up to 1.16.1 did to a player in them beside {@link InsideWalk}: soul sand slows (1.14), lava sets
+     * the flag, from 1.16 on below its surface only.
+     */
     void touch(BlockStates w) {
         double e = Protocols.insideMargin(p.protocol);
         int x1 = PlayerPhysics.floor(p.x + PlayerPhysics.HALF_WIDTH - e);
@@ -204,15 +207,30 @@ final class InsideBlocks {
                     int s = w.state(i, j, k);
                     if (s == BlockStates.UNKNOWN) {
                         p.uncertain = true;
-                    } else if (s >>> 4 == SOUL_SAND && p.protocol < Protocols.V1_15) {
+                        continue;
+                    }
+                    int first = BlockStates.first(s);
+                    p.uncertain |= BlockStates.twoStates(s) && (touches(w, first) || touches(w, BlockStates.second(s)));
+                    if (soulSand(w, first)) {
                         // From 1.15 soul sand slows by its speed factor instead (speedFactor).
                         p.motionX *= 0.4D;
                         p.motionZ *= 0.4D;
-                    } else if (Materials.lava(s >>> 4)) {
+                    } else if (BlockEffects.lava(w, first)
+                            && (p.protocol < Protocols.V1_16 || p.y < p.fluids.lavaTop(w, i, j, k))) {
                         p.body |= Body.TOUCHED_LAVA;
                     }
                 }
             }
         }
+    }
+
+    private boolean touches(BlockStates w, int state) {
+        return soulSand(w, state) || BlockEffects.lava(w, state);
+    }
+
+    /** 1.14's, which slows whoever is in it. */
+    private boolean soulSand(BlockStates w, int state) {
+        return p.protocol < Protocols.V1_15 && (BlockEffects.tabled(w, state) ? w.table().speed(state) != 1.0F
+                : state >>> 4 == SOUL_SAND);
     }
 }

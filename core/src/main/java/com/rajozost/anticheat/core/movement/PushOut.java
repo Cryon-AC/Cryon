@@ -1,7 +1,9 @@
 package com.rajozost.anticheat.core.movement;
 
+import com.rajozost.anticheat.core.version.Protocols;
+
 /**
- * 1.14+ {@code LocalPlayer.moveTowardsClosestSpace} among a modern server's blocks: a player with a corner in a block
+ * 1.14+ {@code LocalPlayer.moveTowardsClosestSpace} (up to 1.16.1 {@code checkInBlock}) among a modern server's blocks: a player with a corner in a block
  * that suffocates goes to the nearest side without one.
  */
 final class PushOut {
@@ -70,11 +72,15 @@ final class PushOut {
         }
     }
 
-    /** {@code suffocatesAt}: a block in the column that suffocates, at the height of the box. */
+    /**
+     * {@code suffocatesAt}: a block in the column that suffocates, at the height of the box; up to 1.16.1 ({@code
+     * blocked}) one in any cell that the box reaches into.
+     */
     private boolean suffocates(int bx, int bz) {
-        double bottom = p.y + HAIR;
-        double top = p.y + box.height() - HAIR;
-        for (int by = PlayerPhysics.floor(bottom); by <= PlayerPhysics.floor(top); by++) {
+        double hair = p.protocol < Protocols.V1_16_2 ? 0.0D : HAIR;
+        double bottom = p.y + hair;
+        double top = p.y + box.height() - hair;
+        for (int by = PlayerPhysics.floor(bottom); (double) by < top; by++) {
             int s = w.state(bx, by, bz);
             if (s == 0) {
                 continue;
@@ -100,6 +106,9 @@ final class PushOut {
         if (table.is(state, BlockTable.UNSURE)) {
             uncertain |= table.kind(state) == 0;
             return false;
+        }
+        if (p.protocol < Protocols.V1_16_2) {
+            return true;
         }
         double[] b = table.boxes(state);
         for (int i = 0; i < b.length; i += 6) {
