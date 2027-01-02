@@ -65,6 +65,18 @@ final class ShownBody {
     /** Written after transaction {@code sent}: the client may show it at a place, as large as it is now. */
     void at(double px, double py, double pz, long sent) {
         changed = sent;
+        shown(px, py, pz);
+    }
+
+    /** The client shows it there, and showed it nowhere else. */
+    void onlyAt(double px, double py, double pz) {
+        clear(box, 0);
+        clear(box, 6);
+        shown(px, py, pz);
+    }
+
+    /** The client may show it there, too. */
+    void shown(double px, double py, double pz) {
         double half = halfWidth * scale + MARGIN;
         double top = height * scale + MARGIN;
         leastHalf = Math.min(leastHalf, half);
@@ -81,7 +93,7 @@ final class ShownBody {
 
     /**
      * Once the client surely shows it at its place the boxes are that one, and they start over once the client has
-     * surely been on its way to the newer one's places for long enough.
+     * surely been on its way to the newer one's places for long enough. It is on no way from an {@link #UNKNOWN_PLACE}.
      */
     void settle(long settled, long sent) {
         if (settled > changed) {
@@ -90,7 +102,7 @@ final class ShownBody {
             at(x, y, z, changed);
             System.arraycopy(box, 0, box, 6, 6);
             since = sent;
-        } else if (settled > since) {
+        } else if (settled > since && changed != UNKNOWN_PLACE) {
             double left = quick ? LEFT_PLAYER : LEFT_OTHER;
             for (int i = 0; i < 6; i++) {
                 double behind = box[i + 6] - box[i];

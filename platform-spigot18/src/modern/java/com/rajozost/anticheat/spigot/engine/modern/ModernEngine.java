@@ -10,6 +10,7 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.core.version.Protocols;
 import com.rajozost.anticheat.spigot.MainTick;
+import com.rajozost.anticheat.spigot.engine.HiddenRock;
 import com.rajozost.anticheat.spigot.engine.PacketBlocks;
 import com.rajozost.anticheat.spigot.engine.PlayerTracker;
 import com.rajozost.anticheat.spigot.engine.ServerEngine;
@@ -49,6 +50,7 @@ public final class ModernEngine implements ServerEngine {
     private boolean digs;
     private Map<String, double[]> entitySizes = Collections.emptyMap();
     private BaitBlocks baits;
+    private RockBlocks rock;
     /** For 1.8 clients; null without ViaVersion for them here. */
     private OldClientEngine old;
     private ServerTracker tracker;
@@ -103,6 +105,7 @@ public final class ModernEngine implements ServerEngine {
         try {
             entitySizes = ServerEntities.sizes();
             baits = blocks == null ? null : new BaitBlocks();
+            rock = blocks == null ? null : new RockBlocks();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             Bukkit.getLogger().log(Level.WARNING, "[Cryon] Cannot read how large this server's entities or blocks are.", e);
         }
@@ -140,6 +143,11 @@ public final class ModernEngine implements ServerEngine {
             throw new IllegalStateException("this server has no " + TICK_END, e);
         }
         return () -> HandlerList.unregisterAll(listener);
+    }
+
+    @Override
+    public HiddenRock rock() {
+        return rock;
     }
 
     @Override

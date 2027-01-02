@@ -18,6 +18,8 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Plugin entry point: the server-authoritative model (latency, own state, other players as each client sees them,
@@ -36,14 +38,11 @@ public final class AntiCheatPlugin extends JavaPlugin {
     private PacketListenerCommon hitHold;
     private MainTick mainTick;
     private WallService walls;
-    private SightService sight;
     private StaffTools staff;
     private TcpQueueProbe tcpProbe;
     private StatusPingProbe statusProbe;
-    private VelocityProbe velocityProbe;
-    private LastHitService lastHits;
-    private OldClients oldClients;
-    private MineBaitService mineBaits;
+    /** What shows clients something of its own, and takes it back when the plugin stops. */
+    private final List<Runnable> takeBack = new ArrayList<>();
     /** The engine for this server, and why there is none: then nothing is loaded and nothing starts. */
     private ServerEngine engine;
     private String refusal;
@@ -209,13 +208,16 @@ public final class AntiCheatPlugin extends JavaPlugin {
         walls.start(mainTick);
         getLogger().info("Main-thread drains: " + (walls.drainThreads() == 0 ? "main thread only"
                 : "main thread + " + walls.drainThreads() + " worker threads"));
-        sight = SightService.start(this, sessions, checks, mainTick);
-        velocityProbe = new VelocityProbe(this, sessions, checks);
+        takeBack.add(SightService.start(this, sessions, checks, mainTick));
+        VelocityProbe velocityProbe = new VelocityProbe(this, sessions, checks);
         velocityProbe.start();
-        lastHits = new LastHitService(this, sessions, checks);
+        takeBack.add(velocityProbe::stop);
+        LastHitService lastHits = new LastHitService(this, sessions, checks);
         lastHits.start();
-        mineBaits = new MineBaitService(this, sessions, checks);
+        takeBack.add(lastHits::stop);
+        MineBaitService mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
+        takeBack.add(mineBaits::stop);
         tcpProbe = new TcpQueueProbe(this, sessions);
         tcpProbe.start();
         versions.logSetup();
@@ -311,13 +313,14 @@ public final class AntiCheatPlugin extends JavaPlugin {
             new BlockService(this, sessions, checks.registry().obstacles(),
                     new Setbacks(this, checks.settings()::setbackRules, checks.watch())).start(mainTick);
         }
-        if (old != engine) {
-            oldClients = new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick,
-                    statusProbe);
-        }
-        sight = SightService.start(this, sessions, checks, mainTick);
-        mineBaits = new MineBaitService(this, sessions, checks);
+        OldClients oldClients = old == engine ? null
+                : new OldClients(this, old, sessions, checks, holds, pistonMoves, oldCopies, mainTick, statusProbe);
+        takeBack.add(oldClients == null ? () -> { } : oldClients::stop);
+        takeBack.add(SightService.start(this, sessions, checks, mainTick));
+        MineBaitService mineBaits = new MineBaitService(this, sessions, checks);
         mineBaits.start();
+        takeBack.add(mineBaits::stop);
+        takeBack.add(new OreBaitService(this, sessions, checks).start());
         FishBaitService fishBaits = new FishBaitService(this, sessions, checks);
         listenOnEveryServer(fishBaits);
         tcpProbe = new TcpQueueProbe(this, sessions);
@@ -474,18 +477,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         if (staff != null) {
             staff.stopWatching();
         }
-        if (lastHits != null) {
-            lastHits.stop();
-        }
-        if (oldClients != null) {
-            oldClients.stop();
-        }
-        if (mineBaits != null) {
-            mineBaits.stop();
-        }
-        if (sight != null) {
-            sight.stop();
-        }
+        takeBack.forEach(Runnable::run);
         if (walls != null) {
             walls.stop();
         }
@@ -494,9 +486,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         if (statusProbe != null) {
             statusProbe.stop();
-        }
-        if (velocityProbe != null) {
-            velocityProbe.stop();
         }
         if (inbound != null) {
             PacketEvents.getAPI().getEventManager().unregisterListener(inbound);

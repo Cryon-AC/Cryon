@@ -22,7 +22,9 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -83,6 +85,7 @@ public final class TestServer implements Closeable {
     public static final String OLD_MARKER = "moved-from-anticheat189.txt";
     /** JVM options of this server, before {@code -jar}. */
     private String layers = "";
+    private final Map<String, String> files = new LinkedHashMap<>();
     private final List<String> jvmArgs = new ArrayList<>();
     private Process process;
     private BufferedWriter stdin;
@@ -132,6 +135,12 @@ public final class TestServer implements Closeable {
     /** Listens on every address, as a server with an empty {@code server-ip} (the default is 127.0.0.1 alone). */
     public TestServer everyAddress() {
         address = "";
+        return this;
+    }
+
+    /** One more file of the server's folder, written at each start. */
+    TestServer file(String path, String text) {
+        files.put(path, text);
         return this;
     }
 
@@ -353,6 +362,9 @@ public final class TestServer implements Closeable {
         write("bukkit.yml", "settings:\n  allow-end: false\n  connection-throttle: -1\n"
                 + "ticks-per:\n  autosave: 0\n");
         write("plugins/bStats/config.yml", "enabled: false\n");
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            write(file.getKey(), file.getValue());
+        }
         if (extraPluginConfig != null) {
             Files.createDirectories(plugins.resolve("Cryon"));
             write("plugins/Cryon/config.yml", extraPluginConfig);

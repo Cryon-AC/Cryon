@@ -497,7 +497,7 @@ class BodiesTest {
         assertEquals(slot, near(7.0D));
 
         // Steered by the client, or pushed by a piston there: known again once it was sent somewhere.
-        bodies.left(1);
+        bodies.left(1, sent++);
         ticks(12, sent);
         assertEquals(-1, near(7.0D));
         bodies.moved(1, 0, 0, 0, sent++);

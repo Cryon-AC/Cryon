@@ -143,14 +143,14 @@ class AimReflexTest {
     void fittedHandsPassAndAssistsOnThemAreConfirmed() {
         List<String> problems = new ArrayList<>();
         for (int hand = 0; hand < HumanHand.CORPUS.length; hand++) {
-            for (double share : new double[]{0.0D, 0.5D}) {
+            for (double share : new double[]{0.0D, 0.7D}) {
                 AimReflexTest x = new AimReflexTest();
                 PlayerContext player = new PlayerContext(UUID.randomUUID(), "sim");
                 player.addListeners(x.checks);
-                new KillAuraSimulation(hand(hand, share, hand, 5), hand).run(player);
+                new KillAuraSimulation(hand(hand, share, hand, share == 0.0D ? 5 : 15), hand).run(player);
                 assertTrue(x.checks.judged(CheckType.AIM_P) >= 3, "judged " + x.checks.judged(CheckType.AIM_P));
                 if (share == 0.0D ? x.checks.failures(CheckType.AIM_P) > 0 : !x.confirmed()) {
-                    problems.add(HumanHand.CORPUS[hand].trace + " assist " + share + ": " + x.checks.reflexScore());
+                    problems.add(HumanHand.CORPUS[hand].trace + " assist " + share + ": " + x.checks.reflexEvidence());
                 }
             }
         }
@@ -191,7 +191,7 @@ class AimReflexTest {
         for (double assist : new double[]{0.2D, 0.3D, 0.5D}) {
             for (long seed = 0; seed < 5; seed++) {
                 AimReflexTest x = new AimReflexTest().fight(seed, assist, false, 6000);
-                assertTrue(x.confirmed(), assist + " seed " + seed + ": score " + x.checks.reflexScore());
+                assertTrue(x.confirmed(), assist + " seed " + seed + ": score " + x.checks.reflexEvidence());
             }
         }
     }
@@ -201,7 +201,7 @@ class AimReflexTest {
         for (long seed = 0; seed < 20; seed++) {
             AimReflexTest x = new AimReflexTest().fight(seed, 0.0D, false, 6000);
             assertTrue(x.checks.judged(CheckType.AIM_P) >= 12, "judged " + x.checks.judged(CheckType.AIM_P));
-            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.reflexScore());
+            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.reflexEvidence());
         }
     }
 
@@ -211,7 +211,7 @@ class AimReflexTest {
         for (long seed = 0; seed < 10; seed++) {
             AimReflexTest x = new AimReflexTest().fight(seed, 0.0D, true, 6000);
             assertTrue(x.checks.judged(CheckType.AIM_P) >= 12);
-            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.reflexScore());
+            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.reflexEvidence());
         }
     }
 

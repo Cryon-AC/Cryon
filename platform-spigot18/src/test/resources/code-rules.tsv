@@ -60,7 +60,6 @@ method	core.profile.ProfileStore.load	75
 method	core.profile.ProfileStore.save	75
 method	core.tracking.ClientBlocks.ownStates	75
 method	core.tracking.ClientBlocks.settle	100
-method	core.tracking.EntityInterpolation.emit	150
 method	core.tracking.FreshView.points	150
 method	core.tracking.Generation.compact	100
 method	core.tracking.Generation.insert	100
