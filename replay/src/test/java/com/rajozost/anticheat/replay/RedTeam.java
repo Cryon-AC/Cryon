@@ -766,6 +766,30 @@ final class RedTeam {
         return a;
     }
 
+    /** The longest a click of {@link #triggerOnHand} goes on after the crosshair left the opponent, ms. */
+    private static final double TRIGGER_LINGER_MS = 400.0D;
+
+    /**
+     * A triggerbot on top of a fitted hand ({@link HumanHand}) in recorded fights ({@link FightTracks}): the hand aims,
+     * the clicks come only while the crosshair is on the opponent and for a while after it left. The advantage is how
+     * much sooner than {@link #TRIGGER_LINGER_MS} they stop: at all of it, no click is ever wasted beside the opponent.
+     */
+    private static Attack triggerOnHand(String id, String cheat) {
+        Attack a = new Attack(id, cheat, "ms tidligere stop", new Param[]{new Param("cut", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.02}, x -> x[0] * TRIGGER_LINGER_MS, AIM_SCOPE, SEEDS,
+                (x, seed, sink) -> {
+                    int k = (int) (Math.abs(seed) % HumanHand.CORPUS.length);
+                    KillAuraSimulation.Profile p = SimScenarios.fighter(k, FightTracks.session(k, ASSIST_TICKS));
+                    if (x[0] > 0) {
+                        p.stopsAfterMs = (1.0D - x[0]) * TRIGGER_LINGER_MS;
+                    }
+                    new KillAuraSimulation(p, seed).run(sink);
+                    return null;
+                });
+        a.floor = true;
+        return a;
+    }
+
     /**
      * A smoothing aura ({@link #smoothShape}) against the moving opponents of recorded fights, with the noise the search
      * hid it best with from AimM on standing ones.
@@ -1680,6 +1704,8 @@ final class RedTeam {
             list.add(aim);
         }
         list.add(assistOnHand("aim-assist-hand", "AimAssist oven på en rigtig hånd (menneskemodellen, optagede kampe)"));
+        list.add(triggerOnHand("trigger-hand",
+                "Triggerbot oven på en rigtig hånd: klik kun med sigtet på modstanderen og lidt efter (optagede kampe)"));
         list.add(smoothInFight("aim-fight-linear", "Aim-smoothing med fast hastighed mod bevægelige modstandere",
                 "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param("speedDeg", 0.0, 30.0, false), 0.5,
                 0.0, 2.6, 0.8, 0));

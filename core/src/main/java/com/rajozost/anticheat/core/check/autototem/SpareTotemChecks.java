@@ -47,10 +47,9 @@ public final class SpareTotemChecks extends CheckFamily
     /** The slots with spare totems, and which of them the client has a real one in ({@link #NONE}). */
     private long slots;
     private int real;
-    /** The window has had its pop: the transaction before it, and when the client had seen it (0: not yet). */
+    /** The window has had its pop. */
     private boolean popped;
-    private long before;
-    private long seen;
+    private final Told pop = new Told();
 
     /** {@code offhand}: the other bait of the same client. */
     public SpareTotemChecks(Supplier<CheckConfig> config, ViolationSink sink, TotemBaitChecks offhand) {
@@ -76,17 +75,14 @@ public final class SpareTotemChecks extends CheckFamily
         windows.used(nanos);
         if (!popped && windows.waiting()) {
             popped = true;
-            before = player.latency().sentSequence();
-            seen = 0L;
+            pop.write(player.latency().sentSequence() + 1L, nanos);
         }
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
         windows.answered(sequence, nanos);
-        if (popped && seen == 0L && sequence > before) {
-            seen = nanos;
-        }
+        pop.answer(sequence, nanos);
     }
 
     // ---- the draw --------------------------------------------------------------------------------------------------
@@ -132,7 +128,7 @@ public final class SpareTotemChecks extends CheckFamily
 
     @Override
     public void onTotemHeld(PlayerContext player, long nanos) {
-        if (seen != 0L) {
+        if (popped && pop.since(player, nanos) >= 0L) {
             reached(player, player.hand().heldSlot(), nanos);
         }
     }
@@ -156,11 +152,12 @@ public final class SpareTotemChecks extends CheckFamily
         if (!popped || !spare(slot)) {
             return;
         }
-        if (seen == 0L) {
+        long since = pop.since(player, nanos);
+        if (since < 0L) {
             popped = false; // it was on its way before the client saw the pop, and there is none to bring any more
             windows.over();
         } else {
-            over(player, slot, nanos - seen);
+            over(player, slot, since);
         }
     }
 
@@ -168,7 +165,7 @@ public final class SpareTotemChecks extends CheckFamily
 
     @Override
     public void onClientTick(PlayerContext player, long nanos) {
-        if (popped && seen != 0L && nanos - seen > LONGEST_NANOS) {
+        if (popped && pop.answered() && pop.since(player, nanos) > LONGEST_NANOS) {
             over(player, NONE, DelayDraws.NEVER);
         }
         if (offhand.asking()) {
@@ -180,7 +177,6 @@ public final class SpareTotemChecks extends CheckFamily
 
     private void over(PlayerContext player, int slot, long nanos) {
         popped = false;
-        seen = 0L;
         windows.over();
         // A module that only looks in the hotbar finds none when the real one is in the main inventory.
         boolean single = Long.bitCount(slots) == 1;

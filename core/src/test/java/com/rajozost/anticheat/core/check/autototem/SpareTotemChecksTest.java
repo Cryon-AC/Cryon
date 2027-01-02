@@ -168,6 +168,12 @@ class SpareTotemChecksTest {
             c.who = Who.MODULE_EMPTY;
             c.digs = true;
         });
+        fails("before its client's answer", 19, c -> {
+            c.who = Who.MODULE_POP;
+            c.delayMin = 0;
+            c.delayMax = 1;
+            c.answersLate = true;
+        });
         fails("by clicks", 19, c -> {
             c.who = Who.MODULE_EMPTY;
             c.clicks = true;

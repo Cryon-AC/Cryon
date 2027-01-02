@@ -62,6 +62,8 @@ public final class TotemBaitSimulation {
         public double twice = 0.7D;
         public int delayMin = 3;
         public int delayMax = 6;
+        /** Its client's answers to transactions wait for the end of the tick, behind what the module does in it. */
+        public boolean answersLate;
         /** Share of its refills a module leaves out. */
         public double misses;
         /** {@link Who#WARNED}: how often it takes notice when the warning comes on; else it does a second later. */
@@ -109,6 +111,7 @@ public final class TotemBaitSimulation {
     private final PriorityQueue<Double> keys = new PriorityQueue<>();
     private long tick;
     private long moduleAt = Long.MAX_VALUE;
+    private final ArrayDeque<Short> unanswered = new ArrayDeque<>();
     private long lowUntil;
     private boolean warned;
 
@@ -176,7 +179,19 @@ public final class TotemBaitSimulation {
         short id = transaction;
         transaction = (short) (id == -30_000 ? -1 : id - 1);
         sink.serverTransaction(nanos(), 0, id, false);
-        down(() -> up(() -> sink.clientTransaction(nanos(), 0, id, true)));
+        down(() -> {
+            unanswered.add(id);
+            if (!cfg.answersLate) {
+                answer();
+            }
+        });
+    }
+
+    private void answer() {
+        while (!unanswered.isEmpty()) {
+            short id = unanswered.poll();
+            up(() -> sink.clientTransaction(nanos(), 0, id, true));
+        }
     }
 
     private void serverTick() {
@@ -414,6 +429,7 @@ public final class TotemBaitSimulation {
             sink.clientFlying(nanos(), true, 0.5D + tick % 7 * 0.01D, 64D, 0.5D, true, tick % 13, 0F, true);
             sink.clientTickEnd(nanos());
         });
+        answer();
     }
 
     private void module() {
