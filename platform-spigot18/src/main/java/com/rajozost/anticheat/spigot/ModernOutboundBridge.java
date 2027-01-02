@@ -114,7 +114,7 @@ final class ModernOutboundBridge implements PacketListener {
         ConnectionEvents sink = session.sink();
         switch (type) {
             case PING:
-                ping(new WrapperPlayServerPing(event).getId(), sink, now);
+                ping(new WrapperPlayServerPing(event).getId(), session, sink, now);
                 break;
             case KEEP_ALIVE:
                 sink.serverKeepAlive(now, new WrapperPlayServerKeepAlive(event).getId());
@@ -246,8 +246,8 @@ final class ModernOutboundBridge implements PacketListener {
         }
     }
 
-    private static void ping(int id, ConnectionEvents sink, long now) {
-        if (OwnPackets.transactionId(id)) {
+    private static void ping(int id, Session session, ConnectionEvents sink, long now) {
+        if (PingLog.shared(id) && session.packets.pings.written(id, true)) {
             sink.serverTransaction(now, 0, (short) id, false);
         }
     }

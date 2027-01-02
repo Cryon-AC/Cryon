@@ -32,6 +32,16 @@ final class UnreadTicks {
         this.rate = rate;
     }
 
+    /**
+     * True if the client ran a tick without own transaction {@code sequence}, just answered, which its machine had: one
+     * hold, seen for itself. False if that machine is not known to be the player's: behind another one a packet can be
+     * lost.
+     */
+    static boolean ranWithout(SocketAcks socket, long sequence) {
+        long held = socket.direct() ? socket.unreadNanos(sequence) : Stamps.NEVER;
+        return held != Stamps.NEVER && held > socket.marginNanos();
+    }
+
     void onAnswer(PlayerContext player, long sequence, long nanos) {
         long held = player.socket().unreadNanos(sequence);
         long margin = player.socket().marginNanos() + player.socket().behindNanos()

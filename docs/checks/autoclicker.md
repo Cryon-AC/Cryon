@@ -181,8 +181,8 @@ clicks/s for half a second: like AutoClickerA's cap this is a server policy, rai
 
 Of the last 100 click intervals (within series: a gap over 20 ticks ends one), the share that is exactly one tick is
 judged every 10 new intervals. Above `margin` (0.86, until 2026-12-28 0.83) the step fails: weight 1-2 (2 at a click in
-every tick), threshold 2.5, a passed step removes 0.25. Over 20 clicks a second it is still 0.83. New check: log and
-alert only (`ban-vl` 0).
+every tick), threshold 2.5, a passed step removes 0.25. Over 20 clicks a second it is still 0.83. It cancels no
+hits. It counts towards a ban where `punishment.auto-ban` is on (off by default).
 
 Why it separates: clicks are only seen per client tick, so a clicker running at 18-20 clicks/s puts one click in
 nearly every tick. A hand that fast is not that even: jitter clicking tops out around 14-16 clicks/s (60-80 % one-tick
@@ -239,7 +239,7 @@ outlier when it is neither `floor(m)` nor `floor(m) + 1` ticks (at 13 clicks/s: 
 judgements in a row (140 intervals; 25 when they could be two fingers': "Two fingers in turns") fail, every further one
 too: weight 1, threshold 2.5 (confirmed at 7 in a row), a passed judgement removes 0.5. Window and run outlast pauses while the window's mean gap is 1+ tick (20 clicks/s or less; over a break of
 30 s+ see "Short fights with long breaks"); a 3 s pause only restarts the judgement step, so the clicking after it is judged at the same steps as before
-(2026-12-20, issue #37). A faster window (band 0-1, drag and butterfly) still starts over after a 3 s pause. O(1) per interval (a histogram of the window). Log and alert only.
+(2026-12-20, issue #37). A faster window (band 0-1, drag and butterfly) still starts over after a 3 s pause. O(1) per interval (a histogram of the window). It cancels hits and counts towards a ban where `punishment.auto-ban` is on (off by default).
 
 Why: a hand at 12.5+ clicks/s puts a double click or a longer pause in every ~100 clicks; a clicker that randomises a
 few milliseconds around its delay never does.
@@ -303,7 +303,7 @@ Why only up to 10.5 CPS: at 11-12.5 CPS a hand's gaps fall on 1 and 2 ticks just
 
 Simulated hand clicks with Gaussian jitter: 10 CPS with sd 20 ms gives a median excess of 0.28, sd 10 ms 0.14.
 **Known false-positive risk:** a metronomic hand (sd under ~12 ms) clicking 5-10 CPS for 17+ s without a pause. No legit
-trace comes near; raise `margin` if one shows up. Log and alert only (ban-vl 0). The simulator's human model
+trace comes near; raise `margin` if one shows up. Log and alert only. The simulator's human model
 (`docs/HUMAN-MODEL.md`, 2026-12-22) puts the steadiest corpus clicker (`velocity-LEGITCPS029`: 14 CPS rested, 9 tired)
 there: replayed through its own 197 intervals it stays at excess 0.32 or more, but kept clicking for 10 minutes of
 10-25 s fights at its tired 8.5 CPS it reaches 0.14 over 170+ intervals and fails G. In 5 hours of 4-16 s fights it is
@@ -334,7 +334,8 @@ blocks and run outlast pauses, and a longest gap above 4 ticks counts only when 
 
 **Known false-positive risk:** a hand at 11-13 CPS that for 250 clicks never double-clicks, never pauses 4+ ticks and
 always reaches a 3-tick gap. The closest legit trace has 4 blocks (and is alfa's, who used a light clicker). Raise
-`margin` if one shows up. Log and alert only (ban-vl 0).
+`margin` if one shows up. It cancels hits and counts towards a ban where
+`punishment.auto-ban` is on (off by default).
 
 **Margin 3 (2026-12-19).** The 4 blocks that set the margin at 5 came from `legit-player-02`, recorded with alfa's
 light clicker (see "Labels behind the AutoClicker tuning"). With the seven clicker-recorded legit traces marked
@@ -409,7 +410,8 @@ margin with 0 legit failures.
 
 **Known false-positive risk:** a hand that twice within 20 s clicks once in each of 11 ticks in a row without a double
 click (jitter clicking at a steady 20/s). No legit trace does; label the pending alfa traces before trusting the
-check. Log and alert only (ban-vl 0). The human model's fastest hand (18 CPS, `legit-highping-200ms-25min`) does it
+check. It cancels hits and counts towards a ban where
+`punishment.auto-ban` is on (off by default). The human model's fastest hand (18 CPS, `legit-highping-200ms-25min`) does it
 11 times in 4 hours of clicking (`docs/research/margin-audit-2026-12-22.md`).
 
 ## AutoClickerJ (a fast delay with a bounded drop; 2026-12-19)
@@ -420,8 +422,7 @@ of 4 and none of 5-20 in 415. A hand's slow gaps are hesitations that thin out t
 8, 18 gaps of 3-8 ticks). Every 10 intervals the last 200 (within series, as for D) are judged at 10+ CPS: a gap `g` of 3-6 ticks, at least 2 above the most common gap, with at least 8 intervals and at
 least half the count of `g - 1` (the shelf), and not one interval of `g + 1` to `g + 3` ticks (the cliff). `margin` (4)
 such judgements in a row fail, and every further one: weight 1, threshold 2.5, a passed judgement removes 0.5. O(1) per
-interval (a histogram of the window), O(21) per judgement, no allocation. Log and alert only (ban-vl 0, no
-mitigation).
+interval (a histogram of the window), O(21) per judgement, no allocation. It cancels no hits. It counts towards a ban where `punishment.auto-ban` is on (off by default).
 
 The shelf rule is what keeps a hand out: a smooth distribution (Gaussian or log-normal) has its last populated gaps
 far below the count one tick shorter, so a cliff after a full shelf two ticks above the mode is a second, bounded

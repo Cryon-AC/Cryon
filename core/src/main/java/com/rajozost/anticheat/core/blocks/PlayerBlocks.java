@@ -135,12 +135,12 @@ public final class PlayerBlocks {
 
     /**
      * {@code C08} on a block's side {@code face}, clicked {@code hitY} up it, with the item in hand (0 none, -1 not
-     * known) and its damage. {@link #flying} tells the look.
+     * known) and its damage, and the player's own {@code body} ({@link OwnBody#at}). {@link #flying} tells the look.
      */
-    public void clicked(int x, int y, int z, int face, float hitY, int item, int data, boolean sneaking, long acked,
-            long nanos) {
+    public void clicked(int x, int y, int z, int face, float hitY, int item, int data, boolean sneaking, int body,
+            long acked, long nanos) {
         log.add(BlockLog.CLICK, face, item & 0xFFFF | (data & 0xFFFF) << 16, sneaking, BlockKeys.key(x, y, z),
-                Float.floatToRawIntBits(hitY), acked, nanos);
+                (long) body << 32 | Float.floatToRawIntBits(hitY) & 0xFFFFFFFFL, acked, nanos);
     }
 
     /** {@code C08} in the air with the item in hand, the feet at {@code x, y, z}. {@link #flying} tells the look. */

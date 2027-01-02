@@ -636,6 +636,17 @@ public enum CheckType {
             "Stopped sprinting the same number of ticks (1+) after its hit on a player in 40 resets in a row.",
             Rule.of(2.5D, 1.0D, 40.0D).statistical()),
     /**
+     * Reset its sprint after every hit inside narrow limits that a hand now and then leaves.
+     *
+     * <p>WTapF: margin = judged resets in a row that stop 0-3 ticks after the first sprinting hit and start again 1-3
+     * ticks later, from which each further one fails (weight 1, threshold 2.5, decay 1 per other reset). Longest run of
+     * 53 recorded hands (3,066 resets) 7, and 14 when each is drawn out to 300 sessions of 1,000 resets; the most
+     * regular simulated hand (62 % at one delay, in a rhythm) 51 in 252 sessions of 10 minutes. {@code docs/checks/wtap.md}.
+     */
+    WTAP_F("WTap", "F", "sprint resets that never leave narrow limits",
+            "Stopped sprinting 0-3 ticks after its hit on a player and started again 1-3 ticks later, 80 resets in a row.",
+            Rule.of(2.5D, 1.0D, 80.0D).statistical()),
+    /**
      * Held its own packets so that its sword block stayed up on the server: through a hit, or between its own hits.
      *
      * <p>BlockHitA: one per episode, decay per tick (0.04 a second), the third within about 25 s confirmed.

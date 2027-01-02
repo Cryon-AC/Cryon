@@ -36,13 +36,17 @@ final class OwnPackets implements Unanswered.Answer {
     /** Probe ids count down from here; the server's own ids are its clock in milliseconds. */
     private static final long PROBE_ID_BASE = -1_000_000_000L;
     private static final int PROBE_ID_MASK = 0xFFFFF;
+    private static final int FIRST_TRANSACTION = 16_384;
     static final int CANARY_MIN_TICKS = 40;
     static final int CANARY_MAX_TICKS = 120;
 
     private final User user;
     private final ServerEngine engine;
     private final PlayerContext context;
-    private final AtomicInteger transactionCounter = new AtomicInteger();
+    /** Not from the first id, where other anti-cheats begin. */
+    private final AtomicInteger transactionCounter = new AtomicInteger(FIRST_TRANSACTION);
+    /** Whose pings wait for an answer. */
+    final PingLog pings = new PingLog();
     /** Main thread only: ticks until the next canary. */
     private int canaryCountdown = CANARY_MIN_TICKS;
     private final AtomicBoolean postTransactionScheduled = new AtomicBoolean();
@@ -76,7 +80,8 @@ final class OwnPackets implements Unanswered.Answer {
 
     /**
      * Writes one own transaction ping. Ids are negative, cycling through -1 .. -32767, which keeps them apart from
-     * inventory transactions (positive) and lets {@code LatencyTracker} recognise them.
+     * inventory transactions (positive) and lets {@code LatencyTracker} recognise them. {@link PingLog} tells them from
+     * another plugin's.
      */
     void sendTransaction() {
         if (!inWorld) {
@@ -104,8 +109,15 @@ final class OwnPackets implements Unanswered.Answer {
     }
 
     private PacketWrapper<?> nextTransaction() {
-        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return engine.transaction((short) -(1 + n % 32767));
+        return engine.transaction(nextId());
+    }
+
+    private short nextId() {
+        short id;
+        do {
+            id = (short) -(1 + (transactionCounter.getAndIncrement() & 0x7FFFFFFF) % 32767);
+        } while (!pings.make(id));
+        return id;
     }
 
     /**
@@ -122,8 +134,7 @@ final class OwnPackets implements Unanswered.Answer {
         }
         canaryCountdown = CANARY_MIN_TICKS
                 + ThreadLocalRandom.current().nextInt(CANARY_MAX_TICKS - CANARY_MIN_TICKS + 1);
-        int n = transactionCounter.getAndIncrement() & 0x7FFFFFFF;
-        return engine.canary((short) -(1 + n % 32767));
+        return engine.canary(nextId());
     }
 
     /**
@@ -217,10 +228,10 @@ final class OwnPackets implements Unanswered.Answer {
 
     /** Any thread: how many answers we have asked the client for, transactions and probes. */
     int asked() {
-        return transactionCounter.get() + probeCounter.get();
+        return transactionCounter.get() - FIRST_TRANSACTION + probeCounter.get();
     }
 
-    /** Whether {@code id} is one of our transactions'. Other plugins' pings are not ours to answer for. */
+    /** Whether {@code id} can be one of our transactions'; {@link PingLog} knows whether it is. */
     static boolean transactionId(int id) {
         return id < 0 && id >= -32767;
     }

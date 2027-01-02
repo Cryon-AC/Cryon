@@ -933,6 +933,12 @@ final class SimScenarios {
                     p.resetDelayMax = 2;
                     p.resetHoldMax = 2;
                 }));
+        s.add(sprint("sim-wtap-module-bounded", "cheat", "WTapF", "sprint reset module: W let go 0-2 ticks after every"
+                + " hit, up 1-2", 208, p -> {
+                    p.sprintReset = SprintReset.MODULE;
+                    p.resetDelayMax = 2;
+                    p.resetHoldMax = 2;
+                }));
         humans(s);
         s.add(sprint("sim-hitselect-10", "cheat", "HitSelectA", "HitSelect: every click in the 10 ticks after a landed"
                 + " hit dropped, 12 CPS", 208, p -> {

@@ -26,22 +26,22 @@ final class OwnClicks {
     static final int BEHIND = 8;
     /** An empty bucket takes a liquid's source. */
     static final int SCOOP = 9;
+    /** The item goes into the next cell if that is air ({@link ShapedItems#intoAir}). */
+    static final int INTO_AIR = 10;
 
-    /** {@link #placed}: the item sets nothing here. */
+    /** {@link #placed}: the item sets nothing. */
     static final int NOTHING = -3;
 
     /** Set by the server alone ({@code ItemBed.onItemUse}: the client returns at once). */
     private static final int BED = 355;
+    private static final int TNT = 46;
+    private static final int FLINT_AND_STEEL = 259;
+    private static final int FIRE_CHARGE = 385;
     private static final int TALL_PLANT = 175;
     private static final int UPPER = 8;
-    private static final int SLAB = 44;
-    private static final int DOUBLE_SLAB = 43;
-    private static final int STAIRS = 53;
     private static final int LADDER = 65;
     static final int SNOW = 78;
-    private static final int TRAPDOOR = 96;
-    /** Stairs' data by the look's quarter turn: south, west, north, east. */
-    private static final int[] STAIRS_DATA = {2, 1, 3, 0};
+    private static final int ANVIL = 145;
     private static final int[] LADDER_SIDES = {2, 5, 3, 4};
 
     /** {@code Material.isSolid} is false: asked in vanilla 1.8.8 for every block. */
@@ -103,7 +103,10 @@ final class OwnClicks {
         int is(int what, int x, int y, int z);
     }
 
-    /** Adds to {@code out} what action {@code kind} may leave of {@code state}; {@code arg}: the state placed. */
+    /**
+     * Adds to {@code out} what action {@code kind} may leave of {@code state}; {@code arg}: the state placed, for
+     * {@link #TOGGLE} the item in hand (-1 not known).
+     */
     static void apply(int kind, int face, int arg, int state, StateSet out) {
         if (kind == GONE) {
             out.add(0);
@@ -119,6 +122,11 @@ final class OwnClicks {
                     out.add(0);
                 }
                 return;
+            case INTO_AIR:
+                if (state == 0) {
+                    out.add(arg);
+                }
+                return;
             case POUR:
                 if (WASHED_AWAY[state >>> 4]) {
                     out.add(arg);
@@ -131,6 +139,10 @@ final class OwnClicks {
                 return;
             case TOGGLE:
             case ABOVE:
+                if (kind == TOGGLE && state >>> 4 == TNT && (arg < 0 || arg == FLINT_AND_STEEL || arg == FIRE_CHARGE)) {
+                    // BlockTNT.onBlockActivated: a lit one is gone on the client at once.
+                    out.add(0);
+                }
                 activate(state, kind == TOGGLE, out);
                 return;
             default:
@@ -164,27 +176,37 @@ final class OwnClicks {
             if (kind == BEHIND || kind == NEXT && (face == 1 || (state & 7) == 7)) {
                 out.add(placed);
             }
-        } else if (placed != BlockStates.UNKNOWN && item == SLAB && id == SLAB && (state & 7) == (placed & 7)
+        } else if (placed != BlockStates.UNKNOWN && slab(item) && id == item && (state & 7) == (placed & 7)
                 && (kind == NEXT || face == 1 && (state & 8) == 0 || face == 0 && (state & 8) != 0)) {
-            out.add(DOUBLE_SLAB << 4 | state & 7);
-        } else if (room) {
+            // Each kind's double slab is the id before it.
+            out.add(id - 1 << 4 | state & 7);
+        } else if (room || item == ANVIL && kind == NEXT && circuit(id)) {
             out.add(placed);
         }
     }
 
+    private static boolean slab(int id) {
+        return id == 44 || id == 126 || id == 182;
+    }
+
+    /** {@code Material.circuits}: an anvil goes where one of these is ({@code World.canBlockBePlaced}). */
+    private static boolean circuit(int id) {
+        switch (id) {
+            case 27: case 28: case 50: case 55: case 65: case 66: case 69: case 75: case 76: case 77: case 93: case 94:
+            case 131: case 132: case 140: case 143: case 144: case 149: case 150: case 157:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /**
-     * The state {@code ItemBlock} sets at the cell, {@link BlockStates#UNKNOWN} for an item whose block is not worked out
-     * here, or {@link #NOTHING}. {@code data}: the item's damage; {@code hitY}: where on the block's side it was clicked.
+     * The state the item sets at the cell, {@link BlockStates#UNKNOWN} for an item not known or a block that hangs on ones
+     * not known, or {@link #NOTHING}. {@code data}: the item's damage; {@code hitY}: where on the block's side it was
+     * clicked.
      */
     static int placed(int item, int data, int face, float hitY, float yaw, int x, int y, int z, Around around) {
-        boolean upper = face == 0 || face != 1 && hitY > 0.5F;
         switch (item) {
-            case SLAB:
-                return SLAB << 4 | data & 7 | (upper ? 8 : 0);
-            case STAIRS:
-                return STAIRS << 4 | STAIRS_DATA[quarter(yaw)] | (upper ? 4 : 0);
-            case TRAPDOOR:
-                return face < 2 ? NOTHING : TRAPDOOR << 4 | face - 2 | (hitY > 0.5F ? 8 : 0);
             case LADDER:
                 return ladder(face, x, y, z, around);
             case SNOW:
@@ -196,12 +218,18 @@ final class OwnClicks {
                 if (door != 0) {
                     return face != 1 ? NOTHING : door << 4 | quarter(yaw) + 1 & 3;
                 }
+                if (item < 0) {
+                    return BlockStates.UNKNOWN;
+                }
                 if (ClickEffects.inert(item)) {
                     return NOTHING;
                 }
-                // A block item whose data does not shape it. The rest hangs on the look or the blocks around it.
-                return item > 0 && item < 256 && (ClickEffects.simplePlace(item) || !BlockShapes.dataMatters(item))
-                        ? item << 4 | data & 15 : BlockStates.UNKNOWN;
+                // A block item whose data does not shape it.
+                if (ClickEffects.simplePlace(item) || BlockShapes.known(item) && !BlockShapes.dataMatters(item)) {
+                    return item << 4 | data & 15;
+                }
+                // The client tells sixteenths, cut off, and goes by the height itself: one that is told as half is above.
+                return ShapedItems.placed(item, data, face, face == 0 || face != 1 && hitY >= 0.5F, quarter(yaw));
         }
     }
 

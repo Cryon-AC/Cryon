@@ -176,6 +176,15 @@ class ViaResetSimulationTest {
         });
     }
 
+    @Test
+    void boundedResetFailsF() {
+        caught("module, 0-2 later, up 1-2", CheckType.WTAP_F, NETWORKS.length, p -> {
+            p.sprintReset = SprintReset.MODULE;
+            p.resetDelayMax = 2;
+            p.resetHoldMax = 2;
+        });
+    }
+
     /** Not at 80 ms of jitter: too many ages are ranges there for a client that skips ticks. */
     @Test
     void hitSelectFailsA() {

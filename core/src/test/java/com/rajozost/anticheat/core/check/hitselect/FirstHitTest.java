@@ -1,5 +1,7 @@
 package com.rajozost.anticheat.core.check.hitselect;
 
+import com.rajozost.anticheat.core.ConnectionEvents;
+import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ModernClient;
@@ -139,12 +141,20 @@ class FirstHitTest {
 
     /** The module holds a clicking hand (or a clicker) back until the player is hit, 25 fights in a row. */
     private static Fight module(int protocol, double cps, int ping, long seed) {
+        return module(protocol, cps, ping, seed, false);
+    }
+
+    /** {@code meals}: it eats before every fight, which the server ends. */
+    private static Fight module(int protocol, double cps, int ping, long seed, boolean meals) {
         Fight f = new Fight(protocol, ping, 5 + ping / 6, cps, seed);
         int least = Protocols.newerThan18(protocol) ? 30 : 10;
         for (int e = 0; e < 25; e++) {
             int wait = least + (int) (-Math.log(1.0D - f.r.nextDouble()) * 8.0D);
             int fight = 60 + f.r.nextInt(100);
             boolean free = false;
+            if (meals) {
+                eat(f);
+            }
             for (int i = 0; i < wait + fight; i++) {
                 f.client.begin();
                 free |= f.client.sinceKnockback == 0;
@@ -158,6 +168,33 @@ class FirstHitTest {
             }
         }
         return f;
+    }
+
+    private static void eat(Fight f) {
+        PlayerContext player = f.client.player;
+        for (int i = 0; i < 33; i++) {
+            f.client.begin();
+            if (i == 0) {
+                f.client.send(at -> {
+                    player.traceItemUse(at, ConnectionEvents.USE_CONSUME);
+                    player.clientBlockPlace(at, ConnectionEvents.PLACE_FACE_USE_ITEM);
+                });
+            }
+            f.client.end(0.1D, true);
+            f.now += 50.0D;
+        }
+        player.serverUseDone(System.nanoTime());
+    }
+
+    /** A use the server ended is over once the client has heard of it. */
+    @Test
+    void itIsJudgedAfterAMeal() {
+        int caught = 0;
+        for (int seed = 1; seed <= 20; seed++) {
+            caught += module(PROTOCOL_1_8, 12.0D, seed % 2 == 0 ? 5 : 100, seed, true)
+                    .checks.violations(CheckType.HITSELECT_B) > 0 ? 1 : 0;
+        }
+        assertTrue(caught >= 19, caught + " of 20");
     }
 
     @Test

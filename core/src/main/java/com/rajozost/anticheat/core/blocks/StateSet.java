@@ -44,20 +44,24 @@ final class StateSet {
     }
 
     /**
-     * As {@link BlockStates#state} gives it: one state or two, the older first, {@link BlockStates#UNKNOWN} if more. The
-     * data is 0 where the movement does not read it.
+     * As {@link BlockStates#state} gives it: one state or two, the older first, {@link BlockStates#UNKNOWN} if more. States
+     * of one shape are one. The data is 0 where the movement does not read it.
      */
     int either() {
         int first = shape(states[0]);
         int second = first;
         for (int i = 0; i < size; i++) {
             int s = shape(states[i]);
-            if (s == BlockStates.UNKNOWN || s != first && second != first && s != second) {
+            if (s == BlockStates.UNKNOWN || !alike(s, first) && second != first && !alike(s, second)) {
                 return BlockStates.UNKNOWN;
             }
-            second = s == first ? second : s;
+            second = second != first || alike(s, first) ? second : s;
         }
         return first == second ? first : second == 0 ? first | BlockStates.OR_AIR : first | BlockStates.OR_STATE | second << 16;
+    }
+
+    private static boolean alike(int a, int b) {
+        return a == b || a >>> 4 == b >>> 4 && ShapedItems.shape(a) == ShapedItems.shape(b);
     }
 
     private static int shape(int state) {
