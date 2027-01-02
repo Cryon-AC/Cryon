@@ -31,6 +31,11 @@ final class PlayerBox {
     /** Takes the box to be past the faces it touches on this axis ({@link #slipX}). Input of the next tick. */
     boolean pastX;
     boolean pastZ;
+    /**
+     * An ulp of the position decides to which of two sides as near a block pushes the player ({@link StartScan}): not
+     * the one it does from ours, at the first such point (bit 0), the second and so on. Input of the next tick.
+     */
+    int otherSides;
 
     double minX;
     double minY;
@@ -71,6 +76,14 @@ final class PlayerBox {
         slipZ = o.slipZ;
         pastX = o.pastX;
         pastZ = o.pastZ;
+        otherSides = o.otherSides;
+    }
+
+    /** The next tick goes as our own position says: past no face, and pushed out to the side ours is nearer to. */
+    void asOurs() {
+        pastX = false;
+        pastZ = false;
+        otherSides = 0;
     }
 
     /** Whether the client's box may be an ulp past a face it touches: bit 0 along x, bit 1 along z. */

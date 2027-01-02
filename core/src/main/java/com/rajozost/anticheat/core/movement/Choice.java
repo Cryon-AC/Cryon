@@ -46,6 +46,7 @@ final class Choice {
     double startMotionZ;
     boolean startPastX;
     boolean startPastZ;
+    int startOtherSides;
     int strider;
     boolean air;
     /** {@link DigView#pack} of the chest and anvil bounds the best input used. */
@@ -81,6 +82,7 @@ final class Choice {
         startMotionZ = start.motionZ;
         startPastX = start.box.pastX;
         startPastZ = start.box.pastZ;
+        startOtherSides = start.box.otherSides;
         strider = start.depthStrider;
     }
 
@@ -99,6 +101,7 @@ final class Choice {
         start.motionZ = startMotionZ;
         start.box.pastX = startPastX;
         start.box.pastZ = startPastZ;
+        start.box.otherSides = startOtherSides;
         start.depthStrider = strider;
         start.flying = end.flying;
     }

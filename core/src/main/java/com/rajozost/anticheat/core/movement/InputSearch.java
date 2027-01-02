@@ -205,8 +205,7 @@ final class InputSearch {
         start.flying = flyFirst;
         start.flyToggle = t.flyToggle;
         start.jumpTicks = 0;
-        start.box.pastX = false;
-        start.box.pastZ = false;
+        start.box.asOurs();
         start.corrX = 0.0D;
         start.corrY = 0.0D;
         start.corrZ = 0.0D;
