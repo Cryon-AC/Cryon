@@ -31,7 +31,7 @@ last-hit trap, anti-ESP, sword or item fix, kick or ban. Use it to try Cryon on 
 ## Checks
 
 `checks: {}` is the shipped default. A key left out uses the built-in value in `CheckConfig` and `CheckFileValues`;
-`/ac checks <check>` and `/ac menu` show the values in use. The [22 checks](CHECKS.md) are made of rules, and a value is
+`/ac checks <check>` and `/ac menu` show the values in use. The [23 checks](CHECKS.md) are made of rules, and a value is
 set for a whole check or for one rule:
 
 ```yaml
@@ -235,7 +235,7 @@ The last-hit trap, [KillAuraL](checks/killaura.md).
 | `anti-esp.equipment` | `false` | Enable equipment metadata masking for other players; boolean. | `ShieldSettings` |
 | `anti-esp.names` | `true` | Enable name masking for eligible clients; boolean. Applies on join. | `ShieldSettings` |
 | `anti-esp.behind-walls` | `sneaking` | Do not send players the client cannot see behind full blocks: `off`, `sneaking` (only players who sneak), `all`. | `ShieldSettings`, `BehindWalls` |
-| `anti-esp.fake-name` | `"ANTICHEAT"` | Shared pseudonym; 1–16 characters [A-Za-z0-9_], invalid falls back to default. | `ShieldSettings` |
+| `anti-esp.fake-name` | `"ANTICHEAT"` | What the made-up names end in; 1–16 characters (the first 9 are used) [A-Za-z0-9_], invalid falls back to default. | `ShieldSettings` |
 
 ## `kernel-tcp`
 

@@ -22,8 +22,8 @@ import java.util.function.Supplier;
  * rules once it has ended, on the player's network thread. The packets: {@link OrderCheck} (A), {@link UseCheck} (E),
  * {@link RightClickCheck} (J). The rotations, all on one {@link AimTick}: {@link RotationCheck} and
  * {@link YawStepCheck} (D),
- * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (I), {@link MultiTargetCheck}
- * (M), {@link FirstChanceCheck} (O), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
+ * {@link SilentAimCheck} (G), {@link TriggerCheck} and {@link CrystalRhythmCheck} (TriggerBotA), {@link MultiTargetCheck}
+ * (M), {@link FirstChanceCheck} (TriggerBotB), {@link ShareCheck}, {@link TurnStartCheck} and {@link TurnSpeedCheck} (AimH),
  * {@link CorrectionCheck} (AimM), {@link FrozenPitchCheck}, {@link ReflexCheck} and {@link PitchReflexCheck} (AimP),
  * {@link BodyPointCheck} (AimQ), {@link GlideAimCheck} (AimR).
  *
@@ -48,7 +48,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     private final YawStepCheck yawStep = new YawStepCheck(checks[YAW_STEP]);
     private final SilentAimCheck silent = new SilentAimCheck(sub(CheckType.KILLAURA_G));
     private final Crosshair crosshair = new Crosshair();
-    private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.KILLAURA_I), crosshair);
+    private final TriggerCheck trigger = new TriggerCheck(sub(CheckType.TRIGGERBOT_A), crosshair);
     /** Created for the first tick on a modern server. */
     private FirstChanceCheck chance;
     private ShieldBreakCheck shields;
@@ -107,9 +107,9 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
     /** {@code via}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera, int via) {
         super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
-                CheckType.KILLAURA_G, CheckType.KILLAURA_I, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
+                CheckType.KILLAURA_G, CheckType.TRIGGERBOT_A, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
-                CheckType.KILLAURA_O, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R);
+                CheckType.TRIGGERBOT_B, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R);
         this.camera = camera;
         this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
     }
@@ -211,7 +211,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         order.onTick(player, targets, count, unknown);
         if (Protocols.newerThan18(player.protocol())) {
             if (crystals == null) {
-                crystals = new CrystalRhythmCheck(sub(CheckType.KILLAURA_I));
+                crystals = new CrystalRhythmCheck(sub(CheckType.TRIGGERBOT_A));
             }
             crystals.onTick(player, targets, count, oneTick, unknown);
         }
@@ -237,7 +237,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         crosshair.version(t.player);
         if (t.player.modernSelf() != null) {
             if (chance == null) {
-                chance = new FirstChanceCheck(sub(CheckType.KILLAURA_O), crosshair);
+                chance = new FirstChanceCheck(sub(CheckType.TRIGGERBOT_B), crosshair);
                 shields = new ShieldBreakCheck(sub(CheckType.KILLAURA_R), crosshair);
                 glideAim = new GlideAimCheck(sub(CheckType.AIM_R));
             }
@@ -277,12 +277,12 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
         return trigger.mayMeet();
     }
 
-    /** KillAuraI: the current run of end crystals hit the same number of ticks after they appeared. */
+    /** TriggerBotA: the current run of end crystals hit the same number of ticks after they appeared. */
     int crystalStreak() {
         return crystals == null ? 0 : crystals.streak();
     }
 
-    /** KillAuraI: end crystals whose first tick was certain. */
+    /** TriggerBotA: end crystals whose first tick was certain. */
     public long crystalsJudged() {
         return crystals == null ? 0L : crystals.judged();
     }

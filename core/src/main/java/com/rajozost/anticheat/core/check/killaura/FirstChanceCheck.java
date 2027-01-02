@@ -8,10 +8,10 @@ import com.rajozost.anticheat.core.latency.SyncedValue;
 import com.rajozost.anticheat.core.self.SelfState;
 
 /**
- * KillAuraO (triggerbot, auto-mace): with a weapon that charges, a player who hits the same number of ticks after the
+ * TriggerBotB (triggerbot, auto-mace): with a weapon that charges, a player who hits the same number of ticks after the
  * first one in which it can, again and again, or never sooner ({@link FirstChance}). See {@code docs/checks/killaura.md}.
  *
- * <p>For 1.9+ clients on a modern server: who hits as fast as it can click is KillAuraI's ({@link TriggerCheck}), and
+ * <p>For 1.9+ clients on a modern server: who hits as fast as it can click is TriggerBotA's ({@link TriggerCheck}), and
  * who waits for the charge clicks too seldom for it. A chance: the weapon is charged, and a player comes under the
  * crosshair and within reach. The same for hits on the way down only (critical hits, a mace), where the fall may come
  * last. O(players in range) in the ticks that may be one, no allocation.

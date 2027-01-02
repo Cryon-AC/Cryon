@@ -28,6 +28,8 @@ import java.util.function.Consumer;
 public final class HistoryService {
 
     static final long FLUSH_SECONDS = 30L;
+    /** How often profiles.dat is written. Less often than the history flush: the whole file is rewritten each time. */
+    static final long PROFILE_SAVE_SECONDS = 300L;
     private static final long IDLE_MILLIS = TimeUnit.MINUTES.toMillis(5);
     private static final long PURGE_HOURS = 6L;
 
@@ -80,6 +82,7 @@ public final class HistoryService {
             }
         });
         io.scheduleWithFixedDelay(this::flush, FLUSH_SECONDS, FLUSH_SECONDS, TimeUnit.SECONDS);
+        io.scheduleWithFixedDelay(this::saveProfiles, PROFILE_SAVE_SECONDS, PROFILE_SAVE_SECONDS, TimeUnit.SECONDS);
         io.scheduleWithFixedDelay(() -> {
             int purged = store.purge(System.currentTimeMillis() - retentionMillis);
             if (purged > 0) {
@@ -230,6 +233,10 @@ public final class HistoryService {
             plugin.getLogger().warning("History: " + p);
         }
         names = store.names("", Integer.MAX_VALUE);
+    }
+
+    /** Writes the whole profiles.dat (only if it changed). On its own slower schedule: the file is rewritten in full. */
+    private void saveProfiles() {
         try {
             profiles.save();
         } catch (IOException e) {
@@ -238,6 +245,9 @@ public final class HistoryService {
     }
 
     void close() {
-        io.close(this::flush, 5);
+        io.close(() -> {
+            flush();
+            saveProfiles();
+        }, 5);
     }
 }
