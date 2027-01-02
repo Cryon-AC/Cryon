@@ -23,7 +23,7 @@ final class BlockLog {
     static final int LOOK = 7;
     /** An item used in the air with the feet in the cell, {@link #parts} into it. */
     static final int USE = 8;
-    /** A click on the block; {@link #face}, {@link #item}, {@link #sneaking} and the hit's height. */
+    /** A click on the block; {@link #face}, {@link #item}, {@link #sneaking}, the hit's height and {@link OwnBody#at}. */
     static final int CLICK = 5;
     /** A falling block of id {@code value} was spawned in the cell. */
     static final int FALL = 9;

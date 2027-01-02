@@ -63,6 +63,11 @@ final class MoveProof {
         return nanos < pistonUntil;
     }
 
+    /** As {@link #pistonMayPush}, for a packet that ends no tick. */
+    boolean pistonNear(long nanos) {
+        return nanos < pistonUntil;
+    }
+
     /** At the packet that ends a tick: whether its position proves that the client left none out before it. */
     boolean noTickBefore(long nanos, boolean hasPos, double x, double y, double z, boolean onGround) {
         if (pistonMayPush(nanos)) {

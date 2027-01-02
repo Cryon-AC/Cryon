@@ -3,6 +3,7 @@ package com.rajozost.anticheat.live.oracle;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.blocks.ClickEffects;
+import com.rajozost.anticheat.core.blocks.OwnBody;
 import com.rajozost.anticheat.core.blocks.PlayerBlocks;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
@@ -77,10 +78,12 @@ class BlockChangesTest {
     private static final int USE = 2048;
     /** Somebody else sets a block where the player stands, one it gets stuck in ({@link StuckTest}). */
     static final int TRAP = 4096;
+    /** Every other item the client sets a block with itself ({@code ShapedItems}), and some it leaves to the server. */
+    private static final int SHAPED = 8192;
     private static final int[] TRAPS = {145 << 4, 145 << 4 | 1, 54 << 4 | 2, 78 << 4 | 3, 78 << 4 | 7, 44 << 4, 44 << 4 | 8,
             53 << 4, 53 << 4 | 5, 85 << 4, 102 << 4, 139 << 4, 1 << 4, 12 << 4, 118 << 4, 154 << 4, 88 << 4, 30 << 4, 0, 0, 0};
     private static final String[] NAMES = {"dig", "place", "click", "refuse", "others", "late", "jitter", "mass", "own",
-            "columns", "far", "use", "trap"};
+            "columns", "far", "use", "trap", "shaped"};
     private static final int[] SETS = {DIG, PLACE, OTHERS, DIG | REFUSE, PLACE | REFUSE, DIG | LATE, DIG | PLACE,
             CLICK | REFUSE, DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] MASS_SETS = {MASS, MASS | JITTER,
@@ -89,6 +92,8 @@ class BlockChangesTest {
     private static final int[] FAR_SETS = {FAR | PLACE, FAR | PLACE | REFUSE, FAR | PLACE | CLICK | REFUSE | JITTER,
             FAR | PLACE | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] USE_SETS = {USE, USE | REFUSE, USE | REFUSE | JITTER, USE | PLACE | REFUSE | OTHERS | JITTER};
+    private static final int[] SHAPED_SETS = {SHAPED | PLACE, SHAPED | PLACE | REFUSE, SHAPED | DIG | PLACE | REFUSE | JITTER,
+            SHAPED | DIG | PLACE | CLICK | REFUSE | OTHERS | LATE | JITTER};
     private static final int[] USE_ITEMS = {325, 325, 326, 326, 327, 111};
     private static final long TICK = VanillaClientTest.TICK;
     private static final int TICKS = VanillaClientTest.TICKS;
@@ -101,6 +106,10 @@ class BlockChangesTest {
     private static final int[] ITEMS = {1, 1, 1, 24, 35, 20, 79, 165, 30, 44, 85, 53, 65, 88, 96, 102, 171, 78};
     /** Doors, tall plants, beds (which a client leaves to the server) and snow layers. */
     private static final int[] FAR_ITEMS = {324, 324, 330, 427, 431, 175, 355, 78, 1};
+    private static final int[] SHAPED_ITEMS = {29, 33, 44, 46, 50, 53, 54, 67, 69, 76, 81, 85, 96, 101, 102, 106, 107, 108, 109,
+            111, 113, 114, 116, 120, 122, 126, 126, 128, 130, 131, 134, 135, 136, 139, 145, 145, 146, 148, 151, 154, 156, 160,
+            163, 164, 167, 170, 180, 182, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 259, 259, 287, 290, 295, 323,
+            328, 331, 338, 351, 354, 356, 361, 372, 379, 380, 383, 385, 390, 391, 397, 404, 416, 425};
     private static final int[] KINDS = {0, 0, 1 << 4, 24 << 4, 44 << 4, 85 << 4, 30 << 4, 65 << 4 | 2, 53 << 4 | 1, 9 << 4};
     private static final List<Tally> RESULTS = Collections.synchronizedList(new ArrayList<>());
 
@@ -184,7 +193,7 @@ class BlockChangesTest {
     /** The same with each player's own blocks: never a wrong one, and PredictionA still flags nothing. */
     @TestFactory
     Stream<DynamicTest> ownBlocksAreTheClients() {
-        return runs(Stream.of(SETS, MASS_SETS, FAR_SETS, USE_SETS).flatMapToInt(IntStream::of).map(e -> e | OWN).toArray());
+        return runs(Stream.of(SETS, MASS_SETS, FAR_SETS, USE_SETS, SHAPED_SETS).flatMapToInt(IntStream::of).map(e -> e | OWN).toArray());
     }
 
     private static Stream<DynamicTest> runs(int[] sets) {
@@ -517,7 +526,7 @@ class BlockChangesTest {
             } else if ((events & DIG) != 0 && r.nextInt(6) == 0) {
                 startDig();
             } else if ((events & PLACE) != 0 && r.nextInt(6) == 0) {
-                int[] items = (events & FAR) != 0 ? FAR_ITEMS : ITEMS;
+                int[] items = (events & FAR) != 0 ? FAR_ITEMS : (events & SHAPED) != 0 ? SHAPED_ITEMS : ITEMS;
                 click(items[r.nextInt(items.length)]);
             } else if ((events & CLICK) != 0 && r.nextInt(6) == 0) {
                 click(0);
@@ -901,12 +910,13 @@ class BlockChangesTest {
             }
             boolean sneaking = clientSneak;
             recent.append(" CLICK ").append(at).append(' ').append(side).append(" item ").append(item);
-            use(world, v, at, side, cx, cy, cz, item, sneaking);
+            // The packet has sixteenths, cut off: the client itself clicked a little above.
+            use(world, v, at, side, cx, cy + 1.0F / 32.0F, cz, item, sneaking);
             out.add(n -> {
                 ctx.clientBlockPlace(n, side.a());
                 mark(n, at, side.a(), item);
                 truth.player.clicked(at.getX(), at.getY(), at.getZ(), side.a(), cy, item, 0, ctx.self().sneaking(),
-                        ctx.latency().ackedSequence(), n);
+                        OwnBody.at(ctx, item, at.getX(), at.getY(), at.getZ(), side.a(), n), ctx.latency().ackedSequence(), n);
                 main.add(m -> serverClick(m, at, side, cx, cy, cz, item));
             });
         }

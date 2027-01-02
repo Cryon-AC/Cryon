@@ -114,7 +114,8 @@ the detour: up to 24 ms of it still count as the player's, so the limit is about
 | The game address differs from the socket's | TCPShield, HAProxy or another proxy with IP forwarding | measured on Linux |
 | The kernel has no connection from the player's address | a proxy with PROXY protocol that changes the channel's address | not known |
 | `bungeecord: true` | BungeeCord/Velocity | not known: another proxy may stand in front of it |
-| A private address, or one with several accounts (`PeerGuard`) | perhaps a proxy | not known |
+| A private address, or one with many accounts (`PeerGuard`) | perhaps a proxy | not known |
+| An address with two to four accounts | direct once the connection shows it (`OwnMachine`), else perhaps a proxy | not known |
 
 With a proxy whose distance is not known, a lost packet may cost anything up to the whole ping: BacktrackA excuses all of
 that, and the 80 ms limit counts the whole ping as before.

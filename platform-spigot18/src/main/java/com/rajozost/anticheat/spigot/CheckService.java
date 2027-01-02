@@ -149,10 +149,7 @@ public final class CheckService implements ViolationSink {
         discord.configure(values.getString("alerts.discord-webhook", ""),
                 values.getInt("alerts.discord-group-seconds", DiscordFlags.DEFAULT_GROUP_SECONDS));
         bans.setEnabled(values.getBoolean("punishment.ban-wave.enabled", false));
-        bans.banWave().configure(values.getLong("punishment.ban-wave.interval-minutes", BanWave.DEFAULT_INTERVAL_MINUTES),
-                values.getLong("punishment.ban-wave.random-minutes", BanWave.DEFAULT_JITTER_MINUTES),
-                values.getLong("punishment.ban-wave.min-queue-minutes", BanWave.DEFAULT_MIN_QUEUE_MINUTES),
-                System.currentTimeMillis(), java.util.concurrent.ThreadLocalRandom.current().nextDouble());
+        bans.configure(values);
         history.configure(values.getBoolean("history.enabled", true), values.getInt("history.retention-days", 30));
         alts.configure(values.getBoolean("alts.enabled", true),
                 values.getInt("alts.alert-score", AltService.DEFAULT_ALERT_SCORE),
