@@ -46,6 +46,7 @@ import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPaceChecks;
 import com.rajozost.anticheat.core.check.refill.RefillPatternChecks;
+import com.rajozost.anticheat.core.check.scaffold.EdgeSneakChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.tickbase.TickBaseChecks;
 import com.rajozost.anticheat.core.check.timer.TimerChecks;
@@ -154,6 +155,7 @@ final class BenchSession {
                 new AutoToolChecks(CFG, out),
                 new FastPlaceChecks(CFG, out),
                 new ScaffoldChecks(CFG, out),
+                new EdgeSneakChecks(CFG, out),
                 interact,
                 phase,
                 prediction,

@@ -65,7 +65,7 @@ class LiveTriggerTest {
             Thread.sleep(SECONDS * 1000L);
             person.rests = true;
             cheat.rests = true;
-            // Some still come, each for a few ticks; one that is never taken back stays.
+            server.command("cryon watch on"); // no more of them: what does not go now is a leftover
             await("no trap on the hand's client", () -> person.left == 0);
             await("no trap on the triggerbot's client", () -> cheat.left == 0);
             bots.forEach(Bot::disconnect);
