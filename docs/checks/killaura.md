@@ -686,13 +686,13 @@ checks count it as the hit it was to the client (sprint, charge). In watch-only 
 
 | Measured | |
 |---|---|
-| Simulated sword fights at 1.21.11, 64 of ten minutes, 10-90 ms one way (`TriggerTrapFightTest`), triggerbot that hits at once | 64 confirmed, after 67 s (median); before 2026-12-31: 29 of 32, after 290 s |
-| The same, 0-3 ticks at random before each hit | 64 confirmed, after 144 s; before: 13 of 32 |
-| The same, 0-5 ticks at random | 61 confirmed, after 191 s; before: 5 of 32 |
-| The same, 1-4 / 2-5 ticks at random | 48, after 277 s / 24, after 428 s |
-| The same, hands of every skill, 1,600 fights | 0 reports, strongest evidence 3.3 of 13.8; 4 shown a minute, three hits in two hours lost to one, pushed by one for a tick every other hour |
-| 14 recorded 1.8.9 fights of 2 minutes on average, three draws each, the people's own clicks | 0 reports, strongest evidence 1.9 of 13.8 |
-| The same fights with a triggerbot added | confirmed in 19 of 42 runs, after 59 s (median), before in 9; with a random delay of 0-150 ms in 16, before in 8 |
+| Simulated sword fights at 1.21.11, 64 of ten minutes, 10-90 ms one way (`TriggerTrapFightTest`), triggerbot that hits at once | 64 confirmed, after 69 s (median); before 2026-12-31: 29 of 32, after 290 s |
+| The same, 0-3 ticks at random before each hit | 64 confirmed, after 146 s; before: 13 of 32 |
+| The same, 0-5 ticks at random | 59 confirmed, after 212 s; before: 5 of 32 |
+| The same, 1-4 / 2-5 ticks at random | 50, after 317 s / 22, after 431 s |
+| The same, hands of every skill, 1,600 fights | 0 reports, strongest evidence 4.7 of 13.8; 4 shown a minute, seven hits in four hours lost to one, pushed by one for a tick every other hour |
+| 13 recorded 1.8.9 fights of 2 minutes on average, three draws each, the people's own clicks | 0 reports, strongest evidence 0.4 of 13.8 (62 fights with those of other cheats: 0, 1.9) |
+| The same fights with a triggerbot added | confirmed in 23 of 39 runs, after 59 s (median), before in 12; with a random delay of 0-150 ms in 18, before in 8 |
 | Real 1.8.8 server, 1.8.9 bot with a triggerbot (`LiveTriggerTest`) | 49 of 49 hit, confirmed after 17 s; a clicking hand 0 reports |
 | The same with 1.20.1 and 1.21.4 clients through ViaVersion | confirmed; hands 0 reports |
 | Real 1.21.11 server, triggerbot that waits for the charge and 0-150 ms more (`LiveModernPvpTest`) | 31 of 31 hit, confirmed; hands 0 reports |
