@@ -387,6 +387,7 @@ public final class CheckService implements ViolationSink {
 
     /** Loads the saved ban-wave queue and starts the wave clock. */
     void startServices() {
+        log.start();
         bans.start();
         watchFile.start();
     }

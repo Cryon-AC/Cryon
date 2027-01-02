@@ -64,10 +64,8 @@ final class ViolationLog {
 
     private final ConcurrentHashMap<UUID, Lines> lines = new ConcurrentHashMap<>();
     private final AtomicLong droppedLines = new AtomicLong();
-    private final ThreadPoolExecutor logWriter = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(LOG_QUEUE_MAX), Background.daemon("Cryon-violation-log"), (r, executor) -> {
-        throw WRITER_FULL;
-    });
+    /** Recreated by {@link #start()} after a {@link #stop()}, so the log survives a disable + re-enable of the plugin. */
+    private volatile ThreadPoolExecutor logWriter = newWriter();
     // Writer thread only.
     private BufferedWriter log;
     private long written;
@@ -82,6 +80,24 @@ final class ViolationLog {
         this.file = file;
         this.logger = logger;
         this.fileMax = fileMax;
+    }
+
+    private static ThreadPoolExecutor newWriter() {
+        return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(LOG_QUEUE_MAX), Background.daemon("Cryon-violation-log"), (r, executor) -> {
+            throw WRITER_FULL;
+        });
+    }
+
+    /**
+     * (Re)creates the writer thread. A re-enable of the same plugin instance (PlugMan and the like) reuses a service
+     * whose writer was shut down on disable; without a fresh one every line would be rejected and counted as dropped.
+     */
+    void start() {
+        if (logWriter.isShutdown()) {
+            log = null;
+            logWriter = newWriter();
+        }
     }
 
     /**

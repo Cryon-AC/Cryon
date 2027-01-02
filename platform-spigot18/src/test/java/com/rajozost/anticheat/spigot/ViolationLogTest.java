@@ -51,6 +51,24 @@ class ViolationLogTest {
         assertEquals(1200, phase + skipped);
     }
 
+    /** A disable + re-enable of the same plugin instance recreates the writer: lines after it are still written. */
+    @Test
+    void survivesAStopAndStart(@TempDir Path dir) throws Exception {
+        File file = dir.resolve("violations.log").toFile();
+        ViolationLog log = new ViolationLog(file, Logger.getLogger("test"));
+        log.start();
+        log.write(violation(CheckType.REACH_A, 1), "before", TICK);
+        assertTrue(log.stop());
+        log.close();
+        // The re-enable: without a fresh writer the next line would be rejected and only counted as dropped.
+        log.start();
+        log.write(violation(CheckType.REACH_A, 2), "after", 2 * TICK);
+        assertTrue(log.stop());
+        log.close();
+        long reach = Files.readAllLines(file.toPath()).stream().filter(l -> l.contains("Reach(A)")).count();
+        assertEquals(2, reach, "both the line before the re-enable and the one after it are in the file");
+    }
+
     /** A full file moves on, the oldest goes, and a restart goes on in the last one. */
     @Test
     void fullFilesMoveOnAndTheOldestGoes(@TempDir Path dir) throws Exception {
