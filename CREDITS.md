@@ -149,6 +149,12 @@ client's screens and ticks.
 | BadPacketsZ, a teleport confirmed that was never sent | `TickC` | The idea. Ours goes by the teleports Cryon follows anyway, so ids from before a reload and those of a client that left too many unanswered are not judged. |
 | ClientJ, texts of forbidden mods | `AnvilNameEcho`, `ModSession` | The idea: an item's name on an anvil the server opens and closes within a bundle comes back as the client reads it. Ours asks for all texts in one name with empty fallbacks, checks a client that answers against a text nobody has, and waits for a moment when the player cannot notice. The default texts are keys from the mods' own language files. |
 
+### Prisma ([razzo715/prismaanticheat](https://github.com/razzo715/prismaanticheat), Apache-2.0)
+
+| Our check / module | Prisma source | What we took and what we changed |
+|---|---|---|
+| Bedrock players (`BedrockPlayers`) | `compat/Floodgate.java` | The rule that Floodgate's zero UUID counts on its own only behind a proxy, because without one only Floodgate on the server itself gives it out. Ours also asks Geyser, knows linked accounts, and gives these players no session at all. No code copied. |
+
 ### Other public sources
 
 - TriggerBotA (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.

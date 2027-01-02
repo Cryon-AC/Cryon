@@ -8,6 +8,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +35,8 @@ final class SharedBlocks implements BlockStates {
     private final int protocol;
     private final Map<Long, Block> blocks = new HashMap<>();
     private final Map<String, Block> byText = new HashMap<>();
+    /** Where the geysers of 26.2+ erupt, in the order they came into the world: the order they push in. */
+    final Map<Long, int[]> geysers = new LinkedHashMap<>();
     private final Object registry;
     private final Block air;
     private final Method getFluid;
@@ -62,6 +65,7 @@ final class SharedBlocks implements BlockStates {
 
     void clear() {
         blocks.clear();
+        geysers.clear();
     }
 
     /** Puts {@code oak_stairs[facing=east,half=top]} there; properties not named keep the block's default. */
@@ -72,6 +76,11 @@ final class SharedBlocks implements BlockStates {
             byText.put(text, block);
         }
         blocks.put(key(x, y, z), block);
+        if (text.startsWith("potent_sulfur[") && (text.contains("=erupting") || text.contains("=continuous"))) {
+            geysers.put(key(x, y, z), new int[] {x, y, z});
+        } else {
+            geysers.remove(key(x, y, z));
+        }
     }
 
     private Object find(String name) throws ReflectiveOperationException {

@@ -4,6 +4,8 @@ import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.movement.Geysers;
+import com.rajozost.anticheat.core.movement.vehicle.FreePhysics;
 import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 import com.rajozost.anticheat.core.version.Protocols;
 
@@ -59,6 +61,12 @@ final class VehicleJudge {
     private boolean lifted;
     /** {@link VehicleMove#corners}: the most of its motion along x that a corner may have left it. */
     private double kept;
+    /** How much higher than without it a geyser made this move begin, and the one after it; NaN if that is not known. */
+    private double up;
+    private double thrown;
+    /** How far a boat falls in this move with nothing below it, and in the one before ({@code lastYd}). */
+    private double drop;
+    private double dropBefore;
     /** The longest this move could be, if not in free air. */
     private double farthest;
     private long judged;
@@ -71,6 +79,16 @@ final class VehicleJudge {
     }
 
     void judge(VehicleMove m, VehicleWorld world, CheckSettings fall, CheckSettings speed) {
+        if (lifted) {
+            lifted = false;
+            m.motions[1] = Math.min(0.0D, m.motions[1]);
+        }
+        up = thrown;
+        thrown = thrown(m, world);
+        m.judged &= up == 0.0D || up == up && !m.putBack && !dashes(m);
+        m.motions[1] += up == up ? up : 0.0D;
+        dropBefore = drop;
+        drop = VehiclePhysics.boatFall(m.downward(), m.gravity);
         if (m.kind == ConnectionEvents.VEHICLE_GHAST) {
             judgeFree(m, world, speed);
             return;
@@ -83,6 +101,22 @@ final class VehicleJudge {
             return;
         }
         judgeFalling(m, world, flags, Math.max(world.slip(), deeper(m, world)), fall, speed);
+    }
+
+    /** What the geysers do to the vehicle after this move, as part of the displacement the next one is told from. */
+    private static double thrown(VehicleMove m, VehicleWorld world) {
+        double limit = world.geyser(m.x, m.y, m.z, (double) (m.width / 2.0F), (double) m.height);
+        if (limit == 0.0D) {
+            return 0.0D;
+        }
+        boolean ghast = m.kind == ConnectionEvents.VEHICLE_GHAST;
+        double drag = m.boat() ? 1.0D : ghast ? FreePhysics.GHAST_DRAG : VehiclePhysics.FALL_DRAG;
+        double left = m.boat() || ghast ? m.dy() * drag : VehiclePhysics.mountFall(m.dy(), m.gravity, false, m.dragged);
+        if (left < limit - HELD) {
+            return Geysers.FORCE / drag;
+        }
+        // Too fast for the geyser, unless it was a step or a ceiling that made the move, and not its motion.
+        return left > limit + HELD && look(m, world, m.width / 2.0D + SIDE, m.height + SIDE) == 0 ? 0.0D : Double.NaN;
     }
 
     /** One that falls when nothing holds it up: {@code flags} are around the way it went, {@code slip} is under it. */
@@ -103,10 +137,6 @@ final class VehicleJudge {
         stood = false;
         boolean aloft = aloftBefore;
         aloftBefore = true;
-        if (lifted) {
-            lifted = false;
-            m.motions[1] = Math.min(0.0D, m.motions[1]);
-        }
         if (!m.judged || m.crowded || (around & VehicleWorld.ODD) != 0) {
             // What it did is not known, nor what the next motion begins with.
             airMoves = 0;
@@ -319,7 +349,9 @@ final class VehicleJudge {
                 off = exact ? Math.abs(dy - fall) - m.climb(true) : open ? dy - Math.max(0.0D, fall) - m.climb(true)
                         : dy - Math.max(step, from) - m.climb(false);
             } else if (wet && !exact) {
-                off = dy - VehiclePhysics.boatRise(Math.max(0.0D, from), m.gravity,
+                // The water may have put it down to its surface too, with no motion but the geyser's.
+                double geyser = i == 0 && up > 0.0D ? up : 0.0D;
+                off = dy - VehiclePhysics.boatRise(Math.max(0.0D, from - geyser) + geyser, m.gravity,
                         (around & VehicleWorld.FLOWING) != 0);
             } else {
                 double fall = VehiclePhysics.boatFall(from, m.gravity);
@@ -335,7 +367,7 @@ final class VehicleJudge {
         }
         if (wet && !exact && miss > s.margin && aloft) {
             lifted = true;
-            miss = dy - VehiclePhysics.boatLift(m.motions[1]);
+            miss = dy - VehiclePhysics.boatLift(Math.min(m.motions[1], dropBefore));
         }
         if (miss > s.margin) {
             report(a, m, s, miss, String.format(Locale.ROOT, "%s moved %+.4f up or down %s, %.4f from vanilla", name(m),

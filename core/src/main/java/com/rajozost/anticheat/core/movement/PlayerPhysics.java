@@ -34,6 +34,7 @@ public final class PlayerPhysics {
     final PoseFit poses = new PoseFit(this, clip, inside, box);
     final FallCount falls = new FallCount(this);
     final Gliding glides = new Gliding(this, around, falls);
+    final Thrown thrown = new Thrown(this);
     final FluidTravel fluids = new FluidTravel(this, box, poses, around, walls);
     private final LegacyMove legacyMove = new LegacyMove(this, clip, inside, limit, box, flowing);
     final ModernMove modernMove = new ModernMove(this, clip, fluids, footing, inside, limit, box);
@@ -46,10 +47,7 @@ public final class PlayerPhysics {
     public double motionY;
     public double motionZ;
     public boolean onGround;
-    /**
-     * The on-ground the client reported for the tick about to run (1, or -1 in the air), 0 not known: decides where the
-     * client's own is a matter of the last bit. Not copied.
-     */
+    /** The on-ground told of the tick about to run (1, -1 in the air, 0 not known): for a last bit. Not copied. */
     int toldGround;
     public boolean collidedHorizontally;
     /** With {@link #collidedHorizontally}: how much of the wanted horizontal move a wall took (largest axis). */
@@ -665,11 +663,12 @@ public final class PlayerPhysics {
         return v < i ? i - 1 : i;
     }
 
-    /** After the client's tick: the pose the box takes ({@link PoseFit#endPose}) and what holds it up. */
+    /** After the client's tick: the pose the box takes ({@link PoseFit#endPose}), what holds it up and what throws it. */
     public void endPose(BlockStates w) {
         poses.endPose(w);
         if (protocol >= Protocols.V1_20 && onGround) {
             footing.hold(w);
         }
+        thrown.push(w);
     }
 }

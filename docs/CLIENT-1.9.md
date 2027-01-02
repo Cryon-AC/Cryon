@@ -540,7 +540,7 @@ Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`Spe
 | Mechanic | Rule | Changes |
 |---|---|---|
 | Elytra glide | `travel` (1.21.2+ `updateFallFlyingMovement`): `y += g(-1 + 0.75c)`, `c = cos²(pitch)`; a falling tick turns `0.1 c` of the fall forward; pitch below 0 trades `0.04 h sin(-pitch)` of the speed `h` for `3.2×` lift; `0.1` of the gap to `h` along the look; drag `0.99F/0.98F/0.99F` | 1.9-1.12: `y += -0.08 + 0.06c`, no guard on a vertical look. `c` from the float table up to 1.18.1, `Math.cos` from 1.18.2. Gravity from the attribute (1.20.5+). 1.21.5+: on a climbable block it walks instead and stops gliding |
-| Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water, not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
+| Glide start | jump pressed in the air, chest elytra usable (damage below max - 1), not in water (26.3+: nor in lava), not flying, not a passenger, not on a ladder; by 1.16.5 also not under Levitation | 1.9-1.14 only send `START_FALL_FLYING` and glide once the server's flag 7 arrives; from 1.15 the client sets the flag itself. Only the server clears it (landing, levitation, broken elytra) |
 | Firework | each attached rocket, in its own tick, while the player glides: `m += 0.1·look + 0.5(1.5·look - m)` | same 1.11.1-26.x |
 | Riptide (1.13+) | key released after 10+ ticks in water or rain: push of strength `3(1 + level)/4` along the trident's float look; on the ground first a move of `1.1999999` up (1.21.5+: what it passes counts as one way with the tick's own move, so bubbles in both pull once); spin pose 20 ticks, a hit reverses the motion `×(-0.2)` | 1.21+: the enchantment's `trident_spin_attack_strength` (the same values); 1.21.x refuses a trident about to break |
 | Levitation (1.9+) | in the air instead of gravity: `y += (0.05(amp + 1) - y) · 0.2`, then `×0.98F` | same in every release; from 1.20 it ends the fall before the move, until 1.19.4 only in the air and after it |
@@ -933,12 +933,32 @@ class differs from 26.4's, so it plays by 26.4's rules (`Protocols.rules`).
 | Liquids | 26.4+ | no look at the move's end; the pushes of water and lava act as one, at least 0.0045 for a player that hardly moves; the jump key lifts from a depth of 0.4 on the ground, any off it; the swim starts by this tick's eyes; a source under a block with a whole underside is full for the eyes | `FluidTravel.push`, `ModernFluid.roofed` |
 | Leaving a liquid at a wall | 26.3+ | the test for liquid takes the block at the box's upper bound too, as 1.8 does | `WallProbe.offsetFree` |
 | Attributes `air_drag_modifier`, `friction_modifier`, `bounciness` | 26.2+ | not on a 1.8 server | `LivingEntity.travelInAir` |
+| Geysers | 26.2+ | nothing: a 1.8 server has none. On a 26.2+ server see "Geysers" below | `PotentSulfurBlockEntity` |
 | Tick order | 26.3+ | `gameMode.tick` (the slot packet) before the pick, not after; keys and attacks still follow both | `Minecraft.tick` |
 
 So 26.3 is the one release that queues its view of other players: with a target sprinting at 0.28 blocks a tick, its
 position lies up to 0.15 blocks behind and 0.09 ahead of three linear steps with a move every tick, 0.41/0.23 with 3
 ticks of jitter, and up to about 1.1 blocks behind when 5 % of the moves arrive 2-6 ticks late. The entity model follows
 the queue (`StepRows`, "Other entities"); 26.4's rotation-only packet, which speeds up the rest of the way, too.
+
+### Geysers (26.2+)
+
+Potent sulfur under 1 to 4 blocks of source water throws up what is over it while its state (`potent_sulfur_state`) is
+`erupting` or `continuous`. The client does that to its own player, and to the vehicle it steers, and the server tells it
+nothing but the block (`PotentSulfurBlockEntity.LAUNCH_ENTITY_TICKER`):
+
+| Fact | Value |
+|---|---|
+| When | every tick, after the entities moved and after the player sent its position: it is the next tick that shows it |
+| Whom | a player that does not fly and does not ride, and a vehicle; whose box touches the column |
+| Column | the block's own square, from the block over it up to 6 blocks for each block of water, ended by the first block with a collision shape (scaffolding and powder snow have none there) |
+| Push | 0.2F up, while the upward motion is below `0.3F + 0.1 * water` |
+| Two columns | each pushes for itself, one after the other: the second one may find the player too fast |
+| The fall | a push that leaves the player slower than 0.5 down ends what it fell beyond a block (`checkFallDistanceAccumulation`) |
+
+`Geysers` finds the columns, `Thrown` gives their push to a player whose place is known, and `GeyserStarts` keeps both
+motions where it is not known which the client has: while an eruption's start or end is on its way, and with two geysers.
+`VehicleJudge` adds it to the next move of a vehicle.
 
 ## Aim (from 2026-12-22)
 

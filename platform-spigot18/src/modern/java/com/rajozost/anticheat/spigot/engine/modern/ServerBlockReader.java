@@ -288,6 +288,10 @@ final class ServerBlockReader {
         if (!drag.isEmpty()) {
             return BlockTable.Builder.kind(drag.equals("true") ? BlockTable.BUBBLES_DOWN : BlockTable.BUBBLES_UP);
         }
+        String sulfur = property(state, "potent_sulfur_state");
+        if (sulfur.equals("erupting") || sulfur.equals("continuous")) {
+            return BlockTable.Builder.kind(BlockTable.GEYSER);
+        }
         return property(state, "bottom").equals("true") && !property(state, "distance").equals("0")
                 ? BlockTable.HANGS : 0;
     }

@@ -364,9 +364,9 @@ Not there yet: playback and `PacketGuard`.
 
 ### 3.13 Not in scope now
 
-Folia (regionized threads, no single main thread for `MainTick`), Bedrock players (Geyser), servers older than
-1.17 other than 1.8.8 (1.9-1.12.2 keep 1.8's numeric block ids and most of its Bukkit API, so they may come cheaply
-later).
+Folia (regionized threads, no single main thread for `MainTick`), rules for Bedrock players (they are left out:
+[NETWORK.md](../NETWORK.md#bedrock-players-geyser)), servers older than 1.17 other than 1.8.8 (1.9-1.12.2 keep 1.8's
+numeric block ids and most of its Bukkit API, so they may come cheaply later).
 
 ## 4. Risks
 

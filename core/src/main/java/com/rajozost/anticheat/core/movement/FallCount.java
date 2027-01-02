@@ -15,6 +15,9 @@ final class FallCount {
     /** 1.21.9+: how far along the way a move looks. */
     private static final double REACH = 8.0D;
 
+    /** A player that falls slower than this glides ({@link #glides}). */
+    static final double SLOW = 0.5D;
+
     private final PlayerPhysics p;
     /** 26.4+: the move touched water. */
     private boolean wet;
@@ -77,13 +80,20 @@ final class FallCount {
      * {@code checkSlowFallDistance}: a glide that hardly sinks has fallen a block at most, and just a block until 1.19.2.
      */
     void glides() {
-        if (p.motionY > -0.5D && p.protocol < Protocols.V1_19_3) {
+        if (p.motionY > -SLOW && p.protocol < Protocols.V1_19_3) {
             p.fallDistance = 1.0D;
             p.fallSlack = 0.0D;
-        } else if (p.motionY > -0.5D && !(p.fallDistance + p.fallSlack <= 1.0D)) {
+        } else if (p.motionY > -SLOW && !(p.fallDistance + p.fallSlack <= 1.0D)) {
             double least = Double.isNaN(p.fallDistance) ? 0.0D : p.fallDistance - p.fallSlack;
             p.fallSlack = Math.max(0.0D, 1.0D - Math.max(0.0D, least));
             p.fallDistance = 1.0D;
+        }
+    }
+
+    /** That may have been so, or not. */
+    void mayGlide() {
+        if (!(p.fallDistance + p.fallSlack <= 1.0D)) {
+            unknown();
         }
     }
 

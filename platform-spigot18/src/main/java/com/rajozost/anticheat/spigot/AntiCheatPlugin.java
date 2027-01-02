@@ -115,7 +115,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
             // The old jar under its old name would check every player a second time.
             return "The old " + OLD_NAME + " jar is still in plugins/. Delete it and restart. Disabled.";
         }
-        String old = OldCompanions.refusal(versionOf("ProtocolLib"), versionOf("ViaVersion"));
+        String old = OldCompanions.refusal(getServer().getPluginManager());
         if (old != null) {
             return old;
         }
@@ -128,11 +128,6 @@ public final class AntiCheatPlugin extends JavaPlugin {
         return ServerEngines.refusal(protocol, release(server), server, CheckRegistry.MODERN_CHECKS);
     }
 
-    private String versionOf(String plugin) {
-        Plugin p = getServer().getPluginManager().getPlugin(plugin);
-        return p == null ? null : p.getDescription().getVersion();
-    }
-
     @Override
     public void onEnable() {
         getLogger().info("Build: " + getDescription().getVersion());
@@ -143,6 +138,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         getLogger().info("Server engine: " + engine.describe());
         sessions.engine(engine);
+        BedrockPlayers.start(this, sessions);
         // Before the first listener and channel: injects into the server's connections (also those already online).
         Reloads.start(getServer().getOnlinePlayers(), getLogger());
         if (!engine.fullPlatform()) {

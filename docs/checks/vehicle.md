@@ -32,6 +32,8 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
   with nothing under it, once until it stands: `Entity.collectCandidateStepUpHeights`), or a jump: `START_RIDING_JUMP` before the move gives its power,
   so its height is known (`jump_strength`, Jump Boost), and it counts once. A camel's and a nautilus' dash do the same,
   and the next one only counts when they have rested.
+- **Over a geyser** (26.2+): what the last move left it, and 0.2 more while it was slower than the geyser pushes. With two
+  geysers at once, or one that may just have begun, the move after is not judged.
 - **A happy ghast, and a nautilus in water**: the keys (`PLAYER_INPUT`) and the look give the whole move, exact on every
   axis. Blocks are only read when it is somewhere else: they may have stopped it, or a current or another drag moved it.
 

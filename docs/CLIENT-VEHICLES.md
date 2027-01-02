@@ -90,3 +90,5 @@ The keys that move a vehicle are those its rider held at the end of the tick bef
 
 - Attributes `bounciness`, `air_drag_modifier` and `friction_modifier`: they change how a mount falls and
   slides. Beds and shelf mushrooms (26.3) bounce what lands on them, as slime does.
+- A geyser throws up a vehicle that its rider steers as it does a player (`docs/CLIENT-1.9.md`, "Geysers"): 0.2F onto its
+  motion after the move, while it rises slower than `0.3F + 0.1 * water`.

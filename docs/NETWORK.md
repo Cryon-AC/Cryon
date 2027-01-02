@@ -27,6 +27,21 @@ join, `docs/checks/client.md`). Until then a client's flags wait; then 1.7 gets 
 by every check but KeepSprint from a second later (or kicked, with `client-version.kick: true`). If the proxy never names it, every client is judged as 1.8.9. With `bungeecord: true` in spigot.yml and no ViaVersion on the
 server, the plugin logs a warning at startup.
 
+## Bedrock players (Geyser)
+
+Geyser joins a Bedrock player as a Java client and makes up its packets. The game behind them moves, reaches and clicks
+by other rules, so Cryon leaves these players alone: no check, no setback, no held hit, no ping of its own
+(`BedrockPlayers`). What they do to Java players, and the other way round, is judged on the Java player's side as always.
+`/cryon info <player>` says so, and the console says at startup who tells them apart:
+
+| Setup | Who is known |
+|---|---|
+| Floodgate on this server | Every Bedrock player who is online, linked accounts too (the owner's Java client is judged as any other). Behind a proxy with `send-floodgate-data: true` and the proxy's `key.pem`. |
+| Geyser on this server without Floodgate | Every one it joined. |
+| Geyser and Floodgate only on the proxy | Those with Floodgate's own UUID (`00000000-0000-0000-...`). One with a linked Java account looks like a Java player: install Floodgate here too. |
+
+What a client says of itself is no sign: a Java client can send Geyser's brand, and is judged all the same.
+
 ## What classic TCPShield takes away
 
 Classic TCPShield is a reverse proxy: it terminates the player's TCP connection at its edge and opens its own to the

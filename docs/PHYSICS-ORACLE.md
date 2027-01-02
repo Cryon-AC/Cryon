@@ -375,8 +375,9 @@ a model without the wall and one with the wall's stone to every query are caught
   distance after every tick (1E-9). The client's own state is given back to the engine after a difference.
 - `Scenes`: every kind of block a player collides with, walks on, sinks into or climbs; pools, flows, bubble columns, lava,
   crawling, pistons, attributes, effects, leather and enchanted boots and leggings, and a server that throws the player or puts blocks into it. An elytra
-  with rockets among blocks, water, climbables and under low roofs, a Riptide trident in water and rain, and bursts that add
-  to the motion (`Gear`: what the client flies with).
+  with rockets among blocks, water, climbables, lava and under low roofs, a Riptide trident in water and rain, and bursts that add
+  to the motion (`Gear`: what the client flies with). Geysers that start and stop, beside each other and under lids, on foot,
+  gliding and on every mount (`Geysers` runs Mojang's own ticker for them).
 - `ClientOracle.wrongModels`: a model a millionth too fast, with another gravity, a lower step or another sprint
   has to be caught.
 

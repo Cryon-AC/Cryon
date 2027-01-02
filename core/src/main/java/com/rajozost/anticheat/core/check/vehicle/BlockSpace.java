@@ -2,6 +2,7 @@ package com.rajozost.anticheat.core.check.vehicle;
 
 import com.rajozost.anticheat.core.movement.BlockStates;
 import com.rajozost.anticheat.core.movement.BlockTable;
+import com.rajozost.anticheat.core.movement.Geysers;
 import com.rajozost.anticheat.core.movement.PredictionWorld;
 import com.rajozost.anticheat.core.movement.vehicle.VehiclePhysics;
 
@@ -15,6 +16,7 @@ final class BlockSpace implements VehicleWorld {
     /** The top of a lily pad's box, and of no other block. */
     private static final double LILY_PAD = 1.5D / 16.0D;
 
+    private final Geysers geysers = new Geysers();
     private PredictionWorld world;
     private double slip;
 
@@ -79,6 +81,7 @@ final class BlockSpace implements VehicleWorld {
             case 0:
             case BlockTable.LADDER:
             case BlockTable.TRAPDOOR_OPEN:
+            case BlockTable.GEYSER:
                 break;
             default:
                 flags |= ODD;
@@ -93,6 +96,11 @@ final class BlockSpace implements VehicleWorld {
             slip = Math.max(slip, pad ? VehiclePhysics.BOAT_AIR : table.friction(state));
         }
         return flags;
+    }
+
+    @Override
+    public double geyser(double x, double y, double z, double half, double height) {
+        return geysers.speed(world, x, y, z, half, height);
     }
 
     @Override

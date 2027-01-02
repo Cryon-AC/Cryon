@@ -30,6 +30,7 @@ public final class MovementPredictor extends PredictedTick {
     private final TeleportStart teleports = new TeleportStart(chosen, client, search, verdict);
     private final WordStarts words = new WordStarts(client);
     private final FlightStarts flights = new FlightStarts(client);
+    private final GeyserStarts geysers = new GeyserStarts(client);
     private final TickJudge judge = new TickJudge(dig, pistons, chosen, client, search, verdict, from, shifts);
     private final KnockbackStates pushed = new KnockbackStates(chosen, client, search, verdict, from);
     private final LeftOutFollower leftOut =
@@ -47,7 +48,7 @@ public final class MovementPredictor extends PredictedTick {
     private int idleBound;
 
     /** The height and the way sideways, each alone, for a start known only to within a slack. */
-    private final OpenJudge open = new OpenJudge(dig, chosen, client, verdict);
+    private final OpenJudge open = new OpenJudge(dig, chosen, client, geysers, verdict);
 
     /** {@link EitherBlocks#unsure} in this tick. */
     private boolean blocksUnsure;
@@ -365,6 +366,7 @@ public final class MovementPredictor extends PredictedTick {
         for (int i = client.altStartCount; i >= 0; i--) {
             client.endPose(w, client.start(i));
         }
+        geysers.end(dig.world, t);
         client.state.body |= from.eitherSwim && client.altStartCount == 0 ? Body.UNSURE : 0;
         eitherSwim(w, t);
         flights.end(t);

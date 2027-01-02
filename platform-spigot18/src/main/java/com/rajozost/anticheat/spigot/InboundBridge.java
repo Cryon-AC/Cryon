@@ -110,6 +110,10 @@ final class InboundBridge implements PacketListener {
                 profile.setName(p.getName());
             }
         }
+        if (sessions.leavesOut(event.getUser().getUUID())) {
+            sessions.leaveOut(event.getUser());
+            return;
+        }
         Session session = sessions.create(event.getUser(), entityId);
         if (session.user() instanceof WireUser) {
             ((WireUser) session.user()).player = joined;
@@ -185,6 +189,9 @@ final class InboundBridge implements PacketListener {
             return;
         }
         if (session == null) {
+            if (sessions.leftOut(event.getUser())) {
+                return;
+            }
             if (type == PacketType.Login.Client.LOGIN_START) {
                 // A login under this instance: its PLAY packets before the session are judged (not those of players
                 // already online at a /reload, who get no session).
