@@ -25,7 +25,7 @@ class LongFightTest {
     /** Not even one report of these: they are exact, or weigh evidence against a hand over the whole session. */
     private static final Set<CheckType> NEVER =
             EnumSet.of(CheckType.KILLAURA_A, CheckType.AIM_P, CheckType.TRIGGERBOT_A, CheckType.TRIGGERBOT_B,
-                    CheckType.KILLAURA_R);
+                    CheckType.TRIGGERBOT_D, CheckType.KILLAURA_R);
 
     private static String flags(Config c) {
         StringBuilder flags = new StringBuilder();

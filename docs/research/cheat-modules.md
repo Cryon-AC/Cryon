@@ -25,7 +25,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 |---|---|---|---|---|
 | KillAura (Aura, ForceField, MultiAura, Switch, LegitAura) | all | `KillAuraSimulation`, `aim-*`, `sim-wall-aura-*`, `sim-shift-closet-aura` | KillAuraA-N, AimA-O, WallA-E, HitboxA, ShiftA | ✅ red team #243, #244 |
 | KillAura AutoBlock (packet, fake, interact) | LB FDP RV VS | `sim-autoblock-range-6`, `sim-bypass-autoblock-range-3.3` | ReachC, KillAuraJ, AutoBlockA/B | ✅ |
-| TriggerBot (ClickAura) | LB WU RV | `sim-triggerbot-hand`, `TriggerTrapTest`, `ChargedFightSimulation` | TriggerBotC (trap), TriggerBotA; TriggerBotB on a modern server | ⏳ #243 |
+| TriggerBot (ClickAura) | LB WU RV | `sim-triggerbot-hand`, `ChargedFightSimulation` | TriggerBotA, TriggerBotD; TriggerBotB on a modern server | ⏳ #243 |
 | Aimbot, AimAssist | LB LBn RV VS WU | `aim-smoothing-*`, `aim-assist-yaw-only` | AimH/M/P, TriggerBotA | ✅ |
 | Reach | all | `sim-reach-*`, `reach-*`, `misplace-*` | ReachA-D, HitboxB, MisplaceA/B | ✅ |
 | HitBox (Hitboxes, Expand) | LB LBn FDP RV MT | `hitbox-*`, `sim-hitbox-0.1-blockhit` | HitboxB-D | ✅ |

@@ -475,8 +475,6 @@ public final class Session {
     private volatile LastHitCopy lastHitCopy;
     private volatile LastHitDummy lastHitDummy;
 
-    /** TriggerBotC's trap on this client. */
-    final TriggerBait triggerBait = new TriggerBait(this);
     final ArrowPathBlocker arrowPath = new ArrowPathBlocker(this);
 
     LastHitCopy lastHitCopy() {

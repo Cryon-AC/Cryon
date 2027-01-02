@@ -192,6 +192,8 @@ public final class KillAuraSimulation {
          * click comes until it is back. NaN: it clicks on.
          */
         public double stopsAfterMs = Double.NaN;
+        /** And how long the crosshair is back on somebody, ms, before that hand clicks again: it has to see it first. */
+        public double resumesAfterMs;
         /** {@link Aura#TRIGGER}: share of the clicks on a player that swing without an attack. */
         public double triggerMissShare;
         /** Each fight lasts between these, uniformly. */
@@ -567,6 +569,7 @@ public final class KillAuraSimulation {
     private final Random holdRnd;
     /** Since when the crosshair is on nobody, or NaN. */
     private double offSince = Double.NaN;
+    private double resumesAt = Double.NEGATIVE_INFINITY;
     private int nextClick;
     private double currentFrame;
 
@@ -1102,12 +1105,7 @@ public final class KillAuraSimulation {
         if (leftClickCounter > 0) {
             leftClickCounter--;
         }
-        if (hit != -1) {
-            offSince = Double.NaN;
-        } else if (offSince != offSince) {
-            offSince = t;
-        }
-        if (t - offSince >= p.stopsAfterMs) {
+        if (stopped(t, hit != -1)) {
             n = 0;
         }
         int auraClicks = 0;
@@ -1465,6 +1463,17 @@ public final class KillAuraSimulation {
             int flags = (serverSprintState ? 8 : 0) | (t < serverUseUntil ? 16 : 0);
             write(t, (s, n) -> s.serverSelfFlags(n, flags));
         }
+    }
+
+    /** {@link Profile#stopsAfterMs}: the hand has seen its crosshair off everybody, and not yet back on one. */
+    private boolean stopped(double t, boolean on) {
+        if (!on) {
+            offSince = offSince == offSince ? offSince : t;
+        } else if (offSince == offSince) {
+            resumesAt = t - offSince >= p.stopsAfterMs ? t + p.resumesAfterMs : resumesAt;
+            offSince = Double.NaN;
+        }
+        return t - offSince >= p.stopsAfterMs || t < resumesAt;
     }
 
     /** Whether the tick's clicks are swallowed: {@link Profile#busy} since an earlier tick. Ends what is over. */

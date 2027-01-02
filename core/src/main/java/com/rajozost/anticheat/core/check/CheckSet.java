@@ -28,7 +28,6 @@ import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.LastHitChecks;
-import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -148,8 +147,6 @@ public final class CheckSet {
 
     private void addKillAura(KillAuraChecks checks) {
         host.add(checks);
-        // TriggerBotC: judges the clicks around the trap the platform shows (TriggerBait); O(players around) per tick.
-        host.add(new TriggerTrapChecks(config, sink, checks));
     }
 
     private void nativeMovement() {

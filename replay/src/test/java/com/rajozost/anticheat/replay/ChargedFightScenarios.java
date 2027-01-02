@@ -42,6 +42,12 @@ final class ChargedFightScenarios {
         }));
         s.add(fight("sim19-triggerbot-charged", "cheat", "TriggerBotB", "1.21.11, aimed by hand, a triggerbot that hits in the"
                 + " first tick with a full charge", 463, c -> c.module = new Module()));
+        s.add(fight("sim19-triggerbot-random", "cheat", "TriggerBotD", "1.21.11, 15 minutes, aimed by hand, a triggerbot that"
+                + " waits 0 to 3 ticks more, drawn by lot", 471, c -> {
+                    c.seconds = 900D;
+                    c.module = new Module();
+                    c.module.maxDelay = 3;
+                }));
         s.add(fight("sim19-legit-shield-duel", "legit", "-", "1.21.11, 15 minutes against a shield, the axe by hand", 469,
                 c -> {
                     c.seconds = 900D;

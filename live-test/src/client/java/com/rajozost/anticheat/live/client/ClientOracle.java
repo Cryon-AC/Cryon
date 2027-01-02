@@ -28,9 +28,6 @@ public final class ClientOracle {
     /** AutoTotemB's, CrystalAuraB's and AnchorAuraB's look-alikes against the real items. */
     static final String LOOKALIKE = "LOOKALIKE ";
 
-    /** TriggerBotC's invisible player: under the crosshair, and nothing to see. */
-    static final String UNSEEN = "UNSEEN ";
-
     /** Only what has to be caught. */
     private static final String CHEATS = "cheats";
     /** Only the look-alikes. */
@@ -107,9 +104,6 @@ public final class ClientOracle {
         if (only.isEmpty() || only.equals(LOOKALIKES)) {
             for (String line : Lookalikes.compare(client)) {
                 out.println(LOOKALIKE + line);
-            }
-            for (String line : Unseen.compare(client)) {
-                out.println(UNSEEN + line);
             }
         }
         out.println("unanswered " + client.unanswered);

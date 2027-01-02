@@ -32,8 +32,6 @@ public class RemotePlayer {
     private double targetZ;
     protected int increments;
     private boolean crouching;
-    /** As its metadata says: no body, but the crosshair meets it as any other. */
-    public boolean invisible;
     /** Client ticks since it appeared. */
     public int age;
     /** As its metadata says. */
@@ -116,7 +114,6 @@ public class RemotePlayer {
         if (entries.get(0) instanceof Byte) {
             int flags = (Byte) entries.get(0);
             crouching = protocol >= Protocols.V1_14 && (flags & 0x02) != 0;
-            invisible = (flags & 0x20) != 0;
         }
     }
 

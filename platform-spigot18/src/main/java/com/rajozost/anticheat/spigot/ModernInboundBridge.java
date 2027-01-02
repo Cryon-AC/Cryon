@@ -151,10 +151,7 @@ final class ModernInboundBridge implements PacketListener {
             interact(session, new WrapperPlayClientInteractEntity(event), event, now);
         } else if (type == PacketType.Play.Client.ATTACK) {
             // 26.1+: an attack is a packet of its own.
-            int target = new WrapperPlayClientAttack(event).getEntityId();
-            if (!session.triggerBait.takes(target, true, event, now)) {
-                hits.attack(session, target, event, now);
-            }
+            hits.attack(session, new WrapperPlayClientAttack(event).getEntityId(), event, now);
         } else if (type == PacketType.Play.Client.ANIMATION) {
             if (new WrapperPlayClientAnimation(event).getHand() == InteractionHand.MAIN_HAND) {
                 sink.clientSwing(now);
@@ -301,9 +298,6 @@ final class ModernInboundBridge implements PacketListener {
     }
 
     private void interact(Session session, WrapperPlayClientInteractEntity interact, PacketReceiveEvent event, long now) {
-        if (session.triggerBait.takes(interact, event, now)) {
-            return;
-        }
         ConnectionEvents sink = session.sink();
         int target = interact.getEntityId();
         if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {

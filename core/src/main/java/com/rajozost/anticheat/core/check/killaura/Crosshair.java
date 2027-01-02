@@ -189,6 +189,21 @@ final class Crosshair implements Consumer<TrackedPlayer> {
         return met;
     }
 
+    /**
+     * Whether the look of the last {@link #at} would have met that player had it stood so far from where it did, and
+     * been larger and nearer by {@code more}.
+     */
+    boolean wouldMeet(int who, double dx, double dz, double more) {
+        for (int i = 0; i < boxCount; i++) {
+            if (boxOf[i] == who) {
+                Aabb b = boxes[i];
+                grown.set(b.minX + dx, b.minY, b.minZ + dz, b.maxX + dx, b.maxY, b.maxZ + dz).expand(more);
+                return meets(grown, near + more);
+            }
+        }
+        return false;
+    }
+
     private boolean meets(Aabb box, double reach) {
         return Intersections.rayEntryDistance(scan.x, eyes[eye], scan.z, look.x, look.y, look.z, box) <= reach;
     }

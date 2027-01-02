@@ -83,12 +83,7 @@ class LivePlaybackTest {
                 }
                 case 0x0C: {
                     int spawned = copy.readVarInt();
-                    copy.skip(16 + 3 * 4 + 2 + 2); // UUID, place, look, item
-                    Object flags = copy.readMetadata().get(0);
-                    // TriggerBotC's invisible players are no figures.
-                    if (!(flags instanceof Byte) || ((Byte) flags & 0x20) == 0) {
-                        spawnedIds.add(spawned);
-                    }
+                    spawnedIds.add(spawned);
                     break;
                 }
                 case 0x18:

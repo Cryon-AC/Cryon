@@ -34,7 +34,6 @@ import com.rajozost.anticheat.core.check.inventory.InventoryWalkChecks;
 import com.rajozost.anticheat.core.check.jump.JumpChecks;
 import com.rajozost.anticheat.core.check.killaura.KillAuraChecks;
 import com.rajozost.anticheat.core.check.killaura.SpearChecks;
-import com.rajozost.anticheat.core.check.killaura.TriggerTrapChecks;
 import com.rajozost.anticheat.core.check.knockbackdelay.KnockbackDelayChecks;
 import com.rajozost.anticheat.core.check.knockbackdisplace.KnockbackDisplaceChecks;
 import com.rajozost.anticheat.core.check.lag.BacktrackWaitChecks;
@@ -144,7 +143,6 @@ public final class ModernCheckSet {
             // The 1.9+ branches of KillAura and Aim, on the server's own poses, scales, reach and rotations.
             KillAuraChecks aura = new KillAuraChecks(config, sink, host.camera());
             host.add(aura);
-            host.add(new TriggerTrapChecks(config, sink, aura));
             host.add(new SpearChecks(config, sink));
         }
     }

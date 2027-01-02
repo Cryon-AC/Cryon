@@ -346,11 +346,6 @@ jobs:
         env:
           LIVE_TEST: '1'
         run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=automine -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
-      - name: Live-test af triggerbot-fælden (TriggerBotC)
-        if: ${{ !cancelled() && matrix.part == 'snyd' }}
-        env:
-          LIVE_TEST: '1'
-        run: ./gradlew :live-test:test --no-daemon -Dlive.scenario=trigger -Dlive.trigger.seconds=60 -Dlive.cache=$HOME/.cache/anticheat-live -Dlive.java=$JAVA_HOME_8_X64/bin/java
       - name: Live-test af pilebane-blokeringen
         if: ${{ !cancelled() && matrix.part == 'snyd' }}
         env:

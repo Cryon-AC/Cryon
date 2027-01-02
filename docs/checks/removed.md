@@ -35,6 +35,7 @@ config or a violation history that still names one is read without an error. How
 | FlyA, FlyB, SpeedA | gravity in the air, ground claimed over air, speed above the keys' most | PredictionA (every move against the whole of vanilla's physics), GroundSpoofA, B (claimed ground) |
 | AutoRespawnA | a respawn before the death screen's buttons work | nothing: it gives no advantage in a fight |
 | KillAuraK (2026-12-23) | hits on a fake player behind the view; off by default | the other KillAura checks on hits on real players |
+| TriggerBotC, until then KillAuraP (2027-01-02) | clicks on invisible players, which only that client was told of for a fifth of a second | TriggerBotA, B and D, which judge the hits on real opponents. Modules that skip invisible players never clicked on one, and honest players lost a hit to one now and then |
 | KillAuraB (2026-12-23) | two players hit in one tick | HitboxA (the look meets only one of them), KillAuraM, WallB |
 | KillAuraN (2026-12-23) | a smoothed turn onto a new target | AimH (also the first tick of a turn) |
 | TowerA (2026-12-24) | a tower faster than a jump | PredictionA, which now moves on blocks the client has just placed (24 of 24 red team towers, at most 0.2 s later) |

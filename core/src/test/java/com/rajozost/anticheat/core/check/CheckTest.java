@@ -80,7 +80,7 @@ class CheckTest {
     void aFormerIdFindsItsRule() {
         assertSame(Check.TRIGGERBOT, Check.of(CheckType.TRIGGERBOT_A));
         assertSame(CheckType.TRIGGERBOT_A, CheckType.byId("KillAuraI"));
-        assertSame(CheckType.TRIGGERBOT_C, Check.parseRule("KillAura (P)"));
+        assertSame(CheckType.TRIGGERBOT_B, Check.parseRule("KillAura (O)"));
         assertEquals("TriggerBot (B)", Check.labelOf("KillAuraO"));
         for (CheckType rule : CheckType.values()) {
             assertFalse(RenamedRules.FORMER.containsKey(rule.id()), rule.id());

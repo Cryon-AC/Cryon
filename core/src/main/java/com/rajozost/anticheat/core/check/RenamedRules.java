@@ -17,7 +17,6 @@ public final class RenamedRules {
         Map<String, CheckType> former = new LinkedHashMap<>();
         former.put("KillAuraI", CheckType.TRIGGERBOT_A);
         former.put("KillAuraO", CheckType.TRIGGERBOT_B);
-        former.put("KillAuraP", CheckType.TRIGGERBOT_C);
         FORMER = Collections.unmodifiableMap(former);
     }
 
