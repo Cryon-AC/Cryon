@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * All live sessions, keyed by PacketEvents user (identity), by UUID for commands, and by exact name for the anti-ESP
@@ -92,6 +93,35 @@ public final class SessionRegistry {
         }
     }
 
+    /** Who plays another game than the checks model ({@link BedrockPlayers}; set once at enable). */
+    private volatile Predicate<UUID> otherGame = player -> false;
+    /** The connections of those online: no session, nothing judged. */
+    private final Set<User> leftOut = ConcurrentHashMap.newKeySet();
+
+    void leaveOut(Predicate<UUID> otherGame) {
+        this.otherGame = otherGame;
+    }
+
+    /** Main thread: whether a player gets no session. */
+    boolean leavesOut(UUID player) {
+        return otherGame.test(player);
+    }
+
+    /** From here on this connection has no session; one it had ends. */
+    void leaveOut(User user) {
+        takeChunkUnseen(user);
+        unregister(user);
+        leftOut.add(user);
+        if (!ChannelHelper.isOpen(user.getChannel())) {
+            leftOut.remove(user); // closed meanwhile, see register
+        }
+    }
+
+    /** Any thread: a connection without a session that gets none. */
+    boolean leftOut(User user) {
+        return !leftOut.isEmpty() && leftOut.contains(user);
+    }
+
     private volatile Consumer<WireUser> loginListener;
 
     /** {@code listener}: called on the event loop for each 1.8 client that a modern server has logged in. */
@@ -160,6 +190,9 @@ public final class SessionRegistry {
         if (wires.containsKey(user)) {
             return; // seen on its own side of ViaVersion
         }
+        if (leftOut(user)) {
+            return;
+        }
         chunksUnseen.add(user);
     }
 
@@ -172,6 +205,7 @@ public final class SessionRegistry {
         User wire = wires.remove(joined);
         User user = wire == null ? joined : wire;
         takeChunkUnseen(user);
+        leftOut.remove(user);
         checks.forget(user.getUUID());
         unregister(user);
     }
@@ -212,5 +246,6 @@ public final class SessionRegistry {
         byUser.clear();
         byUuid.clear();
         byName.clear();
+        leftOut.clear();
     }
 }

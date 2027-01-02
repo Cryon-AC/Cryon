@@ -242,7 +242,9 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
             return;
         }
         if (session == null) {
-            sender.sendMessage(ChatColor.RED + "No anti-cheat session for " + args[1]);
+            sender.sendMessage(target != null && sessions.leavesOut(target.getUniqueId())
+                    ? ChatColor.YELLOW + target.getName() + " plays Bedrock Edition (Geyser): Cryon does not judge them."
+                    : ChatColor.RED + "No anti-cheat session for " + args[1]);
             return;
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {

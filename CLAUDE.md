@@ -60,6 +60,8 @@ P/MainTick (main-tråd, én scheduler-opgave pr. tick, i rækkefølge, P/Paralle
 - 1.8-klient på en moderne server: `P/ClientWire` læser og skriver på klientens egen side af Via, så 1.8.8's bro, drains og
   checks dømmer den uændret (`P/OldClients`, `P/WireUser`; motoren `OldClientEngine`, `P/engine/NumericBlocks`):
   `docs/design/multi-server-version.md` 3.12.
+- `P/BedrockPlayers`: hvem der spiller Bedrock (Floodgate, Geyser eller Floodgates UUID bag en proxy); de får ingen session
+  (`SessionRegistry.leaveOut`), så intet dømmer dem.
 - `P/WireBytes`: første Netty-handler hos hver spiller: tæller de bytes, socketen får. `P/SocketSampler` (egen tråd) læser
   kernens TCP-tabel → `ConnectionEvents.socketSample` → `C/latency/SocketAcks` (`player.socket()`): hvilke transaktioner
   klientens maskine har kvitteret for (BlinkG, PingSpoofC og D), og hvilke der måtte vente i serverens egen socket (`serverTransactionWaits`, BacktrackF).

@@ -143,6 +143,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
         }
         getLogger().info("Server engine: " + engine.describe());
         sessions.engine(engine);
+        BedrockPlayers.start(this, sessions);
         // Before the first listener and channel: injects into the server's connections (also those already online).
         Reloads.start(getServer().getOnlinePlayers(), getLogger());
         if (!engine.fullPlatform()) {

@@ -284,8 +284,8 @@ block past the look), threshold 2.5, decay 0.05 per clean click: 2 or 3 such cli
 - Clients before 1.11 (cursor in sixteenths). ViaVersion makes up the numbers of clients before 1.19, which are not read.
 
 **Known limits.** Mods that change where the game picks from fail by design: "accurate" or "flexible" block placement
-(Tweakeroo, Litematica's easy place) and over-the-shoulder cameras that aim from the camera. Bedrock players (Geyser) are
-not told apart yet and would fail; the modern engine does not support them.
+(Tweakeroo, Litematica's easy place) and over-the-shoulder cameras that aim from the camera. Bedrock players (Geyser)
+are not judged ([NETWORK.md](../NETWORK.md#bedrock-players-geyser)).
 
 **Measured.**
 

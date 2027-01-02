@@ -125,7 +125,7 @@ final class OutboundBridge implements PacketListener {
         if (session == null) {
             if (type == PacketType.Play.Server.CHUNK_DATA || type == PacketType.Play.Server.MAP_CHUNK_BULK) {
                 sessions.chunkUnseen(event.getUser());
-            } else {
+            } else if (!sessions.leftOut(event.getUser())) {
                 shield.beforeSession(event, type);
             }
             return;
