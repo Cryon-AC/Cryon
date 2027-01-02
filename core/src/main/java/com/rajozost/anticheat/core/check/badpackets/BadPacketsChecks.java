@@ -375,7 +375,12 @@ public final class BadPacketsChecks extends CheckFamily implements PlayerContext
     private void judgePost(PlayerContext player, boolean unknown) {
         int post = player.order().postActionThisTick();
         if (post >= 0 && !unknown && !player.camera().cameraAwayThisTick()) {
-            afterMovement.fail(player, ORDER_NAMES[post] + " sent after its tick's movement packet");
+            String detail = ORDER_NAMES[post] + " sent after its tick's movement packet";
+            if (player.spans().tickCertain()) {
+                afterMovement.fail(player, detail);
+            } else {
+                afterMovement.failByTiming(player, detail);
+            }
         } else {
             afterMovement.pass();
         }

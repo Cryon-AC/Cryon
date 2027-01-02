@@ -32,7 +32,8 @@ class LiveBehindWallsTest {
             Walk walk = new Walk();
             Bot target = new Bot(TARGET, 11L, walk);
             join(server, target, 300.5);
-            server.command("fill 297 3 297 303 9 303 stone 0 hollow");
+            server.command("fill 297 3 297 303 9 303 stone");
+            server.command("fill 298 4 298 302 8 302 air");
             server.command("give " + TARGET + " iron_sword 1");
             server.command("give " + TARGET + " fishing_rod 1");
             Watcher viewer = new Watcher();
@@ -96,11 +97,13 @@ class LiveBehindWallsTest {
             await("in the open", () -> viewer.sees(target), viewer);
             assertEquals(spawns + 1, viewer.spawns);
 
-            // Players who are online over a /reload are not judged until they join again.
-            server.command("tp " + TARGET + " 300.5 4 300.5");
-            await("back in the room", () -> !viewer.has(), viewer);
-            server.command("reload");
-            await("a stopping plugin sends everybody", () -> viewer.sees(target), viewer);
+            if (!ModernServer.OLD_CLIENTS) { // ViaVersion does not take a /reload
+                // Players who are online over a /reload are not judged until they join again.
+                server.command("tp " + TARGET + " 300.5 4 300.5");
+                await("back in the room", () -> !viewer.has(), viewer);
+                server.command("reload");
+                await("a stopping plugin sends everybody", () -> viewer.sees(target), viewer);
+            }
 
             target.disconnect();
             await("it leaves", () -> !viewer.has(), viewer);

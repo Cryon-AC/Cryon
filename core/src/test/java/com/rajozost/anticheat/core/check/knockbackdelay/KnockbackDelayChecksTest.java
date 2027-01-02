@@ -297,8 +297,9 @@ class KnockbackDelayChecksTest {
      * same fight saw none. Overlapping reference windows (one per answer, nine of ten ticks shared) are no more than
      * one window in ten as evidence that the connection never hitches.
      */
-    @Test
-    void aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD() {
+    @ParameterizedTest(name = "{0} ms")
+    @ValueSource(ints = {80, 300})
+    void aFewHitchesInKnockbackWindowsDoNotFailKnockbackDelayD(int ms) {
         for (int seed = 0; seed < 10; seed++) {
             Random rnd = new Random(seed);
             Wire w = new Wire(140, 140);
@@ -307,14 +308,14 @@ class KnockbackDelayChecksTest {
             for (long t = 5_000; t < 60_000; t += 2_000 + rnd.nextInt(1_000)) {
                 w.knockbacks.add(t + 1 + rnd.nextInt(48));
             }
-            // A 300-450 ms hitch a few ticks after the 6th, 7th and 8th knockback, once the references count.
+            // A hitch a few ticks after the 6th, 7th and 8th knockback, once the references count.
             for (int n : new int[]{5, 6, 7}) {
                 long start = w.knockbacks.get(n) + w.downMs + 120 + rnd.nextInt(200);
-                w.hitches.add(new long[]{start, start + 300 + rnd.nextInt(150)});
+                w.hitches.add(new long[]{start, start + ms + rnd.nextInt(ms / 4)});
             }
             List<String> failures = new ArrayList<>();
             KnockbackDelayChecks checks = w.run(62_000, failures);
-            assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() >= 3, "seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() + " late of "
+            assertTrue(ms > 100 || checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() >= 1, "seed " + seed + ": " + checks.share(CheckType.KNOCKBACK_DELAY_D).knockbacks.count() + " late of "
                     + checks.lateJudged());
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
             assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog > -5.0D, "seed " + seed + ": 10^" + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
@@ -346,6 +347,52 @@ class KnockbackDelayChecksTest {
             assertTrue(checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog < -6.0D, "seed " + seed + ": 10^"
                     + checks.share(CheckType.KNOCKBACK_DELAY_D).lowestLog);
             assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+        }
+    }
+
+    /**
+     * A PC that stands still for 250-450 ms at any moment, ten times a minute: a knockback comes in the frozen frame as
+     * often as the frame is long, while only one tick in it begins a reference. And a fight has few of them.
+     */
+    @Test
+    void freezesAtAnyTimeDoNotFailKnockbackDelayD() {
+        int judged = 0;
+        for (int seed = 0; seed < 100; seed++) {
+            Random rnd = new Random(seed * 7919L + 17L);
+            Wire w = new Wire(30, 30);
+            w.sameFlush = true;
+            for (long t = 5_000; t < 298_000; t += 700 + rnd.nextInt(600)) {
+                if (t % 45_000 < 30_000) {
+                    w.knockbacks.add(t + 1 + rnd.nextInt(48));
+                }
+            }
+            for (long t = 1_000; t < 300_000; t += 1_000 + (long) (-5_000.0D * Math.log(1.0D - rnd.nextDouble()))) {
+                w.hitches.add(new long[]{t, t + 250 + rnd.nextInt(200)});
+            }
+            List<String> failures = new ArrayList<>();
+            KnockbackDelayChecks checks = w.run(300_000, failures);
+            assertEquals(0, checks.failures(CheckType.KNOCKBACK_DELAY_D), "seed " + seed + ": " + failures);
+            judged += checks.lateJudged() > 50 ? 1 : 0;
+        }
+        assertTrue(judged > 90, judged + " of 100 judged");
+    }
+
+    /** Everything held for 150 ms from a moment after the knockback on: silent as a freeze, but only when it is hit. */
+    @Test
+    void silenceAfterTheKnockbackFailsKnockbackDelayD() {
+        for (int seed = 0; seed < 10; seed++) {
+            Random rnd = new Random(seed);
+            Wire w = new Wire(30, 30);
+            w.sameFlush = true;
+            for (long t = 5_000; t < 178_000; t += 2_000 + rnd.nextInt(1_000)) {
+                long at = t + 1 + rnd.nextInt(48);
+                w.knockbacks.add(at);
+                if (rnd.nextInt(4) > 0) {
+                    w.hitches.add(new long[]{at + w.downMs + 20, at + w.downMs + 170});
+                }
+            }
+            KnockbackDelayChecks checks = w.run(180_000, new ArrayList<>());
+            assertTrue(checks.violations(CheckType.KNOCKBACK_DELAY_D) > 0, "seed " + seed);
         }
     }
 

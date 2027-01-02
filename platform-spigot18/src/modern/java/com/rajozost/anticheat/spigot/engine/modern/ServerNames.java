@@ -133,13 +133,16 @@ final class ServerNames {
 
     /** Reads a field declared there. */
     static MethodHandle field(String owner, String name) {
+        return field(type(owner), name);
+    }
+
+    static MethodHandle field(Class<?> c, String name) {
         try {
-            Class<?> c = type(owner);
             Field f = c.getDeclaredField(here(c, name, name));
             f.setAccessible(true);
             return MethodHandles.lookup().unreflectGetter(f);
         } catch (ReflectiveOperationException e) {
-            throw missing(owner, name, e);
+            throw missing(c.getName(), name, e);
         }
     }
 

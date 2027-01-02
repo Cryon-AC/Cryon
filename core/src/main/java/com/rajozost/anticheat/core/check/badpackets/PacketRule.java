@@ -24,6 +24,11 @@ final class PacketRule {
         check.pass();
     }
 
+    /** A failure that the arrival times tell and nothing proves: the third within the decay confirms. */
+    void failByTiming(PlayerContext player, String detail) {
+        check.failWeighted(player, WEIGHT / 2.0D, 1.0D, detail);
+    }
+
     void fail(PlayerContext player, String detail) {
         check.failWeighted(player, WEIGHT, 1.0D, detail);
     }

@@ -41,6 +41,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ArmourClickChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
@@ -205,6 +206,7 @@ public final class CheckSet {
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillPatternChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
+        host.add(new ArmourClickChecks(config, sink));
         // FastBow: a bow release from a yaw the camera never had; O(1) per tick.
         host.add(new FastBowChecks(config, sink));
         // HorseJump: the riding jump power replayed from the C0C jump keys; O(1) per packet.
@@ -352,6 +354,7 @@ public final class CheckSet {
         }
         host.add(new RefillPaceChecks(config, sink));
         host.add(new RefillFillChecks(config, sink));
+        host.add(new ArmourClickChecks(config, sink));
         host.add(new FastBowChecks(config, sink));
         // Reactions to a bite and the death screen's delay by time (idle and dead 1.9+ clients send no flying
         // packets), the riding jump by the keys ViaVersion repeats.

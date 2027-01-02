@@ -40,6 +40,7 @@ import com.rajozost.anticheat.core.check.phase.PhaseChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
 import com.rajozost.anticheat.core.check.prediction.PredictionChecks;
+import com.rajozost.anticheat.core.check.refill.ArmourClickChecks;
 import com.rajozost.anticheat.core.check.refill.ModernRefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillChecks;
 import com.rajozost.anticheat.core.check.refill.RefillFillChecks;
@@ -173,6 +174,7 @@ final class BenchSession {
                 new RefillPaceChecks(CFG, out),
                 new RefillPatternChecks(CFG, out),
                 new RefillFillChecks(CFG, out),
+                new ArmourClickChecks(CFG, out),
                 new FastBowChecks(CFG, out),
                 new HorseJumpChecks(CFG, out),
                 new AntiFireballChecks(CFG, out),

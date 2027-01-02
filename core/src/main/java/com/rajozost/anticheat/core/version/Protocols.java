@@ -613,11 +613,12 @@ public final class Protocols {
     }
 
     /**
-     * Whether a teleport while digging aborts the dig ({@code ABORT}) from the packet handler, before the clicks of its
-     * tick. 26.3+ {@code ClientPacketListener.handleMovePlayer}; before, only the click code aborts, after the attacks.
+     * Whether the client may abort its dig ({@code ABORT}) between two ticks: a teleport from the packet handler ({@code
+     * ClientPacketListener.handleMovePlayer}) and the pause menu ({@code Minecraft.pauseGame}) since 26.3, and since 26.4
+     * every screen that opens ({@code Gui.setScreen}). Before, only the click code aborts, after the attacks.
      */
-    public static boolean teleportAbortsDig(int protocol) {
-        return protocol >= 777;
+    public static boolean abortsBetweenTicks(int protocol) {
+        return protocol >= V26_3;
     }
 
     /**
