@@ -53,6 +53,7 @@ public final class ModernDuelist extends ModernRunner {
     private boolean turned;
     private volatile int hits;
     private volatile int behind;
+    private volatile int resets;
 
     public ModernDuelist(float speed, long seed, Module module, int jumps) {
         super(speed, seed, Cheat.NONE);
@@ -69,6 +70,11 @@ public final class ModernDuelist extends ModernRunner {
     /** Of those: with somebody in front, who took it unless it cheats. */
     public int behind() {
         return behind;
+    }
+
+    /** Jumps of {@link Module#JUMP_RESET} for a push: one that finds it in the air is none. */
+    public int resets() {
+        return resets;
     }
 
     @Override
@@ -160,7 +166,10 @@ public final class ModernDuelist extends ModernRunner {
             keys |= random.nextInt(3) * PhysicsPlayer.LEFT;
         }
         boolean up = random.nextInt(100) < jumps;
-        up |= module == Module.JUMP_RESET && knocked() != pushes;
+        if (module == Module.JUMP_RESET && knocked() != pushes) {
+            up = true;
+            resets += player.body.onGround ? 1 : 0;
+        }
         pushes = knocked();
         keys = up ? keys | PhysicsPlayer.JUMP : keys & ~PhysicsPlayer.JUMP;
         keys |= PhysicsPlayer.SPRINT;
