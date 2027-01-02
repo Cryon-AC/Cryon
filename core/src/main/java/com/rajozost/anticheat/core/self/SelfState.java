@@ -49,6 +49,8 @@ public final class SelfState {
     private boolean answered;
     private float tickYaw;
     private float tickPitch;
+    /** One of the answers since the last tick may have been a tick's own packet ({@link #tickAmongAnswers}). */
+    private boolean eitherLook;
 
     private boolean sneaking;
     private long sneakChangedTick = Long.MIN_VALUE;
@@ -94,7 +96,7 @@ public final class SelfState {
             this.yaw = yaw;
             this.pitch = pitch;
             this.hasLook = true;
-        } else if (tickReported && !teleportAnswer) {
+        } else if (tickReported && !teleportAnswer && !eitherLook) {
             // The tick left its look out: it is the one a tick reported last, also when a teleport since turned the view.
             this.yaw = tickYaw;
             this.pitch = tickPitch;
@@ -133,6 +135,15 @@ public final class SelfState {
             tickYaw = yaw;
             tickPitch = pitch;
         }
+    }
+
+    /**
+     * The teleport answer that follows comes from the place of the last one, with no tick between: one of the two may be
+     * a tick that ended there. A next tick without a look then has theirs, which that one reported; a mouse that turned
+     * back to the bit onto the look before the teleport is the other way, and far rarer.
+     */
+    public void tickAmongAnswers() {
+        eitherLook = true;
     }
 
     /**
@@ -186,6 +197,7 @@ public final class SelfState {
      */
     public void endTick() {
         tickReported = hasLook;
+        eitherLook = false;
         tickYaw = yaw;
         tickPitch = pitch;
     }

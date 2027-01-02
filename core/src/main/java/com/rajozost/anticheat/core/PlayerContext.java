@@ -392,6 +392,9 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
     private void teleportAnswered(long nanos, boolean onGround) {
         idleTickOver(nanos); // before the S08: from where the client last reported itself, not where it put it
         spans.onAnswer(nanos);
+        if (teleports.answeredTwice()) {
+            self.tickAmongAnswers();
+        }
         if (respawns.pending() > 0 && teleports.takeRespawnAnswer()) {
             // The answer to an S08 written after the S07 comes from the new player entity.
             respawnProcessed();
