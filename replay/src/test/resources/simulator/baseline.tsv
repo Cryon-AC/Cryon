@@ -47,8 +47,8 @@ legit-lag75-delta002-02.actrace	legit	-
 legit-drop4-delta002.actrace	legit	-
 aimassist-cheat-01.actrace	cheat	AimP=2
 killaura-cheat-08.actrace	cheat	AutoClickerD=48 AutoClickerI=28 HitSelectC=30 HitboxA=4
-backtrack-cheat-05.actrace	cheat	AutoClickerJ=8
-backtrack-cheat-06.actrace	cheat	-
+backtrack-cheat-05.actrace	cheat	AutoClickerJ=8 BacktrackA=40
+backtrack-cheat-06.actrace	cheat	BacktrackA=20
 backtrack-cheat-07.actrace	cheat	AimP=1 BacktrackC=3 RefillB=1
 blink-cheat-01.actrace	cheat	BlinkB=8 BlinkF=3 FakeLagC=5
 blink-cheat-02.actrace	cheat	BlinkB=9 BlinkF=1 FakeLagC=9
@@ -375,7 +375,9 @@ sim-legit-bridge-speed	legit	-
 sim-legit-bridge-telly	legit	-
 sim-legit-tower	legit	-
 sim-legit-bridge-noshift	legit	-
-sim-scaffold-snap	cheat	ScaffoldD=3048 ScaffoldE=10 ScaffoldI=1585
+sim-legit-bridge-late	legit	-
+sim-bridge-eagle	cheat	ScaffoldJ=640
+sim-scaffold-snap	cheat	ScaffoldD=2854 ScaffoldE=10 ScaffoldI=1585
 sim-scaffold-silent-100	cheat	ScaffoldD=47 ScaffoldI=526
 sim-scaffold-telly-90	cheat	ScaffoldI=291
 sim-scaffold-backwards	cheat	ScaffoldD=1237
@@ -606,9 +608,9 @@ sim-legit-duel	legit	-
 sim-knockback-timer-0.73	cheat	KnockbackDelayD=180
 sim-knockback-timer-0.8	cheat	KnockbackDelayD=144
 sim-scaffold-expand-3	cheat	ScaffoldA=2010 ScaffoldD=170 ScaffoldE=21 ScaffoldI=169
-sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=349 ScaffoldE=393 ScaffoldI=132
+sim-scaffold-expand-6	cheat	FastPlaceA=218 ScaffoldA=2375 ScaffoldC=1622 ScaffoldD=346 ScaffoldE=393 ScaffoldI=132
 sim-scaffold-expand-6-keepy	cheat	FastPlaceA=8 ScaffoldA=2156 ScaffoldB=5 ScaffoldC=2137 ScaffoldE=1286 ScaffoldI=4
-sim-scaffold-airplace	cheat	ScaffoldD=1512 ScaffoldF=1716 ScaffoldI=420
+sim-scaffold-airplace	cheat	ScaffoldD=1342 ScaffoldF=1716 ScaffoldI=420
 sim-scaffold-airplace-expand	cheat	ScaffoldB=144 ScaffoldF=2084 ScaffoldI=136
 sim-fastplace-delay-3	cheat	FastPlaceC=1978
 sim-hitselect-first-hit	cheat	HitSelectB=9

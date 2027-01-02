@@ -957,6 +957,14 @@ final class SimScenarios {
         s.add(bridge("sim-legit-bridge-noshift", "legit", "-", "-", "the ninja hand without shift at every edge: falls"
                 + " whenever its click misses, teleported back", 9, BridgeSimulation.Technique.NINJA,
                 sim -> sim.bareEdgeShare = 1.0D));
+        s.add(bridge("sim-legit-bridge-late", "legit", "-", "-", "the speed hand sneaking as late as it dares: at the"
+                + " edge give or take 25 ms", 11, BridgeSimulation.Technique.SPEED, sim -> {
+                    sim.lateSneak = -0.05D;
+                    sim.lateSneakSd = 0.1D;
+                }));
+        s.add(bridge("sim-bridge-eagle", "cheat", "ScaffoldJ", "-", "the hand's ninja bridge, the sneak pressed by a"
+                + " module exactly while the cell under the feet is air", 12, BridgeSimulation.Technique.NINJA,
+                sim -> sim.eagle = true));
         s.add(bridge("sim-scaffold-snap", "cheat", "ScaffoldD,ScaffoldI", "-", "silent rotations snapped to the block"
                 + " and back", 3, BridgeSimulation.Technique.SCAFFOLD, sim -> { }));
         s.add(bridge("sim-scaffold-silent-100", "cheat", "ScaffoldI", "-", "silent rotations at 100 deg per tick, random"

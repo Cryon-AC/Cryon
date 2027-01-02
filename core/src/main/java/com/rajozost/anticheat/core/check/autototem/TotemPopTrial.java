@@ -46,9 +46,8 @@ public final class TotemPopTrial implements PlayerContext.TickListener, PlayerCo
     /** The question the fields below are about. */
     private TotemQuestion current;
     private boolean popped;
-    /** The transaction after the pop was written, when the client had it (0: not yet), and its ticks since. */
-    private long after;
-    private long seen;
+    private final Told pop = new Told();
+    /** The client's ticks since it had it. */
     private int ticks;
     private int wait;
     private int quiet;
@@ -88,22 +87,19 @@ public final class TotemPopTrial implements PlayerContext.TickListener, PlayerCo
             }
             end(staff);
         } else if (popped) {
-            if (seen != 0L && ++ticks > LONGEST) {
+            if (pop.answered() && ++ticks > LONGEST) {
                 over(Surprises.NEVER, nanos);
             }
         } else if (--wait <= 0 && quiet > QUIET && table.pop()) {
             popped = true;
-            after = player.latency().sentSequence();
-            seen = 0L;
+            pop.write(player.latency().sentSequence(), nanos); // the one written right after it
             ticks = 0;
         }
     }
 
     @Override
     public void onTransactionAck(PlayerContext player, long sequence, long rttNanos, long nanos) {
-        if (popped && seen == 0L && sequence >= after) {
-            seen = nanos;
-        }
+        pop.answer(sequence, nanos);
     }
 
     private void next(long nanos) {
@@ -116,28 +112,29 @@ public final class TotemPopTrial implements PlayerContext.TickListener, PlayerCo
     @Override
     public void onOffhandSwap(PlayerContext player, int item, long nanos) {
         if (item == ConnectionEvents.ITEM_TOTEM) {
-            refilled(nanos);
+            refilled(player, nanos);
         }
     }
 
     @Override
     public void onTotemHeld(PlayerContext player, long nanos) {
-        refilled(nanos);
+        refilled(player, nanos);
     }
 
     @Override
     public void onWindowClick(PlayerContext player, int windowId, int slot, int button, int mode, long nanos) {
         if (mode == MODE_SWAP && button == OFFHAND_BUTTON
                 || mode == MODE_PICKUP && windowId == 0 && slot == OFFHAND_SLOT) {
-            refilled(nanos);
+            refilled(player, nanos);
         }
     }
 
-    private void refilled(long nanos) {
+    private void refilled(PlayerContext player, long nanos) {
         quiet = 0;
         if (popped) {
-            fast += seen != 0L && ticks <= FAST && nanos - seen <= FAST_NANOS ? 1 : 0;
-            over(seen == 0L ? Surprises.EARLY : ticks, nanos);
+            long since = pop.since(player, nanos);
+            fast += since >= 0L && ticks <= FAST && since <= FAST_NANOS ? 1 : 0;
+            over(since < 0L ? Surprises.EARLY : ticks, nanos);
         }
     }
 

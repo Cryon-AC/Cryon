@@ -1,7 +1,6 @@
 package com.rajozost.anticheat.spigot;
 
 import com.github.retrooper.packetevents.event.PacketSendEvent;
-import com.github.retrooper.packetevents.protocol.item.ItemStack;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
@@ -30,11 +29,6 @@ final class AnchorBait extends HotbarBait {
     AnchorBait(Session session, Supplier<CheckConfig> config, WatchOnly watch) {
         super(CheckType.ANCHORAURA_B, ConnectionEvents.ITEM_GLOWSTONE, ConnectionEvents.HOTBAR_GLOWSTONE, false, session,
                 config, watch);
-    }
-
-    @Override
-    protected ItemStack stack(boolean fake, int look, int amount) {
-        return Lookalikes.glowstone(fake, look, amount);
     }
 
     @Override

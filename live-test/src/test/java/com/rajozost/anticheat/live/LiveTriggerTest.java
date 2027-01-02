@@ -65,6 +65,7 @@ class LiveTriggerTest {
             Thread.sleep(SECONDS * 1000L);
             hand.go = false;
             trigger.go = false;
+            server.command("cryon watch on"); // no more of them: what is left now is a leftover
             Thread.sleep(1_500);
             int left = person.left + cheat.left;
             bots.forEach(Bot::disconnect);

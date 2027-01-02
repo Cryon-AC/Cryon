@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.Clicks;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.SubCheck;
+import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * TriggerBotA (triggerbot): a player who only clicks when the crosshair is on somebody. See
@@ -131,7 +132,8 @@ final class TriggerCheck {
             crosshair.grow(QuietSlips.BESIDE);
             beside = crosshair.on(crosshair.scannedYaw(), t.pitch) || crosshair.on(t.yaw, t.pitch);
         }
-        quiet.onTick(total.tick, on, beside, t.player.hand().heldSlot());
+        quiet.onTick(total.tick, on, beside, t.player.hand().heldSlot(),
+                Protocols.newerThan18(t.player.protocol()));
     }
 
     /** A click that hit a mob says nothing about players: it is left out, and so is the span off them it came in. */

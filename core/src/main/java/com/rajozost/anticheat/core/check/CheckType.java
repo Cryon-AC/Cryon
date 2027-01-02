@@ -486,6 +486,17 @@ public enum CheckType {
     SCAFFOLD_I("Scaffold", "I", "came back to the exact look it had before turning to the block",
             "Turned away to place a block and came back to exactly the same look as before (silent rotations).",
             Rule.of(4.5D, 0.25D, 0.0D).noMitigation()),
+    /**
+     * The sneak began in the first tick with the feet over the gap and ended within a tick of the block placed under
+     * them, bridge block after bridge block: the key is pressed by a module (Eagle, bridge assist).
+     *
+     * <p>ScaffoldJ: such a block weighs 1, any other bridge block placed sneaking removes decay; margin = blocks per
+     * tick added to the walking speed a judged block needs.
+     */
+    SCAFFOLD_J("Scaffold", "J", "sneaked exactly from the edge to the placed block, block after block",
+            "Pressed sneak in the very first tick over the edge and let go as soon as the block was placed, on "
+                    + "block after block (Eagle, bridge assist).",
+            Rule.of(32.0D, 8.0D, 0.0D).noMitigation()),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall",
             "Used or dug a block through a wall of full blocks.",

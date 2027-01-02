@@ -50,9 +50,8 @@ abstract class HotbarBait extends ItemBait
         if (slot >= 0 && last >= usedNumber) {
             used = -1;
             event.getTasksAfterSend().add(() -> {
-                int amount = clicks.done() ? amount(slot) : 0;
-                if (amount > 0) {
-                    write(slot, amount); // the client may show another count, if the click did nothing at the server
+                if (clicks.done()) {
+                    write(slot, false); // the client may show another count, if the click did nothing at the server
                 }
             });
         }

@@ -93,6 +93,7 @@ public final class AutoTotemChecks extends CheckFamily
     // The pop followed: the transaction before it (NONE: no pop), the first tick that may have seen it and the first
     // that surely had (0: not yet), and when that transaction was answered.
     private long pop = NONE;
+    private long popNanos;
     private long seen;
     private long surelySeen;
     private long seenNanos;
@@ -116,6 +117,7 @@ public final class AutoTotemChecks extends CheckFamily
     @Override
     public void onTotemPop(PlayerContext player, long nanos) {
         pop = player.latency().sentSequence();
+        popNanos = nanos;
         seen = 0L;
         surelySeen = 0L;
         seenNanos = 0L;
@@ -173,13 +175,22 @@ public final class AutoTotemChecks extends CheckFamily
 
     private void action(PlayerContext player, Hand hand, long nanos) {
         grid.arrive(player, nanos);
-        if (!hand.waiting || player.latency().ackedSequence() < pop) {
+        if (!hand.waiting || player.latency().ackedSequence() < pop && !mayKnow(player, nanos)) {
             hand.earlier = grid.open();
             hand.earlierAnswered = false;
         } else if (hand.refill == 0L) {
             hand.refill = grid.open();
             hand.refillNanos = nanos;
         }
+    }
+
+    /**
+     * A module may fill the hand before its client answers the transaction: one fastest round trip after the pop was
+     * written it can know of it. Hands that foresee the pop have those few ms more to be in time.
+     */
+    private boolean mayKnow(PlayerContext player, long nanos) {
+        long floor = player.latency().floorNanos(nanos);
+        return floor >= 0L && nanos - popNanos >= floor;
     }
 
     // ---- ticks -----------------------------------------------------------------------------------------------------

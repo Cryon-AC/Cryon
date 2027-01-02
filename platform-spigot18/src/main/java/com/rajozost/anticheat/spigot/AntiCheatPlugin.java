@@ -58,6 +58,7 @@ public final class AntiCheatPlugin extends JavaPlugin {
     @Override
     public void onLoad() {
         PacketEvents.setAPI(SpigotPacketEventsBuilder.build(this));
+        PacketLogLimit.install(getLogger(), PacketEvents.getAPI());
         refusal = pickEngine();
         if (refusal != null) {
             return;

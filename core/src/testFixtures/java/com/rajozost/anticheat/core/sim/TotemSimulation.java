@@ -98,6 +98,13 @@ public final class TotemSimulation {
         public boolean hotbar;
         /** Slot changes per second that happen to end on a totem, whatever the off hand does. */
         public double scroll;
+        /**
+         * The module reads packets when they arrive, not in the next frame, and its client's answers to transactions
+         * always wait for the end of the running tick.
+         */
+        public boolean answersLate;
+        /** Pops come at any time of the server's tick, as those from a player's click do, not 20 ms into it. */
+        public boolean anyTime;
         /** The module presses the swap key twice every so many ticks when nothing popped; 0: it does not. */
         public int decoy;
         /** Share of ticks the mouse turns the player in (never with {@link Hand#SCREEN}). */
@@ -157,6 +164,9 @@ public final class TotemSimulation {
     private boolean ownClick;
     private boolean ownArrived;
     private long moduleAt = Long.MAX_VALUE;
+    /** Transactions to answer behind the tick ({@link Config#answersLate}). */
+    private final ArrayDeque<Short> unanswered = new ArrayDeque<>();
+    private final Random popTime = new Random(7L);
 
     /** Totems popped. */
     public int pops;
@@ -225,7 +235,19 @@ public final class TotemSimulation {
         short id = transaction;
         transaction = (short) (id == -30_000 ? -1 : id - 1);
         sink.serverTransaction(nanos(), 0, id, false);
-        down(() -> up(() -> sink.clientTransaction(nanos(), 0, id, true)));
+        down(() -> {
+            unanswered.add(id);
+            if (!cfg.answersLate) {
+                answer();
+            }
+        });
+    }
+
+    private void answer() {
+        while (!unanswered.isEmpty()) {
+            short id = unanswered.poll();
+            up(() -> sink.clientTransaction(nanos(), 0, id, true));
+        }
     }
 
     private void serverTick() {
@@ -243,7 +265,7 @@ public final class TotemSimulation {
         }
         // The hit that will pop it: the client may see it coming a third of a second before.
         untilPop = cfg.popMin + r.nextInt(cfg.popMax - cfg.popMin + 1);
-        double pop = now + 320D;
+        double pop = now + 300D + (cfg.anyTime ? TICK * popTime.nextDouble() : 20D);
         if (r.nextDouble() < cfg.own) {
             at(pop, () -> ownClick = true);
             if (cfg.delayMin < 0) {
@@ -271,6 +293,9 @@ public final class TotemSimulation {
         pops++;
         sink.serverTotemPop(nanos());
         down(() -> popShown = true);
+        if (cfg.answersLate) {
+            at(downFree, this::wakes);
+        }
         transaction(); // OutboundBridge.schedulePostTransaction
     }
 
@@ -285,9 +310,8 @@ public final class TotemSimulation {
         if (r.nextDouble() < cfg.hitches * length / 1000D || popShown && r.nextDouble() < cfg.hitches / 10D) {
             length += 40D + r.nextInt(120);
         }
-        if (popShown) {
-            moduleAt = cfg.delayMin < 0 ? Long.MAX_VALUE
-                    : tick + 1 + cfg.delayMin + r.nextInt(cfg.delayMax - cfg.delayMin + 1);
+        if (popShown && !cfg.answersLate) {
+            wakes();
         }
         for (int ticks = 0; tickDue <= now && ticks < 10; ticks++) {
             tickDue += TICK;
@@ -301,6 +325,12 @@ public final class TotemSimulation {
             }
         }
         at(now + length, this::frame);
+    }
+
+    /** The module knows of the pop. */
+    private void wakes() {
+        moduleAt = cfg.delayMin < 0 ? Long.MAX_VALUE
+                : tick + 1 + cfg.delayMin + r.nextInt(cfg.delayMax - cfg.delayMin + 1);
     }
 
     /** The pop is in the picture at {@code picture}. */
@@ -513,6 +543,7 @@ public final class TotemSimulation {
         sinceMoved = hasPos ? 0 : sinceMoved;
         sentX = hasPos ? x : sentX;
         sentYaw = yaw;
+        answer();
     }
 
     private void swap() {
