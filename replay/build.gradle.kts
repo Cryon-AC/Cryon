@@ -14,7 +14,7 @@ tasks.named<Test>("test") {
         "margins.audit.match", "margins.audit.threads", "margins.audit.out", "margins.audit.shard", "simulator.dump",
         "simulator.dump.match", "load.players", "load.visible", "load.ticks", "load.spread", "load.warmup", "load.drainThreads", "load.modern", "fuzz.world",
         "fuzz.seed", "fuzz.seeds", "fuzz.offset", "fuzz.ticks", "fuzz.memory.ticks", "fuzz.budget",
-        "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "simulator.humanSeeds"
+        "phase.traces", "humanfit", "humanfit.iters", "humanfit.refine", "simulator.humanSeeds", "edge.seeds"
     ).forEach { k -> System.getProperty(k)?.let { systemProperty(k, it) } }
 }
 

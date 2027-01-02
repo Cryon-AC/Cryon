@@ -28,6 +28,13 @@ A knockback counts only while the flying packets kept coming (no gap above 110 m
 longer than the longest gap by the onset limit beyond one tick). The gaps run up to
 the answer itself, not only to the newest flying (2026-12-21, below).
 
+**A frame between the two (2027-01-02).** When v and v+1 are written more than 1 ms apart, a frame can begin between
+them, and v+1 then waits for the next one. A PC at 20 fps runs one tick a frame, in step with the server's ticks, so this
+happened at every knockback and looked like a hold of 46 ms with smooth ticks (packet fuzzer, kits: B confirmed on a
+vanilla player, E failed on another). Such a knockback is not judged when one frame as long as the longest tick gap
+explains the onset. On a real server with 14 fighting bots and 848 knockbacks the two are 0.04 ms apart, 99 % of them
+under 0.5 ms, so nearly every knockback is judged as before; the simulated cheats fail as often.
+
 ## Baseline
 
 The same onset is measured on every other pair of neighbouring answers (about 25 per second), which gives the

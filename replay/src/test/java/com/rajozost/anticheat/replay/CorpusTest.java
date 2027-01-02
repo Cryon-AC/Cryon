@@ -50,6 +50,7 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.EdgeSneakChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
@@ -407,6 +408,7 @@ class CorpusTest {
         AutoToolChecks autoTool = new AutoToolChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
+        EdgeSneakChecks edgeSneak = new EdgeSneakChecks(cfg, rate);
         // InteractA on traces with blocks only (as WallA); B counts every other player as cover, as WallB.
         InteractChecks interact = new InteractChecks(cfg, rate);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
@@ -556,6 +558,7 @@ class CorpusTest {
             ctx.addListeners(autoTool);
             ctx.addListeners(fastPlace);
             ctx.addListeners(scaffold);
+            ctx.addListeners(edgeSneak);
             if (via) {
                 // The main thread's drain (WallService); a trace without blocks was recorded on open, dry ground.
                 MotionView room = new MotionView() {
@@ -691,7 +694,7 @@ class CorpusTest {
         int[] raised = new int[failed.length];
         for (RuleSource check : new RuleSource[]{
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
-                knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
+                knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, edgeSneak, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
                 autoBlock, stealer, chestPattern, closedWindow, autoPot, refill, refillPace, refillPattern, refillFill, armourClicks, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,

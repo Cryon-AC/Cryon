@@ -385,7 +385,7 @@ a model without the wall and one with the wall's stone to every query are caught
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
 - `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's and C's look-alike totem,
   CrystalAuraB's crystals and AnchorAuraB's glowstone out of the plugin's packets (`lookalike-items.txt`, which
-  `LookalikesTest` holds the plugin to) and has to find nothing a player could tell them from the real ones by.
+  `LookalikesTest` holds the plugin to) and has to find nothing a player could tell them from the real ones by, plain or with a kit's name, lore and data.
   `CrystalClicks` uses both kinds of crystals, from either hand, on obsidian and bedrock, `GlowstoneClicks` both kinds of glowstone on every
   side of an anchor and other blocks: the same result and the same count. `Unseen` (the same part): KillAuraP's invisible player
   is under the crosshair and can be hit as any other, and nothing of it is drawn for the player.

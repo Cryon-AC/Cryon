@@ -228,6 +228,57 @@ class TickBaseChecksTest {
         assertEquals(0, checks.episodes());
     }
 
+    /**
+     * Packet fuzzer, kits: 8 fps and a server that writes more than one transaction a tick. All answers of a frame waited
+     * for it, so after 500 of them the floor is still above the line's, and a frame whose packets come 12 ms apart looks
+     * like two.
+     */
+    @Test
+    void aFewSlowFramesDoNotSetTheFloor() {
+        rtt = 156 * MS;
+        for (int frame = 0; frame < 100; frame++) {
+            now += 125 * MS;
+            for (int i = 4; i >= 0; i--) {
+                answer(now - MS, rtt + i * 25 * MS);
+            }
+            for (int i = 0; i < (frame % 2 == 0 ? 2 : 3); i++) {
+                checks.onClientTick(ctx, now);
+            }
+        }
+        long last = now;
+        answer(last + 109 * MS, 196 * MS);
+        answer(last + 122 * MS, 158 * MS);
+        now += 123 * MS;
+        burst(3, 0L, true);
+        assertEquals(0, violations.size());
+        assertEquals(0, checks.episodes());
+    }
+
+    /**
+     * Packet fuzzer, modern server: {@code /tick rate} slows the client down after the pause. The ticks before that were
+     * as short as ever, and only real time made them.
+     */
+    @Test
+    void aSlowerTickRateAfterThePauseMakesUpNothing() {
+        ctx.clientVersion(0, Protocols.V1_21);
+        warm();
+        pause(2, true, 2);
+        for (int i = 0; i < 6; i++) {
+            if (i == 5) {
+                ctx.serverTickRate(now, 14.7F, false);
+                for (long acked = 1_000; acked < 1_003; acked++) {
+                    ctx.tickRate().onTick(acked);
+                }
+            }
+            attack(now);
+            checks.onClientTick(ctx, now);
+            now += 50 * MS;
+        }
+        ticks(20);
+        assertEquals(0, violations.size());
+        assertTrue(checks.episodes() > 0);
+    }
+
     /** Uses 75 seconds apart still add up (decay 0.6 a minute). */
     @Test
     void rareUsesConfirm() {

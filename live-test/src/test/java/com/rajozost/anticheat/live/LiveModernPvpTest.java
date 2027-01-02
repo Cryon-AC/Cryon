@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
+import java.util.regex.Matcher;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.fail;
@@ -32,6 +33,11 @@ class LiveModernPvpTest {
 
     private static final long SECONDS = Long.getLong("live.pvp.seconds", 90L);
     private static final int PROBE_SECONDS = 90;
+    /** These have their items from a kit: a look-alike must have all they have of their own. */
+    private static final List<String> KITS = Arrays.asList("LegitSwitcher", "LegitInventory", "LegitCharger", "HeldCrystal",
+            "SlowTotem", "HeldAnchor");
+    private static final String KIT = "[custom_name='\"Kit item\"',lore=['\"of a kit\"'],repair_cost=2,"
+            + "enchantments={unbreaking:1},custom_data={kit:\"pvp\"}]";
     private static final int Y = ModernServer.GROUND;
     private static final int X = 300;
     /** Between two fighters. */
@@ -294,7 +300,8 @@ class LiveModernPvpTest {
         for (String item : f.items) {
             // The totem in the off hand only at the start: a pop empties it, and the fighter fills it.
             if (!item.startsWith("weapon.offhand") || f.done.getAsInt() == 0) {
-                server.command("item replace entity " + name + " " + item);
+                server.command("item replace entity " + name + " " + (!KITS.contains(name) || !ModernServer.chosen().hasItemModels() ? item
+                        : item.replaceFirst("totem_of_undying|end_crystal|glowstone", "$0" + Matcher.quoteReplacement(KIT))));
             }
         }
     }

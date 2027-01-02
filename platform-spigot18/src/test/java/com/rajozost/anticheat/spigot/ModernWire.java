@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.netty.NettyManager;
 import com.github.retrooper.packetevents.netty.buffer.ByteBufHelper;
 import com.github.retrooper.packetevents.protocol.ConnectionState;
 import com.github.retrooper.packetevents.protocol.item.ItemStack;
+import com.github.retrooper.packetevents.protocol.item.type.ItemTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.packettype.PacketTypeCommon;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
@@ -358,8 +359,10 @@ final class ModernWire {
         /** The main inventory's items; null: the same as in the hand. */
         Integer bag;
         int use;
-        /** A stack of one item with nothing of its own, by slot; null: nothing is plain. */
-        int[] plain;
+        /** How many a look-alike can take the place of, by slot; null: none. */
+        int[] copyable;
+        /** What they have of their own. */
+        Consumer<ItemStack> own = item -> { };
         int resent;
         PacketBlocks blocks;
 
@@ -439,8 +442,21 @@ final class ModernWire {
         }
 
         @Override
-        public int plain(Object bukkitPlayer, int slot, int itemId) {
-            return plain != null && heldItemId(bukkitPlayer, slot) == itemId ? plain[slot] : 0;
+        public int copyable(Object bukkitPlayer, int slot, int itemId) {
+            return copyable != null && heldItemId(bukkitPlayer, slot) == itemId ? copyable[slot] : 0;
+        }
+
+        @Override
+        public ItemStack copyableStack(Object bukkitPlayer, int slot, int itemId) {
+            int amount = copyable(bukkitPlayer, slot, itemId);
+            if (amount == 0) {
+                return null;
+            }
+            ItemStack item = ItemStack.builder().type(itemId == ConnectionEvents.ITEM_TOTEM ? ItemTypes.TOTEM_OF_UNDYING
+                    : itemId == ConnectionEvents.ITEM_END_CRYSTAL ? ItemTypes.END_CRYSTAL : ItemTypes.GLOWSTONE)
+                    .amount(amount).build();
+            own.accept(item);
+            return item;
         }
 
         @Override

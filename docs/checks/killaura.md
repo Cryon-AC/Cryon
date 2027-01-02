@@ -427,13 +427,35 @@ hand did nothing (while a sword blocks, the client drops the clicks). A hand nee
 4 ticks (200 ms) it clicks on in its own rhythm: the last 100 times it waited on a player after a hit, until its next click
 or until something else ended the wait (the crosshair left, the weapon changed, 20 ticks passed). For every tick from the
 last click, that says how often a hand that has waited so long clicks now (Kaplan and Meier's estimate), and so how often
-it makes no click from the start of the slip to its end (at most 4 ticks later). It may also have stopped by itself. For that it is given 25 % of the slips after which it hits again
-within 3 ticks, and 60 % of the others (it turned away, or the opponent did). A bot makes no click in 98 %.
+it makes no click from the start of the slip to its end (at most 4 ticks later). It may also have stopped by itself after
+its last click: that is given 15 % of the slips after which it hits again within 3 ticks (25 % with a weapon that charges)
+and 60 % of the others, and the longer it has made no click, the likelier it is. A bot makes no click in 98 %.
 
-Every slip is weighed as "a bot" against "a hand" (`Evidence`): one without a click speaks for the bot by at most e^1.4, one
+Every slip is weighed as "a bot" against "a hand" (`Evidence`): one without a click speaks for the bot by at most e^1.9, one
 click beside the player speaks against it by e^3. The first failure needs a million to one, the second ten times more, and
 confirms. Hands slower than 4 clicks per second on a player, which may time each click, are not judged (KillAuraO and
 KillAuraP).
+
+**The later ticks on their own, and no slip that ends a fight (2027-01-02, #1056).** Ticks 3-4 of a slip, and tick 4, are two
+more kinds of evidence: what came before them only says how long the hand has waited. A hand is given more stops of its own
+there (20 and 60 % when it hits again, 60 and 85 % when it does not), since the quickest may have seen the slip in tick 4.
+Three kinds cost ln 3, so the first failure comes at 14.9. Only for clients whose weapons do not charge (1.7 and 1.8): a hand
+that times each hit foresees that its opponent will be out of the crosshair, and reached 52.9 in an hour with a weapon that
+charges in 2 ticks.
+
+A slip after which the player turns away from everybody, or stays off for more than a second, no longer counts. In
+simulated fights the hand had stopped by itself in 67-98 % of them, more than the 60 % it was given: in 384 hours against
+opponents that stand still, one hand was confirmed and five more got past 10. In the slips that count, hands stop by
+themselves (the share without a click beyond what the rhythm gives) in 0 % on 76 recordings of people and 0-11 % in
+simulated fights when they hit again, and in 14-88 % when they do not, the more the longer since the last click.
+
+| Most evidence, 384 hours of each, opponents stand still | Before (of 13.8, 128 hours) | Now (of 14.9) |
+|---|---|---|
+| A hand that clicks on | 10.3 | 3.9 |
+| ... that stops 200 ms after every slip | 17.0 (confirmed) | 3.5 |
+| ... that always stops after 150 ms, quicker than people do | 12.3 | 10.7 |
+
+With a weapon that charges in 1-3 ticks the most in 792 hours is 11.1 (before, 11.2 of 13.8).
 
 **Every wait counts (2026-12-31, #978).** The rhythm was the last 50 gaps from a hit to the next, but only of those
 where the crosshair never left the player. Whoever waits for a weapon to charge mostly has it off for a moment in between,
@@ -460,8 +482,11 @@ same sessions for both rules. Median time to a confirmed flag:
 
 Since every wait counts (2026-12-31): opponents move 52 of 56 (all 56 with the old rhythm; the four are of a hand that
 clicks 3 times a second), 93 s against 85 s in the same sessions; one that stands still 55 of 56 and 237 s, as before.
+Since the later ticks count too and the end of a fight does not (2027-01-02): opponents move 52 of 56, 105 s; one that stands
+still 43 of 56 within the ten minutes, 199 s (KillAuraP has those first). A client whose clicks stop sooner after
+every slip than a hand could is confirmed as well, in most sessions against opponents that move.
 
-On the recorded traces no legit one fails, and the strongest evidence against a person is 3.6 of the 13.8 it takes. A silent
+On the recorded traces no legit one fails, and the strongest evidence against a person is 2.1 of the 14.9 it takes. A silent
 aura turns to its target for every hit, so it never clicks beside anyone; KillAuraD, AimH and AimM confirm it.
 `TriggerFightTest`, `TriggerTest`, simulator `sim-triggerbot-hand`.
 

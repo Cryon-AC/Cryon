@@ -333,14 +333,14 @@ final class ModernOutboundBridge implements PacketListener {
         int slot = inventory ? windows.setPlayerInventory(buf, session.sink(), now) : windows.setSlot(buf, session.sink(), now);
         if (slot == TotemBait.OFFHAND) {
             // All counts first: whoever rewrites the packet reads it to the end.
-            boolean one = ModernWindows.plain(buf, inventory, totem) == 1;
+            boolean one = ModernWindows.amount(buf, inventory, totem) == 1;
             blockItems(event, session, buf, inventory, ServerEngine.SLOT_OFFHAND, one);
             TotemBait bait = session.check(TotemBait.class);
             if (bait != null) {
                 bait.sent(event, one, now);
             }
         } else if (slot >= SpareTotems.MAIN_INVENTORY && slot < TotemBait.OFFHAND) {
-            int totems = ModernWindows.plain(buf, inventory, totem);
+            int totems = ModernWindows.amount(buf, inventory, totem);
             int own = slot % HotbarBait.HOTBAR_SLOT;
             if (slot >= HotbarBait.HOTBAR_SLOT) {
                 blockItems(event, session, buf, inventory, own, totems > 0);
@@ -351,8 +351,8 @@ final class ModernOutboundBridge implements PacketListener {
 
     /** The hotbar and the off hand. */
     private void blockItems(PacketSendEvent event, Session session, Object buf, boolean inventory, int slot, boolean totem) {
-        int crystals = totem ? 0 : ModernWindows.plain(buf, inventory, crystal);
-        int glowstones = totem || crystals > 0 ? 0 : ModernWindows.plain(buf, inventory, glowstone);
+        int crystals = totem ? 0 : ModernWindows.amount(buf, inventory, crystal);
+        int glowstones = totem || crystals > 0 ? 0 : ModernWindows.amount(buf, inventory, glowstone);
         sent(session.check(CrystalBait.class), event, slot, crystals);
         sent(session.check(AnchorBait.class), event, slot, glowstones);
     }
