@@ -465,8 +465,10 @@ sim-autoweapon	cheat	AutoToolB=106
 sim-legit-hitflick	legit	-
 sim-legit-hitflick-fast	legit	-
 sim-legit-hitflick-18fps	legit	-
+sim-legit-hitflick-slow	legit	-
 sim-hitflick	cheat	AimM=1 KnockbackDisplaceD=7
 sim-hitflick-added	cheat	KnockbackDisplaceC=47 KnockbackDisplaceD=7
+sim-hitflick-slow	cheat	KnockbackDisplaceE=4
 sim-aura-no-swing	cheat	KillAuraA=500
 sim-aura-post	cheat	BadPacketsK=538 HitboxA=10 KillAuraA=566
 sim-aura-sprint-packets	cheat	BadPacketsF=568 HitboxA=20 KillAuraA=619
