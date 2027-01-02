@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** WTapA, B, D and E on hand-written sprint resets after hits. */
+/** WTapA, B, D, E and F on hand-written sprint resets after hits. */
 class WTapChecksTest {
 
     private static final int TARGET = 7;
@@ -498,5 +498,65 @@ class WTapChecksTest {
         }
         assertTrue(checks.bestDelayRun() < 40, "run " + checks.bestDelayRun());
         assertEquals(0, e(), raised.toString());
+    }
+
+    // ---- WTapF ------------------------------------------------------------------------------------------------------
+
+    private long f() {
+        return checks.failures(CheckType.WTAP_F);
+    }
+
+    @Test
+    void boundedModuleFails() {
+        // W let go 0-2 ticks after every hit for 1-2 ticks: neither locked nor at one delay.
+        Random r = new Random(7);
+        for (int i = 0; i < 90; i++) {
+            reset(r.nextInt(3), 1 + r.nextInt(2));
+        }
+        assertEquals(0, d(), raised.toString());
+        assertEquals(0, e(), raised.toString());
+        // The first resets may be left out while nothing proves the sprint key; from the 80th judged one on, every one.
+        assertTrue(checks.bestBounded() >= 87, "run " + checks.bestBounded());
+        assertEquals(checks.bestBounded() - 79, f(), raised.toString());
+        assertTrue(raised.stream().anyMatch(v -> v.confirmed && v.check == CheckType.WTAP_F), raised.toString());
+    }
+
+    @Test
+    void oneResetOutsideTheBoundsStartsTheRunAgain() {
+        for (int[] outside : new int[][]{{4, 1}, {1, 4}}) {
+            for (int i = 0; i < 79; i++) {
+                reset(1 + i % 3, 1 + i % 2);
+            }
+            reset(outside[0], outside[1]);
+        }
+        assertEquals(79, checks.bestBounded());
+        assertEquals(0, f(), raised.toString());
+    }
+
+    @Test
+    void mostRegularHandOverALongSessionPassesF() {
+        // 62 % at one delay and a repeat now and then as above: 85 % of its resets are inside the bounds, over the
+        // highest recorded hand (56 %).
+        Random r = new Random(8);
+        int delay = 2;
+        for (int i = 0; i < 1000; i++) {
+            if (i == 0 || r.nextDouble() >= 0.15) {
+                delay = r.nextDouble() < 0.62 ? 2 : r.nextInt(8);
+            }
+            reset(delay, 1 + r.nextInt(3));
+        }
+        assertTrue(checks.bestBounded() < 80, "run " + checks.bestBounded());
+        assertEquals(0, f(), raised.toString());
+    }
+
+    @Test
+    void echoStartedResetsAreLeftOutOfF() {
+        // No sprint key: the hit stops the sprint and the server's echo starts it, always 0 and 1 ticks.
+        ctx.serverSelfFlags(t++, 0);
+        for (int i = 0; i < 100; i++) {
+            echoStartedReset();
+        }
+        assertEquals(0, f(), raised.toString());
+        assertTrue(checks.bestBounded() <= 1, "run " + checks.bestBounded());
     }
 }
