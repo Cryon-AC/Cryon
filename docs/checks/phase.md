@@ -115,7 +115,9 @@ counts (chest 1/16 in from each side, 0.875 high; anvil 1/8 in on both axes).
 A client that stands in the part only another shape has is inside the block once its shape turns, and vanilla lets it walk
 on: that passes (`TurnedShapes`) if a chest or anvil with another shape is within 6 blocks, if a teleport brought the client from
 farther away than that, or if a teleport put it into the block's own shape. A chest or an anvil alone is still a wall
-(`TurnedShapesPhaseTest`). PhaseD's step is tried at the lowest lift
+(`TurnedShapesPhaseTest`). A chest or anvil the client may have counts with every shape it can have or give the one beside
+it: the client has the one it placed at once and can look at it before the server answers. Before 2027-01-02 only certain
+blocks counted, and a player who placed chests side by side and leaned on one was set back at 150 ms ping and more. PhaseD's step is tried at the lowest lift
 and at the top of each box that blocks it at the feet, up to 0.6 (a lift between two of them sweeps the same boxes or
 more). 1.7 clients (ViaRewind) are judged by the blocks and
 shapes 1.7.10 has (`LegacyBlocks`: a carpet is flat, a cake 0.4375 high; `LegacyShapesPhaseTest`). Until 2026-12-28 they
