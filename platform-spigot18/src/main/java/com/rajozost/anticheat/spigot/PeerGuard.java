@@ -7,8 +7,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,15 +26,16 @@ import java.util.UUID;
  *   <li>{@link Verdict#RESERVED}: loopback, wildcard, link-local, private (10/8, 172.16/12, 192.168/16, fc00::/7)
  *       or carrier-grade NAT (100.64/10): a proxy on the host's own network, or a LAN;</li>
  *   <li>{@link Verdict#SHARED}: seen with two different accounts (now or earlier, remembered across restarts as salted
- *       hashes, at most {@value #MAX_SHARED}), or marked by {@link #markShared} (e.g. a round trip under 1 ms, which
- *       only a machine in the same data centre has);</li>
+ *       hashes, at most {@value #MAX_SHARED}) on a server not yet proven direct, or with more than
+ *       {@value #HOUSEHOLD_ACCOUNTS};</li>
+ *   <li>{@link Verdict#HOUSEHOLD}: seen with two to {@value #HOUSEHOLD_ACCOUNTS} on a server that is. Each connection is
+ *       judged once it shows itself that the player's machine is at its other end ({@link OwnMachine});</li>
  *   <li>{@link Verdict#UNCONFIRMED}: the server has not yet proven that players reach it directly. A TCP proxy in front
  *       without forwarding makes every player come from its address, so two accounts online together from two
  *       different public addresses (judged within {@value #CONFIRM_WINDOW_SECONDS} s of each other) prove that
  *       sockets are the players' own. Remembered across restarts. Until then (e.g. one person testing alone behind a
  *       host's proxy) nobody is judged.</li>
  * </ul>
- * A household with two accounts on one IP is no longer judged by these checks; that only loses coverage.
  *
  * <p>{@link #setTestLocal} (a local test server, never production) judges every address as {@link Verdict#OWN} and
  * records nothing, so the saved file is the same after the test.
@@ -49,6 +50,7 @@ final class PeerGuard {
         OWN("direct"),
         RESERVED("private/local address (proxy in front)"),
         SHARED("shared IP (several accounts: proxy in front or household)"),
+        HOUSEHOLD("shared IP (a few accounts: not yet shown that the player's own machine answers)"),
         UNCONFIRMED("waiting for proof of direct connections (two players from different IPs online at once)");
 
         public final String text;
@@ -59,24 +61,27 @@ final class PeerGuard {
     }
 
     public static final int MAX_SHARED = 4_096;
+    /** More accounts than this from one address are a proxy's, or a network's too large to tell from one. */
+    static final int HOUSEHOLD_ACCOUNTS = 4;
     static final int MAX_SEEN = 8_192;
     static final int CONFIRM_WINDOW_SECONDS = 10;
     private static final long CONFIRM_WINDOW_NANOS = CONFIRM_WINDOW_SECONDS * 1_000_000_000L;
     private static final String DIRECT = "direct";
 
-    private static final class Seen {
-        final UUID account;
-        boolean shared;
+    /** After the hash of an address that more than {@value #HOUSEHOLD_ACCOUNTS} accounts used. */
+    private static final String CROWDED = "+";
 
-        Seen(UUID account, boolean shared) {
-            this.account = account;
-            this.shared = shared;
-        }
+    private static final class Seen {
+        /** At most one more than {@link #HOUSEHOLD_ACCOUNTS}. */
+        final Set<UUID> accounts = new HashSet<>(4);
+        boolean shared;
+        boolean crowded;
     }
 
     private final byte[] salt;
     private final MessageDigest sha;
-    private final Set<String> sharedHashes = new LinkedHashSet<>();
+    /** Per address, hashed: true if it is crowded. */
+    private final Map<String, Boolean> sharedHashes = new LinkedHashMap<>();
     private final Map<InetAddress, Seen> seen = new LinkedHashMap<InetAddress, Seen>(256, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<InetAddress, Seen> eldest) {
@@ -110,8 +115,12 @@ final class PeerGuard {
                 String line = saved.get(i).trim();
                 if (line.equals(DIRECT)) {
                     confirmed = true;
-                } else if (line.length() == 32 && hex(line) != null && sharedHashes.size() < MAX_SHARED) {
-                    sharedHashes.add(line);
+                } else if (sharedHashes.size() < MAX_SHARED) {
+                    boolean crowded = line.endsWith(CROWDED);
+                    String hash = crowded ? line.substring(0, line.length() - CROWDED.length()) : line;
+                    if (hash.length() == 32 && hex(hash) != null) {
+                        sharedHashes.put(hash, crowded);
+                    }
                 }
             }
         }
@@ -149,16 +158,14 @@ final class PeerGuard {
         if (reserved(address)) {
             return Verdict.RESERVED;
         }
-        Seen s = seen.get(address);
-        if (s == null) {
-            s = new Seen(player, sharedHashes.contains(hash(address)));
-            seen.put(address, s);
-        } else if (!s.shared && !s.account.equals(player)) {
+        Seen s = seen(address);
+        if (!s.crowded && s.accounts.add(player) && s.accounts.size() > 1) {
             s.shared = true;
-            addShared(address);
+            s.crowded = s.accounts.size() > HOUSEHOLD_ACCOUNTS;
+            addShared(address, s.crowded);
         }
         if (s.shared) {
-            return Verdict.SHARED;
+            return confirmed && !s.crowded ? Verdict.HOUSEHOLD : Verdict.SHARED;
         }
         if (!confirmed) {
             if (lastAddress != null && !lastAddress.equals(address) && !lastAccount.equals(player)
@@ -179,20 +186,28 @@ final class PeerGuard {
         return Verdict.OWN;
     }
 
-    /** Never judge this address again (e.g. a peer too close to be a player). */
+    /** Two accounts are online from this address. */
     public synchronized void markShared(InetAddress address) {
         if (testLocal || reserved(address)) {
             return;
         }
+        Seen s = seen(address);
+        if (!s.shared) {
+            s.shared = true;
+            addShared(address, false);
+        }
+    }
+
+    private Seen seen(InetAddress address) {
         Seen s = seen.get(address);
         if (s == null) {
-            seen.put(address, new Seen(null, true));
-        } else if (s.shared) {
-            return;
-        } else {
-            s.shared = true;
+            s = new Seen();
+            Boolean crowded = sharedHashes.get(hash(address));
+            s.shared = crowded != null;
+            s.crowded = s.shared && crowded;
+            seen.put(address, s);
         }
-        addShared(address);
+        return s;
     }
 
     /** True once two players were seen online together from their own public addresses (or a saved file said so). */
@@ -218,15 +233,18 @@ final class PeerGuard {
         if (confirmed) {
             out.add(DIRECT);
         }
-        out.addAll(sharedHashes);
+        sharedHashes.forEach((hash, crowded) -> out.add(crowded ? hash + CROWDED : hash));
         return out;
     }
 
-    private void addShared(InetAddress address) {
-        if (sharedHashes.add(hash(address))) {
+    private void addShared(InetAddress address, boolean crowded) {
+        String hash = hash(address);
+        Boolean before = sharedHashes.get(hash);
+        if (before == null || crowded && !before) {
+            sharedHashes.put(hash, crowded);
             dirty = true;
             if (sharedHashes.size() > MAX_SHARED) {
-                sharedHashes.remove(sharedHashes.iterator().next());
+                sharedHashes.remove(sharedHashes.keySet().iterator().next());
             }
         }
     }

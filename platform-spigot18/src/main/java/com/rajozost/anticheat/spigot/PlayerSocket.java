@@ -20,6 +20,7 @@ final class PlayerSocket {
     private volatile int misses;
     /** Set on the event loop once the bytes are counted. */
     private volatile WireBytes wire;
+    final OwnMachine machine = new OwnMachine();
 
     // The sampler's thread only.
     long sampledNanos = Stamps.NEVER;
@@ -119,6 +120,7 @@ final class PlayerSocket {
                 w.window(window, rttMicros * 1_000L);
             }
             long written = w == null || acknowledged < 0L ? Stamps.NEVER : w.writtenNanos(acknowledged);
+            machine.onSample(readNanos, written, rttMicros, session.context().socket().fastestNanos());
             session.sink().socketSample(System.nanoTime(), readNanos, route.peer, written, inOrderSince, rtt,
                     queuedBytes);
         });

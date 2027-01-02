@@ -171,7 +171,7 @@ final class TcpQueueProbe {
                 : guard.judge(socket, session.context().uuid(), now);
         PlayerSocket kernel = session.socket;
         return NetRoute.of(bungee, socket, game == null ? null : game.getAddress(), verdict,
-                kernel != null && kernel.missing());
+                kernel != null && kernel.missing(), kernel != null && kernel.machine.shown());
     }
 
     /** Without a {@link SocketSampler} nothing else brings the route to the checks, and to a trace that starts later. */
