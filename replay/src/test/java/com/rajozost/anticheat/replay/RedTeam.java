@@ -796,7 +796,7 @@ final class RedTeam {
         return a;
     }
 
-    static final String[] AIM_SCOPE = {"Aim", "KillAura", "TriggerBot", "Reach", "Hitbox", "Misplace"};
+    static final String[] AIM_SCOPE = {"Aim", "KillAura", "AutoBlock", "TriggerBot", "Reach", "Hitbox", "Misplace"};
 
     /**
      * {@link SimScenarios#NETWORK_SCOPE} without the clickers: the simulator's chance clicker is no hand, and over a fight
@@ -931,7 +931,7 @@ final class RedTeam {
                         + names[i], (reset ? "KillAura med sprint-reset før slaget på " : "KillAura der slår efter"
                         + " bevægelsespakken på ") + names[i] + ", 40 ms", "% af slagene",
                         new Param[]{new Param("share", 0.0, 1.0, false)}, new double[]{0.0}, new double[]{0.005},
-                        x -> x[0] * 100.0, new String[]{"KillAura", "TriggerBot"}, SEEDS, (x, seed, sink) -> {
+                        x -> x[0] * 100.0, new String[]{"KillAura", "AutoBlock", "TriggerBot"}, SEEDS, (x, seed, sink) -> {
                             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
                             p.protocol = protocol;
                             p.durationMs = 300_000.0D;

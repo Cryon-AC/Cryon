@@ -40,7 +40,7 @@ class ViolationLogTest {
         int skipped = 0;
         for (String line : lines) {
             reach += line.contains("Reach(A)") ? 1 : 0;
-            phase += line.contains("Phase(C) count=") ? 1 : 0;
+            phase += line.contains("Phase(A) count=") && line.contains(" sign=PhaseC ") ? 1 : 0;
             int at = line.indexOf(" more not written");
             if (at >= 0) {
                 skipped += Integer.parseInt(line.substring(line.lastIndexOf(' ', at - 1) + 1, at));

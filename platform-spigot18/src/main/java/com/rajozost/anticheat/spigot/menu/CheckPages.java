@@ -18,6 +18,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.shield.BehindWalls;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 import com.rajozost.anticheat.spigot.CheckService;
@@ -29,6 +30,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -238,12 +240,12 @@ final class CheckPages {
                     bullet("Right-click: ban VL "
                             + banVl(nextBanVl(checks.rules().banRules().banVl(type))))), s.enabled));
             inv.setItem(18 + columns[i], toggle("Alerts", s.alerts, Check.label(type)));
-            Mitigation kind = type.rule().mitigation;
+            Mitigation kind = mitigation(type);
             if (kind == Mitigation.NONE) {
                 inv.setItem(27 + columns[i], button(Icon.GRAY_DYE, "Mitigation", "Nothing to cancel for"
                         + " this check; only alerts and auto-ban.", null, ChatColor.GRAY + Check.label(type)));
             } else {
-                boolean on = checks.rules().punishments().mitigate(type);
+                boolean on = mitigates(type);
                 inv.setItem(27 + columns[i], glow(button(Icon.toggle(on),
                         kind == Mitigation.HITS ? "Cancel hits"
                                 : kind == Mitigation.FALL_DAMAGE ? "Give fall damage" : "Setback",
@@ -295,7 +297,7 @@ final class CheckPages {
                     player.sendMessage(prefix() + Check.label(type) + " ban-VL " + ChatColor.AQUA + banVl(vl));
                 } else if (click.isShiftClick()) {
                     Preset next = Preset.next(type, s);
-                    checks.rules().update(type, next.apply(type, s), player.getName());
+                    setStrictness(type, next, player.getName());
                     player.sendMessage(prefix() + Check.label(type) + " strictness " + ChatColor.AQUA + next.label
                             + ChatColor.WHITE + " (threshold " + num(next.threshold(type)) + ", decay "
                             + num(next.decay(type)) + ")");
@@ -309,8 +311,8 @@ final class CheckPages {
                 player.sendMessage(prefix() + Check.label(type) + " alerts " + onOff(!s.alerts));
                 break;
             case 3:
-                if (type.rule().mitigation != Mitigation.NONE) {
-                    boolean mitigate = !checks.rules().punishments().mitigate(type);
+                if (mitigation(type) != Mitigation.NONE) {
+                    boolean mitigate = !mitigates(type);
                     checks.rules().setMitigate(type, mitigate, player.getName());
                     player.sendMessage(prefix() + Check.label(type) + " mitigation " + onOff(mitigate));
                 }
@@ -318,6 +320,38 @@ final class CheckPages {
             default:
                 break;
         }
+    }
+
+    /** The rule and its further signs, each from its own default. */
+    private void setStrictness(CheckType rule, Preset preset, String actor) {
+        CheckConfig now = checks.rules().config();
+        Map<CheckType, CheckSettings> changed = new EnumMap<>(CheckType.class);
+        changed.put(rule, preset.apply(rule, now.get(rule)));
+        for (CheckType sign : RuleGroups.others(rule)) {
+            changed.put(sign, preset.apply(sign, now.get(sign)));
+        }
+        checks.rules().updateAll(changed, actor);
+    }
+
+    /** What the rule can do to a player, by itself or by one of its signs. */
+    private static Mitigation mitigation(CheckType rule) {
+        Mitigation kind = rule.rule().mitigation;
+        for (CheckType sign : RuleGroups.others(rule)) {
+            kind = kind == Mitigation.NONE ? sign.rule().mitigation : kind;
+        }
+        return kind;
+    }
+
+    private boolean mitigates(CheckType rule) {
+        boolean on = acts(rule);
+        for (CheckType sign : RuleGroups.others(rule)) {
+            on |= acts(sign);
+        }
+        return on;
+    }
+
+    private boolean acts(CheckType type) {
+        return type.rule().mitigation != Mitigation.NONE && checks.rules().punishments().mitigate(type);
     }
 
     /** The four buttons that act on every rule of the check. */
@@ -394,7 +428,7 @@ final class CheckPages {
 
     private static boolean mitigates(Check check) {
         for (CheckType rule : check.rules()) {
-            if (rule.rule().mitigation != Mitigation.NONE) {
+            if (mitigation(rule) != Mitigation.NONE) {
                 return true;
             }
         }
@@ -403,7 +437,7 @@ final class CheckPages {
 
     private boolean anyMitigate(Check check) {
         for (CheckType rule : check.rules()) {
-            if (rule.rule().mitigation != Mitigation.NONE && checks.rules().punishments().mitigate(rule)) {
+            if (mitigates(rule)) {
                 return true;
             }
         }

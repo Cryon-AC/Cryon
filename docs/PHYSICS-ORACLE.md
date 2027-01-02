@@ -273,7 +273,7 @@ direction and new keys on the same tick at random, which by chance looks like a 
 
 `ITEMS` adds what the client does with its hand and what the server does to it (use, drop, switch, `S2F`, `S30`, `S09`,
 `S06`; 17 sets of events in all). Every shot wears the bow, so its `S2F` ends draws that go on under a held key, and
-AutoBlockA/B, KillAuraE and BadPacketsG judge these runs too (`docs/checks/autoblock.md`, 2026-12-31).
+AutoBlockA/B, AutoBlockC and BadPacketsG judge these runs too (`docs/checks/autoblock.md`, 2026-12-31).
 `noSlowIsFlagged` plays the same client without the slowdown, `clicksDuringAUseAreFlagged` one that clicks on while it
 uses an item, and
 `ignoredSetbacksFail` one that answers a setback and goes on from its old place ("Round 3c").

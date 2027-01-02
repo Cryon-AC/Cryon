@@ -212,9 +212,9 @@ final class CoverageScenarios {
             c.jitterMs = 60;
             c.fps = 30;
         }));
-        s.add(swords("sim-noitemrelease-crits-50ms", "cheat", "AutoBlockA,BadPacketsG,KillAuraE", "NoItemRelease in that"
+        s.add(swords("sim-noitemrelease-crits-50ms", "cheat", "AutoBlockA,BadPacketsG,AutoBlockC", "NoItemRelease in that"
                 + " fight, 50 ms", 467, c -> c.noRelease = true));
-        s.add(swords("sim-noitemrelease-crits-200ms", "cheat", "AutoBlockA,BadPacketsG,KillAuraE", "the same on a 200 ms"
+        s.add(swords("sim-noitemrelease-crits-200ms", "cheat", "AutoBlockA,BadPacketsG,AutoBlockC", "the same on a 200 ms"
                 + " line, jitter 60, 30 fps", 468, c -> {
             c.noRelease = true;
             c.latencyMs = 100;
@@ -227,7 +227,7 @@ final class CoverageScenarios {
     private static Scenario blocks(String name, String label, String expected, String notes, long seed,
                                    Consumer<HurtBlockSimulation.Config> tweak) {
         return new Scenario(name, label, expected, "-", notes, new String[]{"AutoBlock", "BlockHit", "HitSelect",
-                "KillAuraE", "KillAuraJ", "BadPackets", "Timer"}, sink -> {
+                "AutoBlockC", "AutoBlockD", "BadPackets", "Timer"}, sink -> {
             HurtBlockSimulation.Config c = new HurtBlockSimulation.Config();
             c.seed = seed;
             tweak.accept(c);
@@ -238,8 +238,8 @@ final class CoverageScenarios {
     /** {@link SwordFightSimulation} for 5 minutes: the opponent has no position, so only clicks, blocks and sprint count. */
     private static Scenario swords(String name, String label, String expected, String notes, long seed,
                                    Consumer<SwordFightSimulation.Config> tweak) {
-        return new Scenario(name, label, expected, "-", notes, new String[]{"AutoBlock", "BlockHit", "KillAuraE",
-                "KillAuraJ", "BadPackets", "Timer"}, sink -> {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"AutoBlock", "BlockHit", "AutoBlockC",
+                "AutoBlockD", "BadPackets", "Timer"}, sink -> {
             SwordFightSimulation.Config c = new SwordFightSimulation.Config();
             c.seed = seed;
             c.durationMs = 300_000;

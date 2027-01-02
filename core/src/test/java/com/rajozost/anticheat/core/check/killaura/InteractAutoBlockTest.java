@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraJ on hand-written packet sequences of right clicks on a player, and the hit point rule on its own. */
+/** AutoBlockD on hand-written packet sequences of right clicks on a player, and the hit point rule on its own. */
 class InteractAutoBlockTest {
 
     private static final int TARGET = 7;
@@ -63,7 +63,7 @@ class InteractAutoBlockTest {
     }
 
     private long failures() {
-        return checks.failures(CheckType.KILLAURA_J);
+        return checks.failures(CheckType.AUTOBLOCK_D);
     }
 
     @Test
@@ -78,8 +78,8 @@ class InteractAutoBlockTest {
             tick();
         }
         assertEquals(0, failures(), raised.toString());
-        assertEquals(50, checks.judged(CheckType.KILLAURA_J));
-        assertEquals(0, checks.failures(CheckType.KILLAURA_E), raised.toString());
+        assertEquals(50, checks.judged(CheckType.AUTOBLOCK_D));
+        assertEquals(0, checks.failures(CheckType.AUTOBLOCK_C), raised.toString());
     }
 
     @Test
@@ -102,7 +102,7 @@ class InteractAutoBlockTest {
         block();
         tick();
         assertEquals(0, failures(), raised.toString());
-        assertEquals(2, checks.judged(CheckType.KILLAURA_J));
+        assertEquals(2, checks.judged(CheckType.AUTOBLOCK_D));
     }
 
     @Test
@@ -271,7 +271,7 @@ class InteractAutoBlockTest {
             checked++;
         }
         assertTrue(checked > 150_000, "checked " + checked);
-        // 2026-12-20: only made-up points are KillAuraJ's; outside the box is a bigger or moved box (HitboxD, ReachD).
+        // 2026-12-20: only made-up points are AutoBlockD's; outside the box is a bigger or moved box (HitboxD, ReachD).
         assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 0F, 0F, 0.0D, false), "the target's position");
         assertTrue(InteractVector.madeUp(Protocols.V1_8, 0F, 1.62F, 0F, 0.0D, false), "the eye point");
         assertTrue(InteractVector.madeUp(Protocols.V1_8, Float.NaN, 1F, 0.4F, 0.0D, false));

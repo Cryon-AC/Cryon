@@ -159,7 +159,7 @@ final class ConfigMigrations {
             {CheckType.PINGSPOOF_C, "ban-vl", 20},
             {CheckType.PINGSPOOF_C, "ban-weight", 15.0D},
             // 2026-12-25: exact rules of the sword block; most blocks of a crit fight prove nothing, so a failure stays.
-            {CheckType.KILLAURA_E, "decay", 0.05D},
+            {CheckType.AUTOBLOCK_C, "decay", 0.05D},
             {CheckType.AUTOBLOCK_A, "decay", 0.05D},
             {CheckType.AUTOBLOCK_B, "decay", 0.05D},
             {CheckType.BADPACKETS_G, "decay", 0.05D},
@@ -178,7 +178,7 @@ final class ConfigMigrations {
 
     /** True if {@code file} was changed and must be saved. */
     static boolean run(FileConfiguration file, Consumer<String> log) {
-        boolean migrated = CheckFileValues.moveOldIds(file, log::accept);
+        boolean migrated = RuleMoves.moveOldIds(file, log::accept);
         // PredictionA's setback was off until legit traces with blocks had measured the check; once, it goes on.
         if (!file.getBoolean(PREDICTION_SETBACK_MIGRATION, false)) {
             String path = CheckFileValues.path(CheckType.PREDICTION_A, "mitigate");

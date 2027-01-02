@@ -5,6 +5,7 @@ import com.rajozost.anticheat.core.check.CombatChecks;
 import com.rajozost.anticheat.core.check.HitValidator;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.punish.BanRules;
 import com.rajozost.anticheat.core.punish.BanTracker;
 import com.rajozost.anticheat.core.check.phase.PhaseChecks;
@@ -93,7 +94,7 @@ final class InfoCommand {
                 + hold.refusedHitbox + ", backtrack " + hold.refusedBacktrack + ", wall " + hold.refusedWall + ", aimed through a wall " + hold.refusedAim
                 + ", no tick end " + hold.refusedOverflow + ", of backtrack over a second late " + hold.refusedStalled);
         StringBuilder vl = new StringBuilder();
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leads()) {
             int n = session.penalties.confirmed(type);
             if (n > 0) {
                 int banVl = checks.rules().banRules().banVl(type);
@@ -116,7 +117,7 @@ final class InfoCommand {
                     : tracker.score(System.nanoTime(), rules), rules.banScore));
         } else if (tracker != null) {
             ban.append(rules.countFlags ? ": flags" : ": confirmed");
-            for (CheckType type : CheckType.values()) {
+            for (CheckType type : RuleGroups.leads()) {
                 int n = tracker.count(type);
                 if (n > 0) {
                     ban.append(' ').append(Check.label(type)).append(' ').append(n).append('/').append(rules.banVl(type));
@@ -155,10 +156,10 @@ final class InfoCommand {
         sender.sendMessage(ChatColor.GRAY + " failures/flags (buffer) per rule:");
         for (Check check : Check.values()) {
             StringBuilder line = new StringBuilder();
-            for (CheckType type : check.rules()) {
+            for (CheckType type : check.signs()) {
                 double[] n = numbers.get(type);
                 if (n != null) {
-                    line.append(' ').append(Check.rule(type)).append(' ').append((long) n[0]).append('/')
+                    line.append(' ').append(Check.key(type)).append(' ').append((long) n[0]).append('/')
                             .append((long) n[1]);
                     if (n[2] > 0.0D) {
                         line.append(String.format(Locale.ROOT, " (%.2f)", n[2]));

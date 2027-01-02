@@ -11,6 +11,7 @@ import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckSettings;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.spigot.CheckService;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
@@ -131,13 +132,13 @@ final class BulkPage {
 
     private ItemStack presetButton(Preset preset, Icon wool) {
         int count = 0;
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leads()) {
             count += Preset.of(type, checks.rules().config().get(type)) == preset ? 1 : 0;
         }
         String threshold = preset == Preset.STRICT ? num(ClaudeConfig.THRESHOLD) + " for " + num(CheckSettings.DEFAULT.threshold)
                 : num(preset.thresholdFactor) + "x";
         return button(wool, "All: " + preset.label, "Threshold " + threshold
                         + ", decay " + num(preset.decayFactor) + "x the rule's default.", "Click to apply",
-                stat("Used by", count + "/" + CheckType.values().length + " rules"));
+                stat("Used by", count + "/" + RuleGroups.leads().size() + " rules"));
     }
 }

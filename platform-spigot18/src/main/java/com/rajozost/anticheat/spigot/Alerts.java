@@ -4,6 +4,7 @@ import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.protocol.player.User;
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
 import com.rajozost.anticheat.core.perf.Perf;
@@ -63,6 +64,8 @@ final class Alerts {
         LatencyTracker latency;
         LinkQuality.State link;
         boolean test;
+        /** Flags of the rule this session, whichever of its signs ({@link RuleGroups}) judged. */
+        int count;
         /** Alone it says little, and the alert says so. */
         boolean unsure;
     }
@@ -79,7 +82,7 @@ final class Alerts {
         if (last[i] != 0L && now - last[i] < settings.alertCooldownNanos()) {
             return;
         }
-        int rule = 2 * v.check.ordinal() + (v.confirmed ? 1 : 0);
+        int rule = 2 * RuleGroups.lead(v.check).ordinal() + (v.confirmed ? 1 : 0);
         if (repeats.computeIfAbsent(v.player, k -> new RepeatLimit(2 * CheckType.values().length, BURST, REPEAT_NANOS))
                 .take(rule, now) < 0) {
             return;

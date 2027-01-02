@@ -283,7 +283,7 @@ final class InboundBridge implements PacketListener {
             if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
                 checks.hits().attack(session, interact.getEntityId(), event, now);
             } else if (interact.getAction() == WrapperPlayClientInteractEntity.InteractAction.INTERACT_AT) {
-                // The hit point relative to the entity, as the floats on the wire (KillAuraJ).
+                // The hit point relative to the entity, as the floats on the wire (AutoBlockD).
                 Vector3f at = interact.getTarget().orElse(null);
                 sink.clientInteractEntity(now, interact.getEntityId(), true, at == null ? Float.NaN : at.getX(),
                         at == null ? Float.NaN : at.getY(), at == null ? Float.NaN : at.getZ());

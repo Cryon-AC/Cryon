@@ -19,7 +19,7 @@ The hover text has the technical line. The console always has it, and `alerts.te
 
 ```
 [Cryon] Player failed Reach (A) x6 ! high (...) ping 40ms ±3
-[Cryon] alfa failed KillAura (E) x95 ! [test] medium (...) ping 16ms ±10 lagging now (7 spikes)
+[Cryon] alfa failed AutoBlock (C) x95 ! [test] medium (...) ping 16ms ±10 lagging now (7 spikes)
 [Cryon] Player failed Timer (A) x2 border 1.02x (possible measurement error) (...)
 ```
 
@@ -36,7 +36,7 @@ The hover text has the technical line. The console always has it, and `alerts.te
 |---|---|---|---|
 | Proof | 95 % | 75 % | ReachA/B, HitboxA/B, KillAuraA, TimerA, PingSpoofA/B, BadPacketsA |
 | Validated | 80 % | 60 % | KillAuraD, TimerB, Backtrack, FakeLag, BlinkB/C/D, Velocity, AutoClickerA/B/C, KeepSprint, KnockbackDelay, FastBreakA |
-| Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (KillAuraE, BadPacketsB-H, WTap, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
+| Test `[test]` | 40 % | 35 % | All others, and all new checks until traces have measured them (AutoBlockC, BadPacketsB-H, WTap, AutoFish, BlockHit, Prediction, Phase, Wall, ...) |
 
 Severity: border 0.4, low 0.75, medium 0.9, high 1.0. Pattern checks in the test tier are never called "high".
 
@@ -92,6 +92,6 @@ lag-sensitive because bad Wi-Fi holds the server's packets in the same way (legi
   repeats. BlinkB/C/D and FakeLagC carry the rating in those cases.
 - The rating only knows this session (and rejoins before it has decayed); adaptive strictness also gets the highest
   one saved in the history.
-- Live false flags from situations the corpus does not have (e.g. KillAuraE in creative with the sword bug) are kept
+- Live false flags from situations the corpus does not have (e.g. AutoBlockC in creative with the sword bug) are kept
   down by the test tier.
 - The connection weight has not been measured live yet: needs legit traces from a player with really unstable Wi-Fi.

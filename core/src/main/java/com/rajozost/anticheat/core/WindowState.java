@@ -224,7 +224,7 @@ public final class WindowState {
 
     /**
      * Window clicks this tick that may have moved a sword or bow in hand, which ends its use on the client without a
-     * packet (KillAuraE/J, AutoBlockA, BadPacketsG). Always 0 up to 1.8.9: the inventory key lets every key go
+     * packet (AutoBlockC/J, AutoBlockA, BadPacketsG). Always 0 up to 1.8.9: the inventory key lets every key go
      * ({@code setIngameNotInFocus}) and {@code runTick}, which reads the use key behind that screen too
      * ({@code GuiInventory.allowUserInput}), releases the item in that same tick, so a click in window 0 comes after a
      * {@code C07} release; until 2026-12-22 one click without effect (mode 3 in survival) hid a whole block. From 1.9:

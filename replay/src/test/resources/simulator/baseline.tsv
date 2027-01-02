@@ -452,7 +452,7 @@ sim-legit-old-animations	legit	-
 sim-breaker-and-block	cheat	PacketOrderH=59
 sim-aura-and-scaffold	cheat	PacketOrderA=119
 sim-cleaner-mixed-clicks	cheat	PacketOrderE=92 RefillC=7
-sim-aura-interact	cheat	KillAuraJ=119
+sim-aura-interact	cheat	AutoBlockD=119
 sim-aura-kept-target	cheat	BadPacketsU=399
 sim-noslow-keep-sprint	cheat	BadPacketsG=58
 sim-antisetback	cheat	BadPacketsM=10
@@ -623,8 +623,8 @@ sim-legit-block-next-hit	legit	-
 sim-legit-block-spam	legit	-
 sim-legit-crit-blockhit-50ms	legit	-
 sim-legit-crit-blockhit-200ms	legit	-
-sim-noitemrelease-crits-50ms	cheat	AutoBlockA=64 BadPacketsG=168 KillAuraE=64
-sim-noitemrelease-crits-200ms	cheat	AutoBlockA=50 BadPacketsG=432 KillAuraE=49
+sim-noitemrelease-crits-50ms	cheat	AutoBlockA=64 BadPacketsG=168 AutoBlockC=64
+sim-noitemrelease-crits-200ms	cheat	AutoBlockA=50 BadPacketsG=432 AutoBlockC=49
 sim-legit-mining	legit	-
 sim-legit-mining-150ms	legit	-
 sim-nuker-face-down	cheat	AutoMineB=419 InteractE=449

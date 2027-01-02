@@ -3,7 +3,7 @@
 # Complete configuration reference: docs/CONFIG.md in the repository.
 #
 # Checks: every check already runs with its built-in defaults (the strictest the trace corpus allows), so this
-# file only holds what you change. There are 23 checks (/cryon checks lists them), each made of rules (/cryon checks Reach);
+# file only holds what you change. There are 25 checks (/cryon checks lists them), each made of rules (/cryon checks Reach);
 # an alert such as "Reach (A)" names the rule in brackets. Set a value for a whole check, or for one rule, e.g.
 #   checks:
 #     Reach:
@@ -20,7 +20,9 @@
 #   ban-vl, ban-weight  auto-ban: count before a ban (mode simple) or points per violation (mode advanced); 0 = never.
 #                       Set for a check, they count for its rules that ban by default; a rule's own value wins.
 #   setback-vl          confirmed violations before the player is set back.
-# For one rule only:
+# A rule with several signs of the same cheat (docs/CHECKS.md) passes these on to them: ReachB is off with rule A, or
+# has a section of its own (rules: B:) to set it apart.
+# For one rule or sign only:
 #   threshold, decay    the per-player buffer: a failure adds 1-2, a pass removes `decay`; at `threshold` the
 #                       alert is confirmed (red "!"). Only confirmed violations count towards punishment.
 #   margin              extra allowance beyond the vanilla limit (blocks for Reach/Hitbox); 0 for most rules.
@@ -531,4 +533,5 @@ migrations:
   anti-esp-names-on: true
   merged-checks: true
   triggerbot-split: true
+  rule-groups: true
   retired-defaults: 101

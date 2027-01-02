@@ -18,14 +18,14 @@ import java.util.regex.Pattern;
 /** The check lines of the plugin's {@code violations.log}, per player and check. */
 public final class Violations {
 
-    /** {@code <date> <time> <player> <uuid> <Check>(<rule>) count=<n> ... <detail>}. */
+    /** {@code <date> <time> <player> <uuid> <Check>(<rule>) count=<n> ... [sign=<ID>] ... <detail>}. */
     private static final Pattern LINE = Pattern.compile(
-            "^(\\S+ \\S+) (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+\\([A-Za-z]+\\)) count=(\\d+) confirmed=(true|false) (.*)$");
+            "^(\\S+ \\S+) (\\S+) [0-9a-f-]{36} ([A-Z][A-Za-z]+\\([A-Za-z]+\\)) count=(\\d+) confirmed=(true|false) (?:sign=([A-Za-z]+) )?(.*)$");
 
     /** One violation line. */
     public static final class Entry {
         public final String player;
-        /** The rule's ID ({@code ReachA}). */
+        /** The ID of what judged ({@code ReachA}), one of the rule's signs. */
         public final String check;
         public final boolean confirmed;
         public final String line;
@@ -55,7 +55,7 @@ public final class Violations {
         for (String line : Files.readAllLines(log, StandardCharsets.UTF_8)) {
             Matcher m = LINE.matcher(line);
             if (m.find()) {
-                v.entries.add(new Entry(m.group(1), m.group(2), Check.parseRule(m.group(3)).id(),
+                v.entries.add(new Entry(m.group(1), m.group(2), m.group(6) != null ? m.group(6) : Check.parseRule(m.group(3)).id(),
                         m.group(5).equals("true"), line));
             }
         }

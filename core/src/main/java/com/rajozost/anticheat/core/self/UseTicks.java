@@ -6,7 +6,7 @@ import com.rajozost.anticheat.core.version.Protocols;
 
 /**
  * Whether a packet comes while the client surely uses an item since an earlier tick ({@link SureUse}: blocks, draws a
- * bow, eats): {@code Minecraft.runTick} then drops attacks (KillAuraE) and digs (PacketOrderH). Network thread, fed by
+ * bow, eats): {@code Minecraft.runTick} then drops attacks (AutoBlockC) and digs (PacketOrderH). Network thread, fed by
  * the check's own {@link com.rajozost.anticheat.core.PlayerEvents.ItemUseListener} calls.
  */
 public final class UseTicks {

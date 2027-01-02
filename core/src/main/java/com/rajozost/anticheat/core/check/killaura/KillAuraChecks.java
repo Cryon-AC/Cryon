@@ -43,7 +43,7 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
 
     private final OrderCheck order = new OrderCheck(sub(CheckType.KILLAURA_A));
     private final UseCheck uses;
-    private final RightClickCheck rightClicks = new RightClickCheck(sub(CheckType.KILLAURA_J));
+    private final RightClickCheck rightClicks = new RightClickCheck(sub(CheckType.AUTOBLOCK_D));
     private final RotationCheck rotation = new RotationCheck(sub(CheckType.KILLAURA_D));
     private final YawStepCheck yawStep = new YawStepCheck(checks[YAW_STEP]);
     private final SilentAimCheck silent = new SilentAimCheck(sub(CheckType.KILLAURA_G));
@@ -106,12 +106,12 @@ public final class KillAuraChecks extends CheckFamily implements AttackListener,
 
     /** {@code via}: the {@code SwordBlocking} feature bits of this server's ViaVersion (0 when none or unknown). */
     public KillAuraChecks(Supplier<CheckConfig> config, ViolationSink sink, CameraWatch camera, int via) {
-        super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.KILLAURA_E,
-                CheckType.KILLAURA_G, CheckType.TRIGGERBOT_A, CheckType.KILLAURA_J, CheckType.KILLAURA_M, CheckType.AIM_M,
+        super(config, sink, CheckType.KILLAURA_A, CheckType.KILLAURA_D, CheckType.AUTOBLOCK_C,
+                CheckType.KILLAURA_G, CheckType.TRIGGERBOT_A, CheckType.AUTOBLOCK_D, CheckType.KILLAURA_M, CheckType.AIM_M,
                 CheckType.AIM_P, CheckType.AIM_H, CheckType.AIM_H, CheckType.AIM_H, CheckType.KILLAURA_D,
                 CheckType.TRIGGERBOT_B, CheckType.KILLAURA_R, CheckType.AIM_Q, CheckType.AIM_R);
         this.camera = camera;
-        this.uses = new UseCheck(sub(CheckType.KILLAURA_E), via);
+        this.uses = new UseCheck(sub(CheckType.AUTOBLOCK_C), via);
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.check.ViolationSink;
 import com.rajozost.anticheat.core.latency.LatencyTracker;
@@ -271,14 +272,14 @@ public final class CheckService implements ViolationSink {
         this.telemetry = telemetry;
     }
 
-    /** Failed attacks reported for a check since the server started (confirmed or not). */
+    /** Flags of a rule, all its signs together, since the server started (confirmed or not). */
     public long failedCount(CheckType type) {
-        return failedCount.get(type.ordinal());
+        return failedCount.get(RuleGroups.lead(type).ordinal());
     }
 
-    /** Confirmed violations (buffer at or above threshold) for a check since the server started. */
+    /** Confirmed violations (buffer at or above threshold) of a rule, all its signs together, since the server started. */
     public long confirmedCount(CheckType type) {
-        return confirmedCount.get(type.ordinal());
+        return confirmedCount.get(RuleGroups.lead(type).ordinal());
     }
 
     // ---- violations (network threads) ------------------------------------------------------------------------------
@@ -350,9 +351,9 @@ public final class CheckService implements ViolationSink {
         if (session != null) {
             punisher.punish(session, v);
         }
-        failedCount.incrementAndGet(v.check.ordinal());
+        failedCount.incrementAndGet(RuleGroups.lead(v.check).ordinal());
         if (v.confirmed) {
-            confirmedCount.incrementAndGet(v.check.ordinal());
+            confirmedCount.incrementAndGet(RuleGroups.lead(v.check).ordinal());
             if (session != null) {
                 session.penalties.countFlag(v.check);
             }
@@ -369,6 +370,7 @@ public final class CheckService implements ViolationSink {
         flag.latency = lat;
         flag.link = link;
         flag.test = test;
+        flag.count = session == null ? v.count : session.penalties.addFailed(v.check);
         flag.unsure = trust < UNSURE_PERCENT;
         alerts.violation(session, v, flag, now);
     }

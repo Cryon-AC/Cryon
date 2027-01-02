@@ -680,7 +680,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   E (no outlier allowed) and J are not judged while their window holds one. Leaving such intervals out instead biased
   H: dropped intervals are the long ones, and a 1.12.2 hand reached the same longest gap three blocks in a row. An idle
   packet is no tick: its clicks go with the next flying packet's span, which may then hold a skipped tick.
-- **KillAuraE** (from 2026-12-22, #390): `Minecraft.handleKeybinds` drops the attack clicks of every tick in which the
+- **AutoBlockC** (from 2026-12-22, #390): `Minecraft.handleKeybinds` drops the attack clicks of every tick in which the
   client uses an item, on every release; else the attacks come first, the uses after them. So an attack fails while
   `SureUse` says that a use goes on ("NoSlow" above: from the `C08`, or from the server's flag byte where ViaVersion's
   shield decides), also while the server packet that ends it is still under way, and, on spans proven one tick, in the
@@ -689,7 +689,7 @@ with ViaVersion on the proxy through `LateViaCombat` and `LateViaKillAura`):
   entity (`stopDestroyBlock`), left out only while an item is in use, so a START in an earlier span, an attack in a span
   without `C07` and `C08`, then an ABORT or FINISH never come from vanilla, however many ticks the span holds. A
   1.17-1.20.6 use that ViaVersion cancels leaves its own flying packet between the two: such an attack waits one span.
-- **KillAuraJ** (#390): a right click on a player as for 1.8.9, never while an item is in use. Up to 1.21.11 with the
+- **AutoBlockD** (#390): a right click on a player as for 1.8.9, never while an item is in use. Up to 1.21.11 with the
   pair `INTERACT_AT`, `INTERACT` (from 26.1, client or server, it is one packet on the way: ViaVersion makes two of a
   newer client's, ViaBackwards drops an older client's `INTERACT`; not judged). The hit point lies on the
   box without the 0.1 margin (1.21.11+ also with it), at the height of any pose; a ray from inside the box gives the

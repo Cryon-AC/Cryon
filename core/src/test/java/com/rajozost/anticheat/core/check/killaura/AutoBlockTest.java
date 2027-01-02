@@ -15,7 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** KillAuraE on hand-written packet sequences of a sword block-hitting player. */
+/** AutoBlockC on hand-written packet sequences of a sword block-hitting player. */
 class AutoBlockTest {
 
     private static final int TARGET = 7;
@@ -55,7 +55,7 @@ class AutoBlockTest {
     }
 
     private long failures() {
-        return checks.failures(CheckType.KILLAURA_E);
+        return checks.failures(CheckType.AUTOBLOCK_C);
     }
 
     @Test
@@ -69,7 +69,7 @@ class AutoBlockTest {
             tick();
         }
         assertEquals(0, failures(), raised.toString());
-        assertEquals(50, checks.judged(CheckType.KILLAURA_E));
+        assertEquals(50, checks.judged(CheckType.AUTOBLOCK_C));
     }
 
     @Test

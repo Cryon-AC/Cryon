@@ -155,7 +155,7 @@ What is left is in the player's favour: 0.000001 blocks, a little more for a loo
   0.08 blocks for a target below the eye. They now use the sneak state's eye (both only while it may have changed),
   like the rays and ReachB already did. Simulator: ReachC 158 -> 160 on `sim-autoblock-range-6`, nothing else moved.
 - **Hit points that are not numbers** (`INTERACT_AT`; no client computes one) are infinitely far for ReachC and
-  infinitely outside the box for HitboxD (KillAuraJ and MisplaceA already failed them). NaN or infinite rotations never
+  infinitely outside the box for HitboxD (AutoBlockD and MisplaceA already failed them). NaN or infinite rotations never
   reach the checks: CrasherD drops those flying packets first.
 - **Look vectors** are kept for the last rotations: one attack asked for the same 12-16 vectors up to four times
   (evaluation, fresh view, hit point, HitSelectA's pick probe). The look arrays are sized from the trig variant count.
@@ -477,9 +477,9 @@ a spider at 150 ms with jitter 80 (1226) and an iron golem at 300 ms (1412): 0 f
 
 ## ReachC: right clicks beyond reach (2026-12-11)
 
-Aura AutoBlock "interact" modes right-click the target before blocking (KillAuraJ). The vanilla server accepts a
+Aura AutoBlock "interact" modes right-click the target before blocking (AutoBlockD). The vanilla server accepts a
 right click on an entity up to 6 blocks while it is in line of sight (`PlayerConnection`: squared distance below 36, 9 without sight), so an aura with a long
-block range (OpenMyau `AutoBlockRange` 6.0) sends them far beyond the hit range, and KillAuraJ passes them when the
+block range (OpenMyau `AutoBlockRange` 6.0) sends them far beyond the hit range, and AutoBlockD passes them when the
 aura ray-traces its own hit point and sends both packets in order.
 
 A 1.8.9 client right-clicks only `objectMouseOver` (`rightClickMouse`), which `getMouseOver(1.0F)` sets at the start
@@ -521,7 +521,7 @@ Method, numbers and the MisplaceA residual that uses the same hit point: `mispla
 
 Some Reach modules (by their hit points) do not lengthen the ray: they move the target's box towards the
 player and keep its position. The block-hit point (relative to that position) then lies outside the vanilla box on the
-attacker's side, on the look ray, which until now failed HitboxD and KillAuraJ (rule 2: "off the box"): one reach
+attacker's side, on the look ray, which until now failed HitboxD and AutoBlockD (rule 2: "off the box"): one reach
 cheat, three families. `HitPointGeometry.movedBox` asks whether a move of the box towards the attacker puts the
 point on it: horizontally from the target towards the attacker, or back along the ray through the hit point, each line
 off by up to 0.1 rad plus the view's own uncertainty per block moved (two linear bounds per axis, no allocation). A
@@ -561,8 +561,8 @@ Measured (simulator, 3 fights of 2 min each per row, 40 and 150 ms; reports per 
 | Cheat (40 ms) | Before (main) | Now |
 |---|---|---|
 | Reach 3.14, block-hits | ReachA 60, ReachB 44, ReachC 35, HitboxB 89, HitboxC 155, MisplaceB 153 | ReachA 149, ReachB 44, ReachC 35, MisplaceB 3 (unconfirmed) |
-| Box moved 0.14, block-hits | ReachA 59, ReachB 44, HitboxB 75, HitboxC 270, HitboxD 838, MisplaceB 142, KillAuraJ 954 | ReachA 134, ReachB 44, ReachD 835 |
-| Hitbox 0.1, block-hits | HitboxB 81, HitboxC 203, HitboxD 875, KillAuraJ 875, MisplaceB 120, ReachA 29, ReachB 22 | HitboxB 88, HitboxC 203, HitboxD 870 |
+| Box moved 0.14, block-hits | ReachA 59, ReachB 44, HitboxB 75, HitboxC 270, HitboxD 838, MisplaceB 142, AutoBlockD 954 | ReachA 134, ReachB 44, ReachD 835 |
+| Hitbox 0.1, block-hits | HitboxB 81, HitboxC 203, HitboxD 875, AutoBlockD 875, MisplaceB 120, ReachA 29, ReachB 22 | HitboxB 88, HitboxC 203, HitboxD 870 |
 | Misplace 0.1, block-hits | MisplaceA 864, MisplaceB 118, HitboxB 84, HitboxC 513, ReachA 16, ReachB 11, ReachC 28 | MisplaceA 864, MisplaceB 115, ReachA 6, ReachC 3 |
 | Reach 3.3, no block-hits | ReachA 302, ReachB 226, HitboxB 51, HitboxC 200, MisplaceB 361 | ReachA 348, ReachB 226, HitboxB 2, MisplaceB 2 |
 | Reach 3.14, no block-hits | ReachA 54, ReachB 43, HitboxB 83, HitboxC 58, MisplaceB 140 | ReachA 93, ReachB 43, HitboxB 42, HitboxC 8, MisplaceB 5 |
@@ -699,8 +699,8 @@ the spear's shows. A spear dropped in the tick of the click (a hit with the bare
 **Right clicks with a spear (2026-12-31).** Whoever charges a spear at a player in reach right-clicks that player first, and
 the hit point is the spear's: where its ray begins, two blocks from the eye, if that is inside the box, and else on the ray
 or, for a look that passes the box by up to 0.125, on the line from there to the box's centre. The bridge tells the core of
-the spear before such a click too, and MisplaceA, HitboxD, ReachC, ReachD and KillAuraJ (`killaura.md`) judge it so. Before,
-the real 1.21.11 game with a spear was flagged within minutes: KillAuraJ (confirmed), MisplaceA and ReachC.
+the spear before such a click too, and MisplaceA, HitboxD, ReachC, ReachD and AutoBlockD (`autoblock.md`) judge it so. Before,
+the real 1.21.11 game with a spear was flagged within minutes: AutoBlockD (confirmed), MisplaceA and ReachC.
 
 ## Red team of the 1.9+ branches (2026-12-22, #236)
 

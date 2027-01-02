@@ -20,7 +20,7 @@ import java.util.function.Consumer;
 final class ChargedFightScenarios {
 
     /** The fight is one on one on flat ground without knockback mods: aim and the moment of the hits are modelled. */
-    private static final String[] SCOPE = {"Aim", "KillAura", "TriggerBot"};
+    private static final String[] SCOPE = {"Aim", "KillAura", "AutoBlock", "TriggerBot"};
 
     private ChargedFightScenarios() {
     }

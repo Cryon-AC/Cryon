@@ -1,14 +1,20 @@
 package com.rajozost.anticheat.spigot.menu;
 
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.shield.ShieldOption;
 
 /** What each Anti-ESP switch is called and does, and a rule's text. */
 final class MenuTexts {
 
-    /** A 1.9+ client (ViaVersion) is judged by the rule's version branch ({@code CheckSet.via}). */
+    /** A 1.9+ client (ViaVersion) is judged by the rule's version branch ({@code CheckSet.via}). The rule's further signs are named too. */
     static String ruleText(CheckType type) {
-        return type.text() + " 1.9+ clients: judged with their version's rules.";
+        StringBuilder text = new StringBuilder(type.text());
+        for (CheckType sign : RuleGroups.others(type)) {
+            text.append(text.length() == type.text().length() ? " Also: " : "; ").append(sign.description());
+        }
+        return text.append(RuleGroups.others(type).isEmpty() ? "" : ".")
+                .append(" 1.9+ clients: judged with their version's rules.").toString();
     }
 
     static String shieldName(ShieldOption option) {

@@ -12,6 +12,7 @@ import static com.rajozost.anticheat.spigot.menu.MenuItems.wrap;
 
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.RuleGroups;
 import com.rajozost.anticheat.core.perf.Perf;
 import com.rajozost.anticheat.spigot.CheckService;
 import com.rajozost.anticheat.spigot.MainTick;
@@ -196,7 +197,7 @@ public final class CheckMenu implements Listener {
         }
         long failed = 0;
         long confirmed = 0;
-        for (CheckType type : CheckType.values()) {
+        for (CheckType type : RuleGroups.leads()) {
             failed += checks.failedCount(type);
             confirmed += checks.confirmedCount(type);
         }

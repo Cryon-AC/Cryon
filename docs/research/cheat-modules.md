@@ -24,7 +24,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | Module (also called) | Clients | Profile | Caught by | |
 |---|---|---|---|---|
 | KillAura (Aura, ForceField, MultiAura, Switch, LegitAura) | all | `KillAuraSimulation`, `aim-*`, `sim-wall-aura-*`, `sim-shift-closet-aura` | KillAuraA-N, AimA-O, WallA-E, HitboxA, ShiftA | ✅ red team #243, #244 |
-| KillAura AutoBlock (packet, fake, interact) | LB FDP RV VS | `sim-autoblock-range-6`, `sim-bypass-autoblock-range-3.3` | ReachC, KillAuraJ, AutoBlockA/B | ✅ |
+| KillAura AutoBlock (packet, fake, interact) | LB FDP RV VS | `sim-autoblock-range-6`, `sim-bypass-autoblock-range-3.3` | ReachC, AutoBlockD, AutoBlockA/B | ✅ |
 | TriggerBot (ClickAura) | LB WU RV | `sim-triggerbot-hand`, `TriggerTrapTest`, `ChargedFightSimulation` | TriggerBotC (trap), TriggerBotA; TriggerBotB on a modern server | ⏳ #243 |
 | Aimbot, AimAssist | LB LBn RV VS WU | `aim-smoothing-*`, `aim-assist-yaw-only` | AimH/M/P, TriggerBotA | ✅ |
 | Reach | all | `sim-reach-*`, `reach-*`, `misplace-*` | ReachA-D, HitboxB, MisplaceA/B | ✅ |
@@ -49,7 +49,7 @@ MT (Meteor), WU (Wurst), TH (Thunderhack). Most modules exist in most clients un
 | BowAimbot (silent), ProjectileAimbot, Quiver, Trueshot | LB LBn FDP MT WU | `sim-bowaimbot-silent` | FastBowB | ✅ |
 | FastBow, BowSpam | LB FDP MT | `sim-fastbow` | FastBowA, TimerA, BadPacketsD/E/I | ✅ |
 | AutoBow (release at full draw), AutoRod | LB LBn FDP | none | nothing to see beyond a hand's timing | — |
-| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit; `sim19-*mace*`, `sim19-attribute-swap`, `sim19-stun-slam*` | PacketOrderC, KillAuraE; AutoToolC on a modern server | ⏳ #243 |
+| AutoWeapon (spoof), MultiActions | LB LBn FDP MT | unit; `sim19-*mace*`, `sim19-attribute-swap`, `sim19-stun-slam*` | PacketOrderC, AutoBlockC; AutoToolC on a modern server | ⏳ #243 |
 | Ignite, AutoTrap, AutoWeb, BlockTrap | LBn MT | unit | Interact, FastPlace | ⏳ #225 |
 | TpAura, InfiniteAura | LBn WU | none | PredictionA, ReachA | ⏳ #224, #231 |
 | AntiFireball (ProjectilePuncher) | LBn FDP | `sim-antifireball`, `-no-rotate`, `-small` | AntiFireballA/B | 🔒 |

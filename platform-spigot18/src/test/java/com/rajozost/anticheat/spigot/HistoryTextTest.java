@@ -76,7 +76,7 @@ class HistoryTextTest {
         for (int i = 0; i < want.length; i++) {
             assertEquals(want[i], chat(lines.get(i)));
         }
-        assertTrue(lines.get(3).plain.contains("Reach (B) [high, net stable] nearest point 3.134 > 3.0, ping 40ms"));
+        assertTrue(lines.get(3).plain.contains("Reach (A), sign ReachB [high, net stable] nearest point 3.134 > 3.0, ping 40ms"));
         assertTrue(lines.get(0).plain.contains("Total 8 failed, 8 confirmed, banned 1x"), lines.get(0).plain);
         String json = json(lines.get(3));
         assertTrue(json.contains("show_text") && json.contains("2 flags, first"), json);

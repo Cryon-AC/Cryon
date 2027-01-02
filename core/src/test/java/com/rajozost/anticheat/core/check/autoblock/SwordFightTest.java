@@ -181,7 +181,7 @@ class SwordFightTest {
             for (int seed = 1; seed <= SEEDS; seed++) {
                 Fight fight = new Fight(seed, Style.CRITS, oneWayMs, c -> c.noRelease = true);
                 for (CheckType rule : new CheckType[]{CheckType.AUTOBLOCK_A, CheckType.BADPACKETS_G,
-                        CheckType.KILLAURA_E, CheckType.PREDICTION_A}) {
+                        CheckType.AUTOBLOCK_C, CheckType.PREDICTION_A}) {
                     assertTrue(fight.confirmed.containsKey(rule), rule.id() + ", one way " + oneWayMs + " ms, seed "
                             + seed);
                 }

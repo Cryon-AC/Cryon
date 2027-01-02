@@ -3,6 +3,7 @@ package com.rajozost.anticheat.spigot;
 import com.rajozost.anticheat.core.check.Check;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.ClaudeConfig;
+import com.rajozost.anticheat.core.check.RuleGroups;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -132,7 +133,7 @@ final class StaffCommands {
                 }
                 if (entry == Entry.TOGGLE && !args[1].isEmpty()) {
                     // The rules only once something is typed, so the list starts with the checks.
-                    for (CheckType type : CheckType.values()) {
+                    for (CheckType type : RuleGroups.leads()) {
                         options.add(type.id());
                     }
                 }

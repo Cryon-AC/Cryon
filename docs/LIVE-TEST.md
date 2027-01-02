@@ -113,9 +113,9 @@ at `LOWEST` priority of `PlayerJoinEvent` (like a spawn plugin, before the join'
 | CheatKeepSprint | no sprint stop or ×0.6 on hits | PredictionA |
 | CheatVelocity | ignores own S12 (hit by VeloHitter) | PredictionA |
 | CheatAura | swings at two players at once | KillAuraA, HitboxA |
-| CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | KillAuraE, and no meal with a landed hit finished (`item-use-fix`) |
+| CheatGhostEater | eats golden apples, flicks the slot out and back, hits meanwhile | AutoBlockC, and no meal with a landed hit finished (`item-use-fix`) |
 | LegitCritBlocker | a crit on every jump and a sword block after it, with a sword that wears | 0 flags, 15+ blocks, and at most one in ten ended by a slot packet (`sword-wear-waits`) |
-| CheatNoRelease | the same, but never says that the use key is up again | PredictionA, BadPacketsG, KillAuraE or AutoBlockA, confirmed before the third release it keeps back |
+| CheatNoRelease | the same, but never says that the use key is up again | PredictionA, BadPacketsG, AutoBlockC or AutoBlockA, confirmed before the third release it keeps back |
 | LegitEater | a Fighter that eats a golden apple between two exchanges | 0 flags, 4+ apples eaten |
 | CheatWallAura | hits a dummy in a stone cell through the wall (2 s old at the start), and clicks the wall and starts and cancels digs at it in between (`Bot.dig`) | WallA |
 | CheatPaintAura | hits a dummy behind a painting that hangs over a doorway | WallB/E |

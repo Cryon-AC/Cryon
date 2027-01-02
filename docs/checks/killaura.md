@@ -1,4 +1,4 @@
-# KillAuraA, KillAuraD, KillAuraE, KillAuraG, KillAuraH, KillAuraJ, KillAuraL, KillAuraM, KillAuraQ, KillAuraR
+# KillAuraA, KillAuraD, KillAuraG, KillAuraH, KillAuraL, KillAuraM, KillAuraQ, KillAuraR
 
 Some checks named in the measurements below are gone: [removed.md](removed.md). Triggerbots: [triggerbot.md](triggerbot.md).
 
@@ -13,10 +13,8 @@ only).
 |---|---|---|---|
 | KillAuraA | an attack sits where a 1.8.9 client never puts one: no arm swing directly before it, after a sprint/sneak change of its own tick, after its tick's flying packet ("post"), or in the middle of a dig | attack | 1 |
 | KillAuraD | a stretch of a fight holds rotations that are not whole mouse steps of the player's own sensitivity, while the movement around it is | combat rotation (a failed stretch counts once) | mean offset, in steps |
-| KillAuraE | an attack while an item is in use (sword block, bow, eating, drinking), in the tick of a release, or after an item use in its tick (AutoBlock) | attack | 1 |
 | KillAuraL | a hit on a copy of a guard that is hidden straight behind the guard, when the guard is about to die (last-hit trap; only players staff chose) | hit on the copy | 1 |
 | KillAuraM | 3 different players attacked within 10 ticks, each attack with its own swing, by a player who turns from one to the next for longer than a hand keeps it up (switch aura) | client tick with attacks | 1 |
-| KillAuraJ | a right click on a player (`C02` INTERACT/INTERACT_AT) that `rightClickMouse` cannot send: unpaired packets, a hit point off the hitbox, or while blocking (aura "interact" AutoBlock) | right click | 1 |
 | KillAuraQ | a spear's stab before the spear was charged (modern servers, 1.21.11+) | stab | 1 |
 | KillAuraR | another item, the axe, comes into the hand the same number of ticks after the crosshair is on a raised shield, more often than a hand manages (shield breaker, modern servers) | item taken out for a shield | the evidence, ln of the odds |
 
@@ -27,8 +25,8 @@ is HitboxA's job (`docs/checks/reach-hitbox.md`); on the cheat traces below it i
 rotate.
 
 Code: `core/.../check/killaura/`, one class per rule, run by `KillAuraChecks` when a tick ends: `OrderCheck` (A),
-`UseCheck` and `GhostMeals` (E, with `SureUse`, which PredictionA uses too), `RightClickCheck` and `InteractVector` (J);
-the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
+`UseCheck` and `GhostMeals` (AutoBlockC, with `SureUse`, which PredictionA uses too), `RightClickCheck` and
+`InteractVector` (AutoBlockD), both in [autoblock.md](autoblock.md); the rotation rules read one `AimTick` (the look, its turn and where the opponent stood, measured once per tick):
 `RotationCheck` and `MouseStep` (D), `SilentAimCheck` (G), `TriggerCheck`, `QuietSlips` and `CrystalRhythmCheck` (TriggerBotA),
 `MultiTargetCheck` (M), `FirstChanceCheck` and `FirstChance` (TriggerBotB). `Crosshair` tells both who is under the crosshair.
 TriggerBotC is `TriggerTrapChecks`, with `TrapMoment` and `TrapDraws`.
@@ -170,111 +168,6 @@ The yaw turn is taken as the client counted it (2026-12-28). Wrapped into half a
 degrees in one tick was off the step by whatever 360 degrees leave
 (`YawStepTest.flicksOfMoreThanHalfACirclePass` failed before).
 
-## KillAuraE: attacks while blocking (2026-11-17)
-
-`Minecraft.runTick` handles the mouse at the start of a tick. While an item is in use (sword block, bow, food) it
-sends `C07 RELEASE_USE_ITEM` if the use key is up and then **drops every attack click of that tick**. Otherwise it
-handles the attack clicks first (`clickMouse`: `C0A`, `C02`) and the use clicks after them (`rightClickMouse`: `C08`).
-So a 1.8.9 client never sends:
-
-- a release and an attack in the same tick (either order): the release tick drops the clicks;
-- a `C08` (item use or block click) before an attack in the same tick;
-- an attack while a use (sword block, bow draw, eating, drinking) from an earlier tick is still going.
-
-The last needs to know that the use is still going. It starts with a `C08` (face 255) whose item the server knows to
-be a sword, a bow, food or a potion (`traceItemUse`). Food and potions also end without a client packet when finished
-(see 2026-12-22 below). It ends with a release, a slot change, from 1.9 a window click that may move the stack in hand
-(which ends the use without a packet) or any server packet that may replace the stack in hand (`S2F`, `S30`, `S09`, death,
-respawn) once the client may have processed it. The sword loses durability on every hit, so a hit is followed by an
-`S2F`: a block sent before the client processed such a packet (it answered no transaction written after it yet) is not
-judged either, because that packet ends it on the client. An `S09` counts also when it names the slot in hand: it may
-hide a switch of the client's own ([AutoBlock](autoblock.md), 2026-12-31). The sword block fix (`mitigation.sword-block-fix`) also ends
-blocks with an `S2F`.
-
-**Review (2026-12-20, red team).** Two ways to keep a block invisible, each with a unit test in `AutoBlockTest` that
-failed on the old code, and the same in AutoBlockA, KillAuraJ and BadPacketsG (they share the model):
-
-- *Any window click ended the use.* One click on a slot the sword is not in, or in a window the server never opened
-  (it ignores such a click), made the rest of the block unjudged. A sword or bow is a stack of one, so only a click on
-  the hotbar slot in hand (window 0, slot 36 + held slot) or a number-key swap with that slot (mode 2, button = held
-  slot) can move it; any other window was opened with an `S30`, which ends the use already
-  (`WindowState.handClicksThisTick`). Simulated AutoBlock (hold the block, hit every 2-4 ticks, one such click per
-  block): KillAuraE 996 failures without the click, 0 with it; now 996 with it too.
-- *The server's slot update ended the use when it was written.* The durability `S2F` after every hit dropped the block
-  a round trip before the client could have processed it, so with a breakable sword the attacks after the first one
-  were never judged (same simulation at 150 ms: 0 failures). The use now goes on until the client answered the
-  transaction written before that packet (until then it surely has not processed it), and a `C08` while a use surely
-  goes on does not replace it. Same simulation: 7 failures (the hit inside each round trip).
-
-Measured after the change: `CorpusTest` (238) and `SimulatorTest` (corpus, archive, synthetic) unchanged, 0 new
-failures.
-
-**Eating and drinking (2026-12-22, #323).** Until then an aura could hit through a golden apple: only blocks and bows
-were judged. The server ends a meal itself, 32 ticks after it handled the `C08`, and only then writes `S19`, so a client
-that has answered at most 30 transactions written after the `C08` (at least one per server tick) surely still eats, at
-any ping or server lag; the bound NoSlow and PredictionA use. An attack or right click on a player (KillAuraJ) in that
-time fails as during a block. 0 failures on the corpus and the archive (the fuzzer's client does not eat).
-
-**A meal that ends early (2026-12-29, #469).** The 32 ticks are not the server's: `EntityPlayer.l` counts them, once for
-every flying packet, and a second `C08` of the same stack does not start them again. After a stall the ticks that waited
-arrive at once, and the meal ends before the client has answered 30 transactions. An honest player who right-clicked
-right after it failed KillAuraJ (two live bots on lines with a full upload), and PredictionA took it for slowed. The
-`S2F` of the eaten stack told of the end, but that comes one to five ticks later. The `S19` itself is read now
-(`ConnectionEvents.serverUseDone`, 1.8 servers) and ends the use as a server packet does. `MovementSimulation.mealsByPacket`
-plays such a server: without the `S19` PredictionA fails up to 16 ticks in 5 minutes, with it none.
-
-**A use that only looks over (2026-12-22, #323).** The server keeps a use going until its own player tick finds another
-stack in hand; what ends it in the model but not there hid every attack that followed:
-
-- *A click on the slot in hand.* A mode 3 click does nothing in survival, but it counted as "may have moved the sword".
-  Up to 1.8.9 no such click exists during a use: the inventory key opens `GuiInventory` in the key loop of `runTick`,
-  `setIngameNotInFocus` lets every key go, and the item-use part of the same tick, which runs behind that screen too
-  (`allowUserInput`), sends `C07` RELEASE because the use key is up. Read in the 1.8.9 and 1.7.10 clients. The click no
-  longer ends a use there (KillAuraE/J, AutoBlockA, BadPacketsG). 1.9+ clients keep the old rule for clicks that can
-  move the stack; a mode 3 click never does.
-- *A slot change out and back in one server tick, or a resent inventory, during a meal.* Both end the client's meal, not
-  the server's. The packets are vanilla, so the proof is the server's: its own flag byte (`S1C` to the player itself,
-  bit 16) still says "using" 6 transactions and 6 client ticks after the client's meal ended, with no `C08` since. A
-  legit player can get there (a slot flicked out and back within 50 ms, or the use key let go within 4 ticks after a
-  plugin's `updateInventory`), but not at most meals: attacks fail from the 3rd such meal on, while they are at least
-  half of the meals (counted per meal of the server that lasted 10 transactions, the last 32). Not needed for sword
-  blocks: `mitigation.sword-block-fix` ends those at the first hit.
-- *Fewer than half of the meals* flag nobody, but gain nothing either: `mitigation.item-use-fix` ends the server's meal
-  at the first hit that lands in it ([Inventory](inventory.md#item-use-fix-mitigationitem-use-fix)).
-
-Corpus and archive: 0 failures; only 7 of their meals carry the server's
-flag byte (recorded from 2026-12-19), none looked over early.
-
-Creative mode (2026-11-17): only the two same-tick rules are judged. The creative client replaces the stack in hand
-itself (pick block, creative inventory, `C10`), which ends a block without a packet; alfa in gmc failed KillAuraE x95
-while block-hitting ("sword bug").
-
-What it catches: "vanilla" AutoBlock (block and keep attacking), "packet"/"interact" AutoBlock that releases,
-attacks and blocks again within one tick, and a client that keeps its releases back (NoItemRelease).
-
-Crit fights (2026-12-25): a sword loses durability with each hit, and the `S2F` for it ends a block without a release,
-also for a legit client. Those blocks prove nothing, and in a crit fight a block follows every hit. So that packet now
-waits for the end of the block (`mitigation.sword-wear-waits`,
-[Inventory](inventory.md#sword-wear-waits-mitigationsword-wear-waits)), and the first release a client keeps back shows.
-Where blocks still end that way (a plugin that resends the inventory on every hit, a sword about to break, the option
-off), proven failures lie further apart than the 30 attacks one was remembered (decay 0.05): two within 300 attacks are
-confirmed (0.005).
-AutoBlockA/B and BadPacketsG remember as long and also judge a block that began while the packet was on its way
-([AutoBlock](autoblock.md)). The plugin writes a transaction right behind each slot packet for the stack in hand (`S2F`,
-`S30`), so a use right after it is sure at once. `SwordFightTest` (`SwordFightSimulation`: a crit on every jump and a block
-after each, 2-200 ms ping, jitter up to 40 ms, 25 and 200 fps): NoItemRelease is confirmed at the first release it keeps
-back in every fight. Without the wait: after 1.5-4 s in half of the fights and within 14 s in all of them. 240 fights by
-hand, with and without it: 0 failures. A block whose release comes in the very tick that ends it anyway proves nothing,
-nor does one without a move, a sprint or a hit after it.
-
-Measured: all 103 corpus traces and all 136 traces in `/mnt/project-files/traces` (legit block-hitting included: 570+
-attack-then-block ticks, 300+ uses with item records): **0 failures**. Exact, so `margin` is unused; new check: alerts
-and `violations.log`, ban-vl 0, until a live or recorded AutoBlock confirms it. Unit tests: `AutoBlockTest`.
-
-A meal only the server still eats is counted among all meals from its first such attack (2026-12-28): one the server
-ended within 10 transactions was in the share's numerator and not in its denominator, so 3 lucky flicks in 8 meals read
-as 3 of 5 and failed (`AutoBlockTest.luckyFlicksInMealsTheServerEndsEarlyPass`).
-
 ## KillAuraG: silent aim (2026-11-21)
 
 **Rule.** The rotation of one tick jumps 20+ degrees onto the attacked player, an attack comes in that tick (pre aura:
@@ -392,57 +285,6 @@ nothing it is meant for. The simulated legit 1.8.9 client (`MovementSimulationTe
 fights on ten releases from 1.9 to 1.21.11 (5 minutes each): a silent aura with Movement fix is confirmed in 4 of 4 on
 every release; legit fights (20 a release) and the same aura without Movement fix fail 0 times, at most 7 of 16.
 
-## KillAuraJ: right clicks a vanilla client cannot send (2026-11-22)
-
-Many auras block-hit for the player ("AutoBlock"). The "interact" modes imitate a vanilla right click on the target
-before the `C08` block, so the server sees an entity right click, but they build the `C02` packets themselves. In
-1.8.9 a right click on an entity comes only from `Minecraft.rightClickMouse` (T10, T11 in
-`docs/reference/client-1.8.9.md`):
-
-1. `C02 INTERACT_AT` with the hit point of the tick's mouse-over relative to the entity, and **directly after it**
-   `C02 INTERACT` on the same entity (a player's `interactAt` returns false). The client sends both from its main
-   thread in one method; only a keep-alive answer (`C00`, sent from the network thread) can land between them.
-2. The hit point is where the look ray met the player's box grown by the collision border, so it lies **on the
-   surface** of the box x, z in [-0.4, 0.4], y in [-0.1, 1.9] (relative to the player), or of the shrunk box of a dying or
-   sleeping player (x, z in [-0.2, 0.2], y in [-0.1, 0.3]). Exact up to float rounding (tolerance 1e-4). The rule
-   needs no model of where the client saw the player: the point is relative to it. Since 2026-12-20 only a **made-up**
-   point fails it: not a finite number, inside the box off both surfaces, or farther outside than any box reaches
-   (3.0). A point outside the box on some box's surface is a ray-traced bigger box (HitboxD) or a box moved closer
-   (Reach module, ReachD), judged there: a reach cheat with block-hits raised KillAuraJ on every block-hit (build 147).
-   An interior point is not made up either while the attacker's eye may be inside a box moved towards it (its ray
-   leaves through the far face, inside the vanilla box).
-   On a modern server the box is the target's own, from the pose and scale the server stated: inside it, a point must
-   lie on that box's surface. While a change of either is in flight only a point outside every box is made up
-   (2026-12-22, found by the fuzzer: a right click on a player scaled below 1 failed).
-3. `rightClickMouse` is not called while an item is in use, nor in a tick that releases one (the same rule as
-   KillAuraE for attacks). Two right clicks in one tick after a `C08` are vanilla (two presses of the use key).
-
-From 26.1 (the client or the server) a right click is one packet on its way, so its pair is not judged, and its hit point
-is rounded (`Translation.oneRightClick`, `docs/checks/misplace.md`). A spear's ray (1.21.11+) begins two blocks from the
-eye, often inside the player it is charged at, so with one in the hand MisplaceA judges a point inside the box
-(2026-12-31, `reach-hitbox.md`).
-
-A right click fails when its INTERACT has no INTERACT_AT on the same entity directly before it, an INTERACT_AT on a
-tracked player has no INTERACT directly after it (any packet but a keep-alive between them counts), the hit point is
-off both boxes, it came in the tick of a release, or while a use (from 2026-12-22 also eating and drinking) from an
-earlier tick surely goes on (KillAuraE's model: not in creative, no click that may have moved the stack in hand, no server packet the client may
-have processed that replaced it). Known
-aura habits it catches: the target's absolute position as the hit point (LiquidBounce-style `positionVector`), `(0, 0,
-0)` or the eye point (inside the box), INTERACT alone, or INTERACT_AT alone. An aura that ray-traces its own hit
-point and sends both packets in order, outside a block, passes by construction.
-
-Entities that are not tracked players (villagers, armor stands, whose `interactAt` may end the click) are held only
-to rule 1 for INTERACT. The use rules are skipped in spectator mode and while the camera may be on another entity;
-the packet rules hold there too. Each failure has magnitude 1 (weight 2), threshold 2.5: the second is confirmed.
-Alerts only, ban-vl 0; `mitigate` cancels hits after a confirmed violation, like the other combat checks.
-
-**Measured:** traces recorded before 2026-11-22 hold no right clicks on entities, so only unit tests judge it: vanilla
-block-hit loops, keep-alive between the pair, two right clicks in one tick and the shrunk box pass; the absolute
-position, `(0, 0, 0)`, the eye point, lone packets, a swing between the pair, a right click while blocking and one in a
-release tick fail. A property test casts 200,000 random rays (eyes outside and inside the box, coordinates up to 29
-million) through 1.8.9's `calculateIntercept` and every float hit point is on the box. 0 failures on every corpus trace
-(nothing to judge). Traces now record `C02` INTERACT/INTERACT_AT.
-
 ## KillAuraL: the last-hit trap (2026-12-27)
 
 A KillAura that goes for the weakest player steals the last hit on a guard. A tested player who fights a guard is
@@ -533,7 +375,7 @@ As for the other checks: every failed event is reported (staff alert with `cryon
 confirmed. A fails with magnitude 1 (weight 2), so a second failure within 30 passes of the first is
 confirmed. D's weight grows with how far off the run's rotations were. `/ac info <player>` shows failures, flags and buffers.
 
-| Setting | KillAuraA | KillAuraD | KillAuraE |
+| Setting | KillAuraA | KillAuraD | AutoBlockC |
 |---|---|---|---|
 | threshold | 2.5 | 2.5 | 2.5 |
 | decay (per pass) | 0.05 | 0.05 | 0.005 |
@@ -614,7 +456,7 @@ fighting. `sim-aura-smooth-unrounded` (smoothed aim without whole mouse steps) i
 - 1.9+ clients (ViaVersion, from 2026-12-21): KillAuraA (the swing directly after the attack, from 2026-12-22 the whole
   order) and TriggerBotA (only on spans proven one tick) as version branches; from 2026-12-22 also KillAuraD, F, G
   and M with the tick gap of each flying packet (KillAuraG: a one-frame jump of a 1.11+ client at a low frame rate is not
-  judged), and (#390) KillAuraE, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
+  judged), and (#390) AutoBlockC, J and KillAuraA's attack in the middle of a dig, with the use a 1.9+ client surely goes
   on with (`SureUse`); from 2026-12-26 also KillAuraH. Facts, rules and measurements: `docs/CLIENT-1.9.md`, "KillAura and AutoClicker" and "Aim".
 
 ## Modern servers (from 2026-12-22)
@@ -632,7 +474,7 @@ TriggerBotA and B and every Aim check judge 1.14+ clients by the same version br
   the packet fuzzer's legit clients were flagged (they click on blocks around their target); also right for 1.9+
   clients on a 1.8 server.
 
-- **KillAuraE behind a shield.** A shield, a crossbow, a trident and a plugin's own item count from the server's flag byte
+- **AutoBlockC behind a shield.** A shield, a crossbow, a trident and a plugin's own item count from the server's flag byte
   on (`USE_HELD`, `docs/CLIENT-1.9.md`, "On a modern server"). `ModernUseAttackTest`: hits from behind a raised shield are
   flagged in 40 to 60 % of their attacks, no legit fighter once.
 
@@ -653,5 +495,5 @@ Measured:
 Studied for ideas only, no code copied. NoCheatPlus (GPLv3): `NoSwing`, the multi-target `Angle` heuristic, `Visible`
 (hits through blocks by ray tracing the server's world; WallA proves a wall instead and tracks what the client had).
 Hawk (GPLv3): `FightMulti` (several entities in one tick), `FightSynchronized` (attacks timed with movement packets) and
-occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for KillAuraE) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
+occlusion checks. GrimAC (GPLv3): packet-order checks (`PacketOrder`, `Post`; the idea of an attack while using an item for AutoBlockC) and the aim processor's sensitivity estimate from the greatest common divisor of rotation changes, which KillAuraD
 replaces with a fit of the vanilla step formula over calm pitch changes only.

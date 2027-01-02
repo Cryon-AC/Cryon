@@ -29,7 +29,7 @@ So the client tells the server exactly where its ray met the box it showed, *rel
   residual is the distance from that point to the nearest such ray, less the branch radius, the omission slack and
   1e-5 (float rounding of the packet). A shown target moved by `d` is off by the part of `d` across the ray.
 - The hit point also lies on the surface of the vanilla player box grown by 0.1: with the eye inside the box,
-  `calculateIntercept` gives the exit face (KillAuraJ relies on the same). HitboxD allows the inside too (dead or
+  `calculateIntercept` gives the exit face (AutoBlockD relies on the same). HitboxD allows the inside too (dead or
   sleeping players show a smaller box). Outside it by more than 1e-5: the client
   ray-traced a bigger box (HitboxD), or a box moved towards the attacker (ReachD, box-moving reach,
   since 2026-12-20). Which one: `reach-hitbox.md`, "ReachD".

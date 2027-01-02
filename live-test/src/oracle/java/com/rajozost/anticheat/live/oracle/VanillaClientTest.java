@@ -236,7 +236,7 @@ class VanillaClientTest {
             ctx.addListeners(prediction);
             // What a client surely uses, as the other checks take it; their other rules need a hand or a real target.
             ViolationSink uses = viol -> {
-                if (viol.check == CheckType.KILLAURA_E || viol.check == CheckType.BADPACKETS_G) {
+                if (viol.check == CheckType.AUTOBLOCK_C || viol.check == CheckType.BADPACKETS_G) {
                     sink.onViolation(viol);
                 }
             };

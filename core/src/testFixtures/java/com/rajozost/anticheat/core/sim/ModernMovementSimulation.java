@@ -68,9 +68,9 @@ public final class ModernMovementSimulation {
         WRONG_KEYS,
         /** Walks at full speed while it uses an item, with {@link #itemUse} (NoSlow): PredictionA. */
         NO_SLOW,
-        /** Attacks while it uses an item, with {@link #clicks} (KillAura): KillAuraE. */
+        /** Attacks while it uses an item, with {@link #clicks} (KillAura): AutoBlockC. */
         HIT_USING,
-        /** Attacks only in the tick it lets go of an item, with {@link #clicks} (AutoBlock): KillAuraE. */
+        /** Attacks only in the tick it lets go of an item, with {@link #clicks} (AutoBlock): AutoBlockC. */
         HIT_RELEASING,
         /** Goes on breaking its block while it attacks, with {@link #clicks} (KillAura and Nuker): KillAuraA. */
         HIT_DIGGING,
