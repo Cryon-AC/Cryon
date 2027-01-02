@@ -45,7 +45,7 @@ final class BulkPage {
         inv.setItem(inv.getSize() - 1, button(Icon.BOOK, "All detections", "Actions here affect all "
                 + Check.values().length + " checks and all their rules. Strictness changes threshold and"
                 + " decay, not margin."
-                + " Default is the strict value from the release.", null));
+                + " Normal is the release's own value for every rule.", null));
         inv.setItem(BULK_STRICT, presetButton(Preset.STRICT, Icon.RED_WOOL));
         inv.setItem(BULK_NORMAL, presetButton(Preset.DEFAULT, Icon.YELLOW_WOOL));
         inv.setItem(BULK_MILD, presetButton(Preset.RELAXED, Icon.LIME_WOOL));
@@ -134,8 +134,10 @@ final class BulkPage {
         for (CheckType type : CheckType.values()) {
             count += Preset.of(type, checks.rules().config().get(type)) == preset ? 1 : 0;
         }
-        return button(wool, "All: " + preset.label, "Threshold " + num(preset.threshold)
-                        + ", decay " + num(preset.decayFactor) + "x the check's default.", "Click to apply",
+        String threshold = preset == Preset.STRICT ? num(ClaudeConfig.THRESHOLD) + " for " + num(CheckSettings.DEFAULT.threshold)
+                : num(preset.thresholdFactor) + "x";
+        return button(wool, "All: " + preset.label, "Threshold " + threshold
+                        + ", decay " + num(preset.decayFactor) + "x the rule's default.", "Click to apply",
                 stat("Used by", count + "/" + CheckType.values().length + " rules"));
     }
 }
