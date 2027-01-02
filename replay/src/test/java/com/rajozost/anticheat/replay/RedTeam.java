@@ -766,6 +766,30 @@ final class RedTeam {
         return a;
     }
 
+    /** The longest a click of {@link #triggerOnHand} goes on after the crosshair left the opponent, ms. */
+    private static final double TRIGGER_LINGER_MS = 400.0D;
+
+    /**
+     * A triggerbot on top of a fitted hand ({@link HumanHand}) in recorded fights ({@link FightTracks}): the hand aims,
+     * the clicks come only while the crosshair is on the opponent and for a while after it left. The advantage is how
+     * much sooner than {@link #TRIGGER_LINGER_MS} they stop: at all of it, no click is ever wasted beside the opponent.
+     */
+    private static Attack triggerOnHand(String id, String cheat) {
+        Attack a = new Attack(id, cheat, "ms tidligere stop", new Param[]{new Param("cut", 0.0, 1.0, false)},
+                new double[]{0.0}, new double[]{0.02}, x -> x[0] * TRIGGER_LINGER_MS, AIM_SCOPE, SEEDS,
+                (x, seed, sink) -> {
+                    int k = (int) (Math.abs(seed) % HumanHand.CORPUS.length);
+                    KillAuraSimulation.Profile p = SimScenarios.fighter(k, FightTracks.session(k, ASSIST_TICKS));
+                    if (x[0] > 0) {
+                        p.stopsAfterMs = (1.0D - x[0]) * TRIGGER_LINGER_MS;
+                    }
+                    new KillAuraSimulation(p, seed).run(sink);
+                    return null;
+                });
+        a.floor = true;
+        return a;
+    }
+
     /**
      * A smoothing aura ({@link #smoothShape}) against the moving opponents of recorded fights, with the noise the search
      * hid it best with from AimM on standing ones.
@@ -796,7 +820,7 @@ final class RedTeam {
         return a;
     }
 
-    static final String[] AIM_SCOPE = {"Aim", "KillAura", "Reach", "Hitbox", "Misplace"};
+    static final String[] AIM_SCOPE = {"Aim", "KillAura", "TriggerBot", "Reach", "Hitbox", "Misplace"};
 
     /**
      * {@link SimScenarios#NETWORK_SCOPE} without the clickers: the simulator's chance clicker is no hand, and over a fight
@@ -931,7 +955,7 @@ final class RedTeam {
                         + names[i], (reset ? "KillAura med sprint-reset før slaget på " : "KillAura der slår efter"
                         + " bevægelsespakken på ") + names[i] + ", 40 ms", "% af slagene",
                         new Param[]{new Param("share", 0.0, 1.0, false)}, new double[]{0.0}, new double[]{0.005},
-                        x -> x[0] * 100.0, new String[]{"KillAura"}, SEEDS, (x, seed, sink) -> {
+                        x -> x[0] * 100.0, new String[]{"KillAura", "TriggerBot"}, SEEDS, (x, seed, sink) -> {
                             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
                             p.protocol = protocol;
                             p.durationMs = 300_000.0D;
@@ -1680,6 +1704,8 @@ final class RedTeam {
             list.add(aim);
         }
         list.add(assistOnHand("aim-assist-hand", "AimAssist oven på en rigtig hånd (menneskemodellen, optagede kampe)"));
+        list.add(triggerOnHand("trigger-hand",
+                "Triggerbot oven på en rigtig hånd: klik kun med sigtet på modstanderen og lidt efter (optagede kampe)"));
         list.add(smoothInFight("aim-fight-linear", "Aim-smoothing med fast hastighed mod bevægelige modstandere",
                 "grader pr. tick", KillAuraSimulation.SmoothShape.LINEAR, new Param("speedDeg", 0.0, 30.0, false), 0.5,
                 0.0, 2.6, 0.8, 0));
@@ -2440,7 +2466,7 @@ final class RedTeam {
      * The packet rules of attacks, uses and digs. Not BadPackets: the simulated hand turns on through its longest frame
      * hitches, past the 320 degrees BadPacketsV knows no hand to reach.
      */
-    private static final String[] BUSY_SCOPE = {"KillAura", "PacketOrder", "FastBreak", "AutoBlock"};
+    private static final String[] BUSY_SCOPE = {"KillAura", "TriggerBot", "PacketOrder", "FastBreak", "AutoBlock"};
 
     /** How much the drawn lengths of {@link #blink} differ: few of them come within BlinkD's 8 ms of each other. */
     private static final int BLINK_SPREAD_MS = 150;

@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * KillAuraP's trap on a real server: a hand and a triggerbot, each before a player of its own. The triggerbot clicks at the
+ * TriggerBotC's trap on a real server: a hand and a triggerbot, each before a player of its own. The triggerbot clicks at the
  * invisible players only its client is shown, the hand does not, no client keeps one, and nobody is shown any in watch-only
  * mode. {@code -Dlive.scenario=trigger}; {@code -Dlive.trigger.client=763} or {@code 769}: both on that
  * release, through ViaVersion on {@code live.java17}.
@@ -63,10 +63,11 @@ class LiveTriggerTest {
             assertEquals(0, person.shown + cheat.shown, "traps in watch-only mode");
             server.command("cryon watch off");
             Thread.sleep(SECONDS * 1000L);
-            hand.go = false;
-            trigger.go = false;
-            Thread.sleep(1_500);
-            int left = person.left + cheat.left;
+            person.rests = true;
+            cheat.rests = true;
+            server.command("cryon watch on"); // no more of them: what does not go now is a leftover
+            await("no trap on the hand's client", () -> person.left == 0);
+            await("no trap on the triggerbot's client", () -> cheat.left == 0);
             bots.forEach(Bot::disconnect);
             server.close();
 
@@ -75,12 +76,11 @@ class LiveTriggerTest {
             System.out.println("Trigger: " + cheat.shown + " traps, " + cheat.taken + " clicked, " + log.byCheck("Trigger"));
             assertTrue(person.shown > 0, "no trap for the hand");
             assertTrue(cheat.taken >= 5, "traps the triggerbot clicked: " + cheat.taken);
-            assertEquals(0, left, "traps still on a client");
             // ClientE only tells which release somebody plays.
             List<String> flags = log.of("Hand").stream().filter(e -> !e.check.equals("ClientE")).map(e -> e.line)
                     .collect(Collectors.toList());
             assertTrue(flags.isEmpty(), "a legit player: " + flags);
-            assertTrue(log.of("Trigger").stream().anyMatch(e -> e.check.equals("KillAuraP") && e.confirmed), "the triggerbot");
+            assertTrue(log.of("Trigger").stream().anyMatch(e -> e.check.equals("TriggerBotC") && e.confirmed), "the triggerbot");
             List<String> errors = LiveServerTest.pluginErrors(server.output(0));
             assertTrue(errors.isEmpty(), () -> String.join("\n", errors));
         }

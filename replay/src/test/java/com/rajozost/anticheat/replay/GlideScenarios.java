@@ -16,7 +16,7 @@ import java.util.function.Consumer;
 final class GlideScenarios {
 
     /** Only the flight and the looks are modelled: nobody hits anybody. */
-    private static final String[] SCOPE = {"Aim", "KillAura", "BadPackets", "PacketOrder", "Timer"};
+    private static final String[] SCOPE = {"Aim", "KillAura", "TriggerBot", "BadPackets", "PacketOrder", "Timer"};
 
     private GlideScenarios() {
     }

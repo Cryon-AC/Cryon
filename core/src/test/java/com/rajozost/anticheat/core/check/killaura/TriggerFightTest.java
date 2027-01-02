@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * KillAuraI over ten-minute sessions of fitted hands and clicks ({@link HumanHand}, {@link HumanClicks}) against
+ * TriggerBotA over ten-minute sessions of fitted hands and clicks ({@link HumanHand}, {@link HumanClicks}) against
  * opponents that stand still, where a hand misses least. Moving opponents: the simulator's {@code sim-legit-fight-*}
  * and {@code sim-triggerbot-hand}.
  */
@@ -30,7 +30,12 @@ class TriggerFightTest {
 
     /** Sessions of {@code SESSIONS} with a failure, or a confirmed one. */
     private static long sessions(boolean confirmed, Consumer<KillAuraSimulation.Profile> tweak) {
-        return IntStream.range(FIRST, FIRST + SESSIONS).filter(seed -> {
+        return sessions(FIRST, SESSIONS, confirmed, tweak);
+    }
+
+    private static long sessions(int first, int count, boolean confirmed,
+                                 Consumer<KillAuraSimulation.Profile> tweak) {
+        return IntStream.range(first, first + count).parallel().filter(seed -> {
             Random random = new Random(seed * 7919L + 3);
             KillAuraSimulation.Profile p = new KillAuraSimulation.Profile();
             p.human(HumanHand.CORPUS[seed % HumanHand.CORPUS.length],
@@ -47,7 +52,7 @@ class TriggerFightTest {
             KillAuraChecks checks = new KillAuraChecks(CheckConfig::defaults, v -> { });
             ctx.addListeners(checks);
             new KillAuraSimulation(p, 5_000 + seed).run(ctx);
-            return (confirmed ? checks.violations(CheckType.KILLAURA_I) : checks.failures(CheckType.KILLAURA_I)) > 0;
+            return (confirmed ? checks.violations(CheckType.TRIGGERBOT_A) : checks.failures(CheckType.TRIGGERBOT_A)) > 0;
         }).count();
     }
 
@@ -61,6 +66,29 @@ class TriggerFightTest {
     @Test
     void handsThatStopWhenTheyMissPass() {
         assertEquals(0, sessions(false, p -> p.stopsAfterMs = 150));
+    }
+
+    /**
+     * An hour each of hands that also stop when the fight does, and turn away after that. Seed 210 was confirmed when such
+     * a slip counted.
+     */
+    @Test
+    void handsPassForAnHour() {
+        assertEquals(0, sessions(208, 4, false, p -> {
+            p.stopsAfterMs = 200;
+            p.durationMs = 3_600_000;
+        }));
+    }
+
+    /** No hand has seen after 50 ms that its crosshair is off. */
+    @Test
+    void clicksThatStopBeforeAHandCouldFail() {
+        int count = 8;
+        long caught = sessions(FIRST, count, true, p -> {
+            p.stopsAfterMs = 50;
+            p.durationMs = 1_800_000;
+        });
+        assertTrue(caught >= count * 3 / 4, caught + " of " + count);
     }
 
     /** One click in ten on a player swings at nothing, so that not every click hits. */

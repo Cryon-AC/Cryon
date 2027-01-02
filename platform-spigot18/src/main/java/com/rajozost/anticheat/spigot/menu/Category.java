@@ -20,6 +20,7 @@ final class Category {
                     new Tile(Check.REACH, Icon.DIAMOND_SWORD),
                     new Tile(Check.HITBOX, Icon.ARROW),
                     new Tile(Check.KILLAURA, Icon.BLAZE_ROD),
+                    new Tile(Check.TRIGGERBOT, Icon.TRIPWIRE_HOOK),
                     new Tile(Check.AIM, Icon.ENDER_EYE),
                     new Tile(Check.WALL, Icon.BRICKS),
                     new Tile(Check.CRITICALS, Icon.NETHER_STAR),

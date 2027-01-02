@@ -50,6 +50,7 @@ import com.rajozost.anticheat.core.check.horsejump.HorseJumpChecks;
 import com.rajozost.anticheat.core.check.fastplace.FastPlaceChecks;
 import com.rajozost.anticheat.core.check.pingspoof.KnockbackOrderChecks;
 import com.rajozost.anticheat.core.check.pingspoof.PingSpoofChecks;
+import com.rajozost.anticheat.core.check.scaffold.EdgeSneakChecks;
 import com.rajozost.anticheat.core.check.scaffold.ScaffoldChecks;
 import com.rajozost.anticheat.core.check.interact.InteractChecks;
 import com.rajozost.anticheat.core.check.lag.LagChecks;
@@ -144,9 +145,9 @@ class CorpusTest {
     /** A recorded cheat client did these by the way: one refills 50 ms after opening. */
     private static final Set<CheckType> NEVER_WITHOUT_CHEAT = EnumSet.of(CheckType.ANTIFIREBALL_A,
             CheckType.ANTIFIREBALL_B, CheckType.BADPACKETS_K, CheckType.REFILL_B);
-    /** Pending traces hold cheats too (an AimAssist, which KillAuraI fails). */
+    /** Pending traces hold cheats too (an AimAssist, which TriggerBotA fails). */
     private static final Set<CheckType> NEVER_LEGIT = EnumSet.of(CheckType.BACKTRACK_F, CheckType.BACKTRACK_I,
-            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.KILLAURA_I);
+            CheckType.FAKELAG_D, CheckType.HITSELECT_C, CheckType.TRIGGERBOT_A);
 
     static final StrictnessSettings STRICTNESS = Boolean.getBoolean("adaptive.off") ? StrictnessSettings.OFF
             : StrictnessSettings.DEFAULTS;
@@ -328,7 +329,8 @@ class CorpusTest {
                 return true;
             default:
                 return WTapChecks.judges(t) || JumpResetChecks.judges(t) || VelocityHitChecks.judges(t)
-                        || t.family().equals("KillAura") || t.family().equals("Aim") || PredictionChecks.judges(t);
+                        || t.family().equals("KillAura") || t.family().equals("TriggerBot")
+                        || t.family().equals("Aim") || PredictionChecks.judges(t);
         }
     }
 
@@ -407,6 +409,7 @@ class CorpusTest {
         AutoToolChecks autoTool = new AutoToolChecks(cfg, rate);
         FastPlaceChecks fastPlace = new FastPlaceChecks(cfg, rate);
         ScaffoldChecks scaffold = new ScaffoldChecks(cfg, rate);
+        EdgeSneakChecks edgeSneak = new EdgeSneakChecks(cfg, rate);
         // InteractA on traces with blocks only (as WallA); B counts every other player as cover, as WallB.
         InteractChecks interact = new InteractChecks(cfg, rate);
         PingSpoofChecks pingSpoof = new PingSpoofChecks(cfg, rate);
@@ -556,6 +559,7 @@ class CorpusTest {
             ctx.addListeners(autoTool);
             ctx.addListeners(fastPlace);
             ctx.addListeners(scaffold);
+            ctx.addListeners(edgeSneak);
             if (via) {
                 // The main thread's drain (WallService); a trace without blocks was recorded on open, dry ground.
                 MotionView room = new MotionView() {
@@ -691,7 +695,7 @@ class CorpusTest {
         int[] raised = new int[failed.length];
         for (RuleSource check : new RuleSource[]{
                 checks, timer, killAura, lag, velocity, clicker, criticals, knockbackDelay,
-                knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, interact, pingSpoof,
+                knockbackDisplace, fastBreak, autoTool, fastPlace, scaffold, edgeSneak, interact, pingSpoof,
                 knockbackOrder, badPackets, horseJump, fireball, autoFish, nuker, autoMine, packetOrder,
                 autoBlock, stealer, chestPattern, closedWindow, autoPot, refill, refillPace, refillPattern, refillFill, armourClicks, fastBow, tickBase, backtrackWait,
                 fightLift, flush, crasher, wtap, hitSelect, velocityHit, keyedJump, keyedWalk,

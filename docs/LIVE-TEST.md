@@ -21,7 +21,7 @@ LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=soak -Dlive.java=...      
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=playback -Dlive.java=...         # a flagged fight again (PLAYBACK.md)
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=shield -Dlive.java=...        # what a client is told about others
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=lasthit -Dlive.java=...       # the last-hit trap (KillAuraL)
-LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (KillAuraP): a hand and a triggerbot
+LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=trigger -Dlive.java=...       # the triggerbot trap (TriggerBotC): a hand and a triggerbot
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=velocityprobe -Dlive.java=... # `/cryon probe <player> velocity`
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=arrowpath -Dlive.java=...     # the arrow path blocker: two archers
 LIVE_TEST=1 ./gradlew :live-test:test -Dlive.scenario=automine -Dlive.java=...      # the block bait (AutoMineA): a hand and a mining bot
@@ -477,6 +477,10 @@ scoreboard before the second bot joins. Both write down every packet about the f
 real values, the other must not be told one of them, nor that one changed ([checks/anti-esp.md](checks/anti-esp.md)).
 `LiveModernShieldTest` (`-Dlive.scenario=modern`) does the same on a modern server.
 
+`LiveNamesTest` (`-Dlive.scenario=names`): ranks, a number in the tab list and health below the names. A bot with a 1.8.9 client's
+tab list and scoreboard must have everyone in the order of the real names, with the right numbers and the line near by,
+while ranks, scores and health change; `-Dlive.modern=true` plays it on a modern server.
+
 `LiveBehindWallsTest` (`-Dlive.scenario=behindwalls`): a player in a closed stone room sneaks, stands up and walks, the wall opens and
 closes, and the setting changes; `-Dlive.modern=true` plays it on a modern server. `LiveModernBehindWallsTest` (`-Dlive.scenario=modern`)
 does it there with the server's own clients. The bot outside must hear nothing of it while it is hidden, and afterwards have it to 1/32
@@ -569,9 +573,9 @@ inventory, a sword against another player) and eleven as modules do. The hands m
 | OpensInventory | opens the inventory for a tick to swap a totem | RefillB |
 | SlowTotem | swap key 2-8 random ticks after its off hand holds no totem | AutoTotemB |
 | PopTotem | swap key 2-8 random ticks after a pop, with a totem it finds in the hotbar by the item, else by the hand after 700 ms | AutoTotemC |
-| Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | KillAuraP |
+| Trigger | hits whoever is under the crosshair 0-3 ticks after its sword is charged | TriggerBotC |
 
-Both with a sword must have been shown KillAuraP's invisible players, and keep none. After the fight, with nobody hurt,
+Both with a sword must have been shown TriggerBotC's invisible players, and keep none. After the fight, with nobody hurt,
 `/cryon probe <player> totem` must name SlowTotem and clear LegitTotem.
 HeldCrystal, HeldAnchor, SlowTotem and three of the hands get items of a kit (a name, lore, an enchantment, data).
 

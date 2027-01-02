@@ -63,7 +63,7 @@ class ViaKillAuraSimulationTest {
     }
 
     /**
-     * The checks the 1.9+ branches judge; the aim checks of KillAuraChecks wait for the 1.9+ aim. KillAuraI (trigger)
+     * The checks the 1.9+ branches judge; the aim checks of KillAuraChecks wait for the 1.9+ aim. TriggerBotA (trigger)
      * is left out as in {@link KillAuraChecksTest}: the simulated hand clicks at random times, not like a hand that
      * reacts to the crosshair, and fails it as often as a 1.8 client (20 seeds: 3 of 460 runs for 1.8, 1.12.2 and
      * 1.21.1 each); {@link ViaTriggerTest} judges it.
@@ -89,7 +89,7 @@ class ViaKillAuraSimulationTest {
                                         + " skipped ticks %5d of %6d, unsure spans %5d, unknown intervals %4d of %5d clicks,"
                                 + " no swing %d%n", protocol, profile.name, r.stats.attacks,
                                 r.aura.judged(CheckType.KILLAURA_A),
-                                r.aura.judged(CheckType.KILLAURA_I), r.stats.skippedTicks, r.stats.ticks,
+                                r.aura.judged(CheckType.TRIGGERBOT_A), r.stats.skippedTicks, r.stats.ticks,
                                 r.clicker.unsureSpans(), r.clicker.unknownIntervals(), r.clicker.clicks(),
                                 r.ctx.clicks().attacksWithoutSwing());
                     }

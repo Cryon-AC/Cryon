@@ -28,7 +28,7 @@ public final class ClientOracle {
     /** AutoTotemB's, CrystalAuraB's and AnchorAuraB's look-alikes against the real items. */
     static final String LOOKALIKE = "LOOKALIKE ";
 
-    /** KillAuraP's invisible player: under the crosshair, and nothing to see. */
+    /** TriggerBotC's invisible player: under the crosshair, and nothing to see. */
     static final String UNSEEN = "UNSEEN ";
 
     /** Only what has to be caught. */

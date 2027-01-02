@@ -1,7 +1,7 @@
-# ScaffoldA-ScaffoldF, ScaffoldH, ScaffoldI
+# ScaffoldA-ScaffoldF, ScaffoldH-ScaffoldJ
 
 Code: `core/.../check/scaffold/`: `ScaffoldChecks` gets the clicks and judges A, B and C, `LookBack` D and I,
-`BridgeTurns` D's second rule, `EdgeTie` A at an exact block edge, `AnchorRule` E, `ClickedBlocks` F and H. Uses the platform's `placeTarget` record (block position and cursor bytes of
+`BridgeTurns` D's second rule, `EdgeTie` A at an exact block edge, `AnchorRule` E, `ClickedBlocks` F and H, `EdgeSneakChecks` J. Uses the platform's `placeTarget` record (block position and cursor bytes of
 every `C08` with a face, added with FastPlace). New checks: alert and `violations.log` only, `ban-vl: 0`, nothing
 cancelled. On modern servers `BlockClickChecks` judges F and H on every block's own outline
 ([interact.md](interact.md#modern-servers-every-click-and-dig-picked-again-2026-12-28-307)), `SilentClickChecks` D and I.
@@ -16,6 +16,7 @@ cancelled. On modern servers `BlockClickChecks` judges F and H on every block's 
 | ScaffoldF | the clicked block was air, water, lava or fire on the client's screen | AirPlace, LiquidPlace (bridging over water/lava), place packets built by hand with a wrong block |
 | ScaffoldH | the hit point is not on the face the click names (full cube: cursor byte 0 or 16 along its axis; slab-like boxes: their own face) | Scaffold modules that name a side face while the cursor sits on a face in view, packets built by hand |
 | ScaffoldI | the look came back bit for bit to a look it had at most 30 ticks before, after turning 30+ degrees in yaw and 10+ in pitch away for a block click | Scaffold, telly, keep-Y and tower modules with silent rotations that hand the camera's own look back, however slowly they turn |
+| ScaffoldJ | the sneak began in the first tick with the feet over the gap and ended within a tick of the block placed under them, on block after block | Eagle, bridge assist: modules that press sneak at the edge of a bridge |
 
 ## Model (1.8.9 client)
 
@@ -334,6 +335,59 @@ a scan of up to 30 float pairs; the excursion's size is measured only on an exac
 failure is reported. `ScaffoldChecks` per client tick (best of 200 replays, JDK 21): legit
 telly bridge 110-160 ns with ScaffoldI, 50-80 ns without; a module's trace (a failure and its report every few ticks)
 300-360 ns, 16-150 ns without.
+
+## ScaffoldJ: the sneak pressed by a module at the edge (2027-01-02)
+
+**Rule.** Eagle and bridge assist modules hold sneak exactly while the cell under the player's feet is air
+(`world.getBlock(pos.down()) == air` in the client's tick). On the wire: `C0B START_SNEAKING` in the tick after the
+first position whose cell below is the gap, and `STOP_SNEAKING` in the tick of the click that puts a block there, or
+the next. A hand presses the key by its own rhythm, mostly ahead of the edge, and lets go in its own time.
+
+The rule needs no world. A bridge block is a click, sneaking and from the ground, on a side face of the block the
+feet stand level with: the clicked block is the one that was walked off, the cell its face points at is the gap. When
+the sneak ends in that click's tick or the next (`EdgeSneakChecks`, a ring of 32 ticks), the block is timed by a
+module when
+
+- the sneak's first tick `s` followed a position over the gap's cell (`s-1`) and one over the clicked block (`s-2`),
+  both exact and on the ground,
+- the step between them off the edge was at least 0.1 block (`margin` adds to it): slower than that, a hand has
+  several safe ticks to press in, and the first of them says nothing,
+- the sneak ended as many ticks after the click as on the last such block (the first only sets that).
+
+Not judged across a teleport, a respawn, the camera on another entity or a vehicle, and not for 1.9+ clients (they
+skip ticks, and through a proxy some send sneak late).
+
+**Buffer.** A timed block weighs 1, any other bridge block placed sneaking removes `decay` (8), threshold 32. Only the
+blocks from the threshold on are reported: one timed block is a hand's luck and no failure. A module is confirmed
+after about 33 blocks; a hand has to be on the tick on more than 8 blocks of 9 for a long stretch. Alerts and
+`violations.log` only, ban-vl 0, nothing cancelled.
+
+**Why a hand can be on the tick.** After each block the run-up is the same (the sneak's edge stop puts the feet 0.3
+past the last edge), so the positions of the next ticks repeat, and a key pressed by rhythm lands in the same tick
+relative to the edge again and again. The module's tick is also safe for a hand: the fall comes two ticks later.
+Measured with the simulator's speed hand pressing once the feet are a set distance past the edge, give or take a
+timing error (60 seeds of 5 minutes, `EdgeSneakSimulationTest -Dedge.seeds=60`):
+
+| Hand | Blocks timed like a module | Confirmed |
+|---|---|---|
+| ninja and speed hand (sneak ahead of the edge) | 0 of 61,173 | 0 of 120 runs |
+| ninja hand, as late as it dares, 25-37 ms | 8-12 % | 0 of 360 |
+| speed hand, as late as it dares, 37 ms | 46-50 % | 0 of 180 |
+| speed hand, as late as it dares, 25 ms | 58-67 % | 0 of 180 |
+| module on every edge | 98 % | 60 of 60 |
+| module on 97 % of the edges | 93-95 % | 60 of 60 |
+| module on half of the edges | 29 % | 0 of 60 |
+
+The buffer is set so that a hand within 25 ms of its tick on every block passes; one that held the tick on nine
+blocks of ten would be confirmed.
+
+**Tests.** `EdgeSneakChecksTest`: the module's timing is confirmed from the 32nd block; a sneak ahead of the edge, a
+tick later, held on after the block, a slow walk and a hand on the tick four times in five are not.
+`EdgeSneakSimulationTest`: the table's hands and modules on 6 seeds. Simulator: `sim-bridge-eagle` (ScaffoldJ),
+`sim-legit-bridge-late` (no flag). Corpus and archive: 0 failures.
+
+**Cost.** Per tick: three array writes. Per bridge block: a scan back over the sneak's ticks (at most 29). No
+allocation unless a failure is reported.
 
 ## Bridging simulator (2026-12-21, #126)
 

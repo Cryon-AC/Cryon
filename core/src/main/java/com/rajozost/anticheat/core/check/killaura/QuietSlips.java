@@ -3,7 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.check.Evidence;
 
 /**
- * KillAuraI on a bot that only clicks on a player: how seldom the hand clicks beside its target, where a hand cannot help it.
+ * TriggerBotA on a bot that only clicks on a player: how seldom the hand clicks beside its target, where a hand cannot help it.
  *
  * <p>A slip is a time the crosshair was just off a player in the middle of its clicks: the last one hit at most {@value
  * #GAP} ticks before, and it was never more than {@link #BESIDE} blocks from the player. For {@value #REACTION} ticks the
@@ -11,11 +11,16 @@ import com.rajozost.anticheat.core.check.Evidence;
  * counted in the last {@value #KEPT} times it was on a player after a hit, until its next click or until something else
  * ended that wait (Kaplan and Meier's estimate): counted in the finished ones alone, a hand that waits for its weapon to
  * charge has the rhythm of its few double clicks. It may also have stopped for a reason of its own: seldom when it hits
- * again right after the slip ({@link #PAUSES}), often when it does not ({@link #STOPS}).
+ * again right after the slip ({@link #PAUSES}), often when it does not ({@link #STOPS}), and the longer it has made no click,
+ * the more often that is why. A hand that then turns away from its opponent nearly always had: that slip says nothing.
  *
- * <p>Each slip is a likelihood ratio of a bot to such a hand, so {@link Evidence} says when a hand is ruled out, and a click
- * of the player's own beside its target does not wipe out all the bot has shown. No allocation; a slip reads the kept waits
- * at most four times.
+ * <p>The ticks of a slip are judged together, and the last two and the last one on their own as well ({@link #FROM}): what
+ * came before only says how long the hand has waited. Not so for a client whose weapons charge: its hand times every hit,
+ * and foresees by then that its opponent will be out of the crosshair.
+ *
+ * <p>Each is a likelihood ratio of a bot to such a hand, so {@link Evidence} says when a hand is ruled out, and a click of
+ * the player's own beside its target does not wipe out all the bot has shown. No allocation; a slip reads the kept waits at
+ * most {@value #LONGEST} times.
  */
 final class QuietSlips {
 
@@ -32,13 +37,22 @@ final class QuietSlips {
     private static final int ENOUGH = 25;
     /** Slowest hand judged: this many ticks on a player for every click (4 clicks a second). */
     private static final double SLOWEST = 5.0D;
-    /** How often a hand makes no click by itself, whatever its rhythm: more than any measured (docs/checks/killaura.md). */
-    private static final double PAUSES = 0.25D;
-    private static final double STOPS = 0.6D;
+    /** The ticks of a slip that are judged, each kind from this one on. */
+    private static final int[] FROM = {1, 3, REACTION};
+    /**
+     * How often a hand stops by itself after a click, whatever its rhythm, for each of them: more than any measured
+     * (docs/checks/killaura.md). In the last tick half of the quickest hands may have seen it already.
+     */
+    private static final double[] PAUSES = {0.15D, 0.2D, 0.6D};
+    private static final double[] STOPS = {0.6D, 0.6D, 0.85D};
+    /** {@link #PAUSES} of a hand whose weapon charges. */
+    private static final double TIMED = 0.25D;
     /** How often a bot makes no click there. */
     private static final double BOT = 0.98D;
+    /** Longest wait a slip asks about, from the last click before it. */
+    private static final int LONGEST = GAP + REACTION;
 
-    private final Evidence evidence = new Evidence(1);
+    private final Evidence evidence = new Evidence(FROM.length);
     /** Ticks from a hit to the next click, or minus the ticks it was seen to make none. */
     private final int[] waits = new int[KEPT];
     private int waitCount;
@@ -54,23 +68,27 @@ final class QuietSlips {
     private long seen;
     private boolean busy;
     private int slot = -1;
+    private boolean charges;
 
     /** The open slip: ticks off the player, 0 for none, and ticks on it again since. */
     private int off;
     private int back;
-    /** Ticks from the last click to it, a click beside the player in it, and one before the hand could see it. */
+    /** Ticks from the last click to it, and the ticks of it with a click beside the player: bit 0 is the first. */
     private int waited;
-    private boolean beside;
-    private boolean late;
+    private int beside;
 
+    /** How often a hand makes no click for so many ticks: filled for the slip that is judged. */
+    private final double[] silent = new double[LONGEST + 1];
     private boolean said;
-    private int quiet;
-    private int loud;
+    private final int[] quiet = new int[FROM.length];
+    private final int[] loud = new int[FROM.length];
 
     /**
      * The crosshair when {@code tick} began: on a player, or on none but {@code near} one. Before the tick's clicks.
+     * {@code charges}: this client's weapons do (1.9+).
      */
-    void onTick(long tick, boolean on, boolean near, int heldSlot) {
+    void onTick(long tick, boolean on, boolean near, int heldSlot, boolean charges) {
+        this.charges = charges;
         busy |= heldSlot != slot;
         slot = heldSlot;
         seen = tick;
@@ -83,9 +101,6 @@ final class QuietSlips {
             }
         } else if (!near) {
             // Elsewhere: a hand that turns away stops first.
-            if (off >= REACTION) {
-                ends();
-            }
             drop();
         } else {
             if (back > 0) {
@@ -103,15 +118,14 @@ final class QuietSlips {
 
     /** No hit came soon after the slip. */
     private void ends() {
-        judge(STOPS, !late);
+        judge(false);
         close();
     }
 
     private void close() {
         off = 0;
         back = 0;
-        beside = false;
-        late = false;
+        beside = 0;
     }
 
     /** The crosshair went elsewhere, or a click of this tick was not at a player. */
@@ -139,18 +153,13 @@ final class QuietSlips {
     /** A click next to a player; {@code miss}: with the crosshair on none. */
     void onClick(long tick, boolean hit, boolean miss) {
         if (miss) {
-            beside |= off > 0;
-            late |= off > 0 && off <= REACTION;
+            beside |= off > 0 ? 1 << (off - 1) : 0;
         } else {
             if (waiting && tick > lastClick) {
                 keep((int) (tick - lastClick), 1);
             }
             if (!busy && off > 0) {
-                if (hit && off <= BREAK) {
-                    judge(PAUSES, !beside);
-                } else {
-                    judge(STOPS, !late);
-                }
+                judge(hit);
             }
             close();
         }
@@ -178,37 +187,53 @@ final class QuietSlips {
         waitCount = waitCount + 1 < 2 * KEPT ? waitCount + 1 : KEPT;
     }
 
-    /** The slip is over; {@code none}: no click came in it. A hand makes none by itself with {@code own}. */
-    private void judge(double own, boolean none) {
-        if (clicked < ENOUGH || ticks > SLOWEST * clicked) {
+    /** The slip is over; {@code again}: with a hit right after it. After a long one the fight was over. */
+    private void judge(boolean again) {
+        if (off > BREAK || clicked < ENOUGH || ticks > SLOWEST * clicked) {
             return;
         }
-        double hand = own + (1.0D - own) * silent();
+        rhythm();
+        int clicks = again ? beside : beside & (1 << REACTION) - 1;
+        for (int kind = 0; kind < (charges ? 1 : FROM.length); kind++) {
+            if (Math.min(off, REACTION) >= FROM[kind]) {
+                judge(kind, again, clicks);
+            }
+        }
+    }
+
+    private void judge(int kind, boolean again, int clicks) {
+        int from = FROM[kind] - 1;
+        // The last click before the ticks judged: in the slip, or the hit before it.
+        int last = Integer.SIZE - Integer.numberOfLeadingZeros(clicks & (1 << from) - 1);
+        int wait = last > 0 ? from - last : waited - 1 + from;
+        double own = !again ? STOPS[kind] : charges ? TIMED : PAUSES[kind];
+        own /= own + (1.0D - own) * silent[wait];
+        double hand = own + (1.0D - own) * silent[wait + Math.min(off, REACTION) - from] / silent[wait];
         if (hand >= BOT) {
             return;
         }
-        quiet += none ? 1 : 0;
-        loud += none ? 0 : 1;
-        if (!evidence.add(0, none ? Math.log(BOT / hand) : Math.log((1.0D - BOT) / (1.0D - hand)))) {
-            quiet = 0;
-            loud = 0;
+        boolean none = clicks >> from == 0;
+        quiet[kind] += none ? 1 : 0;
+        loud[kind] += none ? 0 : 1;
+        if (!evidence.add(kind, none ? Math.log(BOT / hand) : Math.log((1.0D - BOT) / (1.0D - hand)))) {
+            quiet[kind] = 0;
+            loud[kind] = 0;
         }
         said = true;
     }
 
-    /** How often a hand that has waited as long as before the slip goes on until it can see it, or until it ends. */
-    private double silent() {
-        double share = 1.0D;
-        for (int tick = waited; tick < waited + Math.min(off, REACTION); tick++) {
+    /** Fills {@link #silent} from the kept waits. */
+    private void rhythm() {
+        silent[0] = 1.0D;
+        for (int tick = 1; tick <= LONGEST; tick++) {
             int still = 1;
             int now = 0;
             for (int wait : waits) {
                 still += Math.abs(wait) >= tick ? 1 : 0;
                 now += wait == tick ? 1 : 0;
             }
-            share *= (double) (still - now) / still;
+            silent[tick] = silent[tick - 1] * (still - now) / still;
         }
-        return share;
     }
 
     /** After a click: as {@link Evidence#settle()}. */
@@ -225,7 +250,9 @@ final class QuietSlips {
 
     @Override
     public String toString() {
+        int kind = evidence.strongest();
         return String.format("the crosshair slipped off a player %d times while clicking, and only %d times a click came"
-                + " beside it", quiet + loud, loud);
+                + " beside it%s", quiet[kind] + loud[kind], loud[kind],
+                kind == 0 ? "" : " " + (FROM[kind] - 1) * 50 + " ms or more later");
     }
 }

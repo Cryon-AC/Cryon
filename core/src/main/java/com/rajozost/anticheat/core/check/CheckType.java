@@ -486,6 +486,17 @@ public enum CheckType {
     SCAFFOLD_I("Scaffold", "I", "came back to the exact look it had before turning to the block",
             "Turned away to place a block and came back to exactly the same look as before (silent rotations).",
             Rule.of(4.5D, 0.25D, 0.0D).noMitigation()),
+    /**
+     * The sneak began in the first tick with the feet over the gap and ended within a tick of the block placed under
+     * them, bridge block after bridge block: the key is pressed by a module (Eagle, bridge assist).
+     *
+     * <p>ScaffoldJ: such a block weighs 1, any other bridge block placed sneaking removes decay; margin = blocks per
+     * tick added to the walking speed a judged block needs.
+     */
+    SCAFFOLD_J("Scaffold", "J", "sneaked exactly from the edge to the placed block, block after block",
+            "Pressed sneak in the very first tick over the edge and let go as soon as the block was placed, on "
+                    + "block after block (Eagle, bridge assist).",
+            Rule.of(32.0D, 8.0D, 0.0D).noMitigation()),
     /** A block click (open, use, place) or dig whose every line of sight from the eye crosses full blocks first. */
     INTERACT_A("Interact", "A", "used or dug a block through a wall",
             "Used or dug a block through a wall of full blocks.",
@@ -935,10 +946,10 @@ public enum CheckType {
     /**
      * The crosshair kept leaving a player, and no click came beside it, or those that did hit: clicks only on target.
      *
-     * <p>KillAuraI judges every click next to a player: margin is the fewest times the crosshair left the player (within
+     * <p>TriggerBotA judges every click next to a player: margin is the fewest times the crosshair left the player (within
      * 50 clicks for those that hit beside it).
      */
-    KILLAURA_I("KillAura", "I", "clicked only while the crosshair was on a player (triggerbot)",
+    TRIGGERBOT_A("TriggerBot", "A", "clicked only while the crosshair was on a player (triggerbot)",
             "Only clicks when the aim is on a player (triggerbot): no misses even when the target slides "
                     + "out, or only misses while the aim is on the target.",
             Rule.of(2.5D, 0.05D, 3.0D)),
@@ -960,7 +971,7 @@ public enum CheckType {
             "Right-click on a player with packets a vanilla click cannot send (aura AutoBlock with interact).",
             Rule.of(2.5D, 0.05D, 0.0D).mitigates()),
     // KillAuraB and N (caught by the others too) and K (fake player behind the view): deleted 2026-12-23
-    // (docs/checks/removed.md). The IDs are never reused.
+    // (docs/checks/removed.md); I, O and P are TriggerBotA, B and C (RenamedRules). The IDs are never reused.
     /**
      * Attacked a copy of a guard that only it was shown, where a vanilla client picks the guard (aura choosing its target
      * from the entity list). Shown only while the server uses the last-hit trap ({@code last-hit} in the config).
@@ -985,18 +996,18 @@ public enum CheckType {
      * Hits with a weapon that charges, the same number of ticks after the first one in which they can, or never sooner,
      * more often than a hand does (triggerbot, auto-mace). 1.9+ clients on a modern server.
      *
-     * <p>KillAuraO: a failure is already evidence of a million to one; the second confirms.
+     * <p>TriggerBotB: a failure is already evidence of a million to one; the second confirms.
      */
-    KILLAURA_O("KillAura", "O", "hit the same number of ticks after it could, again and again (triggerbot)",
+    TRIGGERBOT_B("TriggerBot", "B", "hit the same number of ticks after it could, again and again (triggerbot)",
             "Hits exactly as soon as it can, always as many ticks later or never sooner, more often than a hand does "
                     + "(triggerbot or auto-mace with a weapon that charges, modern servers).",
             Rule.of(2.5D, 0.05D, 0.0D)),
     /**
      * Hits invisible players that only its client is told of, in the moment they come under the crosshair (triggerbot).
      *
-     * <p>KillAuraP: a failure is already evidence of a million to one; the second confirms.
+     * <p>TriggerBotC: a failure is already evidence of a million to one; the second confirms.
      */
-    KILLAURA_P("KillAura", "P", "hit invisible players the moment they were under its crosshair (triggerbot trap)",
+    TRIGGERBOT_C("TriggerBot", "C", "hit invisible players the moment they were under its crosshair (triggerbot trap)",
             "Hit a player nobody can see, which only a program knows of, the moment it was under the crosshair, again and "
                     + "again (triggerbot).",
             Rule.of(2.5D, 0.05D, 0.0D)),
@@ -1496,13 +1507,13 @@ public enum CheckType {
         return description;
     }
 
-    /** Case-insensitive lookup by {@link #id()}; null if unknown. */
+    /** Case-insensitive lookup by {@link #id()} or a former one ({@link RenamedRules}); null if unknown. */
     public static CheckType byId(String id) {
         for (CheckType t : values()) {
             if (t.id().equalsIgnoreCase(id)) {
                 return t;
             }
         }
-        return null;
+        return RenamedRules.byFormerId(id);
     }
 }
