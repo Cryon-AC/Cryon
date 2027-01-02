@@ -46,7 +46,7 @@ final class HeldAnswers {
         this.latency = latency;
         this.leg = leg;
         this.socket = socket;
-        uplink = new UplinkClock(socket);
+        uplink = new UplinkClock(latency, socket);
     }
 
     /** An attack arrived. {@code everyTick}: a flying packet ends every tick; only such a client keeps the tick clock. */
