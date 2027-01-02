@@ -196,4 +196,37 @@ class HeldAnswersTest {
         long last = windows.get(windows.size() - 1);
         assertTrue(last > 0 && last < 100 * MS, "window " + last / 1e6 + " ms");
     }
+
+    /**
+     * The target jumps back out of reach just before {@code pauseMs} in which nothing comes of this client. It hit it
+     * twice in the two ticks it sent before it could know. {@code server}: it was the server that stood still, and
+     * wrote nothing either.
+     */
+    private int verdictAfterSilence(int pauseMs, boolean server) {
+        ctx.serverSpawnPlayer(0, 7, (int) (3.3 * 32), 64 * 32, 0);
+        warmUp();
+        ctx.serverEntityRelativeMove(10_000 * MS, 7, 64, 0, 0, true);
+        List<long[]> held = new ArrayList<>();
+        tx(10_000, 20, held);
+        long read = 10_000 + pauseMs;
+        for (long t = 10_050; !server && t < read; t += 50) {
+            tx(t, 20, held);
+        }
+        for (int tick = 0; tick < 2; tick++) {
+            ctx.clientSwing(read * MS);
+            ctx.clientAttack(read * MS, 7);
+            ctx.clientFlying(read * MS, true, 0, 64, 0, true, -90F, 0F, true);
+        }
+        return verdicts.get(1);
+    }
+
+    @Test
+    void hitsThatWaitedWhileTheServerStoodStillAreAllowed() {
+        assertEquals(HitValidator.ALLOW, verdictAfterSilence(800, true));
+    }
+
+    @Test
+    void hitsThatTheClientKeptAsLongAreRefused() {
+        assertEquals(HitValidator.BACKTRACK, verdictAfterSilence(800, false));
+    }
 }
