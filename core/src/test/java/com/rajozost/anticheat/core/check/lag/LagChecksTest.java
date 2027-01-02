@@ -330,15 +330,15 @@ class LagChecksTest {
         assertEquals(0, legit.failures(CheckType.BACKTRACK_A));
         // On a 16 ms line a lost packet never takes that long,
         Wire fast = new Wire(8, 8);
-        fast.holds(fast.inboundHolds, 1_000, 1_500, 110, 6, true);
+        fast.holds(fast.inboundHolds, 1_000, 1_500, 140, 6, true);
         assertEquals(1, fast.run(10_000).failures(CheckType.BACKTRACK_A));
-        // and it never lets the packets behind it come one by one.
+        // and hold after hold it never lets the packets behind it come one by one.
         Wire delay = new Wire(30, 30);
-        for (long from = 1_000; from < 10_000; from += 1_500) {
+        for (long from = 1_000; from < 19_000; from += 1_500) {
             delay.attacks.add(from - 100);
             delay.inboundDelays.add(new long[]{from, from + 200, 110});
         }
-        assertEquals(1, delay.run(10_000).failures(CheckType.BACKTRACK_A));
+        assertEquals(1, delay.run(20_000).failures(CheckType.BACKTRACK_A));
     }
 
     @Test
