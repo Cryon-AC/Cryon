@@ -1866,6 +1866,11 @@ final class PacketFuzzer {
     }
 
     private long tickAt;
+    /** The movement keys that the frame's first tick read. */
+    private int frameForward;
+    private int frameStrafe;
+    private boolean frameJump;
+    private boolean frameSneak;
 
     private void clientTick(long ct, int index) {
         long at = ct;
@@ -2720,6 +2725,17 @@ final class PacketFuzzer {
         int keyStrafe = strafe;
         boolean keyJump = jumpKey;
         boolean keySneak = sneakKey;
+        if (!firstOfFrame && !screen) {
+            // The keyboard is read once a frame, so the ticks that catch up behind its first have the same keys.
+            keyForward = frameForward;
+            keyStrafe = frameStrafe;
+            keyJump = frameJump;
+            keySneak = frameSneak;
+        }
+        frameForward = keyForward;
+        frameStrafe = keyStrafe;
+        frameJump = keyJump;
+        frameSneak = keySneak;
         boolean jumpBefore = p.flying && keyJump;
         if (intent == I_FLY && allowFlying && !screen) {
             if (!p.flying && !p.onGround && p.motionY < 0.2D && flyLeft > 0) {

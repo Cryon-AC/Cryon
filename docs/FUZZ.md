@@ -58,9 +58,10 @@ Everything follows `docs/reference/client-1.8.9.md`:
 - **Frames and ticks:** 30-240 fps (±5 % per frame); now and then the rate changes for 2-20 s (another scene, or the
   window in the background: 10-30 fps, the 1.8.9 slider's floor is 10) and comes back; 1 in 3,000 frames hitches 100-500
   ms. A fresh click is handled in the first tick of a frame, never in one that catches up behind it, and those ticks
-  keep the frame's look (the mouse is read once per frame, and turns the view after the ticks). Packets from the server
-  are processed at the start of a frame (P1), keep-alives on the netty thread as they arrive; then the due ticks run (at
-  most 10, the rest dropped, T-rules). The first tick runs only after the join teleport arrived.
+  keep the frame's look (the mouse is read once per frame, and turns the view after the ticks) and its movement keys.
+  Packets from the server are processed at the start of a frame (P1), keep-alives on the netty thread as they arrive;
+  then the due ticks run (at most 10, the rest dropped, T-rules). The first tick runs only after the join teleport
+  arrived.
 - **Network (TCP):** uplink and downlink base latency 5-145 ms, jitter 0-25 ms. Within a direction nothing is ever
   dropped, duplicated or reordered (the uplink counts queued against written packets and throws if they differ).
   What varies is what TCP allows: the interleaving of the two directions, keep-alive answers from the netty thread
@@ -211,6 +212,9 @@ None (2026-12-22, CI's 300 version seeds).
 |---|---|---|
 | BadPacketsK and L, PredictionA, FastBreakA and ScaffoldB at a steady 20 fps on clients that skip idle ticks (`-Dfuzz.fps=20`, 1,800 seeds: 100, 12, 36, 20 and 2): jitter on the line made a frame look like two, so the idle tick that shared a frame with the next one was overlooked | `SkippedTicks.longFrames`, `SkipClock` | `SkippedTicksSimulationTest.aFrameAsLongAsATickHidesNone`, `framesOfATick`; 0, 0, 2, 2 and 0 of 1,800 such seeds after |
 | InteractD at a steady 20 fps on clients that skip idle ticks (`framesOfATick`, 3 of 900 seeds, not confirmed): the dig of an idle tick in the last tick's frame was held against the next look | `TickSpans.mayHideAction` | `ModernInteractTest.aTickThatSharedItsFrameDigsWithTheLastLook`; 0 of 900 seeds after |
+| HitboxA, and the hit refused, on a 1.21.1 client that is put back all the time (`teleports`, 1 of 3,300 seeds, not confirmed): it turned, hit and jumped on the spot in one tick, to just where the next S08 put it, so the tick's packet passed for the answer and the hit was aimed with the look before it | `PlayerContext.teleportAnswered`: the hit may also have the answer's look | `TeleportHandlingTest.aHitBeforeATickThatLooksLikeAnAnswerHasItsLook` (fails before) |
+| InteractA on 1.7.10 (`versions`, 1 of 60 hour-long seeds, not confirmed): a click in the ticks after the sneak key is let go has an eye between the two heights that were tried | `BlockPick.risingEye` | `LegacyEyeTest` (fails before) |
+| Generator: a frame's later ticks changed the movement keys, so a hitch hid up to four idle ticks with four sets of keys (PredictionA by 0.001-0.004, 2 seeds); a game reads the keyboard once a frame | `PacketFuzzer.move` | 0 after |
 | PredictionA by 0.0018-0.0059 blocks on 1.8.9 (`worlds`, 2 of 300 seeds at 20 fps, not confirmed): a player who began to sprint in the tick that put him in the new world and stopped later in the air | `SelfState.keysUnsureLastTick` | `RespawnKeysTest.theTickOfTheNextActionIsStillUnsure` |
 | KnockbackDelayD on fights at a low frame rate (`kits`, 90 of 4,000 seeds, 64 confirmed): the references are from calmer seconds than the combo | `LateTicks`: the ticks right before the same knockbacks must be late less often | `KnockbackDelayChecksTest.aLowFrameRateInACombo` (fails before) |
 | CriticalsC at 5-9 fps (`kits`, 7 of 3,800 seeds, 5 confirmed): frames over 110 ms were taken for held packets | `FallFrames`: even frames up to 210 ms explain a fall too | `CriticalsChecksTest.slowestComputersPassC` (fails before) |

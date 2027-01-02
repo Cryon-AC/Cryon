@@ -32,7 +32,7 @@ import com.rajozost.anticheat.geometry.LookVector;
  */
 public final class BlockPick {
 
-    /** Most eye heights one pick may have used: swimming, sneaking, standing. */
+    /** Most eye heights one pick may have used: swimming (1.7.10: getting up), sneaking, standing. */
     public static final int MAX_EYES = 3;
     /** Most rotations one pick may have used (up to 1.10: three yaws by three pitches). */
     public static final int MAX_ROTATIONS = 9;
@@ -42,6 +42,7 @@ public final class BlockPick {
     private int protocol = Integer.MIN_VALUE;
     private boolean tickEnd;
     private boolean modern;
+    private boolean legacy;
     private double sneakEye = SelfState.EYE_HEIGHT_SNEAKING;
     private boolean swims;
     private boolean crouches;
@@ -66,6 +67,7 @@ public final class BlockPick {
         this.protocol = protocol;
         this.tickEnd = tickEnd;
         modern = Protocols.newerThan18(protocol);
+        legacy = Protocols.legacy(protocol);
         sneakEye = modern ? Protocols.sneakEyeHeight(protocol) : SelfState.EYE_HEIGHT_SNEAKING;
         swims = Protocols.swims(protocol);
         crouches = Protocols.crouchesUnderBlocks(protocol);
@@ -142,11 +144,27 @@ public final class BlockPick {
         boolean sneaking = self.sneaking();
         if (self.eyeHeightUncertain() || sneaking && flyingShiftStands && player.abilities().possiblyMayFly()) {
             out[offset + n++] = sneakEye;
+            if (legacy && !sneaking) {
+                out[offset + n++] = risingEye(self);
+            }
             out[offset + n++] = SelfState.EYE_HEIGHT;
         } else {
             out[offset + n++] = sneaking ? sneakEye : SelfState.EYE_HEIGHT;
         }
         return n;
+    }
+
+    /**
+     * 1.7.10's eye in the ticks after the sneak key was let go: what is left of {@code ySize} (0.2) lowers it, 0.4 times
+     * as much with every move.
+     */
+    private static double risingEye(SelfState self) {
+        double low = SelfState.EYE_HEIGHT - SelfState.EYE_HEIGHT_SNEAKING;
+        int ticks = 1;
+        while (!self.sneakChangedWithin(ticks)) {
+            ticks++;
+        }
+        return SelfState.EYE_HEIGHT - low * Math.pow(0.4D, ticks);
     }
 
     /**

@@ -377,7 +377,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
                 || turns != null && turns.onFlying(latency.ackedSequence(), protocol, hasPos, hasLook, yaw, pitch,
                 onGround);
         if (teleportAnswer) {
-            teleportAnswered(nanos, onGround);
+            teleportAnswered(nanos, hasLook ? yaw : self.yaw(), hasLook ? pitch : self.pitch(), onGround);
         } else {
             startTick(nanos, hasPos, x, y, z, hasLook, yaw, pitch, onGround);
         }
@@ -396,8 +396,10 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
         }
     }
 
-    private void teleportAnswered(long nanos, boolean onGround) {
-        idleTickOver(nanos); // before the S08: from where the client last reported itself, not where it put it
+    private void teleportAnswered(long nanos, float yaw, float pitch, boolean onGround) {
+        // Before the S08: from where the client last reported itself, not where it put it. The look may be the answer's:
+        // a jump on the spot can end a tick where an S08 on its way puts the client, and then this is that tick.
+        idleTickOver(nanos, yaw, pitch);
         spans.onAnswer(nanos);
         if (teleports.answeredTwice()) {
             self.tickAmongAnswers();
@@ -773,7 +775,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             listeners.onImpossibleAnswer(ANSWER_CANARY, windowId, actionId, nanos);
             return;
         }
-        idleTickOver(nanos);
+        idleTickOver(nanos, self.yaw(), self.pitch());
         long ackedBefore = latency.ackedSequence();
         int anomaly = latency.onTransactionAck(actionId, nanos);
         spans.skippedTicks().frame(nanos);
@@ -1094,12 +1096,12 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
 
     /**
      * The client answers between its ticks, so every attack that still waits was made in an idle one (no packet ended
-     * it): aimed as the client last said, and over before it handled what it answers now.
+     * it): aimed as the client last said, or with this look, and over before it handled what it answers now.
      */
-    private void idleTickOver(long nanos) {
+    private void idleTickOver(long nanos, float yaw, float pitch) {
         if (skipsTicks() && attacks.waiting()) {
             attacks.answering = true;
-            resolveBeforeTickEnd(nanos, self.yaw(), self.pitch());
+            resolveBeforeTickEnd(nanos, yaw, pitch);
             attacks.answering = false;
         }
     }
