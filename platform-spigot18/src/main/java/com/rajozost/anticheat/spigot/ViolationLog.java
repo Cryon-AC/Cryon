@@ -34,6 +34,8 @@ final class ViolationLog {
 
     private final File file;
     private final Logger logger;
+    /** Rate-limits the write-failure warning, so a full disk cannot log one line per violation. */
+    private final FailureLog writeFailures;
     /** violations.log lines waiting for the writer thread; beyond this a flood is dropped (counted), never queued. */
     static final int LOG_QUEUE_MAX = 4096;
     /** Writer-queue slots only state saves ({@link #runOnWriter}) may take, so a violation flood never drops one. */
@@ -80,6 +82,7 @@ final class ViolationLog {
         this.file = file;
         this.logger = logger;
         this.fileMax = fileMax;
+        this.writeFailures = new FailureLog(logger);
     }
 
     private static ThreadPoolExecutor newWriter() {
@@ -188,7 +191,7 @@ final class ViolationLog {
                     log.flush();
                 }
             } catch (IOException e) {
-                logger.warning("Cannot write violations.log: " + e);
+                writeFailures.failed("Writing violations.log", e);
             }
         });
     }
