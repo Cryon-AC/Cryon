@@ -134,6 +134,11 @@ public class Fighter implements Bot.Script {
         return b.player(targetName);
     }
 
+    /** Whether it holds back its click because {@code r} stands in front of its target. */
+    protected boolean bystander(RemotePlayer r) {
+        return true;
+    }
+
     @Override
     public void tick(Bot b) {
         RemotePlayer t = target(b);
@@ -209,7 +214,8 @@ public class Fighter implements Bot.Script {
             if (b.attackClicks > 0 && b.hitEntity != null && b.sprinting && b.random.nextInt(4) == 0) {
                 wtap = 2 + b.random.nextInt(3);
             }
-            if (b.hitBlock[0] != Integer.MIN_VALUE || (b.hitEntity != null && b.hitEntity != t)) {
+            boolean other = b.hitEntity != null && b.hitEntity != t;
+            if (b.hitBlock[0] != Integer.MIN_VALUE || other && bystander(b.hitEntity)) {
                 b.attackClicks = 0; // not into the ground, not at a bystander
             }
             if (b.hitEntity == t && rightClickChance > 0 && b.random.nextDouble() < rightClickChance) {

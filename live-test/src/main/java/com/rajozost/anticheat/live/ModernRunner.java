@@ -115,8 +115,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     private int hovers;
     /** Everybody else, as the client shows them in this tick. */
     final List<Aabb> beside = new ArrayList<>();
-    /** Those of them that are boats, told right after. */
-    private final List<Aabb> boats = new ArrayList<>();
+    private final List<Aabb> players = new ArrayList<>();
     private final List<Aabb> pushes = new ArrayList<>();
     boolean moves;
     volatile int walked;
@@ -524,7 +523,7 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
         }
         pushes.clear();
         beside.clear();
-        boats.clear();
+        players.clear();
         world.boats.clear();
     }
 
@@ -538,9 +537,9 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     }
 
     @Override
-    boolean someoneBefore(double[] eye, Vec3 ray, double distance, boolean boat) {
+    boolean someoneBefore(double[] eye, Vec3 ray, double distance, boolean player) {
         for (Aabb box : beside) {
-            if (boats.contains(box) == boat && Intersections.rayEntryDistance(
+            if (players.contains(box) == player && Intersections.rayEntryDistance(
                     eye[0], eye[1], eye[2], ray.x, ray.y, ray.z, box) < distance) {
                 return true;
             }
@@ -549,13 +548,16 @@ public class ModernRunner extends ModernLooker implements ModernWorld.Body {
     }
 
     @Override
-    public void beside(Aabb box) {
-        beside.add(new Aabb().set(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ));
+    public void beside(Aabb box, boolean player) {
+        Aabb copy = new Aabb().set(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        beside.add(copy);
+        if (player) {
+            players.add(copy);
+        }
     }
 
     @Override
     public void stands(Aabb box) {
-        boats.add(beside.get(beside.size() - 1));
         world.boats.add(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
         PlayerPhysics p = player.body;
         if (p.onGround && p.y == box.maxY && Math.abs(p.x - (box.minX + box.maxX) / 2.0D) < 0.9D

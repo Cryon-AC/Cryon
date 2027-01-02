@@ -66,8 +66,9 @@ class LiveModernMoveTest {
      * They have 99 %, one on a server that hung for ten seconds 95 %.
      */
     private static final double STANDS = 0.9D;
+    private static final String CLICKER = "CLICK_PLAYERS";
     private static final List<String> CLICKS = Arrays.asList("DIG_THROUGH", "FAST_BREAK", "CLICK_AIR", "MIDDLE",
-            "CLICK_PLAYERS");
+            CLICKER);
     /** The floor's strips, two blocks wide. */
     /** By the rod of the angler beside the arena, the honest runners together (it hardly reaches one that built itself in). */
     private static final int MIN_PULLS = 30;
@@ -156,7 +157,9 @@ class LiveModernMoveTest {
         for (Map.Entry<String, ModernRunner> e : runners.entrySet()) {
             e.getValue().region(states, FROM[0], FROM[1], FROM[2] + LENGTH - BUILT, WIDTH, 3, BUILT);
             server.command("cryon trace " + e.getKey()); // for whoever reads why the test failed
-            clients.add(new ModernClient("127.0.0.1", links[clients.size() % links.length].port, e.getKey(), e.getValue()));
+            // On a shaky link the server seldom knows an older client's tick, and with it who stood in the way of a click.
+            LagProxy link = links[e.getKey().equals(CLICKER) ? 0 : clients.size() % links.length];
+            clients.add(new ModernClient("127.0.0.1", link.port, e.getKey(), e.getValue()));
         }
         server.awaitJoined(clients);
         server.command("gamerule block_drops false");
@@ -271,13 +274,13 @@ class LiveModernMoveTest {
     /**
      * Who found next to nothing to cheat with by chance is sent back until it has, for twice as long again at the most.
      * The one that clicks through others goes on until one of those clicks is flagged: among runners, who stands where is
-     * known well enough in one to three of ten, and with an older client in fewer.
+     * known well enough in three to four of ten.
      */
     private static void untilAllCheated(TestServer server, Map<String, ModernRunner> runners, List<ModernClient> clients,
                                         Random random) throws Exception {
         boolean all = false;
         for (int s = 0; s < 2 * SECONDS && !all; s += 2) {
-            all = !Violations.read(server.dataFolder().resolve("violations.log")).of("CLICK_PLAYERS").isEmpty();
+            all = !Violations.read(server.dataFolder().resolve("violations.log")).of(CLICKER).isEmpty();
             for (ModernClient c : clients) {
                 ModernRunner r = runners.get(c.name);
                 if (!c.name.startsWith("Legit") && r.cheated() < 2 * MIN_CHEATED) {
@@ -488,7 +491,7 @@ class LiveModernMoveTest {
                 problems.add(e.getKey() + " hardly cheated: " + r.cheated() + " ticks");
             }
             boolean middle = e.getKey().equals("MIDDLE"); // ScaffoldE confirms at the second click in a row
-            boolean once = middle || e.getKey().equals("CLICK_PLAYERS");
+            boolean once = middle || e.getKey().equals(CLICKER);
             int flags = middle ? seen.getOrDefault("ScaffoldE", 0)
                     : seen.values().stream().mapToInt(Integer::intValue).sum();
             if (cheats && flags < (once ? 1 : MIN_FLAGS)) {
