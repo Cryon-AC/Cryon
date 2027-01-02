@@ -33,6 +33,11 @@ public final class AnchorBaitSimulation extends HotbarBaitSimulation {
         public double forgets = 0.04D;
         public double twice = 0.05D;
         public double pauses = 0.04D;
+        /**
+         * It waits until the anchor lights up, which a look-alike's does a round trip later: with none after a while it
+         * clicks again, and takes longer for the next anchors.
+         */
+        public boolean watches;
         /** Between two anchors, ms: at least, and up to so much more. */
         public double between = 400D;
         public double more = 1_600D;
@@ -52,6 +57,8 @@ public final class AnchorBaitSimulation extends HotbarBaitSimulation {
     private double roundAt = 200D;
     private boolean byModule;
     private int charges;
+    /** Anchors a hand still takes longer for, since one stayed dark. */
+    private int wary;
     /** The anchor's block, another one each round. */
     private int x;
 
@@ -122,7 +129,7 @@ public final class AnchorBaitSimulation extends HotbarBaitSimulation {
         useOn(ConnectionEvents.ITEM_RESPAWN_ANCHOR, x, 63, 0, () -> placed++);
         charges = 0;
         if (cfg.who == Who.HAND) {
-            next(Step.CHARGE, hand(cfg.rhythm));
+            next(Step.CHARGE, hand(cfg.rhythm) + (wary-- > 0 ? 0.5D * cfg.rhythm : 0D));
             if (r.nextDouble() < cfg.forgets) {
                 over();
             }
@@ -149,13 +156,19 @@ public final class AnchorBaitSimulation extends HotbarBaitSimulation {
             stepAt = now + 350D + hand(cfg.rhythm);
             return;
         }
+        double light = cfg.watches && !byModule && charges == 0 && !real ? 2D * cfg.oneWay + TICK * r.nextDouble() : 0D;
         select(GLOWSTONE, ConnectionEvents.ITEM_GLOWSTONE);
         useOn(ConnectionEvents.ITEM_GLOWSTONE, x, 64, 0, () -> {
             charged++;
             used();
         });
         charges++;
-        if (charges == 1 && !byModule && r.nextDouble() < cfg.twice) {
+        if (light > 150D) {
+            wary = 3;
+            stepAt = now + hand(150D);
+        } else if (light > 0D) {
+            next(Step.SET_OFF, light + hand(cfg.rhythm * 0.8D));
+        } else if (charges == 1 && !byModule && r.nextDouble() < cfg.twice) {
             stepAt = now + hand(180D);
         } else {
             next(Step.SET_OFF, byModule ? ticks() : hand(cfg.rhythm * 0.8D));

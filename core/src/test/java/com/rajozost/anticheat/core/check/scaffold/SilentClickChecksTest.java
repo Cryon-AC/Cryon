@@ -6,6 +6,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.sim.AnchorSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation;
 import com.rajozost.anticheat.core.sim.CrystalSimulation.Aura;
+import com.rajozost.anticheat.core.sim.FlickSimulation;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.version.Protocols;
 import org.junit.jupiter.api.Test;
@@ -93,10 +94,42 @@ class SilentClickChecksTest {
         }
     }
 
-    /**
-     * Held up to 4 ticks. A client that sends nothing in the ticks that hold the look may have run them in one slow
-     * frame, as a flicking hand's: those versions hand the look back at once here.
-     */
+    /** 1.9-1.21.1 clients send nothing while they hold the look. */
+    @Test
+    void olderClientsThatHoldTheLookAreCaught() {
+        long caught = confirmed(fights(16, c -> {
+            c.aura = Aura.FULL;
+            c.aimError = 1D;
+            c.hold = 2;
+            c.hitDelayMin = 8;
+            c.hitDelayMax = 20;
+            c.placeDelayMin = 8;
+            c.placeDelayMax = 20;
+            c.jitter = Math.min(c.jitter, 1.5D);
+            c.protocol = VERSIONS[(int) (c.seed % 4L)];
+        }), CheckType.SCAFFOLD_D);
+        assertTrue(caught >= 12L, caught + " of 16");
+    }
+
+    /** It rests quite still, turns 25-105 degrees to a block within 140 ms, clicks, rests and turns back. */
+    @Test
+    void handsThatRestBetweenFlicksNeverFlag() {
+        for (int protocol : new int[] {Protocols.V1_20, Protocols.V1_21_11}) {
+            for (double fps : new double[] {8D, 12D, 18D, 20D, 30D, 60D, 144D}) {
+                for (int seed = 0; seed < 12; seed++) {
+                    PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
+                    SilentClickChecks checks = new SilentClickChecks(CheckConfig::defaults, v -> { });
+                    ctx.addListeners(checks);
+                    new FlickSimulation(seed, protocol, fps, 140D, ctx).run(6_000);
+                    String what = protocol + ", " + fps + " fps, " + seed;
+                    assertEquals(0, checks.violations(CheckType.SCAFFOLD_D), what);
+                    assertTrue(checks.judged(CheckType.SCAFFOLD_D) > 100L, what);
+                }
+            }
+        }
+    }
+
+    /** Held up to 4 ticks, also by clients that send nothing in the ticks that hold the look. */
     @Test
     void anchorAurasAreCaught() {
         for (int seed = 0; seed < 16; seed++) {
@@ -106,7 +139,7 @@ class SilentClickChecksTest {
             c.delayMin = 6;
             c.delayMax = 16;
             c.turns = 1D;
-            c.hold = Protocols.sendsTickEnd(c.protocol) ? seed % 5 : 0;
+            c.hold = seed % 5;
             PlayerContext ctx = new PlayerContext(UUID.randomUUID(), "t");
             SilentClickChecks checks = new SilentClickChecks(CheckConfig::defaults, v -> { });
             ctx.addListeners(checks);
