@@ -387,6 +387,7 @@ public final class EntityTracker {
                       double cost) {
         double coarseSquared = COARSE_DISTANCE * COARSE_DISTANCE;
         int removals = 0;
+        generation.newTick();
         for (int slot = 0; slot < players.capacity(); slot++) {
             TrackedPlayer p = players.valueAt(slot);
             if (p == null) {

@@ -54,11 +54,11 @@ final class UpdateWalk {
         count = 1;
     }
 
-    /** The client handles update {@code u}. */
-    void handle(TrackedPlayer p, long u) {
+    /** The client handles update {@code u}: how many possibilities there are then. */
+    int handle(TrackedPlayer p, long u) {
         if (count == 1) {
             handle(p, u, 0);
-            return;
+            return count;
         }
         for (int o = 0; o < count * STRIDE; o += STRIDE) {
             // One that leaves two puts the other before itself.
@@ -70,13 +70,15 @@ final class UpdateWalk {
                 o -= STRIDE;
             }
         }
+        return count;
     }
 
-    /** Ends a tick in each possibility, {@code applied} updates handled, and puts the results into {@code next}. */
-    void step(TrackedPlayer p, Generation next, boolean coarse, double clock, long applied) {
+    /** Ends a tick in each possibility, {@code applied} updates handled, and puts the results into {@code next}: how many. */
+    int step(TrackedPlayer p, Generation next, boolean coarse, double clock, long applied) {
         for (int o = 0; o < count * STRIDE; o += STRIDE) {
             EntityInterpolation.step(p, next, coarse, state, o, (int) state[o + STEPS], clock, applied);
         }
+        return count;
     }
 
     /** The possibility at {@code o} handles update {@code u}: where it stands afterwards. */

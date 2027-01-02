@@ -215,6 +215,7 @@ abstract class QueueRows {
                       long count, double clock, boolean optional) {
         double[] w = s.work;
         int o = depth * ROW;
+        next.work += (int) (count - from) + 1;
         for (long u = from; u < count; u++) {
             if (p.queue.turnsOnly(u)) {
                 turn(s, depth);
@@ -277,7 +278,7 @@ abstract class QueueRows {
 
     /** Whether both successors of an update are still followed in this tick: otherwise one stands for both. */
     private static boolean follows(Generation next) {
-        return next.count < FEW && next.splits < SPLITS;
+        return next.count < FEW && next.splits < SPLITS && !next.spent();
     }
 
     /** Work row {@code depth + 1} becomes one with row {@code depth}. */
