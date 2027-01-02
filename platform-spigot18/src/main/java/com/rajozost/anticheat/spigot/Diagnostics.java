@@ -147,7 +147,7 @@ final class Diagnostics implements CommandExecutor, TabCompleter {
                 return true;
             case "reload":
                 if (checks.load()) {
-                    sender.sendMessage(ChatColor.WHITE + "Configuration reloaded.");
+                    sender.sendMessage(ChatColor.WHITE + "Configuration reloaded. " + WatchCommand.summary(checks));
                 } else {
                     sender.sendMessage(ChatColor.RED + "config.yml cannot be read (see the console); nothing changed"
                             + " and nothing is saved until it is fixed.");
