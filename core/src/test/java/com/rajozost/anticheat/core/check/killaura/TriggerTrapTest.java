@@ -117,6 +117,27 @@ class TriggerTrapTest {
         assertEquals(0, touches);
     }
 
+    /** Flying with rockets, it would be in it before a slow line lets it hear that it is gone. */
+    @Test
+    void nobodyFastIsShownOne() {
+        assertTrue(chanceAt(0.28D) > 0D);
+        assertEquals(0D, chanceAt(1.6D));
+    }
+
+    /** What the lot is worth to a player that moves so many blocks in every tick, and does nothing else. */
+    private static double chanceAt(double speed) {
+        PlayerContext player = new PlayerContext(new UUID(0, 1), "t");
+        TriggerTrapChecks trap = new TriggerTrapChecks(CheckConfig::defaults, v -> { }, () -> 0D);
+        player.addListeners(trap);
+        for (int i = 0; i < 40; i++) {
+            long nanos = 1_000_000_000L + i * 50_000_000L;
+            player.serverTransaction(nanos, 0, (short) (-1 - i), false);
+            player.clientTransaction(nanos + 1L, 0, (short) (-1 - i), true);
+            player.clientFlying(nanos + 2L, true, speed * i, 64D, 0.5D, true, -90F, 0F, true);
+        }
+        return trap.chance();
+    }
+
     /**
      * Whatever a hand does, its clicks fall on a trap no more often than the lots say: over 40 million ticks of a hand that
      * clicks at every moment the lots can be drawn for, the evidence reaches x at most once in e^x clicks.

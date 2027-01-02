@@ -3,6 +3,7 @@ package com.rajozost.anticheat.core.check.killaura;
 import com.rajozost.anticheat.core.PlayerContext;
 import com.rajozost.anticheat.core.check.CheckConfig;
 import com.rajozost.anticheat.core.check.CheckType;
+import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.sim.HumanHand;
 import com.rajozost.anticheat.core.tracking.TrackedPlayer;
@@ -110,7 +111,7 @@ class PitchReflexTest {
         for (double share : new double[]{0.3D, 0.6D, 1.0D}) {
             for (long seed = 0; seed < 5; seed++) {
                 PitchReflexTest x = fight(seed, share, 0);
-                assertTrue(x.confirmed(), share + " seed " + seed + ": score " + x.checks.pitchReflexScore());
+                assertTrue(x.confirmed(), share + " seed " + seed + ": score " + x.checks.reflexEvidence());
                 assertTrue(x.raised.get(0).detail.contains("up or down"), x.raised.get(0).detail);
             }
         }
@@ -123,7 +124,7 @@ class PitchReflexTest {
                 PitchReflexTest x = fight(seed, 0.4D, delay);
                 assertTrue(x.checks.pitchReflexWindows() >= 10, "windows " + x.checks.pitchReflexWindows());
                 assertEquals(0, x.checks.failures(CheckType.AIM_P), "delay " + delay + " seed " + seed + ": "
-                        + x.checks.pitchReflexScore());
+                        + x.checks.reflexEvidence());
             }
         }
     }
@@ -135,7 +136,7 @@ class PitchReflexTest {
             Aim byHeart = new Aim(0.4D, -1, 1.5D);
             PitchReflexTest x = new PitchReflexTest().fight(seed, jumps(new Random(seed), 6000), byHeart);
             assertTrue(x.checks.pitchReflexWindows() >= 10, "windows " + x.checks.pitchReflexWindows());
-            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.pitchReflexScore());
+            assertEquals(0, x.checks.failures(CheckType.AIM_P), "seed " + seed + ": " + x.checks.reflexEvidence());
         }
     }
 
@@ -160,10 +161,10 @@ class PitchReflexTest {
                     p.track.targetY[i] += 64.0D;
                 }
                 new KillAuraSimulation(p, hand).run(player);
-                double score = x.checks.pitchReflexScore();
+                double evidence = x.checks.reflexEvidence();
                 assertTrue(x.checks.pitchReflexWindows() >= 5, "windows " + x.checks.pitchReflexWindows());
-                assertTrue(share == 0.0D ? score < 3.0D : score > 5.0D, HumanHand.CORPUS[hand].trace + " assist "
-                        + share + ": " + score);
+                assertTrue(share == 0.0D ? evidence < Evidence.FIRST / 2.0D : evidence > Evidence.FIRST,
+                        HumanHand.CORPUS[hand].trace + " assist " + share + ": " + evidence);
             }
         }
     }

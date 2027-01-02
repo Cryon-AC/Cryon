@@ -319,13 +319,13 @@ final class EntityUpdates {
         boats.onAttach(from, vehicleId, entityId == player.selfEntityId(), latency.sentSequence());
         riding.onAttach(entityId, vehicleId, latency.sentSequence(), player.pickAcked());
         bodies.rides(entityId, vehicleId, latency.sentSequence());
-        bodies.left(entityId == player.selfEntityId() ? from : -1);
+        if (entityId == player.selfEntityId()) {
+            bodies.left(from, latency.sentSequence());
+        }
         if (vehicleId != -1 || from == -1) {
             return;
         }
-        // The client puts the rider on top of its vehicle when it dismounts (Entity.mountEntity(null)), off the path
-        // of the rider's own updates (none came while it rode): the rider is judged on that box and its old place
-        // until its next updates are interpolated.
+        // The client puts it on top of its vehicle (Entity.mountEntity(null)): there or at its old place until it moves.
         TrackedPlayer rider = trackedEntity(entityId);
         if (rider != null && seats.dismountBox(from, dismountScratch)) {
             rider.seatWithin(dismountScratch);

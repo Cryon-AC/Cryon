@@ -75,16 +75,16 @@ final class SightService {
         }
     }
 
-    /** After the first drains, whose pool it shares; null if the server's tracker is not one it knows. */
-    static SightService start(Plugin plugin, SessionRegistry sessions, CheckService checks, MainTick main) {
+    /** After the first drains, whose pool it shares. How to stop it again: then everybody is sent. */
+    static Runnable start(Plugin plugin, SessionRegistry sessions, CheckService checks, MainTick main) {
         PlayerTracker tracker = sessions.engine().tracker();
         if (tracker == null) {
-            return null;
+            return () -> { }; // not one it knows
         }
         SightService service = new SightService(plugin, sessions, sessions.engine(), tracker,
                 () -> checks.settings().shieldInUse().behindWalls(), main.pool(), main.failures());
         service.start();
-        return service;
+        return service::stop;
     }
 
     private void start() {
@@ -98,8 +98,7 @@ final class SightService {
         });
     }
 
-    /** Everybody is sent again. */
-    void stop() {
+    private void stop() {
         if (endOfTick != null) {
             endOfTick.run();
             endOfTick = null;

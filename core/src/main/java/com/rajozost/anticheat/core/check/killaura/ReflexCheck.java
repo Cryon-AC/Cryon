@@ -1,5 +1,6 @@
 package com.rajozost.anticheat.core.check.killaura;
 
+import com.rajozost.anticheat.core.check.Evidence;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.util.Angles;
 
@@ -12,9 +13,9 @@ import com.rajozost.anticheat.core.util.Angles;
  * angle the opponent moved in tick k and all the player knew before it. The coefficient of that move is the answer to
  * what was new in it, and its t value how surely it is not zero. Who foresees a move (the rhythm of a strafe) turns
  * before it as much as after it, so the t value for the ticks just before is subtracted. Every {@value #WINDOW} rows
- * ({@link ReflexFit}) give two scores, each about normal for a hand; their {@link RunningScore} fails above {@code
- * margin}: a strong assist in one window, a weak one in a longer fight. See {@code docs/checks/aim.md}. 18 KB from the
- * first fight tick, four 14 x 14 solves per window.
+ * ({@link ReflexFit}) give two scores, each about normal for a hand, and {@link WindowEvidence} adds them up over the
+ * session: a strong assist shows in a window or two, a weak one in a longer fight. See {@code docs/checks/aim.md}. 18 KB
+ * from the first fight tick, four 14 x 14 solves per window.
  */
 final class ReflexCheck {
 
@@ -24,7 +25,7 @@ final class ReflexCheck {
     static final float MAX_ERROR = 30.0F;
     static final float MAX_TURN = 20.0F;
     static final float MAX_MOVE = 15.0F;
-    /** A failure at {@value} times the limit is confirmed on its own (threshold 3.5, weight 2 at the limit). */
+    /** A failure with {@value} times the evidence it takes is confirmed on its own (threshold 3.5, weight 2). */
     static final double FULL = 1.75D;
 
     /**
@@ -41,19 +42,18 @@ final class ReflexCheck {
 
     private final ReflexFit fit = new ReflexFit(WINDOW, 2, MAX_ERROR, MAX_TURN, MAX_MOVE);
 
-    /** For the turn after the move's tick, and for the turn in it. */
-    private final RunningScore after = new RunningScore();
-    private final RunningScore within = new RunningScore();
+    private final WindowEvidence evidence;
     /**
      * Every judged window and the sum of their later scores, for the player's long-term profile: an assist too weak for
      * any fight lifts the mean over many. Written on the network thread, read by any.
      */
     private volatile long judgedWindows;
     private volatile double scoreSum;
-    private double maxScore = Double.NEGATIVE_INFINITY;
 
-    ReflexCheck(SubCheck check) {
+    /** {@code evidence}: that of the pitch too ({@link PitchReflexCheck}). */
+    ReflexCheck(SubCheck check, WindowEvidence evidence) {
         this.check = check;
+        this.evidence = evidence;
     }
 
     void onTick(AimTick t) {
@@ -97,23 +97,20 @@ final class ReflexCheck {
         check.judged++;
         double score = late - Math.max(0.0D, foreseen);
         remember(score);
-        after.add(score);
-        within.add(IN_TICK * (same - early));
-        boolean inTick = within.best() > after.best();
-        RunningScore most = inTick ? within : after;
-        double best = most.best();
-        maxScore = Math.max(maxScore, best);
-        double limit = check.settings().margin;
-        if (best <= limit) {
+        if (evidence.yaw(score, IN_TICK * (same - early), check.settings().margin)) {
+            boolean inTick = evidence.inTick();
+            check.failWeighted(t.player, weight(evidence), evidence.value(), String.format(
+                    "aim turned %.2f deg per deg the target had newly moved %s (%d fight ticks)",
+                    inTick ? fit.coefficient() : lateCoefficient,
+                    inTick ? "in that same tick" : "within 100 ms of seeing it", evidence.ticks()));
+        } else if (evidence.clear()) {
             check.pass();
-            return;
         }
-        after.clear();
-        within.clear();
-        check.failWeighted(t.player, 2.0D * Math.min(FULL, best / limit), best, String.format(
-                "aim turned %.2f deg per deg the target had newly moved %s (score %.1f over %d x %d fight ticks, a"
-                        + " hand: under 4)", inTick ? fit.coefficient() : lateCoefficient,
-                inTick ? "in that same tick" : "within 100 ms of seeing it", best, most.windows(), WINDOW));
+    }
+
+    /** Two reports confirm, or one with {@value #FULL} times the evidence it takes. */
+    static double weight(WindowEvidence evidence) {
+        return 2.0D * Math.min(FULL, evidence.value() / Evidence.FIRST);
     }
 
     /** One window counts at most {@value #MOST}: a mean over hours must not come from a few of them. */
@@ -128,10 +125,5 @@ final class ReflexCheck {
 
     double scoreSum() {
         return scoreSum;
-    }
-
-    /** The largest score of any judged window or run of windows (tests), or -Infinity. */
-    double maxScore() {
-        return maxScore;
     }
 }

@@ -112,6 +112,7 @@ class WatchOnlyGuardTest {
         known("ModernInboundBridge.keepAlive", 1, OWN_PING);
         known("OutboundBridge.handleSend", 1, "CheckRegistry.attach"); // the sword's wear
         known("OwnPackets.send", 1, OWN_PING);
+        known("OwnPackets.write", 1, "OreBaitService.tick"); // XRayA's ores
         known("OwnPackets.sendTransaction", 1, OWN_PING);
         known("OwnPackets.writeTransactionBeforeSend", 1, OWN_PING);
         known("StatusPingProbe.writeJoinPing", 1, OWN_PING);

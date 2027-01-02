@@ -58,6 +58,8 @@ final class BlockFeed implements BlockRay.Cells {
      * test ({@code LiveBlocks}, by reflection).
      */
     boolean whole;
+    /** XRayA's places, told what is sent of the blocks around them; null while the client has none. */
+    OrePlaces ores;
     private int number;
     private long usedAt;
     private boolean second;
@@ -187,18 +189,28 @@ final class BlockFeed implements BlockRay.Cells {
 
     /** A block of the server's state {@code id}. */
     private void sent(int x, int y, int z, int id, long sequence, boolean more) {
-        client.sent(x, y, z, server.state(id), sequence, more);
+        int state = server.state(id);
+        client.sent(x, y, z, state, sequence, more);
+        if (ores != null && !is(state, BlockTable.OUTLINE_CUBE)) {
+            ores.opened(x, y, z);
+        }
         dugCells.sent(x, y, z, server.stateOfBlock(id));
     }
 
     private void chunk(int x, int z, long sequence, ConnectionEvents sink, long now) {
         client.chunk(x, z, sequence);
         dugCells.chunk(x, z);
+        if (ores != null) {
+            ores.chunk(x, z);
+        }
         sink.traceChunk(now, ConnectionEvents.CHUNK_LOAD, x, z);
     }
 
     private void unload(int x, int z, long sequence, ConnectionEvents sink, long now) {
         client.unload(x, z, sequence);
+        if (ores != null) {
+            ores.chunk(x, z);
+        }
         sink.traceChunk(now, ConnectionEvents.CHUNK_UNLOAD, x, z);
     }
 

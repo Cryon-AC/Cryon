@@ -196,6 +196,22 @@ class ModernServerDigTest {
         assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
     }
 
+    /** Haste I, to which a server goes back when Haste II is over: up to 1.15.2 the client keeps the stronger. */
+    @Test
+    void aWeakerHasteThanItHas() {
+        client(Protocols.V1_15, Protocols.V1_21);
+        effect(HASTE, 2);
+        effect(HASTE, 1);
+        haste = 2;
+        dig(7, 8.0F, 50.0F, ConnectionEvents.DIG_DROPS, 0);
+        assertEquals(1, checks.judged());
+        assertEquals(0, checks.failures(), "max x" + checks.maxSpeed());
+        effect(HASTE, 0);
+        effect(HASTE, 1);
+        dig(7, 8.0F, 50.0F, ConnectionEvents.DIG_DROPS, 0);
+        assertEquals(1, checks.failures());
+    }
+
     @Test
     void oneTickShortFails() {
         client(Protocols.V1_21_11);

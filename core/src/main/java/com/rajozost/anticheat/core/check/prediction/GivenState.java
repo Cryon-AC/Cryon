@@ -73,7 +73,7 @@ final class GivenState {
                     player.protocol());
         } else if (player.modernSelf() != null
                 && (effectId != GivenTraits.WEAVING || player.protocol() >= Protocols.V1_20_5)) {
-            traits.effect(effectId, amplifier, player.latency().sentSequence());
+            traits.effect(effectId, amplifier, player.latency().sentSequence(), player.protocol());
         }
     }
 
