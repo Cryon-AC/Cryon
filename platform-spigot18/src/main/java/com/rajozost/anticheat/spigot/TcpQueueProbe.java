@@ -11,6 +11,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
@@ -128,11 +130,13 @@ final class TcpQueueProbe {
     /** Main thread, every 5 s. */
     private void classify() {
         long now = System.nanoTime();
+        // One snapshot: who joins meanwhile is added and judged in the next pass.
+        List<Session> online = new ArrayList<>(sessions.all());
         if (guard != null) {
-            addAll();
+            addAll(online);
         }
         int forwardedNow = 0;
-        for (Session session : sessions.all()) {
+        for (Session session : online) {
             NetRoute route = route(session, now);
             forwardedNow += route == NetRoute.FORWARDED || route == NetRoute.REWRITTEN ? 1 : 0;
             session.route(route);
@@ -151,8 +155,8 @@ final class TcpQueueProbe {
     }
 
     /** Who is online from which address, before anyone is judged by it. */
-    private void addAll() {
-        for (Session session : sessions.all()) {
+    private void addAll(List<Session> online) {
+        for (Session session : online) {
             InetAddress address = socketAddress(session);
             if (address != null) {
                 guard.add(address, session.context().uuid());
