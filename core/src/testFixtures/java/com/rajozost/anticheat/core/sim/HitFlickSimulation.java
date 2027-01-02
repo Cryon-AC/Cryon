@@ -8,6 +8,7 @@ import com.rajozost.anticheat.geometry.LookVector;
 import com.rajozost.anticheat.geometry.Vec3;
 
 import java.util.Random;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * Fights in which the player's look is turned away and back for the hits, so that they push the target to the side: by a
@@ -52,16 +53,62 @@ public final class HitFlickSimulation {
         /** Hand: when it clicks after landing, mean and spread; before 0 the crosshair is not back yet. */
         public double clickMs = 15.0D;
         public double clickSpreadMs = 20.0D;
+        /**
+         * The player clicks all the time, this many milliseconds apart, and hits whenever the crosshair is on the target;
+         * nothing while a module has turned the look away.
+         */
+        public double spamMs;
+        /** Hand: it flicks to the beat of the hits, which come on ticks, this many milliseconds off, standard deviation. */
+        public double beatMs;
+        /** Hand: the share of a stroke that is made after a share of its time, 0 to 1. */
+        public DoubleUnaryOperator stroke = HitFlickSimulation::smooth;
+        /** Hand: the same of the stroke back, and its time in milliseconds, if they are not those of the one away. */
+        public DoubleUnaryOperator backStroke;
+        public double backMs;
+        /** Hand: its mouse reports this often, in milliseconds; 0 for every frame. */
+        public double mouseMs;
+        /** The mouse sensitivity if not the hand's own, 1 for 100 %. */
+        public float sensitivity = Float.NaN;
 
         /** Module: ticks the look stays turned away. */
         public int holdMin = 2;
         public int holdMax = 3;
+        /** Module: ticks the turn away takes, in even parts, and if the one back takes them too; then it hits. */
+        public int turnTicks = 1;
+        public boolean turnsBackSo;
         /** Module: the angle in whole mouse steps. */
         public boolean wholeSteps = true;
         /** Module: degrees it also turns up or down, standard deviation, each jump its own. */
         public double pitchNoise;
         /** Module: the mouse is dead while the look is turned away. */
         public boolean freezes;
+    }
+
+    /** A minimum-jerk movement: the share of it that is made after a share of its time. */
+    public static double smooth(double time) {
+        double u = Math.max(0.0D, Math.min(1.0D, time));
+        return u * u * u * (10.0D + u * (-15.0D + 6.0D * u));
+    }
+
+    /**
+     * A hand that makes {@code first} of its stroke in one go and corrects it in a second, which begins after the share
+     * {@code from} of the time; the first is over after {@code until}.
+     */
+    public static DoubleUnaryOperator corrected(double first, double until, double from) {
+        return u -> first * smooth(u / until) + (1.0D - first) * smooth((u - from) / (1.0D - from));
+    }
+
+    /**
+     * A movement that speeds up evenly over the share {@code up} of its time and slows down over the last {@code down}. An
+     * away stroke and a stroke back with no pause between are one swing if the short ends of both meet.
+     */
+    public static DoubleUnaryOperator ramped(double up, double down) {
+        return time -> {
+            double u = Math.max(0.0D, Math.min(1.0D, time));
+            double way = u < up ? u * u / (2.0D * up) : u - up / 2.0D;
+            double over = Math.max(0.0D, u - 1.0D + down);
+            return (way - over * over / (2.0D * down)) / (1.0D - up / 2.0D - down / 2.0D);
+        };
     }
 
     public static final int TARGET = 42;
@@ -104,8 +151,12 @@ public final class HitFlickSimulation {
     private double flickAt;
     private double plainAt = Double.POSITIVE_INFINITY;
     private int flicksLeft;
-    /** Module: ticks of the flick left, its angles for the packets. */
+    /** Module: ticks of the flick left and gone, the ticks its turn back takes, its angles, and those for the packets. */
     private int held;
+    private int heldFor;
+    private int backTicks;
+    private double awayYaw;
+    private double awayPitch;
     private float turnedYaw;
     private float turnedPitch;
     private float lastYaw = Float.NaN;
@@ -117,7 +168,7 @@ public final class HitFlickSimulation {
         out = server;
         rnd = new Random(seed);
         human = new HumanHand(p.hand, new Random(seed * 31L + 7L));
-        float f = p.hand.sensitivity * 0.6F + 0.2F;
+        float f = (p.sensitivity == p.sensitivity ? p.sensitivity : p.hand.sensitivity) * 0.6F + 0.2F;
         factor = f * f * f * 8.0F;
         step = 0.15D * factor;
     }
@@ -139,6 +190,7 @@ public final class HitFlickSimulation {
         flicksLeft = p.flicks;
         // Looking around first: the mouse step has to be known.
         flickAt = 8_000.0D;
+        clickAt = p.spamMs > 0.0D ? flickAt : clickAt;
         while (flicksLeft > 0 || now < flickAt) {
             double frame = 1000.0D / p.fps * (1.0D + (rnd.nextDouble() * 2.0D - 1.0D) * p.fpsJitter);
             now += frame;
@@ -201,7 +253,9 @@ public final class HitFlickSimulation {
         }
         if (stroke == 2 && now >= pauseUntil) {
             begin(3, pauseUntil, strokeBackX, strokeBackY);
-            clickAt = strokeAt + strokeMs + p.clickMs + rnd.nextGaussian() * p.clickSpreadMs;
+            if (p.spamMs <= 0.0D) {
+                clickAt = strokeAt + strokeMs + p.clickMs + rnd.nextGaussian() * p.clickSpreadMs;
+            }
         }
         if (stroke == 3 && follow()) {
             stroke = 0;
@@ -211,8 +265,9 @@ public final class HitFlickSimulation {
 
     /** Turns as far as the stroke has come; true when it is over. */
     private boolean follow() {
-        double u = Math.min(1.0D, (now - strokeAt) / strokeMs);
-        double done = u * u * u * (10.0D + u * (-15.0D + 6.0D * u));
+        double told = p.mouseMs > 0.0D ? Math.floor(now / p.mouseMs) * p.mouseMs : now;
+        double u = Math.max(0.0D, Math.min(1.0D, (told - strokeAt) / strokeMs));
+        double done = (stroke == 3 && p.backStroke != null ? p.backStroke : p.stroke).applyAsDouble(u);
         long wholeX = Math.round(strokeX * done);
         long wholeY = Math.round(strokeY * done);
         turn(wholeX - doneX, wholeY - doneY);
@@ -229,7 +284,7 @@ public final class HitFlickSimulation {
     private void begin(int which, double at, double yawDeg, double pitchDeg) {
         stroke = which;
         strokeAt = at;
-        strokeMs = spread(p.strokeMs, p.timeSpread);
+        strokeMs = spread(which == 3 && p.backMs > 0.0D ? p.backMs : p.strokeMs, p.timeSpread);
         strokeX = yawDeg / step;
         strokeY = pitchDeg / step;
         doneX = 0L;
@@ -239,6 +294,9 @@ public final class HitFlickSimulation {
     private void flickOver() {
         flicksLeft--;
         flickAt = now + spread(p.restMs, 0.3D);
+        if (p.beatMs > 0.0D) {
+            flickAt = Math.ceil(flickAt / TICK) * TICK + rnd.nextGaussian() * p.beatMs;
+        }
         plainAt = p.plainHits > 0 ? now + (flickAt - now) * 0.55D : Double.POSITIVE_INFINITY;
     }
 
@@ -254,8 +312,9 @@ public final class HitFlickSimulation {
         long at = (long) (arrival * NANOS);
         if (p.module) {
             moduleTick(at);
-        } else if (now >= clickAt) {
-            clickAt = Double.POSITIVE_INFINITY;
+        }
+        if (now >= clickAt) {
+            clickAt = p.spamMs > 0.0D ? now + spread(p.spamMs, 0.15D) : Double.POSITIVE_INFINITY;
             click(at);
         }
         if (now >= plainAt && held == 0 && stroke == 0) {
@@ -274,7 +333,7 @@ public final class HitFlickSimulation {
 
     /** From 1.9 the arm swings after the attack. */
     private void click(long at) {
-        boolean attack = onTarget();
+        boolean attack = onTarget() && held == 0;
         boolean swingFirst = !Protocols.newerThan18(p.client.protocol);
         if (swingFirst) {
             out.clientSwing(at);
@@ -293,12 +352,26 @@ public final class HitFlickSimulation {
         if (held > 0 && --held == 0) {
             click(at);
             flickOver();
-        } else if (held == 0 && flicksLeft > 0 && now >= flickAt && onTarget()) {
+        } else if (held > 0) {
+            turnLook();
+        } else if (flicksLeft > 0 && now >= flickAt && onTarget()) {
             held = p.holdMin + rnd.nextInt(p.holdMax - p.holdMin + 1);
-            double angle = spread(p.angle, p.angleSpread);
-            turnedYaw = (float) (p.wholeSteps ? Math.rint(angle / step) * step : angle);
-            turnedPitch = (float) (Math.rint(rnd.nextGaussian() * p.pitchNoise / step) * step);
+            awayYaw = spread(p.angle, p.angleSpread);
+            awayPitch = rnd.nextGaussian() * p.pitchNoise;
+            backTicks = p.turnsBackSo ? p.turnTicks : 1;
+            held += p.turnTicks - 1 + backTicks - 1;
+            heldFor = 0;
+            turnLook();
             plainAt = Double.POSITIVE_INFINITY;
         }
+    }
+
+    private void turnLook() {
+        double made = Math.min(1.0D, ++heldFor / (double) p.turnTicks);
+        if (held < backTicks) {
+            made = held / (double) backTicks;
+        }
+        turnedYaw = (float) (p.wholeSteps ? Math.rint(awayYaw * made / step) * step : awayYaw * made);
+        turnedPitch = (float) (Math.rint(awayPitch * made / step) * step);
     }
 }

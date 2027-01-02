@@ -406,6 +406,15 @@ public enum CheckType {
             "Flicked away and back for the hits more exactly than a hand can, many times.",
             Rule.of(3.0D, 1.0D, 30.0D).noMitigation()),
     /**
+     * Turns away and back for the hit that keep step with the client's ticks, flick after flick.
+     *
+     * <p>KnockbackDisplaceE: a failure (weight 2) is {@link Evidence} that is very unlikely for a hand, two confirm. margin
+     * is the smallest turn in degrees (at least 15). See {@code docs/checks/knockback-displace.md}.
+     */
+    KNOCKBACK_DISPLACE_E("KnockbackDisplace", "E", "turned away and back for its hits in step with the game's ticks",
+            "Turned away and back for the hits at the same moment of a tick, many times. A hand hardly ever keeps step with them.",
+            Rule.of(3.0D, 1.0D, 15.0D).noMitigation()),
+    /**
      * A block finished before the ticks since its START could have broken it with the held item (FastMine).
      *
      * <p>FastBreakA judges every timed break: decay is per break that passed, margin the share faster than vanilla

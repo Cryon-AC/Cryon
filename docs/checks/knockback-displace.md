@@ -1,11 +1,12 @@
-# KnockbackDisplace: KnockbackDisplaceC, KnockbackDisplaceD
+# KnockbackDisplace: KnockbackDisplaceC, KnockbackDisplaceD, KnockbackDisplaceE
 
 A HitFlick (Knockback Displace) module turns the look away for just the hit, so that the target flies to the side. C fails
-turned angles that no mouse makes. D weighs how the flicks are made, over many of them. A and B, which failed the pattern
-itself, are gone: honest players flick by hand for the same push ([removed.md](removed.md)).
+turned angles that no mouse makes. D weighs how the flicks are made, over many of them, and E when their turns begin. A and
+B, which failed the pattern itself, are gone: honest players flick by hand for the same push ([removed.md](removed.md)).
 
 Code: `core/.../check/knockbackdisplace/`: `KnockbackDisplaceChecks` (the hits and ticks), `LookTrail` (the last looks),
-`MouseSteps` (the mouse step), `AddedAngle` (C), `FlickShape` (D). Judged on the network thread.
+`MouseSteps` (the mouse step), `AddedAngle` (C), `FlickShape` (D), `FlickTiming` and `Stroke` (E). Judged on the network
+thread.
 
 ## The pattern
 
@@ -104,6 +105,91 @@ Alerts and `violations.log` only: no setback, no dropped hits, no ban.
 
 A module in whole mouse steps is confirmed in all 14 fights of 60 flicks, after about 30: with 80 degrees, 30 to 180
 degrees, held 1, 2-3 or 4-5 ticks, or with a pitch of its own; on every release.
+
+## KnockbackDisplaceE: turns that keep step with the ticks
+
+A module plans its turn tick by tick, so each turn begins with a tick. A hand hardly ever knows when a tick begins: its turns
+begin anywhere between two of them. E asks when within a tick a turn had come a fifth of its way, and how well a player's
+last flicks foretell that moment for the next one. So it can judge turns that take several ticks, which D counts as a hand's.
+
+### Rule
+
+Every flick for a hit: a look at least `margin` (15) degrees away, furthest at most 9 ticks before the hit, and back to at
+most half of it with the hit. Of the turn away and of the turn back:
+
+- The turn is the tick that passed its half and up to 3 ticks on each side. A tick beside it counts from 4 % of the turn on,
+  and wholly from 12 %. What the camera turned in the ticks before and after is taken off: it follows the target all the
+  while.
+- The moment is where between two ticks the turn passed a fifth of its way (the mean from 0.1 to 0.3), the look taken to
+  turn evenly within a tick. It is read twice: in shares of this turn, and in degrees of the player's usual turn.
+- A turn with 55 % or more in one tick has no moment: a hand that makes most of its turn in one go and then corrects it
+  ends many ticks at the same share, whenever it began. Such a turn never speaks against a hand; D weighs it.
+
+The last 16 moments foretell the next: half the weight of each lies within 0.02 tick of it, half within 0.1. How likely they
+made the moment that came, over 3, is a turn's ratio; an even spread is 1. Its logarithm goes to `Evidence`, as in D. The
+turn back adds no more than the turn away did: a hand that swings straight back is furthest away between two ticks, and its
+turn back only seems to begin with one. A report takes evidence of a million to one, the next ones ten to one more; two
+confirm (threshold 3, weight 2).
+
+The 3 is measured, not proven: how much a hand's moments crowd depends on how its strokes look, seen once per tick.
+
+Not judged:
+
+- a player who hits with too few of the flicks they click in (0.6, a running mean, 0.1 for each). A hand that clicks before
+  the crosshair is back hits only at some moments of the tick, and its hits would seem to keep step. The player of
+  legit-hitflick-delta002 hit with 6 of 20;
+- frame rates under 20 fps, skipped ticks and the server's own rotations, as in D. A steep pitch needs no exception: E
+  reads only the yaw.
+
+Looks are counted in flying packets and never timed by their arrival. So ping, loss and a proxy move no moment, and jitter
+can only make packets look like a low frame rate: then fewer flicks are judged.
+
+Alerts and `violations.log` only: no setback, no dropped hits, no ban. It stays so until recordings of players who flick
+by hand on purpose confirm the simulated ones.
+
+### Measured
+
+191 recordings (272,000 ticks): 554 flicks judged, no evidence at all. Most players have fewer than 16 flicks in theirs, so
+the recordings say little about a whole evening of flicks.
+
+`FlickTimingTest` has whole fights of `HitFlickSimulation`, 120 to 400 flicks in a row for each of 14 hands. A report takes
+evidence of 13.8; the most any of them has is 0.4:
+
+- strokes of 30 to 160 ms, also always alike (3 %), turns of 18 to 150 degrees, with and without a pause;
+- most of the turn in one go and then a correction, or a snap away and straight into a slower turn back;
+- clicks just after the crosshair is back, before it is back, or all the time, 8 to 20 times a second;
+- flicks to the beat of the hits;
+- 20 to 60 fps, 100 ms of jitter, sensitivity from 0 to 200 %, a mouse that reports only every 8, 25 or 50 ms or that
+  straightens lines;
+- 1.7 to 26.4 clients, through ViaVersion and on modern servers.
+
+Hands drawn at random from ranges around all of these, every one flicking hundreds or thousands of times:
+
+| Hands | Flicks judged | Failures | Most evidence |
+|---|---:|---:|---:|
+| 4,000, every mouse and frame rate, one in four a mouse macro | 1,110,000 | 0 | 10.0 (macro), 3.5 (hand) |
+| 10,000, every shape of stroke, both turns alike | 4,250,000 | 0 | 4.9 |
+| 4,000, away and back of different shapes | 2,320,000 | 0 | 1.6 |
+| 2,400 that swing straight back, 10,000 flicks each | 17,640,000 | 0 | 1.4 |
+| 3,000 that can speed up and slow down only so fast, with and without a stop | 2,400,000 | 0 | 1.2 |
+
+A hand comes near a report only when it makes each turn in two equal jerks within 80 to 90 ms with a full stop between them,
+every time alike: 15 of 120 such hands were confirmed within 5,000 flicks. Slower ones, and any other split, were not.
+
+| Module, 80 degrees, 60 flicks | Confirmed |
+|---|---:|
+| turns in even parts over 2 / 3 ticks | 14 / 12 of 14 |
+| ... and back so too | 14 / 13 of 14 |
+| ... over 2 ticks, its player clicks all the time | 14 of 14 |
+
+After 0.3 to 0.8 minutes of such fights. Put on the camera motion of 52 recorded fights with about 120 flicks each, turns
+over 2 and 3 ticks were confirmed in 49 and 34 of them, and in 50 and 41 when they also come back so.
+
+### Limits
+
+No recording has a module that takes its time, and only one an honest player who flicks on purpose. A client that turns
+the look tick by tick for its player, as a controller mod that reads its stick once a tick may, keeps step with the ticks
+too. Both are reasons for alerts only.
 
 ## 1.9+ clients and modern servers
 

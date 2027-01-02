@@ -1263,8 +1263,8 @@ Measured:
 The server knocks back with the yaw of the last flying packet before the attack. 1.9-1.10 aim with it too (the head
 yaw): C as for 1.8.9. 1.11+ aim with the yaw sent after the attack, so a hand's look-away-and-back hit sends a
 displacing client's yaws: C judges the added angle (turns that are no whole mouse steps) where the attack's tick is
-proven one tick. D weighs how the flicks are made, on every release; not those with a skipped tick in them. Holds are
-counted in ticks (`docs/checks/knockback-displace.md`).
+proven one tick. D weighs how the flicks are made and E when their turns begin, on every release; not those with a
+skipped tick in them. Holds are counted in ticks (`docs/checks/knockback-displace.md`).
 
 ## Reach, Hitbox, Misplace (from 2026-12-22)
 
