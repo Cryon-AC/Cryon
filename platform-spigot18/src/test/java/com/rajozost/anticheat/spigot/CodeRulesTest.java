@@ -57,7 +57,8 @@ class CodeRulesTest {
             "RayShapes", "TraceRecords", "ConnectionEvents", "ConnectionEventsTee", "ContextListeners",
             "PlayerContext"));
     /** The lists of every check a client gets, in {@code core/check}: they name each family. */
-    private static final Set<String> CHECK_LISTS = new HashSet<>(Arrays.asList("CheckSet", "ModernCheckSet", "ModernGates"));
+    private static final Set<String> CHECK_LISTS = new HashSet<>(Arrays.asList("CheckSet", "ModernCheckSet", "ModernGates",
+            "RuleScope"));
     private static final Pattern FAMILY = Pattern.compile("com\\.rajozost\\.anticheat\\.core\\.check\\.([a-z0-9]+)\\..*");
 
     @Test

@@ -41,7 +41,7 @@ final class StaffTools {
     void start(MainTick mainTick) {
         File folder = plugin.getDataFolder();
         folder.mkdirs();
-        menu = new CheckMenu(plugin, checks, sessions.engine());
+        menu = new CheckMenu(plugin, checks, sessions.engine(), ClientVersions.otherReleases(plugin));
         menu.start();
         margins = new MarginService(plugin, sessions, checks, new File(folder, "margins.properties"));
         margins.start();

@@ -5,6 +5,7 @@ import static com.rajozost.anticheat.spigot.menu.MenuItems.columns;
 import com.rajozost.anticheat.core.check.Check;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,33 +17,37 @@ final class Category {
     static final String SHIELD_TILE = "Anti-ESP";
 
     static final List<Category> CATEGORIES = Arrays.asList(
-            new Category("Combat", Icon.IRON_SWORD, "Hits, aim, clicks and knockback.", 19,
+            new Category("Combat", Icon.DIAMOND_SWORD, "Reach, aim, clicks and hits through walls.", 11,
                     new Tile(Check.REACH, Icon.DIAMOND_SWORD),
                     new Tile(Check.HITBOX, Icon.ARROW),
+                    new Tile(Check.WALL, Icon.BRICKS),
                     new Tile(Check.KILLAURA, Icon.BLAZE_ROD),
                     new Tile(Check.TRIGGERBOT, Icon.TRIPWIRE_HOOK),
-                    new Tile(Check.AUTOBLOCK, Icon.IRON_SWORD),
                     new Tile(Check.AIM, Icon.ENDER_EYE),
-                    new Tile(Check.WALL, Icon.BRICKS),
-                    new Tile(Check.CRITICALS, Icon.NETHER_STAR),
-                    new Tile(Check.CRYSTAL, Icon.BEACON),
-                    new Tile(Check.AUTOCLICKER, Icon.GOLDEN_SWORD),
+                    new Tile(Check.AUTOCLICKER, Icon.GOLDEN_SWORD)),
+            new Category("Fight timing", Icon.CLOCK, "Knockback, sprint resets, sword blocks, critical hits and"
+                    + " crystals.", 13,
                     new Tile(Check.VELOCITY, Icon.SLIME_BALL),
-                    new Tile(Check.HITTIMING, Icon.CLOCK)),
-            new Category("Movement", Icon.LEATHER_BOOTS, "Movement against vanilla physics.", 21,
+                    new Tile(Check.HITTIMING, Icon.CLOCK),
+                    new Tile(Check.AUTOBLOCK, Icon.IRON_SWORD),
+                    new Tile(Check.CRITICALS, Icon.NETHER_STAR),
+                    new Tile(Check.CRYSTAL, Icon.BEACON)),
+            new Category("Movement", Icon.LEATHER_BOOTS, "Movement against vanilla physics, and its speed.", 15,
                     new Tile(Check.MOVEMENT, Icon.FEATHER),
                     new Tile(Check.PHASE, Icon.OBSIDIAN),
-                    new Tile(Check.INVENTORY_WALK, Icon.CHEST)),
-            new Category("Lag", Icon.REDSTONE_TORCH, "Packet timing: timer, held-back packets and"
-                    + " fake ping.", 23,
                     new Tile(Check.TIMER, Icon.CLOCK),
+                    new Tile(Check.INVENTORY_WALK, Icon.CHEST)),
+            new Category("Lag", Icon.REDSTONE_TORCH, "Packets held back and fake ping.", 29,
                     new Tile(Check.BACKTRACK, Icon.COMPASS),
                     new Tile(Check.BLINK, Icon.ENDER_PEARL),
                     new Tile(Check.PINGSPOOF, Icon.NAME_TAG)),
-            new Category("Player", Icon.ARMOR_STAND, "Blocks, items, invalid packets and Anti-ESP.", 25,
+            new Category("Blocks and items", Icon.DIAMOND_PICKAXE, "Building, mining, chests, potions and other"
+                    + " items.", 31,
                     new Tile(Check.SCAFFOLD, Icon.LADDER),
                     new Tile(Check.BLOCKBREAK, Icon.DIAMOND_PICKAXE),
-                    new Tile(Check.AUTOITEM, Icon.SPLASH_POTION),
+                    new Tile(Check.AUTOITEM, Icon.SPLASH_POTION)),
+            new Category("Client", Icon.PAPER, "Packets no real game sends, crash attempts, forbidden clients and"
+                    + " Anti-ESP.", 33,
                     new Tile(Check.BADPACKETS, Icon.PAPER),
                     new Tile(Check.CRASHER, Icon.TNT),
                     new Tile(Check.CLIENT, Icon.WRITABLE_BOOK),
@@ -63,24 +68,49 @@ final class Category {
     final Icon icon;
     final String text;
     final int slot;
-    /** Tiles by slot on the category page. */
-    final Map<Integer, Tile> tiles = new LinkedHashMap<>();
+    private final List<Tile> tiles;
 
     Category(String name, Icon icon, String text, int slot, Tile... tiles) {
         this.name = name;
         this.icon = icon;
         this.text = text;
         this.slot = slot;
-        int[] slots = tileSlots(tiles.length);
-        for (int i = 0; i < tiles.length; i++) {
-            this.tiles.put(slots[i], tiles[i]);
+        this.tiles = Arrays.asList(tiles);
+    }
+
+    /** The tiles to show, by slot on the category page. */
+    Map<Integer, Tile> tiles(ShownRules rules) {
+        List<Tile> shown = new ArrayList<>();
+        for (Tile tile : tiles) {
+            if (tile.check == null || rules.shows(tile.check)) {
+                shown.add(tile);
+            }
         }
+        Map<Integer, Tile> out = new LinkedHashMap<>();
+        int[] slots = tileSlots(shown.size());
+        for (int i = 0; i < slots.length; i++) {
+            out.put(slots[i], shown.get(i));
+        }
+        return out;
+    }
+
+    /** What the page leaves out: {@code Crystal, TriggerBot (B)}; empty if nothing. */
+    String hidden(ShownRules rules) {
+        StringBuilder out = new StringBuilder();
+        for (Tile tile : tiles) {
+            String some = tile.check == null ? "" : rules.hidden(tile.check);
+            if (!some.isEmpty()) {
+                out.append(out.length() == 0 ? "" : ", ").append(tile.check.label())
+                        .append(rules.shows(tile.check) ? " (" + some + ")" : "");
+            }
+        }
+        return out.toString();
     }
 
     /** The category that lists {@code check} (null: Anti-ESP). */
     static Category of(Check check) {
         for (Category category : CATEGORIES) {
-            for (Tile tile : category.tiles.values()) {
+            for (Tile tile : category.tiles) {
                 if (tile.check == check) {
                     return category;
                 }
@@ -90,7 +120,7 @@ final class Category {
     }
 
     static Icon icon(Check check) {
-        for (Tile tile : of(check).tiles.values()) {
+        for (Tile tile : of(check).tiles) {
             if (tile.check == check) {
                 return tile.icon;
             }

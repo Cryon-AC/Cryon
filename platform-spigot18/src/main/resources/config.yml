@@ -135,6 +135,11 @@ client-version:
   # Shown to the kicked player. & = colour code, \n = new line, %version% = the version they joined with.
   kick-message: "&cThis server does not allow your Minecraft version.\n&7You joined with %version%. Switch to 1.8.9 and join again."
 
+# /cryon menu leaves out the checks that are only for other Minecraft versions: those that nobody who can join this server
+# can fail. Only the menu changes, not what runs. The Detections page has a switch for it and says what is hidden.
+menu:
+  hide-unused: true
+
 alerts:
   # Minimum time between two chat alerts for the same player and check; 0 = none. Someone who fails the same rule all
   # the time (stuck in a block, say) still gives 10 alerts at once and then one every 3 seconds at most; the xN counts

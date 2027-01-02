@@ -161,6 +161,15 @@ public final class CheckService implements ViolationSink {
         return file.applied();
     }
 
+    /** {@code menu.hide-unused}: the menu leaves out what nobody who can join this server can fail. */
+    public boolean hidesUnused() {
+        return file.values().getBoolean("menu.hide-unused", true);
+    }
+
+    public void setHideUnused(boolean value, String actor) {
+        file.change("menu.hide-unused", value, actor, "set menu hide-unused " + (value ? "on" : "off"));
+    }
+
     /** Turns {@code watch-only} on or off, saves it and tells staff. */
     public void setWatchOnly(boolean value, String actor) {
         boolean watched = watch.on();

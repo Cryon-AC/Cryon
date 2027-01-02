@@ -96,6 +96,12 @@ must follow the project migration policy.
 | `client-version.kick-unknown` | `true` | Reject unknown negotiated versions; boolean. | `VersionGate` |
 | `client-version.kick-message` | `"&cThis server does not allow your Minecraft version.\n&7You joined with %version%. Switch to 1.8.9 and join again."` | Rejection message; text, & color codes, literal \n for newline, %version% placeholder. | `VersionGate` |
 
+## `menu`
+
+| Key | Default | Meaning / valid values | Read by |
+| --- | --- | --- | --- |
+| `menu.hide-unused` | `true` | The menu leaves out the checks and rules that nobody who can join this server can fail, such as Crystal on 1.8.8 or the jump key rules where only 1.8 clients join. It reads the server's version and whether other versions can join (ViaVersion, or a proxy in front). Only the view changes: what runs, its settings, alerts and `/cryon checks` stay the same. The Detections page has a switch and shows how many are hidden, each page which. | `CheckService` |
+
 ## `alerts`
 
 | Key | Shipped default | Meaning and range | Runtime reader |

@@ -76,6 +76,11 @@ final class ClientVersions {
         return GuardFile.behindBungee() || behindVelocity();
     }
 
+    /** Whether clients of another release than the server's can join: ViaVersion here, or a proxy that may have it. */
+    static boolean otherReleases(Plugin plugin) {
+        return behindProxy() || plugin.getServer().getPluginManager().getPlugin("ViaVersion") != null;
+    }
+
     /** True with {@code proxies.velocity.enabled: true} in paper-global.yml. */
     private static boolean behindVelocity() {
         try {

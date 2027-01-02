@@ -44,8 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * row, white glass bottom row with the back button (cyan glass) first, page turning (blue glass) and the page's help
  * last; icons spaced out between them, names in Cryon blue. Main page: detections, settings, info. A player's stored
  * flags are in {@code /ac lookup}, not here. Detections: one icon per category
- * (Combat, Movement, Lag, Player); a category page has one icon per family. A family page has a column per sub-check:
- * the check itself (green/red, click on/off, strictness and ban VL), alerts and mitigation. Settings: one icon per
+ * ({@link Category}); a category page has one icon per check. A check's page has a column per rule: the rule itself (green/red, click on/off, strictness and ban VL), alerts and mitigation. Settings: one icon per
  * group (Combat, Setbacks, Alerts, Punishment) and Strictness for all checks at once; Anti-ESP has one toggle per
  * shield option. Runs on the main thread only and never touches check state: every change goes through
  * {@link CheckService}, which saves {@code config.yml} and swaps the config.
@@ -65,16 +64,20 @@ public final class CheckMenu implements Listener {
     private BukkitTask refresher;
     /** The pages players have open, and those they closed in the last second. */
     private final List<Page> shown = new ArrayList<>();
+    private final CategoryPages categoryPages;
     private final CheckPages checkPages;
     private final BulkPage bulkPage;
     private final ShieldPage shieldPage;
     private final SettingsPages settingsPages;
 
-    public CheckMenu(Plugin plugin, CheckService checks, ServerEngine engine) {
+    /** @param otherClients players on other Minecraft versions than the server's can join */
+    public CheckMenu(Plugin plugin, CheckService checks, ServerEngine engine, boolean otherClients) {
         this.plugin = plugin;
         this.engine = engine;
         this.checks = checks;
-        this.checkPages = new CheckPages(this, checks);
+        ShownRules rules = new ShownRules(checks, engine.protocol(), otherClients);
+        this.categoryPages = new CategoryPages(this, checks, rules);
+        this.checkPages = new CheckPages(checks, rules);
         this.bulkPage = new BulkPage(checks);
         this.shieldPage = new ShieldPage(checks);
         this.settingsPages = new SettingsPages(this, checks);
@@ -167,10 +170,10 @@ public final class CheckMenu implements Listener {
                 renderMain(inv);
                 break;
             case DETECTIONS:
-                checkPages.renderDetections(inv);
+                categoryPages.renderDetections(inv);
                 break;
             case CATEGORY:
-                checkPages.renderCategory(inv, page.category);
+                categoryPages.renderCategory(inv, page.category);
                 break;
             case BULK:
                 bulkPage.render(inv);
@@ -273,10 +276,10 @@ public final class CheckMenu implements Listener {
                 clickMain(player, slot);
                 break;
             case DETECTIONS:
-                checkPages.clickDetections(player, slot, event.getClick());
+                categoryPages.clickDetections(player, slot, event.getClick());
                 break;
             case CATEGORY:
-                checkPages.clickCategory(player, page.category, slot, event.getClick());
+                categoryPages.clickCategory(player, page.category, slot, event.getClick());
                 break;
             case BULK:
                 bulkPage.click(player, slot, event.getClick());
