@@ -7,6 +7,8 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.Violation;
 import com.rajozost.anticheat.core.movement.vehicle.FreePhysics;
 import com.rajozost.anticheat.core.self.InputKeys;
+import com.rajozost.anticheat.core.version.Protocols;
+
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -46,6 +48,8 @@ class MountsTest {
     private double wall = Double.MAX_VALUE;
     /** A block beside the way, its underside a block above the floor. */
     private boolean hanging;
+    /** Ice under the floor's blocks. */
+    private boolean iced;
 
     private final VehicleWorld world = new VehicleWorld() {
         @Override
@@ -53,8 +57,11 @@ class MountsTest {
             return true;
         }
 
+        private double slip;
+
         @Override
         public int look(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+            slip = iced && minY <= 63.0D ? 0.98F : 0.6F;
             if (maxX > wall + 2.0D || hanging && maxX > 0.5D && minY < 66.0D && maxY > 65.0D) {
                 return SOLID;
             }
@@ -63,7 +70,7 @@ class MountsTest {
 
         @Override
         public double slip() {
-            return 0.6F;
+            return slip;
         }
     };
 
@@ -211,6 +218,31 @@ class MountsTest {
         for (int i = 0; i < ticks; i++) {
             motion[2] = motion[2] * 0.6F * 0.91F + pace * 0.98F;
             tick(0.0D, 0.0D, motion[2]);
+        }
+    }
+
+    /** Up to 1.14.4 a mount slides on what is a block below its feet: ice under the cactus it stands on. */
+    @Test
+    void iceUnderTheFloorIsSlipperyUpTo1144() {
+        iced = true;
+        slide(Protocols.V1_14_4);
+        none();
+        slide(Protocols.V1_15);
+        caught(CheckType.VEHICLE_B);
+    }
+
+    /** A horse that the server pushes, and that keeps its motion as on ice. */
+    private void slide(int protocol) {
+        player.clientVersion(now, protocol);
+        around = VehicleWorld.SOLID;
+        mount(ConnectionEvents.VEHICLE_HORSE, 1.4F, 0.2F, 1.0F, 0.7F);
+        motion[2] = 0.0D;
+        walk(0.2D, 20);
+        player.serverVehicleMotion(now + 60_000L, MOUNT, 0.0D, 0.0D, 1.0D);
+        motion[2] = 1.0D;
+        for (int i = 0; i < 20; i++) {
+            tick(0.0D, 0.0D, motion[2]);
+            motion[2] *= 0.98F * 0.91F;
         }
     }
 

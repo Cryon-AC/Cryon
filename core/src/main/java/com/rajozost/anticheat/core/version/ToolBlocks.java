@@ -2,7 +2,8 @@ package com.rajozost.anticheat.core.version;
 
 /**
  * Which blocks a release stopped asking for a tool ({@code requiresCorrectToolForDrops}): from then on they break more
- * than three times as fast with anything else. All that differs in digging between the releases from 1.20.5 on.
+ * than three times as fast with anything else. And which ones it made harder. All that differs in digging between the
+ * releases from 1.20.5 on, and those before in what a block is.
  */
 public final class ToolBlocks {
 
@@ -30,8 +31,20 @@ public final class ToolBlocks {
         }
     }
 
-    /** The release that made the block harder than nothing, 0 for all others: before it, it breaks at once. */
+    /** The release that made the block harder, 0 for all others: before it, it was {@link #hardnessBefore}. */
     public static int hardSince(String block) {
-        return block.startsWith("infested_") ? Protocols.V1_17 : 0;
+        switch (block) {
+            case "piston":
+            case "sticky_piston":
+            case "piston_head":
+                return Protocols.V1_16;
+            default:
+                return block.startsWith("infested_") ? Protocols.V1_17
+                        : block.startsWith("end_stone_brick") ? Protocols.V1_15 : 0;
+        }
+    }
+
+    public static float hardnessBefore(String block) {
+        return block.startsWith("infested_") ? 0.0F : block.startsWith("end_stone_brick") ? 0.8F : 0.5F;
     }
 }

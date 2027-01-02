@@ -22,6 +22,10 @@ final class MojangNames extends Remapper {
     /** What a block is asked for from 1.18.2 on; before that the tag itself, which gets its name here. */
     private static final String TAG_KEY = "net/minecraft/tags/TagKey";
 
+    /** What 1.14 called the key and the state that later releases call shift. */
+    private static final Map<String, String> SNEAKS =
+            Map.of("keySneak", "keyShift", "sneakKeyDown", "shiftKeyDown", "isSneaking", "isShiftKeyDown");
+
     private final Map<String, String> classes = new HashMap<>();
     private final Map<String, String> inJar = new HashMap<>();
     /** {@code owner.name desc} in the jar's names to the source's name. */
@@ -44,11 +48,12 @@ final class MojangNames extends Remapper {
                 inJar.put(name, short_);
             }
         }
-        String tag = inJar.get("net/minecraft/tags/Tag");
-        if (tag != null && !inJar.containsKey(TAG_KEY)) {
-            classes.put(tag, TAG_KEY);
-            inJar.put(TAG_KEY, tag);
-        }
+        renamed("net/minecraft/tags/Tag", TAG_KEY);
+        renamed("net/minecraft/world/level/block/Block$OffsetType",
+                "net/minecraft/world/level/block/state/BlockBehaviour$OffsetType"); // 1.16
+        renamed("net/minecraft/world/level/storage/LevelData",
+                "net/minecraft/client/multiplayer/ClientLevel$ClientLevelData"); // 1.16
+        renamed("net/minecraft/client/multiplayer/MultiPlayerLevel", "net/minecraft/client/multiplayer/ClientLevel"); // 1.15
         String owner = null;
         for (String line : lines) {
             if (line.startsWith("#")) {
@@ -63,12 +68,22 @@ final class MojangNames extends Remapper {
         }
     }
 
+    /** A class that later releases call {@code later}, if this is not one of them. */
+    private void renamed(String name, String later) {
+        String short_ = inJar.get(name);
+        if (short_ != null && !inJar.containsKey(later)) {
+            classes.put(short_, later);
+            inJar.put(later, short_);
+        }
+    }
+
     /** {@code float x} or {@code 12:15:void set(double,net.minecraft.Foo)}. */
     private void member(String owner, String member, String name) {
         int open = member.indexOf('(');
         if (open < 0) {
             int space = member.indexOf(' ');
-            fields.put(owner + "." + name + " " + type(member.substring(0, space)), member.substring(space + 1));
+            String field = member.substring(space + 1);
+            fields.put(owner + "." + name + " " + type(member.substring(0, space)), SNEAKS.getOrDefault(field, field));
             return;
         }
         String method = member.substring(member.lastIndexOf(':', open) + 1);

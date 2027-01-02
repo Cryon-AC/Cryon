@@ -22,7 +22,8 @@ final class SharedBlocks implements BlockStates {
     private static final String READER = "com.rajozost.anticheat.spigot.engine.modern.ServerBlockReader";
     /** {@code ServerBlockReader} asks for the client's classes by name, and a server's older names through the other. */
     static final String[] LOADED_WITH_THE_CLIENT = {READER, READER + "$Changed",
-            "com.rajozost.anticheat.spigot.engine.modern.ServerNames"};
+            "com.rajozost.anticheat.spigot.engine.modern.ServerNames",
+            "com.rajozost.anticheat.spigot.engine.modern.ReleaseChanges"};
 
     private final Reach reach;
     private final BlockTable table;
@@ -97,7 +98,14 @@ final class SharedBlocks implements BlockStates {
         for (String pair : open < 0 || later ? new String[0] : text.substring(open + 1, text.length() - 1).split(",")) {
             int equals = pair.indexOf('=');
             Object property = reach.call(properties, "getProperty", pair.substring(0, equals));
-            Optional<?> value = (Optional<?>) reach.call(property, "getValue", pair.substring(equals + 1));
+            if (property == null && protocol < Protocols.V1_16_2) {
+                continue; // a chain only hangs
+            }
+            String word = pair.substring(equals + 1);
+            Optional<?> value = (Optional<?>) reach.call(property, "getValue", word);
+            if (value.isEmpty() && protocol < Protocols.V1_16) {
+                value = Optional.of(!word.equals("none")); // a wall's side is low or not there
+            }
             state = reach.call(state, "setValue", property, value.orElseThrow());
         }
         int id = (Integer) reach.callStatic(reach.type("world.level.block.Block"), "getId", state);

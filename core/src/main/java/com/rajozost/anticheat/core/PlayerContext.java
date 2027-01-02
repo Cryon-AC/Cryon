@@ -731,7 +731,7 @@ public final class PlayerContext implements ConnectionEvents, PlayerEvents {
             order.entityAction(action == ACTION_START_SPRINTING || action == ACTION_STOP_SPRINTING);
             clicks.disarm();
         }
-        if (action == ACTION_START_GLIDING && modernSelf != null) {
+        if (action == ACTION_START_GLIDING && modernSelf != null && protocol >= Protocols.V1_15) {
             modernSelf.onGlide(latency.ackedSequence());
             window.worldAction(WORLD_GLIDE);
         }

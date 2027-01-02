@@ -161,11 +161,11 @@ class ModernServerRulesTest {
         }
     }
 
-    // ---- a client before 1.16.2, whose packets ViaBackwards rewrites ---------------------------------------------------
+    // ---- a client before 1.14, whose packets ViaBackwards rewrites ---------------------------------------------------
 
     @Test
     void anOlderClientIsHeldToItsAnswersAndItsEntities() {
-        join(Protocols.V1_16_2 - 1, Protocols.V1_21_11);
+        join(Protocols.V1_14 - 1, Protocols.V1_21_11);
         release();
         release();
         player.clientHeldItemChange(ms * MS, 3);

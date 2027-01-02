@@ -24,6 +24,9 @@ final class ClientTags {
     private static final String DIR = "data/minecraft/tags/";
     private static final Pattern ENTRY = Pattern.compile("\"(#?minecraft:[a-z0-9_/]+)\"");
 
+    /** What {@code LivingEntity.onLadder} asks for before 1.16, which has a tag for it. */
+    private static final Set<String> CLIMBABLE = Set.of("minecraft:ladder", "minecraft:vine", "minecraft:scaffolding");
+
     private final Reach reach;
     private final Path jar;
 
@@ -36,13 +39,13 @@ final class ClientTags {
     void bind(String registry, String kind) throws IOException, ReflectiveOperationException {
         Map<String, Set<String>> tags = read(kind);
         Object entries = reach.constant("core.registries.BuiltInRegistries", registry);
-        Object key = reach.call(entries, "key");
         Class<?> id = reach.anyType("resources.Identifier", "resources.ResourceLocation");
         Class<?> tagKey = reach.type("tags.TagKey");
         if (reach.method(tagKey, "create", 2) == null) {
             fill(entries, id, kind, tags);
             return;
         }
+        Object key = reach.call(entries, "key");
         Map<String, List<Object>> of = new HashMap<>();
         for (String tag : tags.keySet()) {
             Object it = reach.callStatic(tagKey, "create", key, id(id, tag));
@@ -61,7 +64,7 @@ final class ClientTags {
         }
     }
 
-    /** Up to 1.18.1 the tags are lists of their own ({@code StaticTagHelper}), which the server's packet fills. */
+    /** Up to 1.18.1 the tags are lists of their own, which the server's packet fills. */
     private void fill(Object entries, Class<?> id, String kind, Map<String, Set<String>> tags)
             throws ReflectiveOperationException {
         String holder = "tags." + (kind.equals("entity_type") ? "EntityType"
@@ -69,16 +72,25 @@ final class ClientTags {
         for (Field f : reach.type(holder).getDeclaredFields()) {
             f.setAccessible(true);
             Object tag = Modifier.isStatic(f.getModifiers()) ? f.get(null) : null;
-            if (tag == null || reach.method(tag.getClass(), "getName", 0) == null) {
+            boolean named = tag != null && reach.method(tag.getClass(), "getName", 0) != null; // from 1.16 on
+            if (tag == null || !named && reach.method(tag.getClass(), "getId", 0) == null) {
                 continue;
             }
             Set<String> names = new HashSet<>();
-            expand(tags, reach.call(reach.call(tag, "getName"), "getPath").toString(), names);
+            Object path = reach.call(tag, named ? "getName" : "getId");
+            expand(tags, reach.call(path, "getPath").toString(), names);
             Set<Object> members = new HashSet<>();
             for (String name : names) {
                 members.add(reach.call(entries, "get", id(id, name.substring(name.indexOf(':') + 1))));
             }
-            Reach.set(tag, "tag", reach.callStatic(reach.type("tags.TagKey"), "fromSet", members));
+            if (named) {
+                Reach.set(tag, "tag", reach.callStatic(reach.type("tags.TagKey"), "fromSet", members));
+                continue;
+            }
+            Object list = reach.type("tags.TagKey").getConstructor(id).newInstance(path);
+            Reach.set(list, "values", members);
+            Reach.set(tag, "actual", list);
+            Reach.field(tag.getClass(), "check").setInt(tag, 0); // the first list, which no packet has replaced
         }
     }
 
@@ -117,6 +129,9 @@ final class ClientTags {
                     }
                 }
             }
+        }
+        if (kind.equals("block")) {
+            tags.putIfAbsent("climbable", CLIMBABLE);
         }
         return tags;
     }

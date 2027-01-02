@@ -352,10 +352,10 @@ a model without the wall and one with the wall's stone to every query are caught
   are not judged; the oracle only has still borders.
 - Riding (not judged by PredictionA), and boats of 1.7 and 1.9+ clients.
 
-## Real 1.16.5 to 26.4 clients
+## Real 1.14.4 to 26.4 clients
 
 `ClientOracleTest` holds the engine to the clients themselves on the blocks of a modern server: Mojang's own client jar of
-22 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
+25 releases (every one that changed how a player moves), its `LocalPlayer` ticking without a window.
 
 ```
 ./gradlew :live-test:clientOracleTest -Doracle.java21=<java 21> -Doracle.java25=<java 25> [-Doracle.releases='1\.21\..*']
@@ -379,7 +379,7 @@ a model without the wall and one with the wall's stone to every query are caught
   has to be caught.
 
 - `ReleaseBlocks`: every block state of each release as the plugin's table has it and how it breaks, and what every tool
-  digs, against the same of the next release, both ways round. They may differ only where `ServerBlockReader.release` and
+  digs, against the same of the next release, both ways round. They may differ only where `ReleaseChanges` and
   `ToolBlocks` say so: the plugin judges a player of another release on the server's blocks and tools (`docs/design/multi-server-version.md`, 3.5).
 - `Lookalikes` (`-Doracle.only=lookalikes`, two minutes for all releases): the client reads AutoTotemB's and C's look-alike totem,
   CrystalAuraB's crystals and AnchorAuraB's glowstone out of the plugin's packets (`lookalike-items.txt`, which
@@ -387,6 +387,11 @@ a model without the wall and one with the wall's stone to every query are caught
   `CrystalClicks` uses both kinds of crystals on obsidian and bedrock, `GlowstoneClicks` both kinds of glowstone on every
   side of an anchor and other blocks: the same result and the same count. `Unseen` (the same part): KillAuraP's invisible player
   is under the crosshair and can be hit as any other, and nothing of it is drawn for the player.
+
+- `ArenaClient`: the recordings of `VanillaRecordingsTest` (`docs/CLIENT-1.9.md`, "Checked against the real clients") made again by
+  the release's own client: `ClientOracle` with `-Doracle.only=recordings -Doracle.recording=<the old file>
+  -Doracle.made=<the new one>`. Those of 1.16.5 come out byte for byte the same. `-Doracle.only=arenas` plays the same arenas
+  with seeds of its own (`-Doracle.first`, `-Doracle.seeds`): a 1.9+ client on a 1.8 server.
 
 It runs once a day (`daily.yml`), every night on four seeds it has not played before; the report is `live-test/build/oracle/client-oracle-report.md`. A tick the engine does not
 vouch for (inside a block made of parts, a motion of 1E-7 in a liquid) counts as not judged, at most 5 % of a scene (25 % up to 1.17.1, whose

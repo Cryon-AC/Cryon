@@ -312,7 +312,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20+, 2026-12-28)
 
-Registered on servers from 1.20 on for clients from 1.16.2 on (`Translation.follows`).
+Registered on servers from 1.20 on for clients from 1.14 on (`Translation.follows`).
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |

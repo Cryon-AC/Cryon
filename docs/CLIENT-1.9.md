@@ -488,7 +488,10 @@ columns, honey, powder snow, soul speed, elytra, riptide, wind charges, levitati
 | Swimming | - | sprint with the eyes in water (1.16+: at the end of the last tick; 1.17.1+ also water at the feet), until the sprint or the water ends; the box is 0.6 high, the look pulls the motion up or down |
 | Crouching | the box is 1.65 high while sneaking, from the end of the tick | the box is 1.5 high; under a lower ceiling the player crawls (0.6) and moves at the sneak speed. 1.21.4 also stops its sprint then |
 | Depth Strider | boots, as 1.8.9 | the same; 1.21+ the attribute, which ViaVersion sends with some packets that carry the boots: none and every level worn in the session are tried in each tick |
-| In lava | 1.8's box | 1.14, 1.15: a flag the last move's end left (a teleport keeps it); 1.16+ by the fluid's height |
+| In lava | 1.8's box | 1.14-1.16.1: a flag the last move's end left (a teleport keeps it), from 1.16 on only below the lava's surface; 1.16.2+ by the fluid's height. 1.16 and 1.16.1 read no lava, its depth or push, while in water |
+| Pushed out of a block | uncertain | up to 1.16.1 (`checkInBlock`) by any block that suffocates in the cells of the box, 1.16.2+ (`moveTowardsClosestSpace`) by one whose shape it reaches |
+| Soul Speed counts | - | 1.16 and 1.16.1: for the block 0.2 under the feet, so not once it jumped; 1.16.2+ for the one that slows it |
+| Sneaking slows the keys | in the tick the key is read | 1.14 the same, and a low ceiling; 1.15+ by the crouch of the last tick |
 | Cobweb met | the box less 0.001 where the move ended | the same up to 1.19.2, less 1.0E-7 from 1.19.3, 1.0E-5 from 1.21.2; 1.21.2+ also on the way there (up to 1.21.4 only for a move of a block, from 1.21.5 axis by axis) |
 | Slime | as 1.8.9 | the block 0.2 under the feet (1.20+: under the supporting block); from 1.21.2 walking on it slows behind the whole tick's friction and gravity, before that within the move |
 | A corner | - | 1.14-1.18.1 stop only z when x and z are both blocked: the kept x motion follows keys the position does not show, so the tick after is loose |
@@ -516,7 +519,8 @@ BadPackets. The arenas: pillars, slabs, ice, carpet, low ceilings; stairs, fence
 vines, snow, soul sand, farmland; pools, flows and waterfalls of water or lava; cobwebs; slime. A vanilla client flags
 nothing, and 65-90 % of its ticks are judged. The clients are not in the repo (Mojang's code); what they sent is:
 `core/src/test/resources/vanilla/<release>.gz`, played back by `VanillaRecordingsTest` in the same arenas
-(`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings). The `cheats-`
+(`VanillaClientRun`, whose random numbers must not change: a new arena or key means new recordings, which the client
+oracle makes, [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1144-to-264-clients)). The `cheats-`
 files are the same clients on other blocks than they are told (solid or missing liquid, no cobweb) or 5 % faster in
 water: PredictionA fails each within a second.
 
@@ -528,7 +532,7 @@ Read in the decompiled 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15, 1.15.2, 1.16.5, 1.17
 on modern servers (#307).
 The rules of the motion are in `SpecialMotion` (`core/movement`). On a modern server's blocks the engine plays all of
 them tick for tick as the clients themselves do
-([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1165-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
+([PHYSICS-ORACLE.md](PHYSICS-ORACLE.md#real-1144-to-264-clients)); what the player wears is in `OwnTraits`. Glide, rocket
 and riptide equal
 Mojang's own code bit by bit on 1.20.6, 1.21.1, 1.21.4, 1.21.11 and 26.4.1 (`SpecialMotionOracleTest`,
 [PHYSICS-ORACLE.md](PHYSICS-ORACLE.md)).

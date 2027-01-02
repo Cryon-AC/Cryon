@@ -129,7 +129,7 @@ public final class ModernSelf {
 
     /**
      * The client started to glide ({@link ConnectionEvents#ACTION_START_GLIDING}): it is in that pose from now on,
-     * whatever flags it had before it.
+     * whatever flags it had before it. Not up to 1.14.4, where it only asks and glides once the server says so.
      */
     public void onGlide(long ackedSeq) {
         glide.own(1.0D, ackedSeq);

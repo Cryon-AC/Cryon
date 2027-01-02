@@ -25,7 +25,8 @@ gone. So the next move follows from the last one with the formulas in [CLIENT-VE
   may point anywhere, so it is a circle of a tenth of its speed.
 - **Beside a wall, with nothing under or above it**: the fall is exact there too.
 - **Elsewhere**: the longest move the drag and push of the blocks around allow. When the vehicle certainly stood on a
-  block (something stopped its fall), the drag is that block's. A lily pad is no ground to a boat.
+  block (something stopped its fall), the drag is that block's (up to 1.14.4 that of the block a whole one below a mount's feet). A lily pad is no ground to a
+  boat.
 - **Up**: a boat goes up in water only, once to the surface when it comes from the air, then a little a tick. A mount goes
   up a step (its `step_height`), if there is a block for it (since 1.21 also to the height of a block's underside beside its way,
   with nothing under it, once until it stands: `Entity.collectCandidateStepUpHeights`), or a jump: `START_RIDING_JUMP` before the move gives its power,
@@ -49,7 +50,7 @@ main thread. No allocation per move. Each failure adds 2 (VehicleA and B thresho
 ## Results
 
 - **Mojang's own clients** (`./gradlew :live-test:clientOracleTest`, every day): a boat, a horse, a strider, a camel, a happy
-  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.16.5 to 26.4.1, steered over the scenes of
+  ghast, a nautilus and up to 1.21.4 a pig under the real `LocalPlayer` of every release from 1.14.4 to 26.4.1, steered over the scenes of
   [PHYSICS-ORACLE.md](../PHYSICS-ORACLE.md), thrown, put back and teleported by a server up to two ticks away.
   On 2026-12-31 no rule failed once in the 1,484,620 moves judged on 1.21.11 and 26.4.1, nor in short rides on the other
   releases.
