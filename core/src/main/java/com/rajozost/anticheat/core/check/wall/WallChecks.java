@@ -82,6 +82,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
     /** "No such event yet" for {@link #drain}'s {@code newWorldNanos}. */
     public static final long NEVER = Stamps.NEVER;
     private static final int MAX_QUEUED = 64;
+    private static final double[][] NO_LOOKS = new double[0][];
 
     private final CameraWatch camera;
     private final ConcurrentLinkedQueue<WallQuery> queue = new ConcurrentLinkedQueue<>();
@@ -121,17 +122,29 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
     /** Called for the attacks of a tick before the tick listeners, so the "last tick" fields are the previous one's. */
     @Override
     public void onAttack(PlayerContext player, AttackResult a) {
-        WallQuery q = capture(player, a);
+        WallQuery q = capture(player, a, true);
         if (q != null && queued.get() < MAX_QUEUED) {
             queue.add(q);
             queued.incrementAndGet();
         }
         // Every attack, judgeable or not: an attack without a query keeps the hit gate open for its target.
-        gate.remember(a.targetId, a.arrivalNanos, q);
+        gate.remember(a.serial, a.targetId, a.arrivalNanos, q);
     }
 
-    /** The attack's query, or null if WallA, WallC and WallD would not judge it. */
-    private WallQuery capture(PlayerContext player, AttackResult a) {
+    /**
+     * Network thread: {@code a} ({@link PlayerContext#attackIfIdle}) goes to the server before its tick is over, so the
+     * server may apply it before {@link #onAttack} tells how it was aimed. Until then the hit gate only refuses it if a
+     * wall hides the whole target.
+     */
+    public void onEarlyAttack(PlayerContext player, AttackResult a) {
+        gate.remember(a.serial, a.targetId, a.arrivalNanos, capture(player, a, false));
+    }
+
+    /**
+     * The attack's query, or null if WallA, WallC and WallD would not judge it. {@code aimed}: with how it was aimed, for
+     * WallC.
+     */
+    private WallQuery capture(PlayerContext player, AttackResult a, boolean aimed) {
         if (a.status != AttackResult.Status.OK || a.spectatorPossible || spectatorAtLastTick
                 || camera.awaySince(ackedAtLastTick)
                 || !(settings(CheckType.WALL_A).enabled || settings(CheckType.WALL_C).enabled
@@ -155,7 +168,7 @@ public final class WallChecks extends CheckFamily implements AttackListener, Pla
             return null;
         }
         looks.fill(a);
-        return new WallQuery(player, a, eye, lowEye, targets, looks.copy());
+        return new WallQuery(player, a, eye, lowEye, targets, aimed ? looks.copy() : NO_LOOKS);
     }
 
     // ---- main thread ------------------------------------------------------------------------------------------------
