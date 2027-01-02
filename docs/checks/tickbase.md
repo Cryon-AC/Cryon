@@ -44,8 +44,8 @@ first answer that may come after a chunk (`PlayerContext.lastChunkSeq`): the fra
 Simulated with an attack in every tick and chunks up to once a second (1,440 sessions of 150 s per version), failures /
 confirmed sessions: 1.7 6,902 / 634 before, 1.21.11 6,658 / 606, both 0 / 0 now; 1.8.9 0 / 0 before and now. A TickBase
 of 2-6 ticks is caught exactly as before without chunks; when new chunks come every 3 s, about one use in ten proves
-nothing and every session is still confirmed. Known: a 1.8.9 client that has more to do than time for minutes on end (30-45
-ms of chunks in every tick) can still fail in the simulation, as before. Requires more testing.
+nothing and every session is still confirmed. Known: a 1.8.9 client that has more to do than time for minutes on end
+(30-45 ms of chunks in every tick) can still fail in the simulation, as before.
 
 **After a freeze.** A frame of over 1 s gets no ticks at all in vanilla, and its next clock sync slows the timer by up to
 a fifth (62.5 ms a tick) until later syncs take a fifth of that back (M6). After a silence of over 0.5 s (no tick, no

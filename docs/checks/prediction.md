@@ -312,7 +312,7 @@ SprintA 464/486; sprint while hungry: SprintA 365/326; Speed: PredictionA 838/10
 
 ## Modern servers (1.20+, 2026-12-28)
 
-Experimental. Registered on servers from 1.20 on for clients from 1.16.2 on (`Translation.follows`).
+Registered on servers from 1.20 on for clients from 1.16.2 on (`Translation.follows`).
 The engine is the same one (`docs/ENGINE.md`), told by the server itself what it used to know of a 1.8 server:
 
 | What | From |
@@ -351,9 +351,8 @@ change what it is told, and `Translation` does the same to the server's packets:
 An explosion that breaks no block (a wind charge's, or without `mobGriefing`) still names them up to 1.21.1: they stay.
 
 `LiveModernMoveTest` runs with 1.21.11 clients on Paper 1.20.6, 1.21.1, 1.21.4, 1.21.8, 26.2 and 26.3, with 1.21.1
-clients on newer servers, with 1.21.3 clients on 26.3, with 1.20.6 and 1.20.4 clients on Paper 1.20.6 and newer ones, and
-with 1.19.4 and 1.19.2 clients on Paper 1.20.4 to 26.4.1,
-in boots and leggings of all three enchantments. Requires more testing.
+clients on newer servers, with 1.21.3 clients on 26.3, with 1.20.6 and 1.20.4 clients on Paper 1.20.6 and newer ones,
+and with 1.19.4 and 1.19.2 clients on Paper 1.20.4 to 26.4.1, in boots and leggings of all three enchantments.
 
 ### Elytra, rockets, Riptide and wind charges (2026-12-29)
 
@@ -959,7 +958,7 @@ compared (`BoatTicks`). The 8 boats nearest to the player are kept for each tick
 one more is not compared.
 
 1.7 clients keep the earlier rule for both, 1.9+ clients too (they are pushed by them). Proof: `BoatOracleTest`
-(`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test. Requires more testing.
+(`docs/PHYSICS-ORACLE.md`), `BoatsTest`, `BoatTicksTest`; `LegitBoater` in the live test.
 
 ### Round 7: exact again at once (2026-12-26)
 

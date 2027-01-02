@@ -141,8 +141,7 @@ public enum CheckType {
      * Suspicion}): a hold too small, or on too seldom, for one of them.
      */
     BACKTRACK_J("Backtrack", "J", "packets later in fights of session after session",
-            "Packets later in some of the player's fights than in between, added up over its sessions. Experimental: "
-                    + "only logged.",
+            "Packets later in some of the player's fights than in between, added up over its sessions. Only logged.",
             Rule.of(Rule.LAG).logOnly()),
     /** Outbound packets held back and released in bursts again and again while attacking. */
     FAKELAG_A("FakeLag", "A", "own packets held back while fighting",

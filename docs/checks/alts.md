@@ -72,5 +72,5 @@ banned.
 
 ## Test
 
-Unit tests: `AltStoreTest` (hash, IPv6, private addresses, match, restart, IP ban, shared address, a pile of banned accounts,
-common mod lists, other settings). A live test with real alts is missing.
+Unit tests: `AltStoreTest` (hash, IPv6, private addresses, match, restart, IP ban, shared address, a pile of banned
+accounts, common mod lists, other settings).

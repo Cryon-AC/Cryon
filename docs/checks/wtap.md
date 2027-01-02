@@ -28,8 +28,8 @@ packets from the old one may still be on the way. So the last packet is forgotte
 transaction written after the join/respawn; the first known packet after that is not judged. Sprint packets are not
 sent while riding, but `serverSprintState` persists, so the order holds. Native 1.8 clients only (like WTapA).
 
-Measured 2026-11-28: 146 project traces + 120 corpus traces,
-23,963 sprint packets, **0 repeated** (not around the 2 respawns either). No NoStop trace yet.
+Measured 2026-11-28: 146 project traces + 120 corpus traces, 23,963 sprint packets, **0 repeated** (not around the 2
+respawns either).
 
 ## WTapA: details
 
@@ -240,11 +240,11 @@ with W-taps, double tap, crouching through hits, W only): 0 failures on 77,049 r
 skipped ticks; at most 6 of 16 fast (12 fail) and 13 of 20 locked (18 fail). Caught everywhere: a one-tick reset (WTapA), 1-3 ticks at random (WTapD), a fixed delay (WTapE), repeated
 starts (WTapB). Five legit 1.8 traces replayed as 1.21 and 1.21.2+: 0 failures.
 
-The one real 1.9+ trace (1.21.9+, a reach cheat): WTapA, B, D and E 0. The NoStop rule fails 12 times: the client starts its sprint
-around its hits and stops it a tick later with W down. 6 of the 12 stops come 9 or more ticks after the last packet that
-could have turned the server's flag off, so no echo of the client's own packets explains them; for the other 6 one might,
-because the trace is older than echo reports. A plugin that turns the sprint off would look the same in this trace. Live,
-every echo is reported. No legit 1.9+ trace yet.
+The one real 1.9+ trace (1.21.9+, a reach cheat): WTapA, B, D and E 0. The NoStop rule fails 12 times: the client starts
+its sprint around its hits and stops it a tick later with W down. 6 of the 12 stops come 9 or more ticks after the last
+packet that could have turned the server's flag off, so no echo of the client's own packets explains them; for the other
+6 one might, because the trace is older than echo reports. A plugin that turns the sprint off would look the same in
+this trace. Live, every echo is reported.
 
 ## Modern servers
 

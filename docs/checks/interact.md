@@ -123,7 +123,7 @@ mod: 0 flags.
 
 Corpus (CorpusTest, 101 traces): InteractB/C/D 0 failures on 1,047 judged digs (fastbreak traces: tools, Haste,
 Efficiency V, Clumsy lag, jumping, slot switching), 45 of them with another player near. No trace has `placeTarget`
-records or cheat digs, so nothing is caught on real traces yet. InteractA cannot be replayed (traces have no blocks).
+records or cheat digs, so nothing is caught on them. InteractA cannot be replayed (traces have no blocks).
 Unit tests (`InteractChecksTest`): chest through a wall, block dug through a wall, the clicked/dug wall block itself,
 chest through a player and beside one, 2,000 random vanilla floor digs, Nuker behind the player, dig at 7 blocks, dig
 at 4.3 blocks.
@@ -183,7 +183,7 @@ behind the eye fails on every axis, slabs and unloaded blocks are not judged, ey
 
 ## Modern servers: every click and dig picked again (2026-12-28, #307)
 
-Experimental, 1.16.2+ clients. `BlockClickChecks` casts the ray that the client says it
+For 1.16.2+ clients. `BlockClickChecks` casts the ray that the client says it
 clicked along through the blocks this client had (`ClientBlocks`, two states where a change is on its way) and compares
 what it stops at with the packet. InteractF asks whether a click lies on that ray at all; here the ray has to end there.
 

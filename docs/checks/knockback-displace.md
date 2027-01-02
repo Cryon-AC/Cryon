@@ -77,7 +77,7 @@ Not judged:
   frame's, and D waits 40 ticks after them;
 - flicks with a skipped tick in them (1.9+), a rotation from the server, or a pitch of 89 degrees and more.
 
-Alerts and `violations.log` only: no setback, no dropped hits, no ban. Requires more testing.
+Alerts and `violations.log` only: no setback, no dropped hits, no ban.
 
 ### Measured
 

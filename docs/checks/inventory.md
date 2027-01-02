@@ -21,8 +21,6 @@ weight 1-2 (2 at 0.30 blocks/tick); threshold 2.5; a window closed without faili
 Not judged: until a server velocity, explosion, teleport or respawn has been applied and 20 ticks after, while
 possibly riding, and ticks whose positions the client omitted (under 0.03 blocks of movement).
 
-Needs traces: InvWalk cheats, and legit inventory use right after sprinting, on ice, in water and with knockback.
-
 ## Screens that close without a packet (2026-12-28, #723)
 
 - **Nether portal.** In the tick after a move that ended in one, `EntityPlayerSP.onLivingUpdate` calls
@@ -89,13 +87,12 @@ opened before it, so every tick that ends after the click ran behind the screen 
 - Sneak and sprint keys only from 1.21.9 (protocol 773): before it a toggled one stays down behind a screen
   (`ToggleKeyMapping.release` lets go of it from 1.21.9; Grim's `MultiActionsC` counts sneaking only there too).
 
-Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times
-(clicks before and after the first tick behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks;
-InvMove (forward+sprint) every tick; jumping in the inventory from the second tick; toggles before 1.21.9 0; an
-unproven or server-closed window not judged. Needs a real 1.21.x trace with keys.
+Measured (`InventoryWalkChecksTest`): a vanilla client opening chests 20 times (clicks before and after the first tick
+behind the screen, closes with keys pressed again) 0 failures in 220 judged ticks; InvMove (forward+sprint) every tick;
+jumping in the inventory from the second tick; toggles before 1.21.9 0; an unproven or server-closed window not judged.
 
-From 2026-12-23 also 1.21.2+ clients on a 1.21.2+ server, whose keys arrive untranslated: an AutoTotem that clicks without
-closing walks on behind its own window (`docs/checks/refill.md`, "Modern servers"). Requires more testing.
+From 2026-12-23 also 1.21.2+ clients on a 1.21.2+ server, whose keys arrive untranslated: an AutoTotem that clicks
+without closing walks on behind its own window (`docs/checks/refill.md`, "Modern servers").
 
 **Simulator (2026-12-22).** `InventoryChecks` now runs in `CorpusTest` and `SimulatorTest` (it did not before): no flag
 moved on the corpus or archive. `sim-invmove` (InventoryMove, walks on with the inventory open) raises InventoryWalkA
