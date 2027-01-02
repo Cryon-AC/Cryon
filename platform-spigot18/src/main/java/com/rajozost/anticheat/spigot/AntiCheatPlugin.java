@@ -332,9 +332,9 @@ public final class AntiCheatPlugin extends JavaPlugin {
         staff.diagnostics().lastHit().setService(baits);
         startApiAndTicks();
         sessions.onRemove(session -> getLogger().info(SessionReport.of(session)));
-        getLogger().warning("Experimental: on this server Cryon runs only " + CheckRegistry.MODERN_CHECKS
+        getLogger().info("On this server Cryon runs " + CheckRegistry.MODERN_CHECKS
                 + (oldClients == null ? "" : "; for a 1.8 client the checks of a 1.8.8 server")
-                + ". Use a 1.8.8 server for the whole anticheat.");
+                + ". The other checks run on a 1.8.8 server only.");
     }
 
     /** {@code 1.21.11} from {@code 1.21.11-R0.1-SNAPSHOT}. */

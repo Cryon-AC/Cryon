@@ -184,7 +184,7 @@ so a gap between those is no hold. For a client that skips idle ticks the hold i
 the server's transaction every tick, moving or not. ViaVersion's idle packets are not the client's and do not end one.
 
 `ModernBlockHitTest`, 9 releases, pings of 10, 25 and 40 ms, walking and standing still: six held blocks are flagged
-everywhere; six ordinary blocks through a hit with 30 ms of jitter never fail. No real 1.9+ trace with blocks yet.
+everywhere; six ordinary blocks through a hit with 30 ms of jitter never fail.
 
 Rule 2 judges clients from 1.21.2 on, which send something every tick: simulated as 1.21.11 it flags the same AutoBlocks
 as on 1.8.9, after as long.

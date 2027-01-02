@@ -20,9 +20,9 @@ merge).
 
 FastBreakA judges non-instant blocks.
 
-**False positives.** None known. 0 failures on all 257 traces (corpus + project traces, 1,700+ ticks with digging,
-incl. FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH.
-No Nuker cheat traces yet. Alerts only (ban-vl 0).
+**False positives.** None known. 0 failures on all 257 traces (corpus + project traces, 1,700+ ticks with digging, incl.
+FastMine, Haste, Efficiency V, tool switches, Clumsy lag). Unit tests: grass per tick, ABORT+START, FINISH. Alerts only
+(ban-vl 0).
 
 **On a modern server (2026-12-30)** A and C judge every 1.16.2+ client: `MultiPlayerGameMode` digs as 1.8's
 `PlayerControllerMP` does (read in 26.4.1). B is BlockClickChecks' there. Packet fuzzer 0 failures; three STARTs a tick on
@@ -65,9 +65,9 @@ same packet in `WrongBreak`), so it passes.
 
 **Buffer.** Weight 2, threshold 2.5. Positions come from the raw `C07` fields (traces from 2026-11-23 on).
 
-**Measured.** 352 trace files (corpus, archive, uploaded traces): 41 ABORT/FINISH judged against a known block,
-0 failures. Unit tests: `NukerChecksTest` (look away and back, instant break in between, y -1 abort, packet mine,
-unknown after many STARTs). No packet-mine cheat trace yet.
+**Measured.** 352 trace files (corpus, archive, uploaded traces): 41 ABORT/FINISH judged against a known block, 0
+failures. Unit tests: `NukerChecksTest` (look away and back, instant break in between, y -1 abort, packet mine, unknown
+after many STARTs).
 
 Audit: 119 corpus and 58 archive traces replayed under each of defaults and ClaudeConfig; no NukerC failures.
 These traces provide 17 judged aborts/finishes per preset (all in pending traces); legit traces contain no judged

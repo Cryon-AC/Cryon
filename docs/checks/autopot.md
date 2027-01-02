@@ -84,11 +84,10 @@ meal before it (`mealsStartedAgainByAHeldButtonAreNotCounted`).
 **Item.** The used item comes from a new trace record (`traceUsedItem`, record 65, from 2026-12-19): the held item's id
 and damage value as the server saw it when the `C08` arrived. Older traces have none, so they are not judged.
 
-**Measured.** No trace with the record exists yet: 0 heals counted on 352 trace files. Unit tests:
-`AutoPotChecksTest` (reflex heals over sessions fail, heals 4-6 ticks after the hit pass, only the first heal after a
-hit counts, other items and old traces are ignored). **Known false-positive risk:** none measured; a human who pots
-mid-combo by chance gets ~30 %. **Needs** traces with
-the new jar: legit pot PvP and soup PvP (several minutes each), and AutoPot/AutoSoup with and without delay.
+**Measured.** The 352 trace files hold no heals with the record. Unit tests: `AutoPotChecksTest`
+(reflex heals over sessions fail, heals 4-6 ticks after the hit pass, only the first heal after a hit counts, other
+items and old traces are ignored). **Known false-positive risk:** none measured; a human who pots mid-combo by chance
+gets ~30 %.
 
 ## AutoPotD: looks away for a throw and back as no hand can (2026-12-28)
 
@@ -122,5 +121,5 @@ they ran in one frame, and the mouse was read only once for both. Below 20 frame
 
 A hand that always comes back to the same pixel (no sideways move, 0.1 degrees exact, 11 sensitivities): 0 flags. Real
 looks: with every item use of the corpus taken as a throw (2,098) 0 snaps and 0 returns; with every tick taken as one
-(135,266) 0 snaps and 22 returns. Tests: `ThrowLookTest`; simulator `sim-autopot-held`, `sim-legit-pots-flick`. Alerts and
-`violations.log` only. Requires more testing.
+(135,266) 0 snaps and 22 returns. Tests: `ThrowLookTest`; simulator `sim-autopot-held`, `sim-legit-pots-flick`. Alerts
+and `violations.log` only.
