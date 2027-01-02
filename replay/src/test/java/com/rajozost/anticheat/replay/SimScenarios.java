@@ -4,6 +4,7 @@ import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.ConnectionEvents;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation;
 import com.rajozost.anticheat.core.check.killaura.KillAuraSimulation.SprintReset;
+import com.rajozost.anticheat.core.sim.ArmourSimulation;
 import com.rajozost.anticheat.core.sim.AnchorSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation;
 import com.rajozost.anticheat.core.sim.AutomationSimulation.Activity;
@@ -1168,6 +1169,17 @@ final class SimScenarios {
                     c.cps = 12;
                     c.sweepSpeed = 25;
                 }));
+        s.add(armour("sim-autoarmor-shift", "cheat", "RefillF", "AutoArmor in the open inventory: shift-clicks the worn piece off"
+                + " and the new one on at once", 795, c -> {
+                    c.way = ArmourSimulation.Way.SHIFT;
+                    c.module = true;
+                }));
+        s.add(armour("sim-legit-armour-clicker", "legit", "-", "armour changed by shift-clicks with a clicker of 12 a second held down",
+                796, c -> {
+                    c.way = ArmourSimulation.Way.SHIFT;
+                    c.cps = 12;
+                    c.bitsPerSecond = 12;
+                }));
         s.add(refill("sim-refill-clicker-unlimited", "cheat", "RefillE", "a clicker of 80 a second over the potions", 760, c -> {
                     c.style = LootSimulation.Style.SPAM;
                     c.cps = 80;
@@ -1946,6 +1958,16 @@ final class SimScenarios {
             c.chests = 150;
             tweak.accept(c);
             new LootSimulation(c, sink).run();
+        });
+    }
+
+    private static Scenario armour(String name, String label, String expected, String notes, long seed,
+                                   Consumer<ArmourSimulation.Config> tweak) {
+        return new Scenario(name, label, expected, "-", notes, new String[]{"Refill"}, sink -> {
+            ArmourSimulation.Config c = new ArmourSimulation.Config();
+            c.seed = seed;
+            tweak.accept(c);
+            new ArmourSimulation(c, sink).run();
         });
     }
 
