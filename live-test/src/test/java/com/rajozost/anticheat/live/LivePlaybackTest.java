@@ -85,7 +85,7 @@ class LivePlaybackTest {
                     int spawned = copy.readVarInt();
                     copy.skip(16 + 3 * 4 + 2 + 2); // UUID, place, look, item
                     Object flags = copy.readMetadata().get(0);
-                    // KillAuraP's invisible players are no figures.
+                    // TriggerBotC's invisible players are no figures.
                     if (!(flags instanceof Byte) || ((Byte) flags & 0x20) == 0) {
                         spawnedIds.add(spawned);
                     }

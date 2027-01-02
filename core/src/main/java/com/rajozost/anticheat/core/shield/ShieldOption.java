@@ -13,10 +13,10 @@ public enum ShieldOption {
     /** Other players' armor and held item lose durability, enchantments (the glint stays), names and lore. */
     EQUIPMENT("equipment", false, "Strip durability and enchantments of others' gear"),
     /**
-     * Other players' entities all carry one shared name ({@code anti-esp.fake-name}); the real name is shown over
+     * Other players' entities carry made-up names (ending in {@code anti-esp.fake-name}); the real name is shown over
      * them by an armor stand and in the tab list (see {@link NameTags}). Applies to viewers who join afterwards.
      */
-    NAMES("names", true, "One shared fake name for Nametags and Teams modules");
+    NAMES("names", true, "Made-up names for Nametags and Teams modules");
 
     private final String key;
     private final boolean defaultValue;

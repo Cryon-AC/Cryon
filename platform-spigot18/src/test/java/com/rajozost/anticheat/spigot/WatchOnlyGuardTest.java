@@ -71,14 +71,19 @@ class WatchOnlyGuardTest {
         known("CheckRegistry.fallDebt", 1, "CheckRegistry.fallDebt");
         known("SlotPacket.set", 1, "ItemBait.allowed", "TotemBait.allowed");
         known("ItemBait.write", 1, "ItemBait.allowed");
-        // Anti-ESP works by the settings the plugin hands it; the shared names by those a session starts with.
+        // Anti-ESP works by the settings the plugin hands it; the made-up names by those a session starts with.
         // anti-esp.behind-walls is part of ServerSettings.shieldInUse: nobody is hidden while watch-only is on.
         known("HiddenPackets.spawnKept", 1, "SightService.start");
         known("HiddenPackets.keepsBack", 1, "SightService.start");
-        for (String[] shield : new String[][] {{"after", "1"}, {"attach", "1"}, {"attributes", "2"}, {"destroy", "1"},
-            {"equipment", "1"}, {"hideFakeName", "1"}, {"playerInfo", "1"}, {"refreshAll", "2"}, {"rewrite", "6"},
-            {"score", "2"}, {"spawnPlayer", "2"}, {"teleport", "1"}}) {
-            known("EspShield." + shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.onEnable");
+        for (String[] shield : new String[][] {{"EspShield.attributes", "2"}, {"EspShield.equipment", "1"},
+            {"EspShield.rewrite", "5"}, {"EspShield.spawnPlayer", "1"}, {"NameShield.join", "1"},
+            {"NameShield.playerInfo", "1"}, {"NameShield.refreshAll", "2"}, {"NameShield.remove", "1"},
+            {"NameStands.attach", "1"}, {"NameStands.destroy", "1"}, {"NameStands.hide", "1"},
+            {"NameStands.lines", "1"}, {"NameStands.metadata", "1"}, {"NameStands.spawned", "1"},
+            {"NameStands.takeLine", "1"}, {"NameStands.teleport", "2"}, {"NameStands.tick", "1"},
+            {"ScoreShield.after", "1"}, {"ScoreShield.left", "1"}, {"ScoreShield.removed", "1"},
+            {"ScoreShield.score", "2"}}) {
+            known(shield[0], Integer.parseInt(shield[1]), "AntiCheatPlugin.onEnable");
         }
         for (String[] shield : new String[][] {{"attributes", "2"}, {"equipment", "1"}, {"metadata", "2"},
             {"rewrite", "2"}}) {

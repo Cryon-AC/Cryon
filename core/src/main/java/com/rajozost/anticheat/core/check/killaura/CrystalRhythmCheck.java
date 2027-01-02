@@ -8,7 +8,7 @@ import com.rajozost.anticheat.core.tracking.TrackedPlayer;
 import java.util.Arrays;
 
 /**
- * KillAuraI on end crystals (1.9+ clients): the last {@link #STREAK} crystals the player broke were all hit the same
+ * TriggerBotA on end crystals (1.9+ clients): the last {@link #STREAK} crystals the player broke were all hit the same
  * number of client ticks after each one appeared, and no click came too early. A crystal aura attacks when the spawn
  * arrives, or a fixed delay later.
  *
