@@ -157,11 +157,11 @@ client's screens and ticks.
 
 ### Other public sources
 
-- KillAuraI (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.
+- TriggerBotA (triggerbot): common premium-anticheat idea (clicks only while on a target); GrimAC has no such check.
   Own design: an exact miss from `C0A` without `C02`, crosshair exits from our own look-ray model.
 - AimQ (one point of the body): GrimML's research notes ([GrimML](https://github.com/vanillaxtra/grimml), MIT) report
   that some auras meet the exact eye height far more often than people do. Idea only; own rule, limits and measurements.
-- KillAuraP (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
+- TriggerBotC (triggerbot trap): AntiTriggerBot (Modrinth) and TriggerBotCheck (BuiltByBit) put a visible NPC before a player
   who is taken aside for the test (public descriptions only). Own design: an invisible one in the middle of play, at moments
   drawn by lot, and the odds of those lots as the proof; no code taken.
 - AutoToolD and AimR (rocket macros, aim while gliding): DoneAntiTarget (GPL-3.0) and AntiElytraTarget (MIT) look at slot

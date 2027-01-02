@@ -6,8 +6,8 @@ import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.version.Protocols;
 
 /**
- * KillAuraI (triggerbot): a player who only clicks when the crosshair is on somebody. See
- * {@code docs/checks/killaura.md}.
+ * TriggerBotA (triggerbot): a player who only clicks when the crosshair is on somebody. See
+ * {@code docs/checks/triggerbot.md}.
  * <ul>
  *   <li>The last {@link #WINDOW} left clicks made next to a player all hit, some of them while the crosshair was off
  *   every player, which it left at least {@code margin} times in that span (an aura).</li>

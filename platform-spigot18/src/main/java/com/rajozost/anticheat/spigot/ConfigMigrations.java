@@ -129,7 +129,7 @@ final class ConfigMigrations {
             // 2026-12-23: rules that judge a pattern or timing and are not proven on real traces only alert and log.
             {CheckType.KILLAURA_D, "mitigate", true},
             {CheckType.KILLAURA_G, "mitigate", true},
-            {CheckType.KILLAURA_I, "mitigate", true},
+            {CheckType.TRIGGERBOT_A, "mitigate", true},
             {CheckType.KILLAURA_M, "mitigate", true},
             {CheckType.INVENTORY_WALK_A, "mitigate", true},
             {CheckType.CRITICALS_C, "mitigate", true},

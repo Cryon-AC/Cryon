@@ -984,7 +984,7 @@ public interface ConnectionEvents {
     int DECOY_GONE = 4;
     /**
      * {@link #serverDecoy}: a lot decided whether the client is told of an invisible player ({@link #DECOY_UNSEEN}) right
-     * before the next transaction (KillAuraP, from 2026-12-29).
+     * before the next transaction (TriggerBotC, from 2026-12-29).
      */
     int DECOY_LOT = 5;
     /** {@link #serverDecoy}: it is, right under its crosshair: where that is follows from the client's own moves. */
@@ -992,7 +992,7 @@ public interface ConnectionEvents {
 
     /**
      * Not a packet: what the platform does with a copy of player {@code realId} that only this client is shown, entity id
-     * {@code decoyId} (KillAuraL, from 2026-12-27; KillAuraP's stands for nobody). Where the copy stands follows from the
+     * {@code decoyId} (KillAuraL, from 2026-12-27; TriggerBotC's stands for nobody). Where the copy stands follows from the
      * client's and the guard's positions (the check moves it), so a trace needs no more than this.
      */
     default void serverDecoy(long nanos, int action, int decoyId, int realId, int value) {
