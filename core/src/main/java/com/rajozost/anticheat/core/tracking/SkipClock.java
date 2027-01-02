@@ -99,4 +99,11 @@ public final class SkipClock {
         }
         time = Math.max(time, player.clientClock());
     }
+    /** As {@link #settle(PlayerContext)}, after one idle tick was used if {@code took}. */
+    public void settle(PlayerContext player, boolean took) {
+        if (took) {
+            take(1);
+        }
+        settle(player);
+    }
 }

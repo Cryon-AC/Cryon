@@ -105,6 +105,9 @@ public final class RecorderPlugin extends JavaPlugin implements Listener {
         if (store != null) {
             store.close(5);
         }
+        if (players != null) {
+            players.finish();
+        }
         disk.shutdown();
         try {
             disk.awaitTermination(5L, TimeUnit.SECONDS);
@@ -119,7 +122,7 @@ public final class RecorderPlugin extends JavaPlugin implements Listener {
 
     private void tidy() {
         store.tidy();
-        players.dropOlder(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days() + 1L));
+        players.tidy(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(days() + 1L));
     }
 
     // ---- /recorder -------------------------------------------------------------------------------------------------

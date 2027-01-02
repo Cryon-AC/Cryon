@@ -96,8 +96,11 @@ final class InfoCommand {
         for (CheckType type : CheckType.values()) {
             int n = session.penalties.confirmed(type);
             if (n > 0) {
-                vl.append(vl.length() == 0 ? "" : ", ").append(Check.label(type)).append(' ').append(n).append('/')
-                        .append(checks.rules().banRules().banVl(type));
+                int banVl = checks.rules().banRules().banVl(type);
+                vl.append(vl.length() == 0 ? "" : ", ").append(Check.label(type)).append(' ').append(n);
+                // A count that passed its limit without a ban looks like a fault: say why there was none.
+                vl.append(banVl <= 0 ? " (never bans)" : !Punisher.mayBan(session.protocol(), type)
+                        ? " (no ban for this client version)" : "/" + banVl);
             }
         }
         sender.sendMessage(ChatColor.WHITE + " punishment: VL this session (confirmed/ban-vl) "

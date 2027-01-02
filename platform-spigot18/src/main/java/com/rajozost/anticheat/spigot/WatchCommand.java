@@ -67,6 +67,14 @@ final class WatchCommand implements Listener {
         }
     }
 
+    /** What the settings do to players right now, in one line: the answer to a reload. */
+    static String summary(CheckService checks) {
+        ServerSettings settings = checks.settings();
+        return "Watch-only " + state(checks.watch().on()) + ", setbacks " + state(settings.setback()) + ", hit check "
+                + state(settings.validateHits()) + ", cancelled hits " + state(settings.cancelHits()) + ", auto-ban "
+                + state(settings.autoBan()) + ".";
+    }
+
     /** Tells staff that {@code actor} turned it on or off, and what that means for the settings they have. */
     static void announce(CheckService checks, String actor) {
         ServerSettings settings = checks.settings();

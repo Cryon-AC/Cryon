@@ -369,4 +369,16 @@ class CheckFileValuesTest {
         CheckFileValues.backupBeforeMerge(file, target.toFile(), s -> { });
         assertTrue(new String(java.nio.file.Files.readAllBytes(copy), StandardCharsets.UTF_8).contains("# mine"));
     }
+
+    @Test
+    void aFileWrittenForTheMergedChecksIsNotCopied(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+            throws Exception {
+        java.nio.file.Path target = dir.resolve("config.yml");
+        java.nio.file.Files.write(target, "checks:\n  Reach:\n    alerts: false\n".getBytes(StandardCharsets.UTF_8));
+        YamlConfiguration file = YamlConfiguration.loadConfiguration(target.toFile());
+        List<String> said = new java.util.ArrayList<>();
+        CheckFileValues.backupBeforeMerge(file, target.toFile(), said::add);
+        assertTrue(said.isEmpty(), said.toString());
+        assertTrue(!java.nio.file.Files.exists(dir.resolve(CheckFileValues.BACKUP)));
+    }
 }
