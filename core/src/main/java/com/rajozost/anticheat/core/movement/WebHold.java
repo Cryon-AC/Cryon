@@ -50,6 +50,14 @@ final class WebHold {
         return held;
     }
 
+    /**
+     * In a cobweb or beside it when the tick started, and the client ended as neither: still not known which, nor
+     * whether the motion is the move's or none.
+     */
+    boolean either(TickStart from, Verdict verdict) {
+        return from.webUnsure && !verdict.strict && !from.pinned && dig.touched == 0 && verdict.offset > Margins.LANDED;
+    }
+
     /** Whether the tick from {@code start} to {@code end} left no motion but gravity's. */
     boolean clears(BlockStates w, PlayerPhysics start, PlayerPhysics end, double slack) {
         return held && start.inWeb && !end.uncertain && !end.flying && !end.bounced && !start.inWater && !start.inLava

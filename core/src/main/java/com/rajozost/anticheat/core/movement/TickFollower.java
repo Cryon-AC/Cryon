@@ -301,12 +301,12 @@ final class TickFollower {
             }
             return;
         }
+        boolean eitherWeb = webs.either(from, verdict);
         boolean shown = client.settle < Margins.SETTLED && verdict.offset <= verdict.tolerance && !t.mayFly()
-                && !from.mixedBlocks && dig.touched == 0 && dig.shared == 0
-                && movedFreely(w, t);
+                && !eitherWeb && !from.mixedBlocks && dig.touched == 0 && dig.shared == 0 && movedFreely(w, t);
         // From one of the states the last tick may have left, exactly: as known as before that tick.
-        client.settle = hides ? 0 : exactStart && (pinned || shown) ? Margins.SETTLED : exactStart ? client.settle
-                + 1 : 1;
+        int known = exactStart ? pinned || shown ? Margins.SETTLED : client.settle + 1 : 1;
+        client.settle = hides ? 0 : eitherWeb ? Math.min(known, Margins.SETTLED - 1) : known;
         if (client.settle >= Margins.SETTLED) {
             client.motionSlack = 0.0D;
         } else if (shown) {

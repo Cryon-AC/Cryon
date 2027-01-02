@@ -1654,6 +1654,9 @@ PredictionA flags, also with knockbacks, teleports, explosions, block changes an
   its last sent position, holds on to it with a sneak and does not sink.
 - **A cobweb that may be there, after a search cut short** (`shapes others` 12, a false flag): with up to 27 starts and a block
   that may be one of two, the search can reach its limit. Nothing is judged then, but the next tick took the web as certain.
+- **Sprinting out from beside a cobweb** (2027-01-02, a false flag): while it is not known whether the web still held the
+  client, a tick that is not followed exactly no longer makes the motion known, since a web ends it and a free move keeps
+  it. Before, the next tick could be judged from a motion 0.04 off (`WebHold.either`, `WebHoldTest`).
 - **A full tick queue** (the server hung for 13 s). The network thread let go of the oldest tick, also while the main
   thread judged the one before it, whose knockback and setback were then booked on another tick. Now the newest is lost,
   and the prediction starts over at the next with room (`QueueOverflowTest`). `/ac info` counts them.
