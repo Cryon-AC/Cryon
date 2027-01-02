@@ -8,20 +8,23 @@ import com.rajozost.anticheat.core.check.CheckFamily;
 import com.rajozost.anticheat.core.check.CheckType;
 import com.rajozost.anticheat.core.check.SubCheck;
 import com.rajozost.anticheat.core.check.ViolationSink;
+import com.rajozost.anticheat.core.self.SelfState;
 
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /**
- * AutoMine: digging by software that finds the blocks and turns to them itself. See {@code docs/checks/automine.md}.
+ * AutoMine: walking and digging by software that finds the blocks and turns to them itself. See {@code docs/checks/automine.md}.
  * <ul>
  *   <li>A ({@link BlockBait}): dug a block only it was shown, outside its view</li>
  *   <li>B ({@link MiddleAim}): the look goes exactly through the middle of block after block</li>
  *   <li>C ({@link TurnRoute}): turns that end on exactly the same yaw and pitch again and again</li>
+ *   <li>D ({@link ShakenLook}): the look shakes from side to side every tick and hardly moves up or down</li>
+ *   <li>E ({@link MiddleWalk}): walks with every new yaw exactly to the middle of a block beside it</li>
  * </ul>
  */
 public final class AutoMineChecks extends CheckFamily implements PlayerContext.DigListener, PlayerContext.TickListener,
-        PlayerContext.TransactionListener, PlayerContext.TeleportAnswerListener {
+        PlayerContext.TransactionListener, PlayerContext.TeleportAnswerListener, PlayerContext.PlaceListener {
 
     /** Digs with at most {@link #PAUSE_NANOS} between them after which the player is mining. */
     static final int STEADY_DIGS = 8;
@@ -33,11 +36,17 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     private final SubCheck baitCheck = sub(CheckType.AUTOMINE_A);
     private final SubCheck aimCheck = sub(CheckType.AUTOMINE_B);
     private final SubCheck routeCheck = sub(CheckType.AUTOMINE_C);
+    private final SubCheck shakenCheck = sub(CheckType.AUTOMINE_D);
+    private final SubCheck walkCheck = sub(CheckType.AUTOMINE_E);
     private final BlockBait bait = new BlockBait();
     private final MiddleAim aim = new MiddleAim();
     private final TurnRoute route = new TurnRoute();
+    private final ShakenLook shaken = new ShakenLook();
+    private final MiddleWalk walk = new MiddleWalk();
 
     private int action = -1;
+    /** Right clicks on a block this tick. */
+    private int placed;
     /** The weight of a lone look at the middle, which waits for another. */
     private double lone;
     /** How the look could be worked out at every one in the middle since the lone one ({@link MiddleAim#ways}). */
@@ -47,7 +56,8 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     private volatile int lastBlock;
 
     public AutoMineChecks(Supplier<CheckConfig> config, ViolationSink sink) {
-        super(config, sink, CheckType.AUTOMINE_A, CheckType.AUTOMINE_B, CheckType.AUTOMINE_C);
+        super(config, sink, CheckType.AUTOMINE_A, CheckType.AUTOMINE_B, CheckType.AUTOMINE_C, CheckType.AUTOMINE_D,
+                CheckType.AUTOMINE_E);
     }
 
     @Override
@@ -77,6 +87,11 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
     }
 
     @Override
+    public void onBlockPlace(PlayerContext player, int face, long nanos) {
+        placed++;
+    }
+
+    @Override
     public void onBlockBait(PlayerContext player, int action, int x, int y, int z, long nanos) {
         bait.changed(action, x, y, z, player.latency().sentSequence());
     }
@@ -97,6 +112,8 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
             float pitch, float expectedYaw, float expectedPitch, int relativeFlags) {
         route.lookSet();
         aim.lookSet();
+        shaken.lookSet();
+        walk.lookSet();
     }
 
     @Override
@@ -109,6 +126,34 @@ public final class AutoMineChecks extends CheckFamily implements PlayerContext.D
                     player.self().yaw(), player.self().pitch(), routeCheck.failures() + 1, route.turns()));
         } else if (turned == TurnRoute.NEW) {
             routeCheck.pass();
+        }
+        judgeLook(player);
+        placed = 0;
+    }
+
+    /** D and E: the look of a player who may be doing anything, unless a vehicle, a spectated entity or the server turns it. */
+    private void judgeLook(PlayerContext player) {
+        SelfState self = player.self();
+        if (!self.hasLook() || !self.hasPosition() || player.pendingTeleports() > 0 || player.selfPossiblyRiding()
+                || player.camera().cameraAwayThisTick()) {
+            shaken.lookSet();
+            walk.lookSet();
+            return;
+        }
+        int clicks = placed + Math.max(player.clicks().leftClicksThisTick(), player.clicks().attacksThisTick());
+        int shakes = shaken.tick(self.yaw(), self.pitch(), clicks);
+        if (shakes == ShakenLook.SHAKEN) {
+            shakenCheck.fail(player, 0.0D, String.format("turned sideways alone in %d of %d ticks and back again in %d of"
+                    + " them", shaken.sideways(), ShakenLook.WINDOW, shaken.turnedBack()));
+        } else if (shakes == ShakenLook.CALM) {
+            shakenCheck.pass();
+        }
+        int walks = walk.tick(self.x(), self.z(), self.yaw());
+        if (walks == MiddleWalk.LED) {
+            walkCheck.fail(player, 0.0D, String.format("turned exactly to the middle of the next block in %d of %d turns"
+                    + " while walking", walk.exact(), MiddleWalk.WINDOW));
+        } else if (walks == MiddleWalk.FREE) {
+            walkCheck.pass();
         }
     }
 

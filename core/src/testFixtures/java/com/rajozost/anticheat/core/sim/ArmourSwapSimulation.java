@@ -107,6 +107,9 @@ public final class ArmourSwapSimulation {
     private boolean open;
     private float yaw = -90F;
     private float sentYaw = yaw;
+    private float pitch;
+    /** A hand on a mouse moves it up and down as well. Apart from {@link #r}, which decides all the rest. */
+    private final Random upAndDown = new Random(5L);
     private double x = 0.5D;
     private double y = 200D;
     private double speed;
@@ -232,6 +235,7 @@ public final class ArmourSwapSimulation {
         boolean free = !open;
         if (free && cfg.move != Move.STILL && r.nextDouble() < 0.95D) {
             yaw += (float) ((1 + r.nextInt(40)) * 0.0324D * (r.nextBoolean() ? 1D : -1D));
+            pitch += (float) ((upAndDown.nextInt(21) - 10) * 0.0324D);
         }
         int down = !free || cfg.move != Move.RUN && cfg.move != Move.GLIDE ? 0
                 : InputKeys.FORWARD | (tick / 13 % 3 == 0 ? InputKeys.LEFT : 0);
@@ -254,11 +258,12 @@ public final class ArmourSwapSimulation {
         double px = x;
         double py = y;
         float look = yaw;
+        float lookDown = pitch;
         up(() -> {
             if (newKeys) {
                 sink.clientInput(nanos(), down);
             }
-            sink.clientFlying(nanos(), hasPos, px, py, 0.5D, hasLook, look, 0F, cfg.move != Move.GLIDE);
+            sink.clientFlying(nanos(), hasPos, px, py, 0.5D, hasLook, look, lookDown, cfg.move != Move.GLIDE);
             if (keyed()) {
                 sink.clientTickEnd(nanos());
             }
