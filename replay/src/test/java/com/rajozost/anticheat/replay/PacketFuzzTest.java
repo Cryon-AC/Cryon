@@ -333,7 +333,7 @@ class PacketFuzzTest {
 
     static {
         KNOWN_FRAMES.put("PredictionA", new Known(1, "an idle tick in one frame with the next, before the line's votes tell "
-                + "how long its frames are; 4 of 3,000 seeds"));
+                + "how long its frames are; 4 of 3,300 seeds"));
     }
 
     /**

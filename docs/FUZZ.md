@@ -204,7 +204,7 @@ Kit PvP (`KNOWN_KITS`), over 4,000 seeds (133 hours; half of them on slow comput
 
 ## Known false positives at a steady 20 fps (`PacketFuzzTest.KNOWN_FRAMES`)
 
-PredictionA on clients that skip idle ticks, 4 of 3,000 seeds, none confirmed: an idle tick in one frame with the next,
+PredictionA on clients that skip idle ticks, 4 of 3,300 seeds, none confirmed: an idle tick in one frame with the next,
 before the line's votes tell how long its frames are (`SkippedTicks.longFrames`).
 
 ## Known false positives of the version runs (`PacketFuzzTest.KNOWN_VERSIONS`)
